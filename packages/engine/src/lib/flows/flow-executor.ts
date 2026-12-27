@@ -7,6 +7,8 @@
  *   webhook           — HTTP call to an external URL
  *   send_notification — in-app notification to a user or role
  *   export_collection — export collection rows to CSV, optionally email the file
+ *   create_record, update_record, delete_record — the data API's write, as the flow's role
+ *   run_action        — an extension's action, as the flow's role (ADR 0094)
  *
  * Called by:
  *   - flowsRoutes POST /:id/run   (manual trigger via API)
@@ -16,17 +18,28 @@
 
 import { sql } from 'kysely';
 import { storableText, toLogJsonb } from '../jsonb.js';
-import type { Database } from '../../db/index.js';
+import { type Database, getDb } from '../../db/index.js';
+import { MAX_FLOW_CHAIN, publishFlowChain } from '../flow-chain.js';
+import { fieldErrorText } from '../problem.js';
 import {
+  createRequestScopedDb,
   DEFAULT_TENANT_ID,
   grantHoldsIn,
+  MEMBER_ROLE,
   rolePrincipal,
   type RolePrincipal,
+  roleSubject,
   runWithDomain,
   withEveryTenant,
   withTenantIsolation,
 } from '../tenancy/index.js';
-import { DDLManager, selectReadable, withheldColumns } from '../data/index.js';
+import {
+  dataApiWriteDetached,
+  DDLManager,
+  type RequestUser,
+  selectReadable,
+  withheldColumns,
+} from '../data/index.js';
 import { runScript } from '../script-runner.js';
 import { sendEmail } from '../email.js';
 import { recordsToCsv } from '../security/index.js';
@@ -97,7 +110,7 @@ const EXPORT_MAX_ROWS = 100_000;
  * `default` arm returned success.
  *
  * Deliberately NOT the same list as `flow-step-schemas.ts`, which defines
- * fourteen types. Seven of those never execute.
+ * more types than run: `delay`, `send_sms`, `transform` and `loop` never execute.
  * The two lists disagreeing with nothing to notice is the shape of this bug,
  * so this one is anchored to the code that runs.
  */
@@ -108,6 +121,10 @@ export const EXECUTABLE_STEP_TYPES = [
   'send_notification',
   'export_collection',
   'condition',
+  'create_record',
+  'update_record',
+  'delete_record',
+  'run_action',
 ] as const;
 
 export type ExecutableStepType = (typeof EXECUTABLE_STEP_TYPES)[number];
@@ -172,6 +189,8 @@ async function executeStep(
   // principal is the bypass this replaced. Resolved on first use, so a flow
   // that reads nothing asks nothing of Casbin.
   principal?: () => Promise<RolePrincipal>,
+  /** Runs `fn` in a transaction of the flow's firm, as its role (ADR 0094). */
+  asRole?: AsRole,
 ): Promise<{
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   output: any;
@@ -439,6 +458,35 @@ async function executeStep(
       return { output: { exported: true, rows: records.length, filename, csv } };
     }
 
+    // ── create_record, update_record, delete_record ──
+    case 'create_record': {
+      const output = await writeStep('create', String(cfg.collection), '', cfg.data, scope, asRole);
+      return { output };
+    }
+    case 'update_record': {
+      const id = fillText(String(cfg.id), scope);
+      const output = await writeStep('update', String(cfg.collection), id, cfg.data, scope, asRole);
+      return { output };
+    }
+    case 'delete_record': {
+      const id = fillText(String(cfg.id), scope);
+      const output = await writeStep('delete', String(cfg.collection), id, {}, scope, asRole);
+      return { output };
+    }
+
+    // ── run_action ──
+    case 'run_action': {
+      // Not at the top: lib/extensions reaches this module through lib/data.
+      const { runActionDetached } = await import('../extensions/index.js');
+      const output = await runActionDetached({
+        extension: String(cfg.extension),
+        action: String(cfg.action),
+        input: fillJson(cfg.input ?? {}, scope),
+        ...requireRole(asRole),
+      });
+      return { output };
+    }
+
     case 'condition': {
       // CEL over `trigger` and `output`, the same evaluator as validation rules.
       // The losing branch's steps are skipped; with no branches named, false
@@ -467,7 +515,7 @@ async function executeStep(
     default:
       // Was `return { output: prevOutput }` — success, silently, passing the
       // previous step's output straight through. The Studio offers step types
-      // this switch does not implement (`create_record`, `update_record`), so
+      // this switch did not implement (`create_record`, `update_record`), so
       // a flow reading "if total > 10,000 then create an approval" ran green
       // and did nothing at all. A conditional that always
       // proceeds is worse than one that fails: the run is recorded successful
@@ -486,11 +534,61 @@ function requirePrincipal(
   return principal();
 }
 
+/** Who a writing step writes as, and the transaction each write opens for itself. */
+interface AsRole {
+  user: RequestUser;
+  tenantId: string;
+  transaction: <T>(fn: (trx: Database) => Promise<T>) => Promise<T>;
+}
+
+function requireRole(asRole: AsRole | undefined): AsRole {
+  if (!asRole) throw new Error('Flow step has no role to run as (ADR 0004)');
+  return asRole;
+}
+
+/**
+ * One write of the data API (ADR 0094 decision 3): its handler, so its checks,
+ * validation, hooks and events. A refusal throws, which rolls the step back.
+ */
+async function writeStep(
+  op: 'create' | 'update' | 'delete',
+  collection: string,
+  id: string,
+  data: unknown,
+  scope: TokenScope,
+  asRole: AsRole | undefined,
+): Promise<Record<string, unknown>> {
+  const { user, tenantId, transaction } = requireRole(asRole);
+  const body = fillJson(data ?? {}, scope) as Record<string, unknown>;
+  return transaction(async (trx) => {
+    const res = await dataApiWriteDetached(op, createRequestScopedDb(getDb()), {
+      collection,
+      id,
+      body: async () => body,
+      user,
+      authType: 'session',
+      trx,
+      tenantId,
+    });
+    const answer = (await res.json()) as Record<string, unknown>;
+    if (res.status < 400) return answer;
+    const why =
+      res.status === 403 && answer.error === 'Forbidden'
+        ? `the flow's role may not ${op} in "${collection}"`
+        : answer.error || !Array.isArray(answer.errors)
+          ? String(answer.error ?? answer.detail ?? `HTTP ${res.status}`)
+          : fieldErrorText(answer.errors);
+    throw new Error(`${op}_record: ${why}`);
+  });
+}
+
 interface ClaimedRun {
   id: string;
   flowId: string;
   triggerData: unknown;
   attempt: number;
+  /** The flows whose writes started this one, the first one first (ADR 0094). */
+  chain: readonly string[];
 }
 
 /**
@@ -545,6 +643,8 @@ async function runFlow(
   claimedRunId?: string,
   /** Which try of the same trigger this is; a dead letter's retry passes the next one. */
   attempt = 1,
+  /** The flows whose writes started this run, from its trigger job. */
+  chain: readonly string[] = [],
 ): Promise<FlowRunResult> {
   let runId: string;
   try {
@@ -565,7 +665,7 @@ async function runFlow(
 
   const stopBeat = startRunBeat(db, runId);
   try {
-    return await runSteps(db, { id: runId, flowId, triggerData, attempt });
+    return await runSteps(db, { id: runId, flowId, triggerData, attempt, chain });
   } finally {
     stopBeat();
   }
@@ -573,6 +673,14 @@ async function runFlow(
 
 async function runSteps(db: Database, run: ClaimedRun): Promise<FlowRunResult> {
   const { id: runId, flowId, triggerData } = run;
+
+  if (run.chain.length >= MAX_FLOW_CHAIN) {
+    const error =
+      `Not run: ${run.chain.length} flows started one another before it, and at most ` +
+      `${MAX_FLOW_CHAIN} may. The first was flow ${run.chain[0]}.`;
+    await failRun(db, run, error);
+    return { runId, status: 'failed', output: {}, error };
+  }
 
   // Load steps
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -644,6 +752,21 @@ async function runSteps(db: Database, run: ClaimedRun): Promise<FlowRunResult> {
   const tenant = flowTenantId;
   let resolved: Promise<RolePrincipal> | undefined;
   const principal = () => (resolved ??= runWithDomain(tenant, () => rolePrincipal(runAsRole)));
+  const asRole: AsRole = {
+    user: { id: roleSubject(runAsRole), name: runAsRole, role: MEMBER_ROLE },
+    tenantId: tenant,
+    transaction: async (fn) => {
+      const { identity } = await principal();
+      return withTenantIsolation(
+        tenant,
+        async (trx) => {
+          await publishFlowChain(trx, [...run.chain, flowId]);
+          return fn(trx);
+        },
+        { identity },
+      );
+    },
+  };
 
   try {
     for (const step of steps) {
@@ -676,7 +799,7 @@ async function runSteps(db: Database, run: ClaimedRun): Promise<FlowRunResult> {
             'flow.step.id': step.id || step.name || 'unknown',
             'flow.step.type': step.type,
           },
-          () => executeStep(db, step, output, flowContext, flowTenantId, principal),
+          () => executeStep(db, step, output, flowContext, flowTenantId, principal, asRole),
         );
         output = result.output;
         if (result.logs?.length) stepLogs[step.id] = result.logs;

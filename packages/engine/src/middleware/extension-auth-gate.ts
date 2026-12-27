@@ -180,6 +180,17 @@ async function runAdmitted(
 }
 
 /**
+ * Run `fn` with `principal` as the one admitted for `c`: an action a flow runs as
+ * its role (ADR 0094), which came through no gate. Engine-only, never an identity
+ * an extension named.
+ */
+export const asGatePrincipal = <T>(
+  c: Context,
+  principal: GatePrincipal,
+  fn: () => Promise<T>,
+): Promise<T> => gated.run({ c, principal }, fn);
+
+/**
  * The principal the gate admitted for `c` — only while `c`'s own request is the
  * one running, so a context kept from another request, a forged object, a job
  * or a listener outside any request all get `undefined`.

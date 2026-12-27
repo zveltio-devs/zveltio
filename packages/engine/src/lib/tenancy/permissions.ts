@@ -1063,24 +1063,10 @@ export async function rolePrincipal(role: string): Promise<{
   allows: (resource: string, action: string) => boolean;
 }> {
   const domain = getCurrentDomain();
-  const e = await getEnforcer();
-  const subjects = [role, MEMBER_ROLE];
-  const sets = await Promise.all(subjects.map((s) => effectivePermissions(s, domain)));
-  const unread = sets.find((p) => p.unread !== undefined)?.unread;
-  if (unread !== undefined) throw unread;
-  const perms: EffectivePermissions = {
-    all: sets.some((p) => p.all),
-    exact: new Set(sets.flatMap((p) => [...p.exact])),
-    anyAction: new Set(sets.flatMap((p) => [...p.anyAction])),
-  };
-  // As `effectivePermissions` walks them: the chains, and rows the model has not loaded.
-  const roles = new Set(subjects);
-  for (const s of subjects) {
-    for (const direct of [s, ...(await unloadedRoles(e, s, domain))]) {
-      roles.add(direct);
-      for (const r of await e.getImplicitRolesForUser(direct, domain)) roles.add(r);
-    }
-  }
+  const subject = roleSubject(role);
+  const perms = await effectivePermissions(subject, domain);
+  if (perms.unread !== undefined) throw perms.unread;
+  const roles = await unloadedRoles(await getEnforcer(), subject, domain);
   const allows = (resource: string, action: string) => allowedBy(perms, resource, action);
   const { all, grants } = encodeGrants(perms);
   return {
@@ -1089,7 +1075,7 @@ export async function rolePrincipal(role: string): Promise<{
       userId: '',
       email: '',
       role: MEMBER_ROLE,
-      roles: [...roles],
+      roles,
       bypass: allows('data', 'view_all'),
       columnsAll: allows('data', 'view_all_columns'),
       collectionGrants: grants,
@@ -1166,6 +1152,17 @@ export function isMemberBaseline(rule: string[]): boolean {
  */
 async function unloadedRoles(e: Enforcer, userId: string, domain: string): Promise<string[]> {
   if (userId === 'public' || userId.startsWith('apikey:')) return [];
+  // No row says it: a role subject holds its role and `member`, with what they inherit.
+  if (isRoleSubject(userId)) {
+    const held = new Set<string>();
+    for (const own of [userId.slice(ROLE_SUBJECT.length), MEMBER_ROLE]) {
+      for (const direct of [own, ...(await unloadedRoles(e, own, domain))]) {
+        held.add(direct);
+        for (const role of await e.getImplicitRolesForUser(direct, domain)) held.add(role);
+      }
+    }
+    return [...held];
+  }
   if (e.getModel().hasPolicy('g', 'g', [userId, MEMBER_ROLE, '*'])) return [];
   let hit = _unloaded.get(userId);
   if (!hit || Date.now() - hit.at >= LOCAL_GOD_TTL_MS) {
@@ -1260,7 +1257,9 @@ async function lookupGod(userId: string): Promise<boolean> {
   // every request's principal), it read the pool inside the transaction. Nor is
   // the anonymous caller: a "user" row that happened to be called `public`
   // must not make every visitor god.
-  if (isApiKeySubject(userId) || userId === ANONYMOUS_SUBJECT) return false;
+  if (isApiKeySubject(userId) || isRoleSubject(userId) || userId === ANONYMOUS_SUBJECT) {
+    return false;
+  }
   // The user this tenant transaction was opened for: answered once, before it
   // took its connection, and that answer stands for the transaction (DR-40).
   const pinned = getResolvedGod(userId);
@@ -1603,6 +1602,16 @@ export async function listAllRoles(): Promise<string[]> {
   }
   return [...set];
 }
+
+/**
+ * The subject a flow writes as (ADR 0094): `role:<name>`, an account holding that
+ * role and the baseline `member`, and nobody: no `"user"` row, never god, and the
+ * author of nothing. Every check answers for it as for a user id, so a flow's
+ * write is asked what a person's is.
+ */
+const ROLE_SUBJECT = 'role:';
+export const roleSubject = (role: string): string => `${ROLE_SUBJECT}${role}`;
+export const isRoleSubject = (subject: string): boolean => subject.startsWith(ROLE_SUBJECT);
 
 /** `apikey:<uuid>` and `apikey:job:…`: principals Casbin holds nothing for. */
 export const isApiKeySubject = (subject: string): boolean => subject.startsWith('apikey:');

@@ -54,10 +54,10 @@ describe('flow step types', () => {
     expect([same, handTyped]).toEqual([true, true]);
   });
 
-  // Two of the three the Studio offered and the executor never had; `condition`
-  // joined the switch with migration 088. If one of these ever appears in the
-  // switch, this test should be updated in the same commit that implements it.
-  it.each(['create_record', 'update_record'])('does not claim to implement %s', (type) => {
+  // Schemas exist for these and no code runs them. `create_record` and
+  // `update_record` left this list with ADR 0094. If one of these ever appears in
+  // the switch, this test should be updated in the same commit that implements it.
+  it.each(['transform', 'delay', 'loop', 'send_sms'])('does not claim to implement %s', (type) => {
     expect(EXECUTABLE_STEP_TYPES as readonly string[]).not.toContain(type);
   });
 

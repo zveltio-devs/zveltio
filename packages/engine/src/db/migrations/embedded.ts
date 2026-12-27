@@ -171,6 +171,7 @@ import m152 from './sql/158_sync_tombstone_field_t.sql' with { type: 'text' };
 import m153 from './sql/159_relations_no_m2a.sql' with { type: 'text' };
 import m154 from './sql/160_flow_run_beat.sql' with { type: 'text' };
 import m155 from './sql/161_session_second_factor_owed.sql' with { type: 'text' };
+import m156 from './sql/162_flow_steps_that_write.sql' with { type: 'text' };
 
 /** Sorted map of filename → SQL content, embedded at compile time. */
 export const EMBEDDED_MIGRATIONS: Record<string, string> = {
@@ -330,4 +331,5 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '159_relations_no_m2a.sql': m153,
   '160_flow_run_beat.sql': m154,
   '161_session_second_factor_owed.sql': m155,
+  '162_flow_steps_that_write.sql': m156,
 };

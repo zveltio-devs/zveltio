@@ -215,7 +215,7 @@ function ensureQueue(boss: JobQueue): Promise<void> {
 }
 
 type Hook = { id: string; retry_attempts: number };
-type Subscribers = { hooks: Hook[]; flows: string[] };
+type Subscribers = { hooks: Hook[]; flows: string[]; chain: string[] };
 
 // One lookup per collection and event per transaction: a bulk write of 500 rows
 // asks once.
@@ -292,9 +292,11 @@ function subscribers(trx: Database, tenant: string, change: ChangeEvent): Promis
             OR collections @> ARRAY['*']::text[]
           )
       `.execute(trx);
+      const flows = await triggeredFlows(trx, tenant, change.event, change.collection);
       return {
         hooks: hooks.rows.map((h) => ({ id: h.id, retry_attempts: h.retry_attempts ?? 3 })),
-        flows: await triggeredFlows(trx, tenant, change.event, change.collection),
+        flows: flows.ids,
+        chain: flows.chain,
       };
     })();
     byKey.set(key, found);
@@ -358,6 +360,7 @@ async function enqueueOn(
           collection: change.collection,
           data: change.data,
           timestamp: change.timestamp,
+          ...(subs.chain.length > 0 ? { chain: subs.chain } : {}),
         } satisfies FlowJob,
         // A retry before the run row exists; after it, a redelivery runs nothing.
         // With the backoff, 8 to 17 minutes: three were over in about ten seconds,

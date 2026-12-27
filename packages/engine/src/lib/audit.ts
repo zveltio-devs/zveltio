@@ -212,8 +212,14 @@ async function insertRow(db: Database, event: AuditEvent): Promise<boolean> {
   // foreign key until migration 128; writing `apikey:<id>` there lost the row).
   // The key goes in the metadata instead.
   const keyActor = event.userId?.startsWith('apikey:') ? event.userId : undefined;
-  const userId = keyActor ? null : (event.userId ?? null);
-  const metadata = keyActor ? { ...(event.metadata ?? {}), api_key: keyActor } : event.metadata;
+  // Nor is a flow's role (ADR 0094).
+  const roleActor = event.userId?.startsWith('role:') ? event.userId.slice(5) : undefined;
+  const userId = keyActor || roleActor ? null : (event.userId ?? null);
+  const metadata = keyActor
+    ? { ...(event.metadata ?? {}), api_key: keyActor }
+    : roleActor
+      ? { ...(event.metadata ?? {}), run_as_role: roleActor }
+      : event.metadata;
   const tenant =
     tenantId === undefined ? sql`${CURRENT_TENANT}::uuid` : sql`${tenantId ?? null}::uuid`;
   const where =
