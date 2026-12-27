@@ -376,6 +376,35 @@ export type StatView = {
   tone?: Tone;
 };
 
+/** One series of a chart: a number per category. */
+export type ChartValue = {
+  aggregate: 'count' | 'sum' | 'avg' | 'min' | 'max';
+  /** A numeric field; only `count` goes without one. */
+  field?: Name;
+  label?: Text;
+};
+
+/** Numbers of a collection by category or over time, from one aggregate call. All its values share one axis. */
+export type ChartView = {
+  type: 'chart';
+  id?: PaneId;
+  title?: Text;
+  /** Toolbar actions of this view; a detail's act on the record it shows (`$record`). */
+  actions?: Buttons;
+  /** What a front end that does not know this view kind draws instead. */
+  fallback?: View;
+  collection: Name;
+  present: 'bar' | 'line' | 'area' | 'pie';
+  /** The field whose values are the categories. */
+  groupBy: Name;
+  /** Makes `groupBy`, a date or datetime field, a time axis cut in these periods. */
+  bucket?: 'day' | 'week' | 'month' | 'year';
+  /** The series; a pie has one. */
+  values: ChartValue[];
+  filter?: Conditions;
+  format?: 'number' | 'money';
+};
+
 /** A table an action computes (a trial balance, a statement). The action answers `{ rows, totals? }`: `rows` a list of objects, `totals` one object. */
 export type ReportView = {
   type: 'report';
@@ -423,7 +452,7 @@ export type TabsView = {
   items: View[];
 };
 
-export type View = ListView | FormView | DetailView | BoardView | TimelineView | TreeView | MatrixView | MapView | StatView | ReportView | SplitView | TabsView;
+export type View = ListView | FormView | DetailView | BoardView | TimelineView | TreeView | MatrixView | MapView | StatView | ChartView | ReportView | SplitView | TabsView;
 
 /** What an action returns, as a front end reads it (ADR 0042 decision 4). An object with `view`, `file`, `reveal` or `redirect` is one of the closed forms; anything else is values. */
 export type ActionResult = {

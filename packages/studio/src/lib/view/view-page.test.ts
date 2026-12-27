@@ -52,6 +52,16 @@ vi.mock('#lib/api.js', () => ({
       calls.push(`LIST ${collection} ${JSON.stringify(params)}`);
       return { records: rows, pagination: { total: rows.length } };
     },
+    aggregate: async (collection: string, params: Record<string, unknown>) => {
+      calls.push(`AGG ${collection} ${JSON.stringify(params)}`);
+      return {
+        data: [
+          { group: { status: 'done' }, values: { count: 1 } },
+          { group: { status: 'open' }, values: { count: 4 } },
+        ],
+        truncated: false,
+      };
+    },
     get: async (collection: string, id: string) => {
       calls.push(`GET ${collection}/${id}`);
       await getGate;
@@ -93,6 +103,38 @@ describe('view/2 renderer', () => {
     );
     // Untrusted rich text is text, never markup.
     expect(container.querySelector('img')).toBeNull();
+  }, 60_000);
+
+  it('a chart is one aggregate call, and its numbers are in a table', async () => {
+    const { default: ViewPage } = await import('./ViewPage.svelte');
+    const { container, getByText } = render(ViewPage, {
+      props: {
+        ext: 'notes',
+        view: {
+          type: 'chart',
+          collection: 'notes',
+          present: 'bar',
+          groupBy: 'status',
+          values: [{ aggregate: 'count', label: 'Notes' }],
+          filter: [{ field: 'status', op: 'neq', value: 'void' }],
+        },
+      },
+    });
+    const details = await waitFor(() => {
+      const d = container.querySelector('details');
+      expect(d).toBeTruthy();
+      return d as HTMLDetailsElement;
+    });
+    details.open = true;
+    await fireEvent(details, new Event('toggle'));
+    await waitFor(() => getByText('Notes'));
+    expect([...container.querySelectorAll('tbody tr')].map((r) => r.textContent?.trim())).toEqual([
+      'open4',
+      'done1',
+    ]);
+    expect(calls.filter((c) => c.startsWith('AGG'))).toEqual([
+      'AGG notes {"fn":"count","group_by":"status","filter":"{\\"status\\":{\\"neq\\":\\"void\\"}}","limit":500}',
+    ]);
   }, 60_000);
 
   it('a split pane waits for a selection, then reads the selected record', async () => {
