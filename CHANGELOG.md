@@ -65,6 +65,8 @@ never read and such a firm charged 21%. VAT on collection is read too, and a cre
 charge. An e-Factura takes every VAT regime, a discount and another currency, which were refused or filed as zero-rated, and
 names the account to pay into. Not yet: exports and intra-Community supplies.
 
+**Fixed: a firm that is not registered for VAT writes quotes without it**, as its invoices already are (`finance/quotes` 2.5.2).
+
 **`compliance/ro/efactura` 5.2.0: ANAF's answers arrive by themselves.** Every hour, once connected, the invoices sent are asked
 about and the new messages listed, so a refused invoice shows the same day. Sending one stays a person's step.
 
