@@ -578,7 +578,12 @@ const SECTIONS: Section[] = [
     track: 'B — engine subsystems',
     title: 'Flows and cron',
     focus: 'Fencing between replicas, the DLQ, and what a step does with a failure.',
-    match: [`${E}lib/flows/`, `${E}lib/runtime/cron-runner.ts`, `${E}routes/flows.ts`],
+    match: [
+      `${E}lib/flows/`,
+      `${E}lib/flow-chain.ts`,
+      `${E}lib/runtime/cron-runner.ts`,
+      `${E}routes/flows.ts`,
+    ],
   },
   {
     id: 'B08',
