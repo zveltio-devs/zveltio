@@ -14,6 +14,10 @@ local store, are deleted when someone else signs in, not only when the person be
 **Fixed: the installer runs without a terminal** (cloud-init, `ssh host command`). It stopped at its first line, with no reason, when
 `TERM` was not set.
 
+**Fixed: the native installer can be run again on a server where it built Valkey**, such as Ubuntu 22.04. The second run wrote a new
+password for Valkey while the running one kept the old, and stopped at the administrator's account; on a working instance the
+engine did not start again. The passwords of Valkey and PostgreSQL are now kept.
+
 **Security: a native install that builds Valkey takes 8.0.14**, not 8.0.2, which had CVE-2025-49844. It concerns systems whose
 distribution has no Valkey package, such as Ubuntu 22.04. An existing install there keeps the version it built; Valkey listens on
 the server itself only and asks for a password.
