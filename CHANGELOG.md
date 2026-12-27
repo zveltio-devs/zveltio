@@ -43,6 +43,9 @@ subscriber cancelled at the end of a period could be held back by newer ones. Al
 maintenance, and the holidays inside a leave. `finance/subscriptions` 2.7.1, `finance/quotes` 2.5.1,
 `compliance/ro/efactura` 5.0.1, `compliance/ro/procurement` 4.2.1, `operations/assets` 3.2.1, `hr/leave` 3.0.1.
 
+**Drafts of Romanian declarations say that they are drafts.** The D300, SAF-T (D406) and Revisal files are made only after a
+notice that ANAF or REGES-Online does not take them. `finance/accounting` 3.3.1, `compliance/ro/saft` 2.1.2, `hr/payroll` 3.0.1.
+
 **Fixed: one thing has one word in each language.** About 200 texts of the Studio and the App said it in two or more ways,
 such as "firmă" and "tenant" in Romanian or four words for a passkey in Hungarian. CI holds them to the glossary.
 
