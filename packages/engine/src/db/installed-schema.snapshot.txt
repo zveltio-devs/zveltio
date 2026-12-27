@@ -5676,12 +5676,15 @@ table zvd_efactura_invoices
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col currency                       text NOT NULL DEFAULT 'RON'::text
+  col deadline                       text
   col due_date                       date
   col exchange_rate                  numeric
+  col file_by                        date
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col invoice_date                   date NOT NULL
   col invoice_number                 text NOT NULL
   col lines                          jsonb
+  col problem                        text
   col search_text                    text
   col search_vector                  tsvector
   col seller_address                 text
@@ -5786,6 +5789,7 @@ table zvd_efactura_messages
 
 table zvd_efactura_settings
   col access_token                   text
+  col auto_send                      boolean NOT NULL DEFAULT false
   col callback_url                   text
   col client_id                      text
   col client_secret                  text
@@ -5810,12 +5814,15 @@ table zvd_efactura_settings
   col seller_iban                    text
   col seller_name                    text
   col seller_reg_com                 text
+  col send_after_days                bigint DEFAULT 3
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col token_expires_at               timestamp with time zone
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
   col vat_exemption_reason           text DEFAULT 'Regim special de scutire, art. 310 din Codul fiscal'::text
   col vat_regime                     text DEFAULT 'standard'::text
+  col warn_email                     text
+  col watch_from                     date
   ck  zvd_efactura_settings_access_token_check CHECK (((access_token IS NULL) OR (access_token ~ '^enc:v[12]:'::text)))
   ck  zvd_efactura_settings_client_secret_check CHECK (((client_secret IS NULL) OR (client_secret ~ '^enc:v[12]:'::text)))
   fk  zvd_efactura_settings_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
@@ -14485,12 +14492,15 @@ table zvv_efactura_invoices
   col created_at                     timestamp with time zone
   col created_by                     text
   col currency                       text
+  col deadline                       text
   col due_date                       date
   col exchange_rate                  numeric
+  col file_by                        date
   col id                             uuid
   col invoice_date                   date
   col invoice_number                 text
   col lines                          jsonb
+  col problem                        text
   col search_text                    text
   col search_vector                  tsvector
   col seller_address                 text
@@ -14555,6 +14565,7 @@ table zvv_efactura_messages
   col updated_by                     text
 
 table zvv_efactura_settings
+  col auto_send                      boolean
   col callback_url                   text
   col client_id                      text
   col created_at                     timestamp with time zone
@@ -14576,12 +14587,15 @@ table zvv_efactura_settings
   col seller_iban                    text
   col seller_name                    text
   col seller_reg_com                 text
+  col send_after_days                bigint
   col tenant_id                      uuid
   col token_expires_at               timestamp with time zone
   col updated_at                     timestamp with time zone
   col updated_by                     text
   col vat_exemption_reason           text
   col vat_regime                     text
+  col warn_email                     text
+  col watch_from                     date
 
 table zvv_employee_benefits
   col created_at                     timestamp with time zone
