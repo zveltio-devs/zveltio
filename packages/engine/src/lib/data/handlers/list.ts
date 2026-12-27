@@ -109,10 +109,12 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   // A list that expands is not cached: its entry holds records of the expanded
   // collections, and is found only under the listed one. A column permission, a
   // row rule or a write on an expanded collection left it served up to the TTL.
+  // An extension's action or job reads beside its own uncommitted writes, so it
+  // neither reads the cache nor fills it (`ReadCaller.fresh`).
   // ponytail: no multi-unit cache; index an entry under every unit it covers if
   // HQ list latency ever needs it.
   const qcUnit =
-    !query.as_of && !query.cursor && !c.req.query('expand')
+    !c.get('freshRead') && !query.as_of && !query.cursor && !c.req.query('expand')
       ? await collectionScopeId(getDb(c, db), collection)
       : null;
   const qcKey = qcUnit && buildQueryCacheKey(collection, user.id, c.req.url, qcUnit);

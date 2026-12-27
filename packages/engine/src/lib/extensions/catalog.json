@@ -117,7 +117,7 @@
       "displayName": "e-Factura RO",
       "description": "Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer",
       "category": "compliance/ro",
-      "version": "5.3.0",
+      "version": "5.4.0",
       "author": "Zveltio",
       "tags": ["invoicing", "anaf", "romania", "ubl"],
       "permissions": ["data:write", "data:system", "files"]
@@ -331,6 +331,16 @@
       "author": "Zveltio",
       "tags": ["invoicing", "payments", "billing"],
       "permissions": ["documents", "data:write", "files", "data:system", "mail:send"]
+    },
+    {
+      "name": "finance/purchases",
+      "displayName": "Supplier invoices",
+      "description": "Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid",
+      "category": "finance",
+      "version": "1.0.0",
+      "author": "Zveltio",
+      "tags": ["purchases", "suppliers", "e-factura", "payables"],
+      "permissions": ["data:write", "data:system", "files"]
     },
     {
       "name": "finance/quotes",

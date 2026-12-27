@@ -558,7 +558,15 @@ async function readAsCaller(
   const member = id === null ? 'listRecords' : 'readRecord';
   const p = gatePrincipal(c);
   if (p)
-    return answerOf(await dataApiRead(createRequestScopedDb(getDb()), p, collection, id, query));
+    return answerOf(
+      await dataApiRead(
+        createRequestScopedDb(getDb()),
+        { ...p, fresh: true },
+        collection,
+        id,
+        query,
+      ),
+    );
   const pub = extName === undefined ? undefined : publicRouteRequest(c);
   if (!pub || pub.extName !== extName) {
     throw new Error(

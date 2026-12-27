@@ -4,6 +4,13 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: supplier invoices** (the new extension `finance/purchases`). The e-Facturi received through SPV are recorded by
+themselves, tied to the shared partner, then approved and paid; one can also be read from its file or entered by hand.
+
+**Fixed: an extension's action or job reads its own writes.** On an instance with Valkey, a list inside an action or a job could
+be answered from the query cache, without the records the same run had just written, so a run could make the same record twice
+and be refused. It also left in that cache records that might still be undone. Such a list now always reads the table.
+
 **Added: one record per partner and one per product** (the new extension `masterdata`, "Partners and products"). CRM, invoicing,
 quotes, subscriptions, inventory, point of sale, traceability, procurement, the shop, projects and time tracking point at it and
 no longer keep their own customers, suppliers and catalogues. There is no upgrade from their old major versions: remove each

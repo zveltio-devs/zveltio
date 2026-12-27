@@ -67,6 +67,7 @@ const LOADS = [
   'finance/banking',
   'finance/expenses',
   'finance/invoicing',
+  'finance/purchases',
   'finance/quotes',
   'finance/subscriptions',
   'forms',
@@ -195,7 +196,7 @@ d('every first-party extension, loaded as a signed worker (ADR 0062 step 2)', ()
     if (base) rmSync(base, { recursive: true, force: true });
   }, 120_000);
 
-  it('finds the 55 first-party extensions', () => {
+  it('finds the 56 first-party extensions', () => {
     expect(names).toEqual([...LOADS, ...NO_ENGINE].sort());
   });
 

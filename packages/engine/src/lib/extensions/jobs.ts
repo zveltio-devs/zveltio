@@ -1288,7 +1288,7 @@ export function jobData(
   writtenBy: string | undefined,
 ): DataIo {
   const db = createRequestScopedDb(getDb());
-  const who = { user, authType: 'api_key' as const, trx, tenantId };
+  const who = { user, authType: 'api_key' as const, trx, tenantId, fresh: true };
   const write = async (
     op: 'create' | 'update' | 'delete',
     collection: string,
