@@ -477,7 +477,7 @@
       "displayName": "Point of Sale",
       "description": "Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory",
       "category": "operations",
-      "version": "4.0.0",
+      "version": "4.0.1",
       "author": "Zveltio",
       "tags": ["pos", "retail", "receipts", "inventory"],
       "permissions": ["data:write"]

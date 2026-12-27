@@ -163,7 +163,7 @@ accurate counts.
 |---|---|---|---|---|
 | `operations/traceability` | Trasabilitate Alimentară | 4.0.0 | preview | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
 | `operations/inventory` | Inventory | 4.0.0 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
-| `operations/pos` | Point of Sale | 4.0.0 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
+| `operations/pos` | Point of Sale | 4.0.1 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
 | `operations/assets` | Fixed Assets | 3.2.1 | preview | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 
 ## projects

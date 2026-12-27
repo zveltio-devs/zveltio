@@ -5,6 +5,14 @@ import { goto } from '$app/navigation';
 import { forgetWorkspace } from '#lib/offline.js';
 import { sync } from '#lib/zveltio.js';
 import { afterSignIn } from '#lib/guards.js';
+import { ownWorkspace } from '#lib/workspace-owner.js';
+
+/** Signed in: on to the page asked for, with nothing of whoever was here before. */
+async function enter(data: unknown): Promise<void> {
+  const id = (data as { user?: { id?: string } } | null)?.user?.id;
+  if (id) await ownWorkspace(id);
+  await goto(afterSignIn(new URL(window.location.href)));
+}
 
 /**
  * Reactive auth store cu Svelte 5 rune.
@@ -32,7 +40,7 @@ export function useAuth() {
       const secondFactor =
         (result.data as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect === true;
       if (!result.error && !secondFactor) {
-        await goto(afterSignIn(new URL(window.location.href)));
+        await enter(result.data);
       }
       return { error: result.error, secondFactor };
     },
@@ -41,11 +49,11 @@ export function useAuth() {
     async verifySecondFactor(code: string) {
       const trimmed = code.trim();
       const path = /^\d{6}$/.test(trimmed) ? 'verify-totp' : 'verify-backup-code';
-      const { error } = await authClient.$fetch(`/two-factor/${path}`, {
+      const { data, error } = await authClient.$fetch(`/two-factor/${path}`, {
         method: 'POST',
         body: { code: trimmed },
       });
-      if (!error) await goto(afterSignIn(new URL(window.location.href)));
+      if (!error) await enter(data);
       return { error, secondFactor: true };
     },
 
@@ -60,11 +68,11 @@ export function useAuth() {
 
     /** An account with a second factor is asked for it by the guard of the page this opens. */
     async signInWithCode(email: string, otp: string) {
-      const { error } = await authClient.$fetch('/sign-in/email-otp', {
+      const { data, error } = await authClient.$fetch('/sign-in/email-otp', {
         method: 'POST',
         body: { email, otp },
       });
-      if (!error) await goto(afterSignIn(new URL(window.location.href)));
+      if (!error) await enter(data);
       return { error };
     },
 
