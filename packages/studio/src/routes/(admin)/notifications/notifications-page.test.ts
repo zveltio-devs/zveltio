@@ -44,7 +44,7 @@ describe('notifications page', () => {
   it('counts the whole inbox and turns its pages', async () => {
     const { getByText } = render(Page);
     await waitFor(() => getByText('title a'));
-    getByText('31 unread notification(s)');
+    getByText('31 unread notifications');
     await fireEvent.click(getByText('3'));
     await waitFor(() =>
       expect(api.get).toHaveBeenLastCalledWith('/api/notifications?limit=20&page=3'),

@@ -306,14 +306,32 @@
   "colPerms.permDeleted": "Permiso eliminado",
   "colPerms.permUpdated": "Permiso actualizado",
   "colPerms.read": "Lectura",
-  "colPerms.ruleCount": "{count} regla(s)",
+  "colPerms.ruleCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} regla",
+      "countPlural=*": "{count} reglas"
+    }
+  },
   "colPerms.selectPh": "Seleccionar…",
   "colPerms.subtitle": "Controla qué columnas puede leer o escribir cada rol por colección.",
   "colPerms.title": "Permisos de columnas",
   "colPerms.write": "Escritura",
   "collections.blank": "En blanco",
-  "collections.bulkDeleteMsg": "¿Eliminar definitivamente {count} colecciones y todos sus datos? No se puede deshacer.",
-  "collections.bulkDeleteTitle": "Eliminar {count} colecciones",
+  "collections.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "¿Eliminar definitivamente {count} colección y todos sus datos? No se puede deshacer.",
+      "countPlural=*": "¿Eliminar definitivamente {count} colecciones y todos sus datos? No se puede deshacer."
+    }
+  },
+  "collections.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Eliminar {count} colección",
+      "countPlural=*": "Eliminar {count} colecciones"
+    }
+  },
   "collections.create": "Crear colección",
   "collections.createFailed": "No se pudo crear la colección",
   "collections.deleteCollection": "Eliminar colección",
@@ -321,7 +339,13 @@
   "collections.deleteItem": "Eliminar {name}",
   "collections.deleteMsg": "¿Eliminar la colección «{name}»? Esta acción no se puede deshacer.",
   "collections.deleteSelected": "Eliminar colecciones seleccionadas",
-  "collections.dropped": "Se eliminaron {count} colecciones.",
+  "collections.dropped": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Se eliminó {count} colección.",
+      "countPlural=*": "Se eliminaron {count} colecciones."
+    }
+  },
   "collections.droppedPartial": "Eliminadas {ok}/{total}; {failed} fallaron.",
   "collections.enumPlaceholder": "activo, pendiente, archivado (separados por coma o salto de línea)",
   "collections.err.exists": "Ya existe una colección llamada «{name}»",
@@ -516,6 +540,13 @@
   "common.selectCollection": "— Elegir colección —",
   "common.selectPlaceholder": "— seleccionar —",
   "common.selected": "seleccionados",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} seleccionado",
+      "countPlural=*": "{count} seleccionados"
+    }
+  },
   "common.send": "Enviar",
   "common.somethingWrong": "Algo ha salido mal",
   "common.status.approved": "Aprobado",
@@ -588,7 +619,13 @@
   "dashboard.step.permissionsHint": "Limita cada colección por rol antes de pasar a producción.",
   "dashboard.step.webhook": "Configurar un webhook",
   "dashboard.step.webhookHint": "Avisa a otros servicios cuando cambian los datos.",
-  "dashboard.stepsLeft": "{count} pendientes",
+  "dashboard.stepsLeft": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} pendiente",
+      "countPlural=*": "{count} pendientes"
+    }
+  },
   "dashboard.summary": "Colecciones: {collections} · Registros: {records}",
   "dashboard.systemStatus": "Estado del sistema",
   "dashboard.totalRecords": "Registros totales",
@@ -598,7 +635,13 @@
   "data.createFirst": "Cree el primer registro de esta colección",
   "data.deleteRecord": "Eliminar registro",
   "data.deleteSelected": "Eliminar {count}",
-  "data.deleteSelected.message": "¿Eliminar {count} registro(s)? No se puede deshacer.",
+  "data.deleteSelected.message": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "¿Eliminar {count} registro? No se puede deshacer.",
+      "countPlural=*": "¿Eliminar {count} registros? No se puede deshacer."
+    }
+  },
   "data.deleteSelected.title": "Eliminar registros seleccionados",
   "data.editRecord": "Editar registro",
   "data.filter": "Filtrar",
@@ -700,7 +743,20 @@
   "erd.backAria": "Volver a la lista de colecciones",
   "erd.beingCreated": "Se está creando la colección «{name}».",
   "erd.cardTitle": "Arrastra para mover · haz clic para abrir",
-  "erd.counts": "{collections} colección(es) · {relations} relación(es)",
+  "erd.collectionCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} colección",
+      "countPlural=*": "{count} colecciones"
+    }
+  },
+  "erd.relationCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} relación",
+      "countPlural=*": "{count} relaciones"
+    }
+  },
   "erd.createFailed": "No se pudo crear",
   "erd.createFirst": "Crea tu primera colección",
   "erd.creating": "Creando…",
@@ -903,7 +959,13 @@
   "flowEdit.saveFirst": "Guarde primero los cambios",
   "flowEdit.stepAria": "Paso {position}: {name}. Alt+Flecha arriba o Alt+Flecha abajo para reordenar.",
   "flowEdit.stepConfig": "Configuración del paso",
-  "flowEdit.stepCount": "{count} paso(s)",
+  "flowEdit.stepCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} paso",
+      "countPlural=*": "{count} pasos"
+    }
+  },
   "flowEdit.stepName": "Nombre del paso",
   "flowEdit.steps": "Pasos",
   "flowEdit.trigger": "Disparador",
@@ -1136,7 +1198,13 @@
   "notif.clearReadMsg": "¿Eliminar todas las notificaciones leídas ({count})? No se puede deshacer.",
   "notif.empty": "Aún no hay notificaciones.",
   "notif.markAllRead": "Marcar todo como leído",
-  "notif.unreadCount": "{count} notificación(es) sin leer",
+  "notif.unreadCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} notificación sin leer",
+      "countPlural=*": "{count} notificaciones sin leer"
+    }
+  },
   "notif.unreadOnly": "Solo no leídas",
   "onboarding.apiKey": "Clave API",
   "onboarding.apiKeyWord": "Clave API",
@@ -1770,8 +1838,20 @@
   "stor.switchDriverTitle": "Cambiar el controlador de almacenamiento",
   "stor.testing": "Probando…",
   "stor.title": "Almacenamiento",
-  "storage.bulkDeleteFailed": "No se pudieron eliminar {count} archivos",
-  "storage.bulkDeleteMsg": "¿Eliminar {count} archivos? Esta acción no se puede deshacer.",
+  "storage.bulkDeleteFailed": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "No se pudo eliminar {count} archivo",
+      "countPlural=*": "No se pudieron eliminar {count} archivos"
+    }
+  },
+  "storage.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "¿Eliminar {count} archivo? Esta acción no se puede deshacer.",
+      "countPlural=*": "¿Eliminar {count} archivos? Esta acción no se puede deshacer."
+    }
+  },
   "storage.bulkDeleteTitle": "Eliminar los archivos seleccionados",
   "storage.chooseStored": "Elegir un archivo existente",
   "storage.copyUrl": "Copiar URL",
@@ -1782,7 +1862,6 @@
   "storage.noFiles": "Todavía no hay archivos",
   "storage.noFilesOfKind": "Todavía no hay archivos de tipo {kind}",
   "storage.noFolder": "Sin carpeta",
-  "storage.selectedCount": "{count} seleccionados",
   "storage.showMore": "Mostrar más",
   "storage.uploadFailedNamed": "Error al subir: {name}",
   "tenantSwitcher.choose": "Elegir unidad",
@@ -1834,10 +1913,16 @@
   "tenants.deletePurgeNeedsArchive": "Archive primero el inquilino; la eliminación definitiva es el segundo paso.",
   "tenants.deleteConfirmSlug": "Escriba {slug} para confirmar",
   "tenants.deleteArchived": "Inquilino archivado",
-  "tenants.deletePurged": "Inquilino eliminado definitivamente: {rows} registros, {files} archivos",
+  "tenants.deletePurged": "Inquilino eliminado definitivamente. Registros: {rows}, archivos: {files}",
   "tenants.deleteUsers": "Eliminar también las cuentas que quedan sin inquilino",
   "tenants.deleteUsersHint": "Se eliminan las cuentas sin otro inquilino ni otro rol. El propietario de la instancia, los administradores y usted se conservan.",
-  "tenants.deletedUsers": "{count} cuentas de usuario eliminadas",
+  "tenants.deletedUsers": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} cuenta de usuario eliminada",
+      "countPlural=*": "{count} cuentas de usuario eliminadas"
+    }
+  },
   "tenants.suspendTitle": "Suspender inquilino",
   "tenants.tenant": "Inquilino",
   "tenants.tenantLabel": "Inquilino: {name}",
@@ -1861,9 +1946,21 @@
   "tr.subtitle": "Gestiona el contenido multilingüe",
   "update.available": "Zveltio {latest} ya está disponible (actual: {current})",
   "update.releaseNotes": "Notas de la versión",
-  "users.bulkDeleteMsg": "¿Eliminar definitivamente {count} usuarios seleccionados? No se puede deshacer.",
+  "users.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "¿Eliminar definitivamente {count} usuario seleccionado? No se puede deshacer.",
+      "countPlural=*": "¿Eliminar definitivamente {count} usuarios seleccionados? No se puede deshacer."
+    }
+  },
   "users.bulkDeleteSome": "Se eliminaron {done} de {count}. {reason}",
-  "users.bulkDeleteTitle": "Eliminar {count} usuarios",
+  "users.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Eliminar {count} usuario",
+      "countPlural=*": "Eliminar {count} usuarios"
+    }
+  },
   "users.deleteMsg": "¿Eliminar al usuario {email}?",
   "users.deleteSelected": "Eliminar usuarios seleccionados",
   "users.editName": "Editar el nombre del usuario",
@@ -1940,7 +2037,13 @@
   "virtualCollections.browseData": "Explorar datos",
   "virtualCollections.collectionName": "Nombre de la colección *",
   "virtualCollections.connectDesc": "Conecta API externas y explora sus datos desde Studio.",
-  "virtualCollections.connectionOkRows": "Conectado: la fuente devolvió {count} filas",
+  "virtualCollections.connectionOkRows": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Conectado: la fuente devolvió {count} fila",
+      "countPlural=*": "Conectado: la fuente devolvió {count} filas"
+    }
+  },
   "virtualCollections.credentialKept": "Guardada. Déjala vacía para conservarla. Escríbela de nuevo para probar la fuente o cambiar de servidor.",
   "virtualCollections.deleteMsg": "¿Eliminar «{name}»? Sus registros permanecen en la fuente.",
   "virtualCollections.deleteTitle": "Eliminar colección virtual",
@@ -2062,7 +2165,13 @@
   "settings.theme.import": "Importar un tema de daisyUI",
   "settings.theme.importHint": "Pega un tema del generador de temas de daisyUI o una regla [data-theme].",
   "settings.theme.importButton": "Importar",
-  "settings.theme.imported": "{count} valores importados",
+  "settings.theme.imported": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} valor importado",
+      "countPlural=*": "{count} valores importados"
+    }
+  },
   "settings.theme.importNothing": "Nada que importar: no se encontraron valores de tema de daisyUI",
   "settings.theme.preview": "Vista previa",
   "settings.theme.sample": "Ejemplo",
@@ -2077,7 +2186,13 @@
   "settings.theme.generate": "Crear paletas",
   "settings.theme.darkHint": "Se usa cuando el dispositivo está en modo oscuro o cuando Base es Oscuro. Un color definido en una sola paleta queda en manos de daisyUI.",
   "settings.theme.contrastPair": "{foreground} sobre {background}: {ratio}:1 (requiere {min}:1)",
-  "settings.theme.contrastLow": "{count} colores de texto no se leen sobre su fondo (WCAG AA exige {min}:1). Corríjalos para guardar.",
+  "settings.theme.contrastLow": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} color de texto no se lee sobre su fondo (WCAG AA exige {min}:1). Corríjalo para guardar.",
+      "countPlural=*": "{count} colores de texto no se leen sobre su fondo (WCAG AA exige {min}:1). Corríjalos para guardar."
+    }
+  },
   "settings.theme.undo": "Deshacer",
   "cli.title": "Confirmar una solicitud de la CLI",
   "cli.subtitle": "Un terminal pide actuar en tu nombre.",
@@ -2425,7 +2540,13 @@
   "totp.disabled": "Aplicación de autenticación desactivada",
   "totp.backupTitle": "Códigos de respaldo",
   "totp.backupIntro": "Guarda ahora estos códigos de respaldo. Cada uno sirve una vez si pierdes tu dispositivo. No se vuelven a mostrar.",
-  "settings.theme.savedWarnings": "Tema guardado. {count} colores de texto quedan por debajo del contraste recomendado: {pairs}",
+  "settings.theme.savedWarnings": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Tema guardado. {count} color de texto queda por debajo del contraste recomendado: {pairs}",
+      "countPlural=*": "Tema guardado. {count} colores de texto quedan por debajo del contraste recomendado: {pairs}"
+    }
+  },
   "settings.theme.readyName.ocean": "Océano",
   "settings.theme.readyName.forest": "Bosque",
   "settings.theme.readyName.sunset": "Atardecer",

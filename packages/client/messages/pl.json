@@ -282,6 +282,14 @@
   "common.selectCollection": "— Wybierz kolekcję —",
   "common.selectPlaceholder": "— wybierz —",
   "common.selected": "zaznaczono",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Zaznaczono: {count}",
+      "countPlural=few": "Zaznaczono: {count}",
+      "countPlural=*": "Zaznaczono: {count}"
+    }
+  },
   "common.send": "Wyślij",
   "common.somethingWrong": "Coś poszło nie tak",
   "common.status.approved": "Zatwierdzono",
@@ -305,7 +313,14 @@
   "common.view": "Wyświetl",
   "common.viewAll": "Zobacz wszystko",
   "common.yes": "Tak",
-  "dash.across_collections": "w {count} kolekcjach",
+  "dash.across_collections": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "w {count} kolekcji",
+      "countPlural=few": "w {count} kolekcjach",
+      "countPlural=*": "w {count} kolekcjach"
+    }
+  },
   "dash.activity_today": "Aktywność dzisiaj",
   "dash.always_on": "zawsze widoczne",
   "dash.good_afternoon": "Dzień dobry, {name}",
@@ -381,7 +396,14 @@
   "data.saved": "Zapisano",
   "data.search": "Szukaj",
   "data.tags_hint": "Oddziel je przecinkami.",
-  "data.vector_hint": "Liczby oddzielone przecinkami, razem {size}.",
+  "data.vector_hint": {
+    "declarations": ["local sizePlural = size: plural"],
+    "match": {
+      "sizePlural=one": "{size} liczba.",
+      "sizePlural=few": "{size} liczby oddzielone przecinkami.",
+      "sizePlural=*": "{size} liczb oddzielonych przecinkami."
+    }
+  },
   "data.yes": "Tak",
   "error.back_home": "Przejdź do strony startowej",
   "error.maintenance": "Trwa konserwacja",

@@ -1107,6 +1107,25 @@ whose translations live in the host renders correctly only on a host that alread
 knows about it. That is not a property an installable extension can have, and it
 is fatal for a third-party one.
 
+#### A text that counts
+
+"{count} files" is wrong for one file, and Romanian says "5 fișiere" but "20 de fișiere". Write
+a form for each kind of number a language has:
+
+```json
+"quotes.selected": {
+  "declarations": ["local countPlural = count: plural"],
+  "match": {
+    "countPlural=one": "{count} quote selected",
+    "countPlural=*": "{count} quotes selected"
+  }
+}
+```
+
+Romanian and Polish also need `countPlural=few`. This works for the texts a page of yours
+calls with a number. A label in a view is one text, so keep it free of numbers. The engine sends
+such labels to front ends other than Studio, and leaves out the texts with forms.
+
 #### Your catalogue is yours, and it travels
 
 Declare the namespaces you own in `manifest.i18nPrefixes`:

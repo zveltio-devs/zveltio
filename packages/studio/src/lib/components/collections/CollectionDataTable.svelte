@@ -432,7 +432,7 @@ let confirmState = $state<{
   <span class="text-xs text-base-content/65 whitespace-nowrap">
     {#if !loading}
       {m['data.totalCount']({ count: pagination.total ?? 0 })}
-      {#if selectedIds.size > 0}· <span class="text-primary font-medium">{selectedIds.size} {m['common.selected']()}</span>{/if}
+      {#if selectedIds.size > 0}· <span class="text-primary font-medium">{m['common.selectedCount']({ count: selectedIds.size })}</span>{/if}
     {/if}
   </span>
   {#if selectedIds.size > 0}

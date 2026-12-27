@@ -282,6 +282,13 @@
   "common.selectCollection": "— Elegir colección —",
   "common.selectPlaceholder": "— seleccionar —",
   "common.selected": "seleccionados",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} seleccionado",
+      "countPlural=*": "{count} seleccionados"
+    }
+  },
   "common.send": "Enviar",
   "common.somethingWrong": "Algo ha salido mal",
   "common.status.approved": "Aprobado",
@@ -305,7 +312,13 @@
   "common.view": "Ver",
   "common.viewAll": "Ver todo",
   "common.yes": "Sí",
-  "dash.across_collections": "en {count} colecciones",
+  "dash.across_collections": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "en {count} colección",
+      "countPlural=*": "en {count} colecciones"
+    }
+  },
   "dash.activity_today": "Actividad de hoy",
   "dash.always_on": "siempre visible",
   "dash.good_afternoon": "Buenas tardes, {name}",
@@ -381,7 +394,13 @@
   "data.saved": "Guardado",
   "data.search": "Buscar",
   "data.tags_hint": "Sepáralas con comas.",
-  "data.vector_hint": "{size} números, separados por comas.",
+  "data.vector_hint": {
+    "declarations": ["local sizePlural = size: plural"],
+    "match": {
+      "sizePlural=one": "{size} número.",
+      "sizePlural=*": "{size} números, separados por comas."
+    }
+  },
   "data.yes": "Sí",
   "error.back_home": "Ir a la página de inicio",
   "error.maintenance": "En mantenimiento",

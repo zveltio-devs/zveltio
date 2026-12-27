@@ -781,7 +781,7 @@ function edgeColor(type: string): string {
       <Database size={16} /> {m['erd.title']()}
     </h1>
     <span class="text-xs text-base-content/65">
-      {m['erd.counts']({ collections: visible.length, relations: edges.length })}
+      {m['erd.collectionCount']({ count: visible.length })} · {m['erd.relationCount']({ count: edges.length })}
     </span>
 
     <div class="grow"></div>

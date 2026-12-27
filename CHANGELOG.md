@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: a text that counts agrees with its number, in every language.** "1 rule(s)" is now "1 rule", and Romanian says
+"20 de fișiere". The Studio's and the App's counted texts have each language's own forms, picked by the browser's rules, and
+a check in CI holds them to it. Extensions can write theirs the same way (developer guide, section 10.5).
+
 **Added: `testHost`, one host for testing an extension's actions and jobs** (`@zveltio/sdk/testing`). It keeps records in memory
 and answers from the extension's own manifest and collections: what it may reach, its input schema, defaults, pages of 20, and a
 throw that undoes the writes. Its answers are compared with the data API's in the engine's tests.

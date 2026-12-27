@@ -282,6 +282,13 @@
   "common.selectCollection": "— Válassz gyűjteményt —",
   "common.selectPlaceholder": "— válasszon —",
   "common.selected": "kiválasztva",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} kijelölve",
+      "countPlural=*": "{count} kijelölve"
+    }
+  },
   "common.send": "Küldés",
   "common.somethingWrong": "Valami hiba történt",
   "common.status.approved": "Jóváhagyva",
@@ -305,7 +312,13 @@
   "common.view": "Megtekintés",
   "common.viewAll": "Összes megtekintése",
   "common.yes": "Igen",
-  "dash.across_collections": "{count} gyűjteményben",
+  "dash.across_collections": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} gyűjteményben",
+      "countPlural=*": "{count} gyűjteményben"
+    }
+  },
   "dash.activity_today": "Mai aktivitás",
   "dash.always_on": "mindig látható",
   "dash.good_afternoon": "Jó napot, {name}",
@@ -381,7 +394,13 @@
   "data.saved": "Mentve",
   "data.search": "Keresés",
   "data.tags_hint": "Vesszővel válaszd el őket.",
-  "data.vector_hint": "{size} szám, vesszővel elválasztva.",
+  "data.vector_hint": {
+    "declarations": ["local sizePlural = size: plural"],
+    "match": {
+      "sizePlural=one": "{size} szám.",
+      "sizePlural=*": "{size} szám, vesszővel elválasztva."
+    }
+  },
   "data.yes": "Igen",
   "error.back_home": "Ugrás a kezdőlapra",
   "error.maintenance": "Karbantartás alatt",

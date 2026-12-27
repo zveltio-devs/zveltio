@@ -281,7 +281,14 @@
   "common.search": "Rechercher…",
   "common.selectCollection": "— Choisir une collection —",
   "common.selectPlaceholder": "— sélectionner —",
-  "common.selected": "sélectionné(s)",
+  "common.selected": "sélectionnés",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} sélectionné",
+      "countPlural=*": "{count} sélectionnés"
+    }
+  },
   "common.send": "Envoyer",
   "common.somethingWrong": "Une erreur est survenue",
   "common.status.approved": "Approuvé",
@@ -305,7 +312,13 @@
   "common.view": "Afficher",
   "common.viewAll": "Tout voir",
   "common.yes": "Oui",
-  "dash.across_collections": "dans {count} collections",
+  "dash.across_collections": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "dans {count} collection",
+      "countPlural=*": "dans {count} collections"
+    }
+  },
   "dash.activity_today": "Activité aujourd'hui",
   "dash.always_on": "toujours affiché",
   "dash.good_afternoon": "Bon après-midi, {name}",
@@ -381,7 +394,13 @@
   "data.saved": "Enregistré",
   "data.search": "Rechercher",
   "data.tags_hint": "Séparez-les par des virgules.",
-  "data.vector_hint": "{size} nombres, séparés par des virgules.",
+  "data.vector_hint": {
+    "declarations": ["local sizePlural = size: plural"],
+    "match": {
+      "sizePlural=one": "{size} nombre.",
+      "sizePlural=*": "{size} nombres, séparés par des virgules."
+    }
+  },
   "data.yes": "Oui",
   "error.back_home": "Aller à la page d'accueil",
   "error.maintenance": "En maintenance",

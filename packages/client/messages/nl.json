@@ -282,6 +282,13 @@
   "common.selectCollection": "— Kies collectie —",
   "common.selectPlaceholder": "— selecteren —",
   "common.selected": "geselecteerd",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} geselecteerd",
+      "countPlural=*": "{count} geselecteerd"
+    }
+  },
   "common.send": "Verzenden",
   "common.somethingWrong": "Er is iets misgegaan",
   "common.status.approved": "Goedgekeurd",
@@ -305,7 +312,13 @@
   "common.view": "Bekijken",
   "common.viewAll": "Alles bekijken",
   "common.yes": "Ja",
-  "dash.across_collections": "in {count} collecties",
+  "dash.across_collections": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "in {count} collectie",
+      "countPlural=*": "in {count} collecties"
+    }
+  },
   "dash.activity_today": "Activiteit vandaag",
   "dash.always_on": "altijd aan",
   "dash.good_afternoon": "Goedemiddag, {name}",
@@ -381,7 +394,13 @@
   "data.saved": "Opgeslagen",
   "data.search": "Zoeken",
   "data.tags_hint": "Scheid ze met komma’s.",
-  "data.vector_hint": "{size} getallen, met komma's ertussen.",
+  "data.vector_hint": {
+    "declarations": ["local sizePlural = size: plural"],
+    "match": {
+      "sizePlural=one": "{size} getal.",
+      "sizePlural=*": "{size} getallen, met komma's ertussen."
+    }
+  },
   "data.yes": "Ja",
   "error.back_home": "Naar de startpagina",
   "error.maintenance": "In onderhoud",

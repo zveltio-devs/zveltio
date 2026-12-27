@@ -282,6 +282,13 @@
   "common.selectCollection": "— Select collection —",
   "common.selectPlaceholder": "— select —",
   "common.selected": "selected",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} selected",
+      "countPlural=*": "{count} selected"
+    }
+  },
   "common.send": "Send",
   "common.somethingWrong": "Something went wrong",
   "common.status.approved": "Approved",
@@ -305,7 +312,13 @@
   "common.view": "View",
   "common.viewAll": "View all",
   "common.yes": "Yes",
-  "dash.across_collections": "across {count} collections",
+  "dash.across_collections": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "across {count} collection",
+      "countPlural=*": "across {count} collections"
+    }
+  },
   "dash.activity_today": "Activity today",
   "dash.always_on": "always on",
   "dash.good_afternoon": "Good afternoon, {name}",
@@ -381,7 +394,13 @@
   "data.saved": "Saved",
   "data.search": "Search",
   "data.tags_hint": "Separate them with commas.",
-  "data.vector_hint": "{size} numbers, with commas between them.",
+  "data.vector_hint": {
+    "declarations": ["local sizePlural = size: plural"],
+    "match": {
+      "sizePlural=one": "{size} number.",
+      "sizePlural=*": "{size} numbers, with commas between them."
+    }
+  },
   "data.yes": "Yes",
   "error.back_home": "Go to the start page",
   "error.maintenance": "Under maintenance",

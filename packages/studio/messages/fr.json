@@ -436,14 +436,32 @@
   "colPerms.permDeleted": "Permission supprimée",
   "colPerms.permUpdated": "Permission mise à jour",
   "colPerms.read": "Lecture",
-  "colPerms.ruleCount": "{count} règle(s)",
+  "colPerms.ruleCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} règle",
+      "countPlural=*": "{count} règles"
+    }
+  },
   "colPerms.selectPh": "Sélectionner…",
   "colPerms.subtitle": "Contrôlez quelles colonnes chaque rôle peut lire ou écrire, par collection.",
   "colPerms.title": "Permissions de colonnes",
   "colPerms.write": "Écriture",
   "collections.blank": "Vierge",
-  "collections.bulkDeleteMsg": "Supprimer définitivement {count} collections et toutes leurs données ? Action irréversible.",
-  "collections.bulkDeleteTitle": "Supprimer {count} collections",
+  "collections.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Supprimer définitivement {count} collection et toutes ses données ? Action irréversible.",
+      "countPlural=*": "Supprimer définitivement {count} collections et toutes leurs données ? Action irréversible."
+    }
+  },
+  "collections.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Supprimer {count} collection",
+      "countPlural=*": "Supprimer {count} collections"
+    }
+  },
   "collections.create": "Créer la collection",
   "collections.createFailed": "Impossible de créer la collection",
   "collections.deleteCollection": "Supprimer la collection",
@@ -451,7 +469,13 @@
   "collections.deleteItem": "Supprimer {name}",
   "collections.deleteMsg": "Supprimer la collection « {name} » ? Cette action est irréversible.",
   "collections.deleteSelected": "Supprimer les collections sélectionnées",
-  "collections.dropped": "{count} collections supprimées.",
+  "collections.dropped": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} collection supprimée.",
+      "countPlural=*": "{count} collections supprimées."
+    }
+  },
   "collections.droppedPartial": "{ok}/{total} supprimées — {failed} en échec.",
   "collections.enumPlaceholder": "actif, en attente, archivé (séparés par virgule ou saut de ligne)",
   "collections.err.exists": "Une collection nommée « {name} » existe déjà",
@@ -645,7 +669,14 @@
   "common.search": "Rechercher…",
   "common.selectCollection": "— Choisir une collection —",
   "common.selectPlaceholder": "— sélectionner —",
-  "common.selected": "sélectionné(s)",
+  "common.selected": "sélectionnés",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} sélectionné",
+      "countPlural=*": "{count} sélectionnés"
+    }
+  },
   "common.send": "Envoyer",
   "common.somethingWrong": "Une erreur est survenue",
   "common.status.approved": "Approuvé",
@@ -1499,7 +1530,13 @@
   "dashboard.step.permissionsHint": "Limitez chaque collection par rôle avant la mise en production.",
   "dashboard.step.webhook": "Configurer un webhook",
   "dashboard.step.webhookHint": "Prévenez d'autres services quand les données changent.",
-  "dashboard.stepsLeft": "{count} restantes",
+  "dashboard.stepsLeft": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} restante",
+      "countPlural=*": "{count} restantes"
+    }
+  },
   "dashboard.summary": "Collections : {collections} · Enregistrements : {records}",
   "dashboard.systemStatus": "État du système",
   "dashboard.totalRecords": "Total des enregistrements",
@@ -1509,7 +1546,13 @@
   "data.createFirst": "Créez le premier enregistrement de cette collection",
   "data.deleteRecord": "Supprimer l’enregistrement",
   "data.deleteSelected": "Supprimer {count}",
-  "data.deleteSelected.message": "Supprimer {count} enregistrement(s) ? Cette action est irréversible.",
+  "data.deleteSelected.message": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Supprimer {count} enregistrement ? Cette action est irréversible.",
+      "countPlural=*": "Supprimer {count} enregistrements ? Cette action est irréversible."
+    }
+  },
   "data.deleteSelected.title": "Supprimer les enregistrements sélectionnés",
   "data.editRecord": "Modifier l’enregistrement",
   "data.export.btn.csv": "CSV",
@@ -1796,7 +1839,13 @@
   "erd.backAria": "Retour à la liste des collections",
   "erd.beingCreated": "La collection « {name} » est en cours de création.",
   "erd.cardTitle": "Glissez pour déplacer · cliquez pour ouvrir",
-  "erd.counts": "{collections} collection(s) · {relations} relation(s)",
+  "erd.collectionCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} collection",
+      "countPlural=*": "{count} collections"
+    }
+  },
   "erd.createFailed": "Échec de la création",
   "erd.createFirst": "Créez votre première collection",
   "erd.creating": "Création…",
@@ -1830,6 +1879,13 @@
   "erd.newCollection": "Nouvelle collection",
   "erd.noCollections": "Pas encore de collections.",
   "erd.pngFailed": "Échec de l'encodage PNG",
+  "erd.relationCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} relation",
+      "countPlural=*": "{count} relations"
+    }
+  },
   "erd.relationSuffix": "{type} (relation)",
   "erd.relationTypes": "Types de relations :",
   "erd.reload": "Recharger le schéma",
@@ -2256,7 +2312,13 @@
   "flowEdit.saveFirst": "Enregistrez d’abord les modifications",
   "flowEdit.stepAria": "Étape {position} : {name}. Alt+Flèche haut ou Alt+Flèche bas pour réordonner.",
   "flowEdit.stepConfig": "Configuration de l'étape",
-  "flowEdit.stepCount": "{count} étape(s)",
+  "flowEdit.stepCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} étape",
+      "countPlural=*": "{count} étapes"
+    }
+  },
   "flowEdit.stepName": "Nom de l'étape",
   "flowEdit.steps": "Étapes",
   "flowEdit.trigger": "Déclencheur",
@@ -2969,8 +3031,8 @@
   "mkt.activeRefresh": "{name} est active. Actualisez pour voir ses pages.",
   "mkt.alwaysOn": "Toujours actif",
   "mkt.approvalFailed": "Échec de l'approbation : {error}",
-  "mkt.approved": "{caps} approuvé(s) pour {name} : appliqué immédiatement.",
-  "mkt.approvedNotLoaded": "{caps} approuvé(s) pour {name}, mais l'extension ne s'est pas rechargée : {error}",
+  "mkt.approved": "Vous avez approuvé {caps} pour {name} : appliqué immédiatement.",
+  "mkt.approvedNotLoaded": "Vous avez approuvé {caps} pour {name}, mais l'extension ne s'est pas rechargée : {error}",
   "mkt.asksFor1": "Cette version demande",
   "mkt.asksFor2": "que vous n'avez pas approuvées. Elle fonctionne sans elles.",
   "mkt.available": "Disponible",
@@ -3122,7 +3184,13 @@
   "notif.clearReadMsg": "Supprimer toutes les notifications lues ({count}) ? Cette action est irréversible.",
   "notif.empty": "Pas encore de notifications.",
   "notif.markAllRead": "Tout marquer comme lu",
-  "notif.unreadCount": "{count} notification(s) non lue(s)",
+  "notif.unreadCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} notification non lue",
+      "countPlural=*": "{count} notifications non lues"
+    }
+  },
   "notif.unreadOnly": "Non lues uniquement",
   "onboarding.apiKey": "Clé API",
   "onboarding.apiKeyWord": "Clé API",
@@ -4384,7 +4452,13 @@
   "settings.tenantTimezoneHint": "Vide = celui de l'instance. Appliqué : {zone}",
   "settings.theme.border": "Épaisseur de bordure",
   "settings.theme.colors": "Couleurs",
-  "settings.theme.contrastLow": "{count} couleurs de texte ne se lisent pas sur leur fond (WCAG AA exige {min}:1). Corrigez-les pour enregistrer.",
+  "settings.theme.contrastLow": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} couleur de texte ne se lit pas sur son fond (WCAG AA exige {min}:1). Corrigez-la pour enregistrer.",
+      "countPlural=*": "{count} couleurs de texte ne se lisent pas sur leur fond (WCAG AA exige {min}:1). Corrigez-les pour enregistrer."
+    }
+  },
   "settings.theme.contrastPair": "{foreground} sur {background} : {ratio}:1 (requis {min}:1)",
   "settings.theme.darkHint": "Utilisée quand l'appareil est en mode sombre, ou quand Base vaut Sombre. Une couleur définie dans une seule palette est laissée à daisyUI.",
   "settings.theme.default": "Par défaut daisyUI",
@@ -4405,7 +4479,13 @@
   "settings.theme.importButton": "Importer",
   "settings.theme.importHint": "Collez un thème du générateur daisyUI ou une règle [data-theme].",
   "settings.theme.importNothing": "Rien à importer : aucune valeur de thème daisyUI trouvée",
-  "settings.theme.imported": "{count} valeurs importées",
+  "settings.theme.imported": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} valeur importée",
+      "countPlural=*": "{count} valeurs importées"
+    }
+  },
   "settings.theme.picker": "sélecteur",
   "settings.theme.preview": "Aperçu",
   "settings.theme.radiusBox": "Rayon : cartes",
@@ -4424,7 +4504,13 @@
   "settings.theme.reset": "Revenir aux valeurs daisyUI",
   "settings.theme.sample": "Exemple",
   "settings.theme.save": "Enregistrer le thème",
-  "settings.theme.savedWarnings": "Thème enregistré. {count} couleurs de texte sont sous le contraste conseillé : {pairs}",
+  "settings.theme.savedWarnings": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Thème enregistré. {count} couleur de texte est sous le contraste conseillé : {pairs}",
+      "countPlural=*": "Thème enregistré. {count} couleurs de texte sont sous le contraste conseillé : {pairs}"
+    }
+  },
   "settings.theme.scheme": "Base",
   "settings.theme.schemeDark": "Sombre",
   "settings.theme.schemeDevice": "Comme l'appareil",
@@ -4591,8 +4677,20 @@
   "stor.switchDriverTitle": "Changer de pilote de stockage",
   "stor.testing": "Test en cours…",
   "stor.title": "Stockage",
-  "storage.bulkDeleteFailed": "{count} fichiers n'ont pas pu être supprimés",
-  "storage.bulkDeleteMsg": "Supprimer {count} fichiers ? Cette action est irréversible.",
+  "storage.bulkDeleteFailed": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} fichier n'a pas pu être supprimé",
+      "countPlural=*": "{count} fichiers n'ont pas pu être supprimés"
+    }
+  },
+  "storage.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Supprimer {count} fichier ? Cette action est irréversible.",
+      "countPlural=*": "Supprimer {count} fichiers ? Cette action est irréversible."
+    }
+  },
   "storage.bulkDeleteTitle": "Supprimer les fichiers sélectionnés",
   "storage.chooseStored": "Choisir un fichier existant",
   "storage.cloud.applyRetention": "Appliquer maintenant les règles actives",
@@ -4657,7 +4755,6 @@
   "storage.seenByAll": "Visible par toute l'organisation",
   "storage.seenByAnyone": "Visible par quiconque a l'adresse",
   "storage.seenByOwner": "Visible par son propriétaire seul",
-  "storage.selectedCount": "{count} sélectionnés",
   "storage.showMore": "Afficher plus",
   "storage.topLevel": "Tous les dossiers",
   "storage.uploadFailedNamed": "Échec de l'envoi : {name}",
@@ -4725,11 +4822,17 @@
   "tenants.deletePurge": "Supprimer définitivement",
   "tenants.deletePurgeHint": "Supprime tous les enregistrements, fichiers et schémas de ce locataire. Irréversible — faites d’abord une sauvegarde.",
   "tenants.deletePurgeNeedsArchive": "Archivez d’abord le locataire ; la suppression définitive est la deuxième étape.",
-  "tenants.deletePurged": "Locataire supprimé définitivement : {rows} enregistrements, {files} fichiers",
+  "tenants.deletePurged": "Locataire supprimé définitivement. Enregistrements : {rows}, fichiers : {files}",
   "tenants.deleteTitle": "Supprimer le locataire « {name} »",
   "tenants.deleteUsers": "Supprimer aussi les comptes laissés sans locataire",
   "tenants.deleteUsersHint": "Les comptes sans autre locataire ni autre rôle sont supprimés. Le propriétaire de l’instance, les administrateurs et vous êtes conservés.",
-  "tenants.deletedUsers": "{count} comptes utilisateur supprimés",
+  "tenants.deletedUsers": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} compte utilisateur supprimé",
+      "countPlural=*": "{count} comptes utilisateur supprimés"
+    }
+  },
   "tenants.emptyDesc": "Les locataires isolent les environnements — idéal pour le SaaS où les clients partagent le moteur mais pas leurs données.",
   "tenants.emptyTitle": "Créez votre premier locataire",
   "tenants.envHint": "ex. staging",
@@ -4834,9 +4937,21 @@
   "users.blockedBy": "par {source}",
   "users.blockedUntil": "jusqu'au {date}",
   "users.bulkDeleteDone": "Utilisateurs supprimés : {count}",
-  "users.bulkDeleteMsg": "Supprimer définitivement {count} utilisateurs sélectionnés ? Action irréversible.",
+  "users.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Supprimer définitivement {count} utilisateur sélectionné ? Action irréversible.",
+      "countPlural=*": "Supprimer définitivement {count} utilisateurs sélectionnés ? Action irréversible."
+    }
+  },
   "users.bulkDeleteSome": "{done} sur {count} supprimés. {reason}",
-  "users.bulkDeleteTitle": "Supprimer {count} utilisateurs",
+  "users.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Supprimer {count} utilisateur",
+      "countPlural=*": "Supprimer {count} utilisateurs"
+    }
+  },
   "users.deleteMsg": "Supprimer l'utilisateur {email} ?",
   "users.deleteSelected": "Supprimer les utilisateurs sélectionnés",
   "users.editName": "Modifier le nom de l'utilisateur",
@@ -4917,7 +5032,13 @@
   "virtualCollections.browseData": "Parcourir les données",
   "virtualCollections.collectionName": "Nom de la collection *",
   "virtualCollections.connectDesc": "Connectez des API externes et parcourez leurs données depuis le Studio.",
-  "virtualCollections.connectionOkRows": "Connecté — la source a renvoyé {count} lignes",
+  "virtualCollections.connectionOkRows": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Connecté — la source a renvoyé {count} ligne",
+      "countPlural=*": "Connecté — la source a renvoyé {count} lignes"
+    }
+  },
   "virtualCollections.credentialKept": "Enregistrée. Laissez vide pour la conserver. Saisissez-la de nouveau pour tester la source ou changer de serveur.",
   "virtualCollections.deleteMsg": "Supprimer « {name} » ? Ses enregistrements restent à la source.",
   "virtualCollections.deleteTitle": "Supprimer la collection virtuelle",

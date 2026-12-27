@@ -24,6 +24,30 @@ Then: `bun run i18n:compile` (runs merge automatically).
 overwrites it. The tell is the key count dropping after a compile. Edit
 `messages/core/` or the extension's own catalogue instead.
 
+## A text that counts
+
+Write a form for each kind of number the language has, and `Intl.PluralRules` picks one:
+
+```json
+"storage.files": {
+  "declarations": ["local countPlural = count: plural"],
+  "match": {
+    "countPlural=one": "{count} fișier",
+    "countPlural=few": "{count} fișiere",
+    "countPlural=*": "{count} de fișiere"
+  }
+}
+```
+
+The page calls it like any other: `m['storage.files']({ count: files.length })`, with the
+number itself and not a formatted text. The forms: `one` and `*` in English, French, German,
+Spanish, Italian, Dutch and Hungarian; `one`, `few` and `*` in Romanian and Polish. All nine
+languages need them, also where two read the same.
+
+Never write "file(s)", and never put a number next to a separate word in the markup. Where a
+sentence counts two things, use two messages, or a wording in which no word agrees with the
+number ("Records: {rows}, files: {files}").
+
 ## New extension
 
 1. Add `studio/messages/en.json` plus the other eight locales.
@@ -43,6 +67,7 @@ Full rules, including what `zveltio extension validate` enforces:
 | Check | Runs | Catches |
 |-------|------|---------|
 | `scripts/check-i18n-core.ts` | CI (zveltio) | Hardcoded text on translated core pages, **and any `m['key']` that resolves nowhere** — an unknown key is `undefined`, so calling it throws and blanks the page. |
+| `check:messages` | CI (zveltio) | A counted text without all the forms of its language, or with "(s)". |
 | `zveltio extension validate` | CI (zveltio-extensions) | SDUI schema strings that are not real keys, plus hardcoded schema text (warning). |
 | `check:shared-keys` | CI (zveltio) | The SDK's generated copy of `common.*` + `ext.*` drifting from this catalogue. |
 
