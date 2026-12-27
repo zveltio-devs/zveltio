@@ -18,6 +18,8 @@ All notable changes to Zveltio will be documented in this file.
 - A collection that does not exist says so. The menu shows the page in use. The App's home lists the collections when no
   extension draws figures there.
 
+**Fixed: a new e-mail without a default account is written from the account added first**, not last (`communications/mail` 5.0.1).
+
 **Added: the App opens without a connection** and shows the records it showed last. Signing out leaves none of them in the
 browser. See "The App without a connection" in `docs/engine/offline-sync.md`.
 
