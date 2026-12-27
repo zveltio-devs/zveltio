@@ -4,6 +4,11 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: `ecommerce/store` 4.3.0 reads a returned parcel as returned.** One that came back, or was not delivered, could be taken for
+delivered, and its cash-on-delivery order for paid. The order is now paid only on Sameday's own flag or FAN Courier's own code; for
+Cargus, or money in cash, a person presses **The money came**. After an AWB whose answer was lost, another courier is not asked for a
+second one, and Stripe is asked about its payments however many NETOPIA payments are open.
+
 ## [3.0.0-beta.154] - 2026-12-27
 
 **Fixed: what the App keeps in the browser belongs to one person.** The records it keeps for when there is no connection, and the

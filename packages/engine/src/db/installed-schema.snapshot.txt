@@ -5525,6 +5525,7 @@ table zvd_ec_parcels
   col state                          text NOT NULL DEFAULT 'making'::text
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col tries                          bigint NOT NULL DEFAULT 1
+  col unsure                         boolean NOT NULL DEFAULT false
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
   col weight                         numeric NOT NULL
@@ -14941,6 +14942,7 @@ table zvv_ec_parcels
   col state                          text
   col tenant_id                      uuid
   col tries                          bigint
+  col unsure                         boolean
   col updated_at                     timestamp with time zone
   col updated_by                     text
   col weight                         numeric
