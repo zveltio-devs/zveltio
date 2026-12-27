@@ -63,7 +63,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 # ── Banner ────────────────────────────────────────────────────
-clear
+# Fails without a TERM (cloud-init, `ssh host command`), and `set -e` then ended the install here.
+clear 2>/dev/null || true
 echo -e "${BOLD}"
 cat << 'BANNER'
   ╔═══════════════════════════════════════╗
