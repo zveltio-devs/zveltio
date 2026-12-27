@@ -327,10 +327,10 @@
       "displayName": "Invoicing",
       "description": "Recurring invoices, payment tracking and overdue management",
       "category": "finance",
-      "version": "3.4.0",
+      "version": "3.5.0",
       "author": "Zveltio",
       "tags": ["invoicing", "payments", "billing"],
-      "permissions": ["documents", "data:write", "files", "data:system"]
+      "permissions": ["documents", "data:write", "files", "data:system", "mail:send"]
     },
     {
       "name": "finance/quotes",

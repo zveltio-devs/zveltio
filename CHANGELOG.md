@@ -31,6 +31,12 @@ such as "firmă" and "tenant" in Romanian or four words for a passkey in Hungari
 "20 de fișiere". The Studio's and the App's counted texts have each language's own forms, picked by the browser's rules, and
 a check in CI holds them to it. Extensions can write theirs the same way (developer guide, section 10.5).
 
+**`finance/invoicing` 3.5.0: an invoice the clock issues can be e-mailed to its client, with the PDF.** A recurring invoice's
+"Next invoice" takes a new choice, "Issue and e-mail it"; it is off unless chosen. The message goes through the engine's own
+mail server and an answer goes to the firm's address. The invoice shows whether the e-mail went, when, and why not, and one
+that did not go is sent again from its page. The update asks an administrator to approve `mail:send`. Fixed too: a printed document
+listed its lines last to first.
+
 **Added: `testHost`, one host for testing an extension's actions and jobs** (`@zveltio/sdk/testing`). It keeps records in memory
 and answers from the extension's own manifest and collections: what it may reach, its input schema, defaults, pages of 20, and a
 throw that undoes the writes. Its answers are compared with the data API's in the engine's tests.

@@ -114,7 +114,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `finance/invoicing` | Invoicing | 3.4.0 | preview | Recurring invoices, payment tracking and overdue management |
+| `finance/invoicing` | Invoicing | 3.5.0 | preview | Recurring invoices, payment tracking and overdue management |
 | `finance/accounting` | Accounting | 3.3.0 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet |
 | `finance/banking` | Banking Sync | 2.7.0 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 2.7.0 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |
