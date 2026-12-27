@@ -1153,7 +1153,7 @@ const shellTabs = $derived(
           {#snippet table()}
             {#if active.selectable && active.bulkActions && selectedIds.size > 0}
               <div class="flex flex-wrap items-center gap-2 mb-2 px-1">
-                <span class="text-sm opacity-70">{selectedIds.size} {t('common.selected')}</span>
+                <span class="text-sm opacity-70">{m['common.selectedCount']({ count: selectedIds.size })}</span>
                 {#each active.bulkActions as a}
                   <button type="button"
                     class="btn btn-sm {a.variant ?? 'btn-outline'}"
@@ -1290,7 +1290,7 @@ const shellTabs = $derived(
     {#snippet table()}
       {#if active.selectable && active.bulkActions && selectedIds.size > 0}
         <div class="flex flex-wrap items-center gap-2 mb-2 px-1">
-          <span class="text-sm opacity-70">{selectedIds.size} {t('common.selected')}</span>
+          <span class="text-sm opacity-70">{m['common.selectedCount']({ count: selectedIds.size })}</span>
           {#each active.bulkActions as a}
             <button type="button"
               class="btn btn-sm {a.variant ?? 'btn-outline'}"

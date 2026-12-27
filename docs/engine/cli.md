@@ -465,6 +465,35 @@ it to those functions. The commands run as the `zveltio login` session of a tena
 
 ---
 
+### `zveltio translate`
+
+Drafts the texts a language does not have yet, for a folder of `<locale>.json` files such as an extension's
+`studio/messages`. It writes only texts that are missing: one that a person wrote or corrected is never touched.
+
+```bash
+zveltio translate studio/messages                               # what is missing, per language
+zveltio translate studio/messages --with "<command>"            # ask a command, 60 texts at a time
+zveltio translate studio/messages --locale pt --with "<command>"  # start a language
+zveltio translate studio/messages --json > ask.json             # or print the requests...
+zveltio translate studio/messages --from answers.json           # ...and take the answers
+zveltio translate studio/messages --read --locale ro            # you read the Romanian drafts
+```
+
+`<command>` is any program that reads the request on its input and answers with a JSON object: the command line of an
+assistant, of a model on your machine, or a script of yours. The texts go wherever that command sends them; Zveltio itself
+sends nothing.
+
+The request carries a glossary, so one thing has one word. Zveltio's covers its own eight languages besides English;
+`--glossary <dir>` adds yours, as `<dir>/<locale>.json`:
+
+```json
+{ "tenant": { "use": "firmă", "never": ["tenan[tț]"] } }
+```
+
+An answer that loses a `{placeholder}`, lacks a form the language needs for a number, or uses a word from `never` is not
+written; the command says so and ends with code 1. `drafts/<locale>.json` lists what was drafted and nobody has read: a
+text leaves the list when somebody changes it, or with `--read`.
+
 ### `zveltio login` / `zveltio logout`
 
 Sign the CLI in to an engine as your user. The marketplace commands below need it.

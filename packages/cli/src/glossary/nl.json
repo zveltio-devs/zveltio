@@ -1,0 +1,84 @@
+{
+  "collection": {
+    "use": "collectie"
+  },
+  "record": {
+    "use": "record"
+  },
+  "field": {
+    "use": "veld"
+  },
+  "relation": {
+    "use": "relatie"
+  },
+  "view": {
+    "use": "weergave"
+  },
+  "rule": {
+    "use": "regel"
+  },
+  "role": {
+    "use": "rol"
+  },
+  "permission": {
+    "use": "recht",
+    "never": ["machtiging"]
+  },
+  "user": {
+    "use": "gebruiker"
+  },
+  "tenant": {
+    "use": "tenant"
+  },
+  "unit": {
+    "use": "eenheid"
+  },
+  "instance": {
+    "use": "instantie"
+  },
+  "workspace": {
+    "use": "werkruimte"
+  },
+  "extension": {
+    "use": "extensie"
+  },
+  "flow": {
+    "use": "flow",
+    "never": ["strom"]
+  },
+  "webhook": {
+    "use": "webhook"
+  },
+  "action": {
+    "use": "actie"
+  },
+  "API key": {
+    "use": "API-sleutel"
+  },
+  "passkey": {
+    "use": "passkey",
+    "never": ["toegangssleutel"]
+  },
+  "backup": {
+    "use": "back-up"
+  },
+  "backup code": {
+    "use": "back-upcode"
+  },
+  "audit log": {
+    "use": "auditlogboek"
+  },
+  "file": {
+    "use": "bestand"
+  },
+  "draft": {
+    "use": "concept"
+  },
+  "setting": {
+    "use": "instelling"
+  },
+  "sign in": {
+    "use": "inloggen",
+    "never": ["aanmeld"]
+  }
+}

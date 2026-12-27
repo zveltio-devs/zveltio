@@ -497,7 +497,7 @@ async function open(file: MediaFile) {
  <!-- Selection bar — the action the checkboxes were always missing. -->
  {#if selectedFiles.size > 0}
  <div class="flex items-center justify-between rounded-lg border border-base-300 bg-base-200 px-4 py-2">
- <span class="text-sm">{m['storage.selectedCount']({ count: selectedFiles.size })}</span>
+ <span class="text-sm">{m['common.selectedCount']({ count: selectedFiles.size })}</span>
  <div class="flex gap-2">
  <button class="btn btn-ghost btn-sm" onclick={() => (selectedFiles = new Set())}>{m['common.cancel']()}</button>
  <button class="btn btn-sm gap-1" onclick={() => (changing = { ids: [...selectedFiles], name: '', ending: '', to: folder ?? '' })}>
@@ -635,7 +635,7 @@ async function open(file: MediaFile) {
 {/if}
 
 {#if changing}
-<Modal bind:open={() => changing !== null, (o) => { if (!o) changing = null; }} title={changing.file ? m['storage.renameMove']() : `${m['storage.move']()}: ${m['storage.selectedCount']({ count: changing.ids.length })}`}>
+<Modal bind:open={() => changing !== null, (o) => { if (!o) changing = null; }} title={changing.file ? m['storage.renameMove']() : `${m['storage.move']()}: ${m['common.selectedCount']({ count: changing.ids.length })}`}>
  <form class="space-y-4" onsubmit={saveChange}>
  {#if changing.file}
  <label class="form-control">

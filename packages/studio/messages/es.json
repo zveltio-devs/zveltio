@@ -34,7 +34,7 @@
   "advisor.account_idle": "Cuentas sin inicio de sesión desde hace noventa días",
   "advisor.account_idle.why": "En una cuenta que nadie vigila, una intrusión pasa inadvertida. Bloquee o elimine las que no hagan falta.",
   "advisor.admin_without_second_factor": "Administradores sin segundo factor",
-  "advisor.admin_without_second_factor.why": "Una contraseña robada basta para convertirse en administrador. Pida a cada uno que añada una llave de acceso o un autenticador.",
+  "advisor.admin_without_second_factor.why": "Una contraseña robada basta para convertirse en administrador. Pida a cada uno que añada una clave de acceso o un autenticador.",
   "advisor.backup_failed": "Una copia de seguridad programada ha fallado",
   "advisor.backup_failed.why": "Su última ejecución no terminó. La página de copias de seguridad dice por qué.",
   "advisor.backup_missing": "Ninguna copia de seguridad en los últimos siete días",
@@ -390,7 +390,7 @@
   "col.fieldCounts": "{custom} personalizados + {system} del sistema",
   "col.info": "Información de la colección",
   "col.loadFailed": "No se pudo cargar la colección",
-  "col.reach.hint": "Qué unidades del árbol de tenants leen y modifican los registros de esta colección. Por defecto, el alcance propio de cada persona.",
+  "col.reach.hint": "Qué unidades del árbol de inquilinos leen y modifican los registros de esta colección. Por defecto, el alcance propio de cada persona.",
   "col.reach.read": "Alcance de lectura",
   "col.reach.read.member": "Miembro: el alcance propio de cada persona",
   "col.reach.read.tree": "Árbol: todas las unidades del árbol",
@@ -436,14 +436,32 @@
   "colPerms.permDeleted": "Permiso eliminado",
   "colPerms.permUpdated": "Permiso actualizado",
   "colPerms.read": "Lectura",
-  "colPerms.ruleCount": "{count} regla(s)",
+  "colPerms.ruleCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} regla",
+      "countPlural=*": "{count} reglas"
+    }
+  },
   "colPerms.selectPh": "Seleccionar…",
   "colPerms.subtitle": "Controla qué columnas puede leer o escribir cada rol por colección.",
   "colPerms.title": "Permisos de columnas",
   "colPerms.write": "Escritura",
   "collections.blank": "En blanco",
-  "collections.bulkDeleteMsg": "¿Eliminar definitivamente {count} colecciones y todos sus datos? No se puede deshacer.",
-  "collections.bulkDeleteTitle": "Eliminar {count} colecciones",
+  "collections.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "¿Eliminar definitivamente {count} colección y todos sus datos? No se puede deshacer.",
+      "countPlural=*": "¿Eliminar definitivamente {count} colecciones y todos sus datos? No se puede deshacer."
+    }
+  },
+  "collections.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Eliminar {count} colección",
+      "countPlural=*": "Eliminar {count} colecciones"
+    }
+  },
   "collections.create": "Crear colección",
   "collections.createFailed": "No se pudo crear la colección",
   "collections.deleteCollection": "Eliminar colección",
@@ -451,7 +469,13 @@
   "collections.deleteItem": "Eliminar {name}",
   "collections.deleteMsg": "¿Eliminar la colección «{name}»? Esta acción no se puede deshacer.",
   "collections.deleteSelected": "Eliminar colecciones seleccionadas",
-  "collections.dropped": "Se eliminaron {count} colecciones.",
+  "collections.dropped": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Se eliminó {count} colección.",
+      "countPlural=*": "Se eliminaron {count} colecciones."
+    }
+  },
   "collections.droppedPartial": "Eliminadas {ok}/{total}; {failed} fallaron.",
   "collections.enumPlaceholder": "activo, pendiente, archivado (separados por coma o salto de línea)",
   "collections.err.exists": "Ya existe una colección llamada «{name}»",
@@ -646,6 +670,13 @@
   "common.selectCollection": "— Elegir colección —",
   "common.selectPlaceholder": "— seleccionar —",
   "common.selected": "seleccionados",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} seleccionado",
+      "countPlural=*": "{count} seleccionados"
+    }
+  },
   "common.send": "Enviar",
   "common.somethingWrong": "Algo ha salido mal",
   "common.status.approved": "Aprobado",
@@ -1499,7 +1530,13 @@
   "dashboard.step.permissionsHint": "Limita cada colección por rol antes de pasar a producción.",
   "dashboard.step.webhook": "Configurar un webhook",
   "dashboard.step.webhookHint": "Avisa a otros servicios cuando cambian los datos.",
-  "dashboard.stepsLeft": "{count} pendientes",
+  "dashboard.stepsLeft": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} pendiente",
+      "countPlural=*": "{count} pendientes"
+    }
+  },
   "dashboard.summary": "Colecciones: {collections} · Registros: {records}",
   "dashboard.systemStatus": "Estado del sistema",
   "dashboard.totalRecords": "Registros totales",
@@ -1509,7 +1546,13 @@
   "data.createFirst": "Cree el primer registro de esta colección",
   "data.deleteRecord": "Eliminar registro",
   "data.deleteSelected": "Eliminar {count}",
-  "data.deleteSelected.message": "¿Eliminar {count} registro(s)? No se puede deshacer.",
+  "data.deleteSelected.message": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "¿Eliminar {count} registro? No se puede deshacer.",
+      "countPlural=*": "¿Eliminar {count} registros? No se puede deshacer."
+    }
+  },
   "data.deleteSelected.title": "Eliminar registros seleccionados",
   "data.editRecord": "Editar registro",
   "data.export.btn.csv": "CSV",
@@ -1796,7 +1839,13 @@
   "erd.backAria": "Volver a la lista de colecciones",
   "erd.beingCreated": "Se está creando la colección «{name}».",
   "erd.cardTitle": "Arrastra para mover · haz clic para abrir",
-  "erd.counts": "{collections} colección(es) · {relations} relación(es)",
+  "erd.collectionCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} colección",
+      "countPlural=*": "{count} colecciones"
+    }
+  },
   "erd.createFailed": "No se pudo crear",
   "erd.createFirst": "Crea tu primera colección",
   "erd.creating": "Creando…",
@@ -1830,6 +1879,13 @@
   "erd.newCollection": "Colección nueva",
   "erd.noCollections": "Aún no hay colecciones.",
   "erd.pngFailed": "No se pudo codificar el PNG",
+  "erd.relationCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} relación",
+      "countPlural=*": "{count} relaciones"
+    }
+  },
   "erd.relationSuffix": "{type} (relación)",
   "erd.relationTypes": "Tipos de relación:",
   "erd.reload": "Recargar el esquema",
@@ -2256,7 +2312,13 @@
   "flowEdit.saveFirst": "Guarde primero los cambios",
   "flowEdit.stepAria": "Paso {position}: {name}. Alt+Flecha arriba o Alt+Flecha abajo para reordenar.",
   "flowEdit.stepConfig": "Configuración del paso",
-  "flowEdit.stepCount": "{count} paso(s)",
+  "flowEdit.stepCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} paso",
+      "countPlural=*": "{count} pasos"
+    }
+  },
   "flowEdit.stepName": "Nombre del paso",
   "flowEdit.steps": "Pasos",
   "flowEdit.trigger": "Disparador",
@@ -3101,7 +3163,7 @@
   "nav.rowSecurity": "Seguridad de filas",
   "nav.rpcFunctions": "Funciones RPC",
   "nav.savedQueries": "Consultas guardadas",
-  "nav.settings": "Configuración",
+  "nav.settings": "Ajustes",
   "nav.signOut": "Cerrar sesión",
   "nav.sso": "Inicio de sesión único",
   "nav.storage": "Almacenamiento",
@@ -3122,7 +3184,13 @@
   "notif.clearReadMsg": "¿Eliminar todas las notificaciones leídas ({count})? No se puede deshacer.",
   "notif.empty": "Aún no hay notificaciones.",
   "notif.markAllRead": "Marcar todo como leído",
-  "notif.unreadCount": "{count} notificación(es) sin leer",
+  "notif.unreadCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} notificación sin leer",
+      "countPlural=*": "{count} notificaciones sin leer"
+    }
+  },
   "notif.unreadOnly": "Solo no leídas",
   "onboarding.apiKey": "Clave API",
   "onboarding.apiKeyWord": "Clave API",
@@ -3900,7 +3968,7 @@
   "passkeys.added": "Añadida el {date}",
   "passkeys.delete": "Eliminar clave de acceso",
   "passkeys.deleteConfirm": "¿Eliminar esta clave de acceso? Ya no podrá iniciar sesión con ella.",
-  "passkeys.deleteFailed": "No se pudo eliminar la passkey: {error}",
+  "passkeys.deleteFailed": "No se pudo eliminar la clave de acceso: {error}",
   "passkeys.deleted": "Clave de acceso eliminada",
   "passkeys.intro": "Inicia sesión sin contraseña usando el autenticador biométrico de tu dispositivo (Touch ID, Windows Hello, llave de seguridad).",
   "passkeys.loading": "Cargando claves de acceso…",
@@ -3910,10 +3978,10 @@
   "passkeys.passwordTitle": "Confirma tu contraseña",
   "passkeys.passwordWrong": "Esa contraseña no es correcta.",
   "passkeys.refreshList": "Actualizar la lista",
-  "passkeys.registerFailed": "No se pudo registrar la passkey: {error}",
+  "passkeys.registerFailed": "No se pudo registrar la clave de acceso: {error}",
   "passkeys.registered": "Clave de acceso registrada",
   "passkeys.registering": "Registrando…",
-  "passkeys.signInAgain": "Por tu seguridad, cierra sesión y vuelve a iniciarla con tu proveedor de inicio de sesión, y añade tu llave de acceso en un plazo de cinco minutos.",
+  "passkeys.signInAgain": "Por tu seguridad, cierra sesión y vuelve a iniciarla con tu proveedor de inicio de sesión, y añade tu clave de acceso en un plazo de cinco minutos.",
   "passkeys.synced": "Sincronizada",
   "passkeys.title": "Claves de acceso",
   "passkeys.unnamed": "Clave de acceso sin nombre",
@@ -4276,8 +4344,8 @@
   "secondFactor.backup": "Código de respaldo",
   "secondFactor.confirm": "Confirma tu segundo factor para continuar.",
   "secondFactor.continue": "Continuar",
-  "secondFactor.enroll": "Aquí todos inician sesión con un segundo factor y tu cuenta aún no tiene ninguno. Añade una passkey o una aplicación de autenticación y continúa.",
-  "secondFactor.notYet": "Añade primero una passkey o una aplicación de autenticación.",
+  "secondFactor.enroll": "Aquí todos inician sesión con un segundo factor y tu cuenta aún no tiene ninguno. Añade una clave de acceso o una aplicación de autenticación y continúa.",
+  "secondFactor.notYet": "Añade primero una clave de acceso o una aplicación de autenticación.",
   "secondFactor.title": "Se requiere autenticación en dos pasos",
   "settings.allowSignup": "Permitir el autorregistro público",
   "settings.appName": "Nombre de la aplicación",
@@ -4288,7 +4356,7 @@
   "settings.emailCode": "Inicio de sesión con un código por correo",
   "settings.emailCodeHint": "La App ofrece, en lugar de la contraseña, un código de seis cifras enviado a la dirección de la persona. Necesita el envío de correo. A una cuenta con segundo factor se le sigue pidiendo.",
   "settings.enable2fa": "Activar la autenticación en dos pasos",
-  "settings.enable2faHint": "Todos deben iniciar sesión con un segundo factor: una aplicación de autenticación o una passkey. Quien no tenga uno lo añade antes de que se abra nada más.",
+  "settings.enable2faHint": "Todos deben iniciar sesión con un segundo factor: una aplicación de autenticación o una clave de acceso. Quien no tenga uno lo añade antes de que se abra nada más.",
   "settings.fileTypes": "Tipos de archivo que se pueden subir",
   "settings.fileTypesHint": "Extensiones separadas por comas, por ejemplo pdf, jpg, png. Vacío significa cualquier tipo.",
   "settings.fromAddress": "Dirección del remitente",
@@ -4350,7 +4418,7 @@
   "settings.ownLimitHint": "Cuenta junto al límite de la instancia: el tuyo solo puede endurecerlo, nunca relajarlo.",
   "settings.ownLimitInstance": "Límite de la instancia",
   "settings.ownLimitNone": "ninguno",
-  "settings.ownLimitTitle": "Límites de tu tenant",
+  "settings.ownLimitTitle": "Límites de tu inquilino",
   "settings.rateLimit": "Límite de API (solicitudes/minuto)",
   "settings.rateLimitIntro": "Configura los límites de peticiones por nivel. Los cambios se aplican en 60 segundos sin reiniciar.",
   "settings.rateLimitsReset": "Límites restablecidos por defecto",
@@ -4374,8 +4442,8 @@
   "settings.tab.rateLimiting": "Límites de peticiones",
   "settings.tab.security": "Seguridad",
   "settings.tab.smtp": "SMTP",
-  "settings.tenantAdminsMayLimit": "Los administradores de tenant pueden fijar un límite más estricto para su propio tenant",
-  "settings.tenantAdminsMayLimitHint": "Su límite cuenta junto al tuyo, así que solo puede endurecer el límite de un tenant. Desactivarlo elimina todos los límites que fijaron.",
+  "settings.tenantAdminsMayLimit": "Los administradores de inquilino pueden fijar un límite más estricto para su propio inquilino",
+  "settings.tenantAdminsMayLimitHint": "Su límite cuenta junto al tuyo, así que solo puede endurecer el límite de un inquilino. Desactivarlo elimina todos los límites que fijaron.",
   "settings.tenantLimitAdd": "Añadir límite de inquilino",
   "settings.tenantLimitHint": "Limita el tráfico total de un inquilino en un nivel, además del límite de cada llamante, para que no sature una instancia compartida. Deja el inquilino vacío para el valor predeterminado de todos. Desactivado hasta que se añada.",
   "settings.tenantLimitTenant": "ID de inquilino (vacío = todos los inquilinos)",
@@ -4384,7 +4452,13 @@
   "settings.tenantTimezoneHint": "Vacío = la de la instancia. Se aplica: {zone}",
   "settings.theme.border": "Grosor del borde",
   "settings.theme.colors": "Colores",
-  "settings.theme.contrastLow": "{count} colores de texto no se leen sobre su fondo (WCAG AA exige {min}:1). Corríjalos para guardar.",
+  "settings.theme.contrastLow": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} color de texto no se lee sobre su fondo (WCAG AA exige {min}:1). Corríjalo para guardar.",
+      "countPlural=*": "{count} colores de texto no se leen sobre su fondo (WCAG AA exige {min}:1). Corríjalos para guardar."
+    }
+  },
   "settings.theme.contrastPair": "{foreground} sobre {background}: {ratio}:1 (requiere {min}:1)",
   "settings.theme.darkHint": "Se usa cuando el dispositivo está en modo oscuro o cuando Base es Oscuro. Un color definido en una sola paleta queda en manos de daisyUI.",
   "settings.theme.default": "Predeterminado de daisyUI",
@@ -4405,7 +4479,13 @@
   "settings.theme.importButton": "Importar",
   "settings.theme.importHint": "Pega un tema del generador de temas de daisyUI o una regla [data-theme].",
   "settings.theme.importNothing": "Nada que importar: no se encontraron valores de tema de daisyUI",
-  "settings.theme.imported": "{count} valores importados",
+  "settings.theme.imported": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} valor importado",
+      "countPlural=*": "{count} valores importados"
+    }
+  },
   "settings.theme.picker": "selector",
   "settings.theme.preview": "Vista previa",
   "settings.theme.radiusBox": "Radio: tarjetas",
@@ -4424,7 +4504,13 @@
   "settings.theme.reset": "Volver a los valores de daisyUI",
   "settings.theme.sample": "Ejemplo",
   "settings.theme.save": "Guardar tema",
-  "settings.theme.savedWarnings": "Tema guardado. {count} colores de texto quedan por debajo del contraste recomendado: {pairs}",
+  "settings.theme.savedWarnings": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Tema guardado. {count} color de texto queda por debajo del contraste recomendado: {pairs}",
+      "countPlural=*": "Tema guardado. {count} colores de texto quedan por debajo del contraste recomendado: {pairs}"
+    }
+  },
   "settings.theme.scheme": "Base",
   "settings.theme.schemeDark": "Oscuro",
   "settings.theme.schemeDevice": "Como el dispositivo",
@@ -4459,6 +4545,7 @@
   "shell.localeNl": "Neerlandés",
   "shell.localePl": "Polaco",
   "shell.localeRo": "Rumano",
+  "shell.localesUnchecked": "Aún sin revisar por una persona",
   "shell.openMenu": "Abrir menú",
   "shell.preferences": "Preferencias",
   "shell.search": "Buscar (⌘K)",
@@ -4563,13 +4650,13 @@
   "sso.title": "Inicio de sesión único (SSO)",
   "sso.unproven": "Aún sin demostrar",
   "stepUp.codeLabel": "Código de tu aplicación de autenticación",
-  "stepUp.enrollFirst": "Esta acción requiere una llave de acceso o una aplicación de autenticación en tu cuenta. Añade una aquí primero.",
-  "stepUp.intro": "Este cambio requiere una nueva confirmación con tu llave de acceso o aplicación de autenticación.",
+  "stepUp.enrollFirst": "Esta acción requiere una clave de acceso o una aplicación de autenticación en tu cuenta. Añade una aquí primero.",
+  "stepUp.intro": "Este cambio requiere una nueva confirmación con tu clave de acceso o aplicación de autenticación.",
   "stepUp.orCodeLabel": "O un código de tu aplicación de autenticación",
   "stepUp.title": "Confirma que eres tú",
-  "stepUp.usePasskey": "Usar llave de acceso",
-  "stepUp.userVerificationOrCode": "Esta llave de acceso confirmó un toque, pero no tu identidad. Configura un PIN o activa el desbloqueo con huella o rostro en tu llave de seguridad, o introduce el código de tu aplicación de autenticación.",
-  "stepUp.userVerificationRequired": "Esta llave de acceso confirmó un toque, pero no tu identidad. Configura un PIN o activa el desbloqueo con huella o rostro en tu llave de seguridad y vuelve a intentarlo.",
+  "stepUp.usePasskey": "Usar clave de acceso",
+  "stepUp.userVerificationOrCode": "Esta clave de acceso confirmó un toque, pero no tu identidad. Configura un PIN o activa el desbloqueo con huella o rostro en tu llave de seguridad, o introduce el código de tu aplicación de autenticación.",
+  "stepUp.userVerificationRequired": "Esta clave de acceso confirmó un toque, pero no tu identidad. Configura un PIN o activa el desbloqueo con huella o rostro en tu llave de seguridad y vuelve a intentarlo.",
   "stepUp.verifyCode": "Verificar código",
   "stor.accessKey": "Clave de acceso",
   "stor.bucket": "Bucket",
@@ -4591,8 +4678,20 @@
   "stor.switchDriverTitle": "Cambiar el controlador de almacenamiento",
   "stor.testing": "Probando…",
   "stor.title": "Almacenamiento",
-  "storage.bulkDeleteFailed": "No se pudieron eliminar {count} archivos",
-  "storage.bulkDeleteMsg": "¿Eliminar {count} archivos? Esta acción no se puede deshacer.",
+  "storage.bulkDeleteFailed": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "No se pudo eliminar {count} archivo",
+      "countPlural=*": "No se pudieron eliminar {count} archivos"
+    }
+  },
+  "storage.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "¿Eliminar {count} archivo? Esta acción no se puede deshacer.",
+      "countPlural=*": "¿Eliminar {count} archivos? Esta acción no se puede deshacer."
+    }
+  },
   "storage.bulkDeleteTitle": "Eliminar los archivos seleccionados",
   "storage.chooseStored": "Elegir un archivo existente",
   "storage.cloud.applyRetention": "Aplicar ahora las reglas activas",
@@ -4657,7 +4756,6 @@
   "storage.seenByAll": "Lo ve toda la organización",
   "storage.seenByAnyone": "Lo ve quien tenga la dirección",
   "storage.seenByOwner": "Solo lo ve su propietario",
-  "storage.selectedCount": "{count} seleccionados",
   "storage.showMore": "Mostrar más",
   "storage.topLevel": "Todas las carpetas",
   "storage.uploadFailedNamed": "Error al subir: {name}",
@@ -4725,11 +4823,17 @@
   "tenants.deletePurge": "Eliminar definitivamente",
   "tenants.deletePurgeHint": "Elimina todos los registros, archivos y esquemas de este inquilino. No se puede deshacer: haga antes una copia de seguridad.",
   "tenants.deletePurgeNeedsArchive": "Archive primero el inquilino; la eliminación definitiva es el segundo paso.",
-  "tenants.deletePurged": "Inquilino eliminado definitivamente: {rows} registros, {files} archivos",
+  "tenants.deletePurged": "Inquilino eliminado definitivamente. Registros: {rows}, archivos: {files}",
   "tenants.deleteTitle": "Eliminar el inquilino «{name}»",
   "tenants.deleteUsers": "Eliminar también las cuentas que quedan sin inquilino",
   "tenants.deleteUsersHint": "Se eliminan las cuentas sin otro inquilino ni otro rol. El propietario de la instancia, los administradores y usted se conservan.",
-  "tenants.deletedUsers": "{count} cuentas de usuario eliminadas",
+  "tenants.deletedUsers": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} cuenta de usuario eliminada",
+      "countPlural=*": "{count} cuentas de usuario eliminadas"
+    }
+  },
   "tenants.emptyDesc": "Los inquilinos aíslan entornos: ideal para SaaS, donde los clientes comparten el motor pero no sus datos.",
   "tenants.emptyTitle": "Cree su primer inquilino",
   "tenants.envHint": "p. ej. staging",
@@ -4834,9 +4938,21 @@
   "users.blockedBy": "por {source}",
   "users.blockedUntil": "hasta {date}",
   "users.bulkDeleteDone": "Usuarios eliminados: {count}",
-  "users.bulkDeleteMsg": "¿Eliminar definitivamente {count} usuarios seleccionados? No se puede deshacer.",
+  "users.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "¿Eliminar definitivamente {count} usuario seleccionado? No se puede deshacer.",
+      "countPlural=*": "¿Eliminar definitivamente {count} usuarios seleccionados? No se puede deshacer."
+    }
+  },
   "users.bulkDeleteSome": "Se eliminaron {done} de {count}. {reason}",
-  "users.bulkDeleteTitle": "Eliminar {count} usuarios",
+  "users.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Eliminar {count} usuario",
+      "countPlural=*": "Eliminar {count} usuarios"
+    }
+  },
   "users.deleteMsg": "¿Eliminar al usuario {email}?",
   "users.deleteSelected": "Eliminar usuarios seleccionados",
   "users.editName": "Editar el nombre del usuario",
@@ -4863,7 +4979,7 @@
   "users.resetFactors": "Restablecer métodos de verificación",
   "users.resetFactorsDone": "Métodos de verificación restablecidos para {email}",
   "users.resetFactorsItem": "Restablecer métodos de verificación de {email}",
-  "users.resetFactorsMsg": "¿Eliminar todas las llaves de acceso y aplicaciones de autenticación de {email} y cerrar todas sus sesiones? Añadirá una nueva en su próximo inicio de sesión, con su contraseña o un nuevo inicio de sesión con su proveedor.",
+  "users.resetFactorsMsg": "¿Eliminar todas las claves de acceso y aplicaciones de autenticación de {email} y cerrar todas sus sesiones? Añadirá una nueva en su próximo inicio de sesión, con su contraseña o un nuevo inicio de sesión con su proveedor.",
   "users.searchPlaceholder": "Buscar usuarios…",
   "users.selectAll": "Seleccionar todos los usuarios de la página",
   "users.selectItem": "Seleccionar {email}",
@@ -4917,7 +5033,13 @@
   "virtualCollections.browseData": "Explorar datos",
   "virtualCollections.collectionName": "Nombre de la colección *",
   "virtualCollections.connectDesc": "Conecta API externas y explora sus datos desde Studio.",
-  "virtualCollections.connectionOkRows": "Conectado: la fuente devolvió {count} filas",
+  "virtualCollections.connectionOkRows": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Conectado: la fuente devolvió {count} fila",
+      "countPlural=*": "Conectado: la fuente devolvió {count} filas"
+    }
+  },
   "virtualCollections.credentialKept": "Guardada. Déjala vacía para conservarla. Escríbela de nuevo para probar la fuente o cambiar de servidor.",
   "virtualCollections.deleteMsg": "¿Eliminar «{name}»? Sus registros permanecen en la fuente.",
   "virtualCollections.deleteTitle": "Eliminar colección virtual",
@@ -4937,22 +5059,22 @@
   "virtualCollections.noId": "El primer registro no tiene «{field}». Sin un id, los registros no se pueden abrir, modificar ni eliminar.",
   "virtualCollections.noVC": "Aún no hay colecciones virtuales.",
   "virtualCollections.ownCredentialKept": "Guardada. Déjala vacía para conservarla. Escríbela de nuevo para cambiar de servidor.",
-  "virtualCollections.ownDeleteMsg": "¿Quitar la fuente de tu tenant para «{name}»? Se eliminan la dirección y la credencial. Los registros permanecen en la fuente.",
+  "virtualCollections.ownDeleteMsg": "¿Quitar la fuente de tu inquilino para «{name}»? Se eliminan la dirección y la credencial. Los registros permanecen en la fuente.",
   "virtualCollections.ownDeleteTitle": "Quitar la fuente",
   "virtualCollections.ownEdit": "Fuente de «{name}»",
-  "virtualCollections.ownHint": "Estas colecciones leen de una fuente que indica cada tenant. Sin ella, el tuyo no tiene registros que mostrar.",
+  "virtualCollections.ownHint": "Estas colecciones leen de una fuente que indica cada inquilino. Sin ella, el tuyo no tiene registros que mostrar.",
   "virtualCollections.ownMissing": "Aún sin fuente",
   "virtualCollections.ownSet": "Fuente indicada",
-  "virtualCollections.ownTitle": "Fuentes de tu tenant",
-  "virtualCollections.perTenant": "Cada tenant tiene su propia fuente",
-  "virtualCollections.perTenantHint": "El administrador de cada tenant indica la dirección y la credencial en esta página. Para tomar los campos de una fuente, prueba una antes y luego activa esto.",
+  "virtualCollections.ownTitle": "Fuentes de tu inquilino",
+  "virtualCollections.perTenant": "Cada inquilino tiene su propia fuente",
+  "virtualCollections.perTenantHint": "El administrador de cada inquilino indica la dirección y la credencial en esta página. Para tomar los campos de una fuente, prueba una antes y luego activa esto.",
   "virtualCollections.sourceOnly": "Los campos de esta colección vienen de una fuente externa.",
   "virtualCollections.sourceUrl": "URL de origen *",
   "virtualCollections.subtitle": "Integraciones de fuentes de datos externas",
   "virtualCollections.takeFields": "Tomar los campos de la fuente",
   "virtualCollections.testing": "Probando…",
   "virtualCollections.visibleTo": "Una nueva solo la ven los administradores, hasta que se dé acceso a un rol. Todas las unidades con permiso de lectura ven los mismos registros.",
-  "virtualCollections.visibleToPerTenant": "Una nueva solo la ven los administradores, hasta que se dé acceso a un rol. Cada tenant ve los registros de su propia fuente.",
+  "virtualCollections.visibleToPerTenant": "Una nueva solo la ven los administradores, hasta que se dé acceso a un rol. Cada inquilino ve los registros de su propia fuente.",
   "webhooks.createFailed": "No se pudo crear el webhook",
   "webhooks.created": "Webhook creado",
   "wh.abandoned": "Abandonada",

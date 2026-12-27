@@ -116,7 +116,9 @@ describe('theme editor', () => {
       target: { value: '#888888' },
     });
     expect(screen.getByLabelText(/primary-content on primary: 1\.\d:1/)).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toContain('1 text colours');
+    expect(screen.getByRole('alert').textContent).toContain(
+      '1 text colour does not read on its surface',
+    );
     expect(saveButton().disabled).toBe(true);
     // The light palette kept its own primary.
     await fireEvent.click(screen.getByRole('tab', { name: 'Light' }));

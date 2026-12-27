@@ -390,7 +390,7 @@
   "col.fieldCounts": "{custom} personalizate + {system} de sistem",
   "col.info": "Informații despre colecție",
   "col.loadFailed": "Încărcarea colecției a eșuat",
-  "col.reach.hint": "Ce unități din arborele de tenanți citesc și modifică înregistrările acestei colecții. Implicit, fiecare persoană are accesul propriu.",
+  "col.reach.hint": "Ce unități din arborele de firme citesc și modifică înregistrările acestei colecții. Implicit, fiecare persoană are accesul propriu.",
   "col.reach.read": "Acces la citire",
   "col.reach.read.member": "Membru: accesul propriu al fiecărei persoane",
   "col.reach.read.tree": "Arbore: toate unitățile din arbore",
@@ -436,14 +436,35 @@
   "colPerms.permDeleted": "Permisiunea a fost ștearsă",
   "colPerms.permUpdated": "Permisiunea a fost actualizată",
   "colPerms.read": "Citire",
-  "colPerms.ruleCount": "{count} reguli",
+  "colPerms.ruleCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} regulă",
+      "countPlural=few": "{count} reguli",
+      "countPlural=*": "{count} de reguli"
+    }
+  },
   "colPerms.selectPh": "Selectează…",
   "colPerms.subtitle": "Controlează ce coloane poate citi sau scrie fiecare rol, per colecție.",
   "colPerms.title": "Permisiuni pe coloane",
   "colPerms.write": "Scriere",
   "collections.blank": "Gol",
-  "collections.bulkDeleteMsg": "Ștergi definitiv {count} colecții și toate datele lor? Operația nu poate fi anulată.",
-  "collections.bulkDeleteTitle": "Ștergi {count} colecții",
+  "collections.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Ștergi definitiv {count} colecție și toate datele ei? Operația nu poate fi anulată.",
+      "countPlural=few": "Ștergi definitiv {count} colecții și toate datele lor? Operația nu poate fi anulată.",
+      "countPlural=*": "Ștergi definitiv {count} de colecții și toate datele lor? Operația nu poate fi anulată."
+    }
+  },
+  "collections.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Ștergi {count} colecție",
+      "countPlural=few": "Ștergi {count} colecții",
+      "countPlural=*": "Ștergi {count} de colecții"
+    }
+  },
   "collections.create": "Creează colecția",
   "collections.createFailed": "Colecția nu a putut fi creată",
   "collections.deleteCollection": "Șterge colecția",
@@ -451,7 +472,14 @@
   "collections.deleteItem": "Șterge {name}",
   "collections.deleteMsg": "Ștergi colecția „{name}”? Operația nu poate fi anulată.",
   "collections.deleteSelected": "Șterge colecțiile selectate",
-  "collections.dropped": "Au fost șterse {count} colecții.",
+  "collections.dropped": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "A fost ștearsă {count} colecție.",
+      "countPlural=few": "Au fost șterse {count} colecții.",
+      "countPlural=*": "Au fost șterse {count} de colecții."
+    }
+  },
   "collections.droppedPartial": "Au fost șterse {ok}/{total} — {failed} au eșuat.",
   "collections.enumPlaceholder": "activ, în așteptare, arhivat (separate prin virgulă sau linie nouă)",
   "collections.err.exists": "Există deja o colecție numită „{name}”",
@@ -646,6 +674,14 @@
   "common.selectCollection": "— Alege colecția —",
   "common.selectPlaceholder": "— alege —",
   "common.selected": "selectate",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} selectat",
+      "countPlural=few": "{count} selectate",
+      "countPlural=*": "{count} selectate"
+    }
+  },
   "common.send": "Trimite",
   "common.somethingWrong": "Ceva nu a mers bine",
   "common.status.approved": "Aprobat",
@@ -1499,7 +1535,14 @@
   "dashboard.step.permissionsHint": "Limitează fiecare colecție pe roluri înainte de producție.",
   "dashboard.step.webhook": "Configurează un webhook",
   "dashboard.step.webhookHint": "Anunță alte servicii când se schimbă datele.",
-  "dashboard.stepsLeft": "{count} rămași",
+  "dashboard.stepsLeft": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} rămas",
+      "countPlural=few": "{count} rămași",
+      "countPlural=*": "{count} rămași"
+    }
+  },
   "dashboard.summary": "Colecții: {collections} · Înregistrări: {records}",
   "dashboard.systemStatus": "Starea sistemului",
   "dashboard.totalRecords": "Total înregistrări",
@@ -1509,7 +1552,14 @@
   "data.createFirst": "Creează prima înregistrare din această colecție",
   "data.deleteRecord": "Șterge înregistrarea",
   "data.deleteSelected": "Șterge {count}",
-  "data.deleteSelected.message": "Ștergi {count} înregistrări? Nu se poate anula.",
+  "data.deleteSelected.message": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Ștergi {count} înregistrare? Nu se poate anula.",
+      "countPlural=few": "Ștergi {count} înregistrări? Nu se poate anula.",
+      "countPlural=*": "Ștergi {count} de înregistrări? Nu se poate anula."
+    }
+  },
   "data.deleteSelected.title": "Șterge înregistrările selectate",
   "data.editRecord": "Editează înregistrarea",
   "data.export.btn.csv": "CSV",
@@ -1662,7 +1712,7 @@
   "developer.validation.ruleType": "Tip regulă",
   "developer.validation.runTests": "Rulează probele",
   "developer.validation.scope.instance": "Instanță",
-  "developer.validation.scope.tenant": "Acest tenant",
+  "developer.validation.scope.tenant": "Această firmă",
   "developer.validation.subtitle": "Ce trebuie să conțină un câmp. Fiecare scriere este verificată, de oriunde ar veni.",
   "developer.validation.summary": "{passed} din {total} cum era așteptat",
   "developer.validation.tests": "Probe",
@@ -1796,7 +1846,14 @@
   "erd.backAria": "Înapoi la lista de colecții",
   "erd.beingCreated": "Colecția „{name}” se creează.",
   "erd.cardTitle": "Trage ca să muți · clic ca să deschizi",
-  "erd.counts": "{collections} colecții · {relations} relații",
+  "erd.collectionCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} colecție",
+      "countPlural=few": "{count} colecții",
+      "countPlural=*": "{count} de colecții"
+    }
+  },
   "erd.createFailed": "Crearea a eșuat",
   "erd.createFirst": "Creează prima ta colecție",
   "erd.creating": "Se creează…",
@@ -1830,6 +1887,14 @@
   "erd.newCollection": "Colecție nouă",
   "erd.noCollections": "Nicio colecție încă.",
   "erd.pngFailed": "Codarea PNG a eșuat",
+  "erd.relationCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} relație",
+      "countPlural=few": "{count} relații",
+      "countPlural=*": "{count} de relații"
+    }
+  },
   "erd.relationSuffix": "{type} (relație)",
   "erd.relationTypes": "Tipuri de relații:",
   "erd.reload": "Reîncarcă schema",
@@ -2256,7 +2321,14 @@
   "flowEdit.saveFirst": "Salvează întâi modificările",
   "flowEdit.stepAria": "Pasul {position}: {name}. Alt+Săgeată sus sau Alt+Săgeată jos pentru reordonare.",
   "flowEdit.stepConfig": "Configurația pasului",
-  "flowEdit.stepCount": "{count} pași",
+  "flowEdit.stepCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} pas",
+      "countPlural=few": "{count} pași",
+      "countPlural=*": "{count} de pași"
+    }
+  },
   "flowEdit.stepName": "Numele pasului",
   "flowEdit.steps": "Pași",
   "flowEdit.trigger": "Declanșator",
@@ -3060,7 +3132,7 @@
   "nav.app": "Aplicație",
   "nav.approvals": "Aprobări",
   "nav.auditLog": "Jurnal de audit",
-  "nav.backup": "Copie de rezervă",
+  "nav.backup": "Copii de siguranță",
   "nav.byodImport": "Import BYOD",
   "nav.changeNavbarPosition": "Schimbă poziția barei",
   "nav.changePosition": "Schimbă poziția",
@@ -3122,7 +3194,14 @@
   "notif.clearReadMsg": "Ștergi toate notificările citite ({count})? Operația nu poate fi anulată.",
   "notif.empty": "Nicio notificare încă.",
   "notif.markAllRead": "Marchează toate ca citite",
-  "notif.unreadCount": "{count} notificări necitite",
+  "notif.unreadCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} notificare necitită",
+      "countPlural=few": "{count} notificări necitite",
+      "countPlural=*": "{count} de notificări necitite"
+    }
+  },
   "notif.unreadOnly": "Doar necitite",
   "onboarding.apiKey": "Cheie API",
   "onboarding.apiKeyWord": "Cheie API",
@@ -3900,7 +3979,7 @@
   "passkeys.added": "Adăugată la {date}",
   "passkeys.delete": "Șterge cheia de acces",
   "passkeys.deleteConfirm": "Ștergi această cheie de acces? Nu te vei mai putea autentifica cu ea.",
-  "passkeys.deleteFailed": "Ștergerea passkey-ului a eșuat: {error}",
+  "passkeys.deleteFailed": "Ștergerea cheii de acces a eșuat: {error}",
   "passkeys.deleted": "Cheie de acces ștearsă",
   "passkeys.intro": "Autentifică-te fără parolă folosind autentificatorul biometric al dispozitivului (Touch ID, Windows Hello, cheie de securitate).",
   "passkeys.loading": "Se încarcă cheile de acces…",
@@ -3910,7 +3989,7 @@
   "passkeys.passwordTitle": "Confirmă parola",
   "passkeys.passwordWrong": "Parola nu este corectă.",
   "passkeys.refreshList": "Reîmprospătează lista",
-  "passkeys.registerFailed": "Înregistrarea passkey-ului a eșuat: {error}",
+  "passkeys.registerFailed": "Înregistrarea cheii de acces a eșuat: {error}",
   "passkeys.registered": "Cheie de acces înregistrată",
   "passkeys.registering": "Se înregistrează…",
   "passkeys.signInAgain": "Pentru siguranța ta, deconectează-te și autentifică-te din nou prin furnizorul tău de autentificare, apoi adaugă cheia de acces în cel mult cinci minute.",
@@ -4350,7 +4429,7 @@
   "settings.ownLimitHint": "Se numără lângă limita instanței: a ta o poate doar înăspri, niciodată relaxa.",
   "settings.ownLimitInstance": "Limita instanței",
   "settings.ownLimitNone": "niciuna",
-  "settings.ownLimitTitle": "Limitele tenantului tău",
+  "settings.ownLimitTitle": "Limitele firmei tale",
   "settings.rateLimit": "Limită API (cereri/minut)",
   "settings.rateLimitIntro": "Configurează limitele de cereri pe fiecare nivel. Modificările se aplică în 60 de secunde, fără repornire.",
   "settings.rateLimitsReset": "Limitele au revenit la valorile implicite",
@@ -4374,17 +4453,24 @@
   "settings.tab.rateLimiting": "Limite de rată",
   "settings.tab.security": "Securitate",
   "settings.tab.smtp": "SMTP",
-  "settings.tenantAdminsMayLimit": "Adminii de tenant pot seta o limită mai strictă pentru propriul tenant",
-  "settings.tenantAdminsMayLimitHint": "Limita lor se numără lângă a ta, deci poate doar înăspri limita unui tenant. Dezactivarea șterge toate limitele setate de ei.",
-  "settings.tenantLimitAdd": "Adaugă limită de tenant",
-  "settings.tenantLimitHint": "Plafonează traficul cumulat al unui tenant pe un nivel, peste limita fiecărui apelant, ca să nu poată satura o instanță partajată. Lasă tenantul gol pentru valoarea implicită a tuturor tenanților. Dezactivată până o adaugi.",
-  "settings.tenantLimitTenant": "ID tenant (gol = toți tenanții)",
-  "settings.tenantLimitTitle": "Limită per tenant",
+  "settings.tenantAdminsMayLimit": "Administratorii unei firme pot seta o limită mai strictă pentru firma lor",
+  "settings.tenantAdminsMayLimitHint": "Limita lor se numără lângă a ta, deci poate doar înăspri limita unei firme. Dezactivarea șterge toate limitele setate de ei.",
+  "settings.tenantLimitAdd": "Adaugă o limită de firmă",
+  "settings.tenantLimitHint": "Plafonează traficul cumulat al unei firme pe un nivel, peste limita fiecărui apelant, ca să nu poată satura o instanță partajată. Lasă firma goală pentru valoarea implicită a tuturor firmelor. Dezactivată până o adaugi.",
+  "settings.tenantLimitTenant": "ID firmă (gol = toate firmele)",
+  "settings.tenantLimitTitle": "Limită per firmă",
   "settings.tenantTimezone": "Fusul orar al organizației",
   "settings.tenantTimezoneHint": "Gol = cel al instanței. Se aplică acum: {zone}",
   "settings.theme.border": "Grosime chenar",
   "settings.theme.colors": "Culori",
-  "settings.theme.contrastLow": "{count} culori de text nu se citesc pe fundalul lor (WCAG AA cere {min}:1). Corectează-le ca să salvezi.",
+  "settings.theme.contrastLow": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} culoare de text nu se citește pe fundalul ei (WCAG AA cere {min}:1). Corecteaz-o ca să salvezi.",
+      "countPlural=few": "{count} culori de text nu se citesc pe fundalul lor (WCAG AA cere {min}:1). Corectează-le ca să salvezi.",
+      "countPlural=*": "{count} de culori de text nu se citesc pe fundalul lor (WCAG AA cere {min}:1). Corectează-le ca să salvezi."
+    }
+  },
   "settings.theme.contrastPair": "{foreground} pe {background}: {ratio}:1 (necesar {min}:1)",
   "settings.theme.darkHint": "Folosită când dispozitivul e în modul întunecat sau când Baza este Întunecat. O culoare setată într-o singură paletă rămâne la daisyUI.",
   "settings.theme.default": "Implicit daisyUI",
@@ -4405,7 +4491,14 @@
   "settings.theme.importButton": "Importă",
   "settings.theme.importHint": "Lipește o temă din generatorul daisyUI sau o regulă [data-theme].",
   "settings.theme.importNothing": "Nimic de importat: nicio valoare de temă daisyUI găsită",
-  "settings.theme.imported": "Importate {count} valori",
+  "settings.theme.imported": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Importată {count} valoare",
+      "countPlural=few": "Importate {count} valori",
+      "countPlural=*": "Importate {count} de valori"
+    }
+  },
   "settings.theme.picker": "selector",
   "settings.theme.preview": "Previzualizare",
   "settings.theme.radiusBox": "Rază: carduri",
@@ -4424,7 +4517,14 @@
   "settings.theme.reset": "Revino la implicitele daisyUI",
   "settings.theme.sample": "Exemplu",
   "settings.theme.save": "Salvează tema",
-  "settings.theme.savedWarnings": "Tema a fost salvată. {count} culori de text sunt sub contrastul recomandat: {pairs}",
+  "settings.theme.savedWarnings": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Tema a fost salvată. {count} culoare de text este sub contrastul recomandat: {pairs}",
+      "countPlural=few": "Tema a fost salvată. {count} culori de text sunt sub contrastul recomandat: {pairs}",
+      "countPlural=*": "Tema a fost salvată. {count} de culori de text sunt sub contrastul recomandat: {pairs}"
+    }
+  },
   "settings.theme.scheme": "Bază",
   "settings.theme.schemeDark": "Întunecată",
   "settings.theme.schemeDevice": "Ca dispozitivul",
@@ -4459,6 +4559,7 @@
   "shell.localeNl": "Neerlandeză",
   "shell.localePl": "Poloneză",
   "shell.localeRo": "Română",
+  "shell.localesUnchecked": "Încă neverificate de un om",
   "shell.openMenu": "Deschide meniul",
   "shell.preferences": "Preferințe",
   "shell.search": "Căutare (⌘K)",
@@ -4591,8 +4692,22 @@
   "stor.switchDriverTitle": "Schimbă driverul de stocare",
   "stor.testing": "Se testează…",
   "stor.title": "Stocare",
-  "storage.bulkDeleteFailed": "{count} fișiere nu au putut fi șterse",
-  "storage.bulkDeleteMsg": "Ștergi {count} fișiere? Operația nu poate fi anulată.",
+  "storage.bulkDeleteFailed": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} fișier nu a putut fi șters",
+      "countPlural=few": "{count} fișiere nu au putut fi șterse",
+      "countPlural=*": "{count} de fișiere nu au putut fi șterse"
+    }
+  },
+  "storage.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Ștergi {count} fișier? Operația nu poate fi anulată.",
+      "countPlural=few": "Ștergi {count} fișiere? Operația nu poate fi anulată.",
+      "countPlural=*": "Ștergi {count} de fișiere? Operația nu poate fi anulată."
+    }
+  },
   "storage.bulkDeleteTitle": "Șterge fișierele selectate",
   "storage.chooseStored": "Alege un fișier existent",
   "storage.cloud.applyRetention": "Aplică acum regulile active",
@@ -4657,7 +4772,6 @@
   "storage.seenByAll": "Îl vede toată organizația",
   "storage.seenByAnyone": "Îl vede oricine are adresa",
   "storage.seenByOwner": "Îl vede doar proprietarul",
-  "storage.selectedCount": "{count} selectate",
   "storage.showMore": "Arată mai multe",
   "storage.topLevel": "Toate dosarele",
   "storage.uploadFailedNamed": "Încărcarea a eșuat: {name}",
@@ -4723,13 +4837,20 @@
   "tenants.deleteArchived": "Firmă arhivată",
   "tenants.deleteConfirmSlug": "Scrie {slug} pentru confirmare",
   "tenants.deletePurge": "Șterge definitiv",
-  "tenants.deletePurgeHint": "Șterge toate înregistrările, fișierele și schemele acestei firme. Nu poate fi anulat. Fă întâi o copie de rezervă.",
+  "tenants.deletePurgeHint": "Șterge toate înregistrările, fișierele și schemele acestei firme. Nu poate fi anulat. Fă întâi o copie de siguranță.",
   "tenants.deletePurgeNeedsArchive": "Arhivează întâi firma; ștergerea definitivă este al doilea pas.",
-  "tenants.deletePurged": "Firmă ștearsă definitiv: {rows} înregistrări, {files} fișiere",
+  "tenants.deletePurged": "Firmă ștearsă definitiv. Înregistrări: {rows}, fișiere: {files}",
   "tenants.deleteTitle": "Șterge firma „{name}”",
   "tenants.deleteUsers": "Șterge și conturile utilizatorilor rămași fără firmă",
   "tenants.deleteUsersHint": "Se șterg conturile care nu aparțin altei firme și nu au alt rol. Proprietarul instanței, adminii și tu rămâneți.",
-  "tenants.deletedUsers": "{count} conturi de utilizator șterse",
+  "tenants.deletedUsers": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} cont de utilizator șters",
+      "countPlural=few": "{count} conturi de utilizator șterse",
+      "countPlural=*": "{count} de conturi de utilizator șterse"
+    }
+  },
   "tenants.emptyDesc": "Firmele izolează mediile — potrivit pentru SaaS, unde clienții împart motorul, dar nu și datele.",
   "tenants.emptyTitle": "Creează prima firmă",
   "tenants.envHint": "ex. staging",
@@ -4834,9 +4955,23 @@
   "users.blockedBy": "de {source}",
   "users.blockedUntil": "până la {date}",
   "users.bulkDeleteDone": "Utilizatori șterși: {count}",
-  "users.bulkDeleteMsg": "Ștergi definitiv {count} utilizatori selectați? Operația nu poate fi anulată.",
+  "users.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Ștergi definitiv {count} utilizator selectat? Operația nu poate fi anulată.",
+      "countPlural=few": "Ștergi definitiv {count} utilizatori selectați? Operația nu poate fi anulată.",
+      "countPlural=*": "Ștergi definitiv {count} de utilizatori selectați? Operația nu poate fi anulată."
+    }
+  },
   "users.bulkDeleteSome": "S-au șters {done} din {count}. {reason}",
-  "users.bulkDeleteTitle": "Ștergi {count} utilizatori",
+  "users.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Ștergi {count} utilizator",
+      "countPlural=few": "Ștergi {count} utilizatori",
+      "countPlural=*": "Ștergi {count} de utilizatori"
+    }
+  },
   "users.deleteMsg": "Ștergi utilizatorul {email}?",
   "users.deleteSelected": "Șterge utilizatorii selectați",
   "users.editName": "Editează numele utilizatorului",
@@ -4917,7 +5052,14 @@
   "virtualCollections.browseData": "Răsfoiește datele",
   "virtualCollections.collectionName": "Nume colecție *",
   "virtualCollections.connectDesc": "Conectează API-uri externe și răsfoiește datele lor din Studio.",
-  "virtualCollections.connectionOkRows": "Conexiune reușită — sursa a întors {count} rânduri",
+  "virtualCollections.connectionOkRows": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Conexiune reușită — sursa a întors {count} rând",
+      "countPlural=few": "Conexiune reușită — sursa a întors {count} rânduri",
+      "countPlural=*": "Conexiune reușită — sursa a întors {count} de rânduri"
+    }
+  },
   "virtualCollections.credentialKept": "Salvată. Las-o goală ca să o păstrezi. Scrie-o din nou ca să testezi sursa sau ca să treci pe alt server.",
   "virtualCollections.deleteMsg": "Ștergi „{name}”? Înregistrările rămân la sursă.",
   "virtualCollections.deleteTitle": "Șterge colecția virtuală",
@@ -4937,22 +5079,22 @@
   "virtualCollections.noId": "Prima înregistrare nu are „{field}”. Fără id, înregistrările nu pot fi deschise, modificate sau șterse.",
   "virtualCollections.noVC": "Nicio colecție virtuală încă.",
   "virtualCollections.ownCredentialKept": "Salvată. Las-o goală ca să o păstrezi. Scrie-o din nou ca să treci pe alt server.",
-  "virtualCollections.ownDeleteMsg": "Elimini sursa tenantului tău pentru „{name}”? Adresa și datele de acces se șterg. Înregistrările rămân la sursă.",
+  "virtualCollections.ownDeleteMsg": "Elimini sursa firmei tale pentru „{name}”? Adresa și datele de acces se șterg. Înregistrările rămân la sursă.",
   "virtualCollections.ownDeleteTitle": "Elimină sursa",
   "virtualCollections.ownEdit": "Sursa pentru „{name}”",
-  "virtualCollections.ownHint": "Aceste colecții citesc dintr-o sursă dată de fiecare tenant. Fără ea, al tău nu are înregistrări de arătat.",
+  "virtualCollections.ownHint": "Aceste colecții citesc dintr-o sursă dată de fiecare firmă. Fără ea, firma ta nu are înregistrări de arătat.",
   "virtualCollections.ownMissing": "Încă fără sursă",
   "virtualCollections.ownSet": "Sursă setată",
-  "virtualCollections.ownTitle": "Sursele tenantului tău",
-  "virtualCollections.perTenant": "Fiecare tenant are sursa lui",
-  "virtualCollections.perTenantHint": "Administratorul fiecărui tenant dă adresa și datele de acces pe această pagină. Ca să iei câmpurile dintr-o sursă, testează întâi una, apoi pornește opțiunea.",
+  "virtualCollections.ownTitle": "Sursele firmei tale",
+  "virtualCollections.perTenant": "Fiecare firmă are sursa ei",
+  "virtualCollections.perTenantHint": "Administratorul fiecărei firme dă adresa și datele de acces pe această pagină. Ca să iei câmpurile dintr-o sursă, testează întâi una, apoi pornește opțiunea.",
   "virtualCollections.sourceOnly": "Câmpurile acestei colecții vin dintr-o sursă externă.",
   "virtualCollections.sourceUrl": "URL sursă *",
   "virtualCollections.subtitle": "Integrări cu surse de date externe",
   "virtualCollections.takeFields": "Ia câmpurile din sursă",
   "virtualCollections.testing": "Se testează…",
   "virtualCollections.visibleTo": "O colecție nouă o văd doar administratorii, până dai acces unui rol. Toate firmele cu drept de citire văd aceleași înregistrări.",
-  "virtualCollections.visibleToPerTenant": "O colecție nouă o văd doar administratorii, până dai acces unui rol. Fiecare tenant vede înregistrările din sursa lui.",
+  "virtualCollections.visibleToPerTenant": "O colecție nouă o văd doar administratorii, până dai acces unui rol. Fiecare firmă vede înregistrările din sursa ei.",
   "webhooks.createFailed": "Webhook-ul nu a putut fi creat",
   "webhooks.created": "Webhook creat",
   "wh.abandoned": "Abandonată",

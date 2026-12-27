@@ -1,0 +1,83 @@
+{
+  "collection": {
+    "use": "colecție"
+  },
+  "record": {
+    "use": "înregistrare"
+  },
+  "field": {
+    "use": "câmp"
+  },
+  "relation": {
+    "use": "relație"
+  },
+  "view": {
+    "use": "vizualizare"
+  },
+  "rule": {
+    "use": "regulă"
+  },
+  "role": {
+    "use": "rol"
+  },
+  "permission": {
+    "use": "permisiune"
+  },
+  "user": {
+    "use": "utilizator"
+  },
+  "tenant": {
+    "use": "firmă",
+    "never": ["tenan[tț]"]
+  },
+  "unit": {
+    "use": "unitate"
+  },
+  "instance": {
+    "use": "instanță"
+  },
+  "workspace": {
+    "use": "spațiu de lucru"
+  },
+  "extension": {
+    "use": "extensie"
+  },
+  "flow": {
+    "use": "flux"
+  },
+  "webhook": {
+    "use": "webhook"
+  },
+  "action": {
+    "use": "acțiune"
+  },
+  "API key": {
+    "use": "cheie API"
+  },
+  "passkey": {
+    "use": "cheie de acces",
+    "never": ["passkey"]
+  },
+  "backup": {
+    "use": "copie de siguranță",
+    "never": ["copi\\w+ de rezerv"]
+  },
+  "backup code": {
+    "use": "cod de rezervă"
+  },
+  "audit log": {
+    "use": "jurnal de audit"
+  },
+  "file": {
+    "use": "fișier"
+  },
+  "draft": {
+    "use": "ciornă"
+  },
+  "setting": {
+    "use": "setare"
+  },
+  "sign in": {
+    "use": "autentificare"
+  }
+}

@@ -32,7 +32,7 @@
   "account.expires_on": "lejár: {date}",
   "account.inactive": "Inaktív",
   "account.issue_key": "Kulcs kiállítása",
-  "account.key_needs_enrollment": "Kulcs kiállításához jelkulcs vagy hitelesítő alkalmazás szükséges a fiókodban",
+  "account.key_needs_enrollment": "Kulcs kiállításához azonosítókulcs vagy hitelesítő alkalmazás szükséges a fiókodban",
   "account.list_sessions_failed": "A munkameneteket nem sikerült lekérni",
   "account.my_data": "Az Ön adatai",
   "account.my_data_download": "Adataim letöltése",
@@ -282,6 +282,13 @@
   "common.selectCollection": "— Válassz gyűjteményt —",
   "common.selectPlaceholder": "— válasszon —",
   "common.selected": "kiválasztva",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} kijelölve",
+      "countPlural=*": "{count} kijelölve"
+    }
+  },
   "common.send": "Küldés",
   "common.somethingWrong": "Valami hiba történt",
   "common.status.approved": "Jóváhagyva",
@@ -305,7 +312,13 @@
   "common.view": "Megtekintés",
   "common.viewAll": "Összes megtekintése",
   "common.yes": "Igen",
-  "dash.across_collections": "{count} gyűjteményben",
+  "dash.across_collections": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} gyűjteményben",
+      "countPlural=*": "{count} gyűjteményben"
+    }
+  },
   "dash.activity_today": "Mai aktivitás",
   "dash.always_on": "mindig látható",
   "dash.good_afternoon": "Jó napot, {name}",
@@ -381,7 +394,13 @@
   "data.saved": "Mentve",
   "data.search": "Keresés",
   "data.tags_hint": "Vesszővel válaszd el őket.",
-  "data.vector_hint": "{size} szám, vesszővel elválasztva.",
+  "data.vector_hint": {
+    "declarations": ["local sizePlural = size: plural"],
+    "match": {
+      "sizePlural=one": "{size} szám.",
+      "sizePlural=*": "{size} szám, vesszővel elválasztva."
+    }
+  },
   "data.yes": "Igen",
   "error.back_home": "Ugrás a kezdőlapra",
   "error.maintenance": "Karbantartás alatt",
@@ -449,12 +468,12 @@
   "status.attention": "Figyelem szükséges.",
   "status.service_down": "Egy alapszolgáltatás nem válaszol.",
   "stepUp.codeLabel": "A hitelesítő alkalmazás kódja",
-  "stepUp.intro": "Ez a módosítás új megerősítést igényel a jelkulccsal vagy a hitelesítő alkalmazással.",
+  "stepUp.intro": "Ez a módosítás új megerősítést igényel az azonosítókulccsal vagy a hitelesítő alkalmazással.",
   "stepUp.orCodeLabel": "Vagy egy kód a hitelesítő alkalmazásodból",
   "stepUp.title": "Erősítsd meg, hogy te vagy",
-  "stepUp.usePasskey": "Jelkulcs használata",
-  "stepUp.userVerificationOrCode": "Ez a jelszókulcs egy érintést igazolt, de nem a személyazonosságodat. Állíts be PIN-kódot, vagy kapcsold be az ujjlenyomatos vagy arcfelismerős feloldást a biztonsági kulcsodon, vagy add meg a hitelesítő alkalmazásod kódját.",
-  "stepUp.userVerificationRequired": "Ez a jelszókulcs egy érintést igazolt, de nem a személyazonosságodat. Állíts be PIN-kódot, vagy kapcsold be az ujjlenyomatos vagy arcfelismerős feloldást a biztonsági kulcsodon, majd próbáld újra.",
+  "stepUp.usePasskey": "Azonosítókulcs használata",
+  "stepUp.userVerificationOrCode": "Ez az azonosítókulcs egy érintést igazolt, de nem a személyazonosságodat. Állíts be PIN-kódot, vagy kapcsold be az ujjlenyomatos vagy arcfelismerős feloldást a biztonsági kulcsodon, vagy add meg a hitelesítő alkalmazásod kódját.",
+  "stepUp.userVerificationRequired": "Ez az azonosítókulcs egy érintést igazolt, de nem a személyazonosságodat. Állíts be PIN-kódot, vagy kapcsold be az ujjlenyomatos vagy arcfelismerős feloldást a biztonsági kulcsodon, majd próbáld újra.",
   "stepUp.verifyCode": "Kód ellenőrzése",
   "storage.chooseStored": "Meglévő fájl választása",
   "storage.folder": "Mappa",

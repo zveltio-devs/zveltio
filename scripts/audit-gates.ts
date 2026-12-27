@@ -1119,6 +1119,30 @@ export function runnerInterpreterArgs(_isCompiledBinary: boolean): string[] {
     mode: 'create',
   },
   {
+    // A second word for one thing, in a language whose glossary rules it out.
+    gate: 'check-messages (a word ruled out)',
+    cmd: 'bun run scripts/check-messages.ts',
+    file: 'packages/client/messages/ro.json',
+    body: '{ "stepUp.usePasskey": "Folosește un passkey" }\n',
+    mode: 'replace',
+  },
+  {
+    // The same fault in one text: an ending in brackets.
+    gate: 'check-messages (ending in brackets)',
+    cmd: 'bun run scripts/check-messages.ts',
+    file: 'packages/client/messages/ro.json',
+    body: '{ "zz.probe": "{n} rând(uri)" }\n',
+    mode: 'replace',
+  },
+  {
+    // A counted text with a form missing: Romanian without `few`.
+    gate: 'check-messages',
+    cmd: 'bun run scripts/check-messages.ts',
+    file: 'packages/client/messages/ro.json',
+    body: '{ "zz.probe": { "declarations": ["local nPlural = n: plural"], "match": { "nPlural=one": "{n} rând", "nPlural=*": "{n} de rânduri" } } }\n',
+    mode: 'replace',
+  },
+  {
     // A new table that carries no `tenant_id` and declares nothing. It looks
     // identical to a deliberate instance-level table, which is the whole reason
     // the gate exists.

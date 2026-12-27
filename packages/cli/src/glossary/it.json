@@ -1,0 +1,81 @@
+{
+  "collection": {
+    "use": "raccolta",
+    "never": ["collezion"]
+  },
+  "record": {
+    "use": "record"
+  },
+  "field": {
+    "use": "campo"
+  },
+  "relation": {
+    "use": "relazione"
+  },
+  "view": {
+    "use": "vista"
+  },
+  "rule": {
+    "use": "regola"
+  },
+  "role": {
+    "use": "ruolo"
+  },
+  "permission": {
+    "use": "permesso"
+  },
+  "user": {
+    "use": "utente"
+  },
+  "tenant": {
+    "use": "tenant"
+  },
+  "unit": {
+    "use": "unità"
+  },
+  "instance": {
+    "use": "istanza"
+  },
+  "workspace": {
+    "use": "area di lavoro"
+  },
+  "extension": {
+    "use": "estensione"
+  },
+  "flow": {
+    "use": "flusso"
+  },
+  "webhook": {
+    "use": "webhook"
+  },
+  "action": {
+    "use": "azione"
+  },
+  "API key": {
+    "use": "chiave API"
+  },
+  "passkey": {
+    "use": "passkey"
+  },
+  "backup": {
+    "use": "backup"
+  },
+  "backup code": {
+    "use": "codice di backup"
+  },
+  "audit log": {
+    "use": "registro di audit"
+  },
+  "file": {
+    "use": "file"
+  },
+  "draft": {
+    "use": "bozza"
+  },
+  "setting": {
+    "use": "impostazione"
+  },
+  "sign in": {
+    "use": "accedere"
+  }
+}

@@ -1,6 +1,6 @@
 {
   "about.audit_trail": "Prüfprotokoll",
-  "about.backups": "Backups",
+  "about.backups": "Sicherungen",
   "about.encrypted_at_rest": "Im Ruhezustand verschlüsselt",
   "about.encryption": "Verschlüsselung",
   "about.every_change": "Jede Änderung wird protokolliert",
@@ -282,6 +282,13 @@
   "common.selectCollection": "— Sammlung wählen —",
   "common.selectPlaceholder": "— auswählen —",
   "common.selected": "ausgewählt",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} ausgewählt",
+      "countPlural=*": "{count} ausgewählt"
+    }
+  },
   "common.send": "Senden",
   "common.somethingWrong": "Etwas ist schiefgelaufen",
   "common.status.approved": "Genehmigt",
@@ -305,7 +312,13 @@
   "common.view": "Ansehen",
   "common.viewAll": "Alle anzeigen",
   "common.yes": "Ja",
-  "dash.across_collections": "in {count} Sammlungen",
+  "dash.across_collections": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "in {count} Sammlung",
+      "countPlural=*": "in {count} Sammlungen"
+    }
+  },
   "dash.activity_today": "Aktivität heute",
   "dash.always_on": "immer an",
   "dash.good_afternoon": "Guten Tag, {name}",
@@ -381,7 +394,13 @@
   "data.saved": "Gespeichert",
   "data.search": "Suchen",
   "data.tags_hint": "Durch Kommas trennen.",
-  "data.vector_hint": "{size} Zahlen, durch Kommas getrennt.",
+  "data.vector_hint": {
+    "declarations": ["local sizePlural = size: plural"],
+    "match": {
+      "sizePlural=one": "{size} Zahl.",
+      "sizePlural=*": "{size} Zahlen, durch Kommas getrennt."
+    }
+  },
   "data.yes": "Ja",
   "error.back_home": "Zur Startseite",
   "error.maintenance": "Wartungsarbeiten",

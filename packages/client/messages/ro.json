@@ -282,6 +282,14 @@
   "common.selectCollection": "— Alege colecția —",
   "common.selectPlaceholder": "— alege —",
   "common.selected": "selectate",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} selectat",
+      "countPlural=few": "{count} selectate",
+      "countPlural=*": "{count} selectate"
+    }
+  },
   "common.send": "Trimite",
   "common.somethingWrong": "Ceva nu a mers bine",
   "common.status.approved": "Aprobat",
@@ -305,7 +313,14 @@
   "common.view": "Vizualizează",
   "common.viewAll": "Vezi tot",
   "common.yes": "Da",
-  "dash.across_collections": "în {count} colecții",
+  "dash.across_collections": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "în {count} colecție",
+      "countPlural=few": "în {count} colecții",
+      "countPlural=*": "în {count} de colecții"
+    }
+  },
   "dash.activity_today": "Activitate azi",
   "dash.always_on": "mereu afișat",
   "dash.good_afternoon": "Bună ziua, {name}",
@@ -381,7 +396,14 @@
   "data.saved": "Salvat",
   "data.search": "Caută",
   "data.tags_hint": "Separă-le prin virgule.",
-  "data.vector_hint": "{size} numere, cu virgule între ele.",
+  "data.vector_hint": {
+    "declarations": ["local sizePlural = size: plural"],
+    "match": {
+      "sizePlural=one": "{size} număr.",
+      "sizePlural=few": "{size} numere, cu virgule între ele.",
+      "sizePlural=*": "{size} de numere, cu virgule între ele."
+    }
+  },
   "data.yes": "Da",
   "error.back_home": "Înapoi la pagina de început",
   "error.maintenance": "În mentenanță",

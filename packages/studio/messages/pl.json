@@ -390,7 +390,7 @@
   "col.fieldCounts": "{custom} własnych + {system} systemowych",
   "col.info": "Informacje o kolekcji",
   "col.loadFailed": "Nie udało się wczytać kolekcji",
-  "col.reach.hint": "Które jednostki drzewa tenantów odczytują i modyfikują rekordy tej kolekcji. Domyślnie własny zasięg każdej osoby.",
+  "col.reach.hint": "Które jednostki drzewa najemców odczytują i modyfikują rekordy tej kolekcji. Domyślnie własny zasięg każdej osoby.",
   "col.reach.read": "Zasięg odczytu",
   "col.reach.read.member": "Członek: własny zasięg każdej osoby",
   "col.reach.read.tree": "Drzewo: każda jednostka drzewa",
@@ -436,14 +436,35 @@
   "colPerms.permDeleted": "Uprawnienie usunięte",
   "colPerms.permUpdated": "Uprawnienie zaktualizowane",
   "colPerms.read": "Odczyt",
-  "colPerms.ruleCount": "{count} reguł(y)",
+  "colPerms.ruleCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} reguła",
+      "countPlural=few": "{count} reguły",
+      "countPlural=*": "{count} reguł"
+    }
+  },
   "colPerms.selectPh": "Wybierz…",
   "colPerms.subtitle": "Kontroluj, które kolumny każda rola może odczytywać lub zapisywać w poszczególnych kolekcjach.",
   "colPerms.title": "Uprawnienia kolumn",
   "colPerms.write": "Zapis",
   "collections.blank": "Pusty",
-  "collections.bulkDeleteMsg": "Trwale usunąć {count} kolekcji wraz z danymi? Tej operacji nie można cofnąć.",
-  "collections.bulkDeleteTitle": "Usuń {count} kolekcji",
+  "collections.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Trwale usunąć {count} kolekcję wraz z danymi? Tej operacji nie można cofnąć.",
+      "countPlural=few": "Trwale usunąć {count} kolekcje wraz z danymi? Tej operacji nie można cofnąć.",
+      "countPlural=*": "Trwale usunąć {count} kolekcji wraz z danymi? Tej operacji nie można cofnąć."
+    }
+  },
+  "collections.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Usuń {count} kolekcję",
+      "countPlural=few": "Usuń {count} kolekcje",
+      "countPlural=*": "Usuń {count} kolekcji"
+    }
+  },
   "collections.create": "Utwórz kolekcję",
   "collections.createFailed": "Nie udało się utworzyć kolekcji",
   "collections.deleteCollection": "Usuń kolekcję",
@@ -451,7 +472,14 @@
   "collections.deleteItem": "Usuń {name}",
   "collections.deleteMsg": "Usunąć kolekcję „{name}”? Tej operacji nie można cofnąć.",
   "collections.deleteSelected": "Usuń zaznaczone kolekcje",
-  "collections.dropped": "Usunięto {count} kolekcji.",
+  "collections.dropped": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Usunięto {count} kolekcję.",
+      "countPlural=few": "Usunięto {count} kolekcje.",
+      "countPlural=*": "Usunięto {count} kolekcji."
+    }
+  },
   "collections.droppedPartial": "Usunięto {ok}/{total} — {failed} nie powiodło się.",
   "collections.enumPlaceholder": "aktywny, oczekujący, zarchiwizowany (oddzielone przecinkiem lub nową linią)",
   "collections.err.exists": "Kolekcja o nazwie „{name}” już istnieje",
@@ -646,6 +674,14 @@
   "common.selectCollection": "— Wybierz kolekcję —",
   "common.selectPlaceholder": "— wybierz —",
   "common.selected": "zaznaczono",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Zaznaczono: {count}",
+      "countPlural=few": "Zaznaczono: {count}",
+      "countPlural=*": "Zaznaczono: {count}"
+    }
+  },
   "common.send": "Wyślij",
   "common.somethingWrong": "Coś poszło nie tak",
   "common.status.approved": "Zatwierdzono",
@@ -1499,7 +1535,14 @@
   "dashboard.step.permissionsHint": "Ogranicz każdą kolekcję według ról przed uruchomieniem produkcyjnym.",
   "dashboard.step.webhook": "Skonfiguruj webhook",
   "dashboard.step.webhookHint": "Powiadamiaj inne usługi o zmianach danych.",
-  "dashboard.stepsLeft": "pozostało: {count}",
+  "dashboard.stepsLeft": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "pozostało: {count}",
+      "countPlural=few": "pozostało: {count}",
+      "countPlural=*": "pozostało: {count}"
+    }
+  },
   "dashboard.summary": "Kolekcje: {collections} · Rekordy: {records}",
   "dashboard.systemStatus": "Stan systemu",
   "dashboard.totalRecords": "Łącznie rekordów",
@@ -1509,7 +1552,14 @@
   "data.createFirst": "Utwórz pierwszy rekord w tej kolekcji",
   "data.deleteRecord": "Usuń rekord",
   "data.deleteSelected": "Usuń {count}",
-  "data.deleteSelected.message": "Usunąć {count} rekordów? Tej operacji nie można cofnąć.",
+  "data.deleteSelected.message": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Usunąć {count} rekord? Tej operacji nie można cofnąć.",
+      "countPlural=few": "Usunąć {count} rekordy? Tej operacji nie można cofnąć.",
+      "countPlural=*": "Usunąć {count} rekordów? Tej operacji nie można cofnąć."
+    }
+  },
   "data.deleteSelected.title": "Usuń wybrane rekordy",
   "data.editRecord": "Edytuj rekord",
   "data.export.btn.csv": "CSV",
@@ -1796,7 +1846,14 @@
   "erd.backAria": "Powrót do listy kolekcji",
   "erd.beingCreated": "Kolekcja „{name}” jest tworzona.",
   "erd.cardTitle": "Przeciągnij, aby przenieść · kliknij, aby otworzyć",
-  "erd.counts": "{collections} kolekcji · {relations} relacji",
+  "erd.collectionCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} kolekcja",
+      "countPlural=few": "{count} kolekcje",
+      "countPlural=*": "{count} kolekcji"
+    }
+  },
   "erd.createFailed": "Nie udało się utworzyć",
   "erd.createFirst": "Utwórz swoją pierwszą kolekcję",
   "erd.creating": "Tworzenie…",
@@ -1830,6 +1887,14 @@
   "erd.newCollection": "Nowa kolekcja",
   "erd.noCollections": "Brak kolekcji.",
   "erd.pngFailed": "Nie udało się zakodować PNG",
+  "erd.relationCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} relacja",
+      "countPlural=few": "{count} relacje",
+      "countPlural=*": "{count} relacji"
+    }
+  },
   "erd.relationSuffix": "{type} (relacja)",
   "erd.relationTypes": "Typy relacji:",
   "erd.reload": "Przeładuj schemat",
@@ -2256,7 +2321,14 @@
   "flowEdit.saveFirst": "Najpierw zapisz zmiany",
   "flowEdit.stepAria": "Krok {position}: {name}. Alt+Strzałka w górę lub Alt+Strzałka w dół, aby zmienić kolejność.",
   "flowEdit.stepConfig": "Konfiguracja kroku",
-  "flowEdit.stepCount": "{count} kroków",
+  "flowEdit.stepCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} krok",
+      "countPlural=few": "{count} kroki",
+      "countPlural=*": "{count} kroków"
+    }
+  },
   "flowEdit.stepName": "Nazwa kroku",
   "flowEdit.steps": "Kroki",
   "flowEdit.trigger": "Wyzwalacz",
@@ -3106,7 +3178,7 @@
   "nav.sso": "Logowanie jednokrotne",
   "nav.storage": "Magazyn",
   "nav.templates": "Szablony",
-  "nav.tenants": "Dzierżawcy",
+  "nav.tenants": "Najemcy",
   "nav.toggleTheme": "Przełącz motyw",
   "nav.translations": "Tłumaczenia",
   "nav.userMenu": "Menu użytkownika",
@@ -3122,7 +3194,14 @@
   "notif.clearReadMsg": "Usunąć wszystkie przeczytane powiadomienia ({count})? Tej operacji nie można cofnąć.",
   "notif.empty": "Brak powiadomień.",
   "notif.markAllRead": "Oznacz wszystkie jako przeczytane",
-  "notif.unreadCount": "{count} nieprzeczytanych powiadomień",
+  "notif.unreadCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} nieprzeczytane powiadomienie",
+      "countPlural=few": "{count} nieprzeczytane powiadomienia",
+      "countPlural=*": "{count} nieprzeczytanych powiadomień"
+    }
+  },
   "notif.unreadOnly": "Tylko nieprzeczytane",
   "onboarding.apiKey": "Klucz API",
   "onboarding.apiKeyWord": "Klucz API",
@@ -4350,7 +4429,7 @@
   "settings.ownLimitHint": "Liczy się obok limitu instancji: twój może go tylko zaostrzyć, nigdy złagodzić.",
   "settings.ownLimitInstance": "Limit instancji",
   "settings.ownLimitNone": "brak",
-  "settings.ownLimitTitle": "Limity twojego dzierżawcy",
+  "settings.ownLimitTitle": "Limity twojego najemcy",
   "settings.rateLimit": "Limit API (żądań/minutę)",
   "settings.rateLimitIntro": "Skonfiguruj limity żądań dla każdego poziomu. Zmiany działają w ciągu 60 sekund, bez restartu.",
   "settings.rateLimitsReset": "Limity przywrócone do domyślnych",
@@ -4374,17 +4453,24 @@
   "settings.tab.rateLimiting": "Limity żądań",
   "settings.tab.security": "Bezpieczeństwo",
   "settings.tab.smtp": "SMTP",
-  "settings.tenantAdminsMayLimit": "Administratorzy dzierżawców mogą ustawić ostrzejszy limit dla własnego dzierżawcy",
-  "settings.tenantAdminsMayLimitHint": "Ich limit liczy się obok twojego, więc może tylko zaostrzyć limit dzierżawcy. Wyłączenie usuwa wszystkie ustawione przez nich limity.",
-  "settings.tenantLimitAdd": "Dodaj limit dzierżawcy",
-  "settings.tenantLimitHint": "Ogranicza łączny ruch jednego dzierżawcy na danym poziomie, oprócz limitu każdego wywołującego, aby nie mógł przeciążyć współdzielonej instancji. Pozostaw dzierżawcę pustego, aby ustawić domyślny dla wszystkich. Wyłączony, dopóki nie zostanie dodany.",
-  "settings.tenantLimitTenant": "ID dzierżawcy (puste = wszyscy)",
-  "settings.tenantLimitTitle": "Limit na dzierżawcę",
+  "settings.tenantAdminsMayLimit": "Administratorzy najemców mogą ustawić ostrzejszy limit dla własnego najemcy",
+  "settings.tenantAdminsMayLimitHint": "Ich limit liczy się obok twojego, więc może tylko zaostrzyć limit najemcy. Wyłączenie usuwa wszystkie ustawione przez nich limity.",
+  "settings.tenantLimitAdd": "Dodaj limit najemcy",
+  "settings.tenantLimitHint": "Ogranicza łączny ruch jednego najemcy na danym poziomie, oprócz limitu każdego wywołującego, aby nie mógł przeciążyć współdzielonej instancji. Pozostaw najemcę pustego, aby ustawić domyślny dla wszystkich. Wyłączony, dopóki nie zostanie dodany.",
+  "settings.tenantLimitTenant": "ID najemcy (puste = wszyscy)",
+  "settings.tenantLimitTitle": "Limit na najemcę",
   "settings.tenantTimezone": "Strefa czasowa organizacji",
   "settings.tenantTimezoneHint": "Puste = strefa instancji. Obowiązuje: {zone}",
   "settings.theme.border": "Grubość obramowania",
   "settings.theme.colors": "Kolory",
-  "settings.theme.contrastLow": "{count} kolorów tekstu jest nieczytelnych na swoim tle (WCAG AA wymaga {min}:1). Popraw je, aby zapisać.",
+  "settings.theme.contrastLow": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} kolor tekstu jest nieczytelny na swoim tle (WCAG AA wymaga {min}:1). Popraw go, aby zapisać.",
+      "countPlural=few": "{count} kolory tekstu są nieczytelne na swoim tle (WCAG AA wymaga {min}:1). Popraw je, aby zapisać.",
+      "countPlural=*": "{count} kolorów tekstu jest nieczytelnych na swoim tle (WCAG AA wymaga {min}:1). Popraw je, aby zapisać."
+    }
+  },
   "settings.theme.contrastPair": "{foreground} na {background}: {ratio}:1 (wymagane {min}:1)",
   "settings.theme.darkHint": "Używana, gdy urządzenie jest w trybie ciemnym lub gdy Baza to Ciemny. Kolor ustawiony tylko w jednej palecie zostaje przy daisyUI.",
   "settings.theme.default": "Domyślne daisyUI",
@@ -4405,7 +4491,14 @@
   "settings.theme.importButton": "Importuj",
   "settings.theme.importHint": "Wklej motyw z generatora motywów daisyUI lub regułę [data-theme].",
   "settings.theme.importNothing": "Nic do zaimportowania: nie znaleziono wartości motywu daisyUI",
-  "settings.theme.imported": "Zaimportowano wartości: {count}",
+  "settings.theme.imported": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Zaimportowano {count} wartość",
+      "countPlural=few": "Zaimportowano {count} wartości",
+      "countPlural=*": "Zaimportowano {count} wartości"
+    }
+  },
   "settings.theme.picker": "wybór koloru",
   "settings.theme.preview": "Podgląd",
   "settings.theme.radiusBox": "Promień: karty",
@@ -4424,7 +4517,14 @@
   "settings.theme.reset": "Przywróć domyślne daisyUI",
   "settings.theme.sample": "Przykład",
   "settings.theme.save": "Zapisz motyw",
-  "settings.theme.savedWarnings": "Motyw zapisany. Kolory tekstu poniżej zalecanego kontrastu: {count}. {pairs}",
+  "settings.theme.savedWarnings": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Motyw zapisany. {count} kolor tekstu jest poniżej zalecanego kontrastu: {pairs}",
+      "countPlural=few": "Motyw zapisany. {count} kolory tekstu są poniżej zalecanego kontrastu: {pairs}",
+      "countPlural=*": "Motyw zapisany. {count} kolorów tekstu jest poniżej zalecanego kontrastu: {pairs}"
+    }
+  },
   "settings.theme.scheme": "Baza",
   "settings.theme.schemeDark": "Ciemny",
   "settings.theme.schemeDevice": "Jak urządzenie",
@@ -4459,6 +4559,7 @@
   "shell.localeNl": "Niderlandzki",
   "shell.localePl": "Polski",
   "shell.localeRo": "Rumuński",
+  "shell.localesUnchecked": "Jeszcze niesprawdzone przez człowieka",
   "shell.openMenu": "Otwórz menu",
   "shell.preferences": "Preferencje",
   "shell.search": "Szukaj (⌘K)",
@@ -4591,8 +4692,22 @@
   "stor.switchDriverTitle": "Zmień sterownik pamięci",
   "stor.testing": "Testowanie…",
   "stor.title": "Magazyn",
-  "storage.bulkDeleteFailed": "Nie udało się usunąć {count} plików",
-  "storage.bulkDeleteMsg": "Usunąć {count} plików? Tej operacji nie można cofnąć.",
+  "storage.bulkDeleteFailed": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Nie udało się usunąć {count} pliku",
+      "countPlural=few": "Nie udało się usunąć {count} plików",
+      "countPlural=*": "Nie udało się usunąć {count} plików"
+    }
+  },
+  "storage.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Usunąć {count} plik? Tej operacji nie można cofnąć.",
+      "countPlural=few": "Usunąć {count} pliki? Tej operacji nie można cofnąć.",
+      "countPlural=*": "Usunąć {count} plików? Tej operacji nie można cofnąć."
+    }
+  },
   "storage.bulkDeleteTitle": "Usuń zaznaczone pliki",
   "storage.chooseStored": "Wybierz istniejący plik",
   "storage.cloud.applyRetention": "Zastosuj teraz aktywne reguły",
@@ -4657,7 +4772,6 @@
   "storage.seenByAll": "Widzi go cała organizacja",
   "storage.seenByAnyone": "Widzi go każdy, kto zna adres",
   "storage.seenByOwner": "Widzi go tylko właściciel",
-  "storage.selectedCount": "Zaznaczono: {count}",
   "storage.showMore": "Pokaż więcej",
   "storage.topLevel": "Wszystkie foldery",
   "storage.uploadFailedNamed": "Przesyłanie nie powiodło się: {name}",
@@ -4725,11 +4839,18 @@
   "tenants.deletePurge": "Usuń trwale",
   "tenants.deletePurgeHint": "Usuwa wszystkie rekordy, pliki i schematy tego najemcy. Nie można tego cofnąć — najpierw wykonaj kopię zapasową.",
   "tenants.deletePurgeNeedsArchive": "Najpierw zarchiwizuj najemcę; trwałe usunięcie to drugi krok.",
-  "tenants.deletePurged": "Najemca usunięty trwale: {rows} rekordów, {files} plików",
+  "tenants.deletePurged": "Najemca usunięty trwale. Rekordy: {rows}, pliki: {files}",
   "tenants.deleteTitle": "Usuń najemcę „{name}”",
   "tenants.deleteUsers": "Usuń też konta pozostawione bez najemcy",
   "tenants.deleteUsersHint": "Usuwane są konta bez innego najemcy i bez innej roli. Właściciel instancji, administratorzy i Ty pozostajecie.",
-  "tenants.deletedUsers": "Usunięto kont użytkowników: {count}",
+  "tenants.deletedUsers": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Usunięto {count} konto użytkownika",
+      "countPlural=few": "Usunięto {count} konta użytkowników",
+      "countPlural=*": "Usunięto {count} kont użytkowników"
+    }
+  },
   "tenants.emptyDesc": "Najemcy izolują środowiska — idealne dla SaaS, gdzie klienci dzielą silnik, ale nie dane.",
   "tenants.emptyTitle": "Utwórz pierwszego najemcę",
   "tenants.envHint": "np. staging",
@@ -4834,9 +4955,23 @@
   "users.blockedBy": "przez {source}",
   "users.blockedUntil": "do {date}",
   "users.bulkDeleteDone": "Usunięci użytkownicy: {count}",
-  "users.bulkDeleteMsg": "Trwale usunąć {count} zaznaczonych użytkowników? Tej operacji nie można cofnąć.",
+  "users.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Trwale usunąć {count} zaznaczonego użytkownika? Tej operacji nie można cofnąć.",
+      "countPlural=few": "Trwale usunąć {count} zaznaczonych użytkowników? Tej operacji nie można cofnąć.",
+      "countPlural=*": "Trwale usunąć {count} zaznaczonych użytkowników? Tej operacji nie można cofnąć."
+    }
+  },
   "users.bulkDeleteSome": "Usunięto {done} z {count}. {reason}",
-  "users.bulkDeleteTitle": "Usuń {count} użytkowników",
+  "users.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Usuń {count} użytkownika",
+      "countPlural=few": "Usuń {count} użytkowników",
+      "countPlural=*": "Usuń {count} użytkowników"
+    }
+  },
   "users.deleteMsg": "Usunąć użytkownika {email}?",
   "users.deleteSelected": "Usuń zaznaczonych użytkowników",
   "users.editName": "Edytuj nazwę użytkownika",
@@ -4917,7 +5052,14 @@
   "virtualCollections.browseData": "Przeglądaj dane",
   "virtualCollections.collectionName": "Nazwa kolekcji *",
   "virtualCollections.connectDesc": "Połącz zewnętrzne API i przeglądaj ich dane w Studio.",
-  "virtualCollections.connectionOkRows": "Połączono — źródło zwróciło {count} wierszy",
+  "virtualCollections.connectionOkRows": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Połączono — źródło zwróciło {count} wiersz",
+      "countPlural=few": "Połączono — źródło zwróciło {count} wiersze",
+      "countPlural=*": "Połączono — źródło zwróciło {count} wierszy"
+    }
+  },
   "virtualCollections.credentialKept": "Zapisane. Zostaw puste, aby zachować. Wpisz ponownie, aby przetestować źródło lub zmienić serwer.",
   "virtualCollections.deleteMsg": "Usunąć „{name}”? Rekordy pozostaną w źródle.",
   "virtualCollections.deleteTitle": "Usuń kolekcję wirtualną",
@@ -4937,22 +5079,22 @@
   "virtualCollections.noId": "Pierwszy rekord nie ma pola „{field}”. Bez identyfikatora rekordów nie można otwierać, zmieniać ani usuwać.",
   "virtualCollections.noVC": "Brak kolekcji wirtualnych.",
   "virtualCollections.ownCredentialKept": "Zapisane. Zostaw puste, aby zachować. Wpisz ponownie, aby zmienić serwer.",
-  "virtualCollections.ownDeleteMsg": "Usunąć źródło twojego dzierżawcy dla „{name}”? Adres i dane dostępowe zostaną skasowane. Rekordy pozostaną w źródle.",
+  "virtualCollections.ownDeleteMsg": "Usunąć źródło twojego najemcy dla „{name}”? Adres i dane dostępowe zostaną skasowane. Rekordy pozostaną w źródle.",
   "virtualCollections.ownDeleteTitle": "Usuń źródło",
   "virtualCollections.ownEdit": "Źródło „{name}”",
-  "virtualCollections.ownHint": "Te kolekcje czytają ze źródła, które podaje każdy dzierżawca. Bez niego twój nie ma rekordów do pokazania.",
+  "virtualCollections.ownHint": "Te kolekcje czytają ze źródła, które podaje każdy najemca. Bez niego twój nie ma rekordów do pokazania.",
   "virtualCollections.ownMissing": "Brak źródła",
   "virtualCollections.ownSet": "Źródło podane",
-  "virtualCollections.ownTitle": "Źródła twojego dzierżawcy",
-  "virtualCollections.perTenant": "Każdy dzierżawca ma własne źródło",
-  "virtualCollections.perTenantHint": "Administrator każdego dzierżawcy podaje adres i dane dostępowe na tej stronie. Aby przejąć pola ze źródła, najpierw jakieś przetestuj, a potem włącz tę opcję.",
+  "virtualCollections.ownTitle": "Źródła twojego najemcy",
+  "virtualCollections.perTenant": "Każdy najemca ma własne źródło",
+  "virtualCollections.perTenantHint": "Administrator każdego najemcy podaje adres i dane dostępowe na tej stronie. Aby przejąć pola ze źródła, najpierw jakieś przetestuj, a potem włącz tę opcję.",
   "virtualCollections.sourceOnly": "Pola tej kolekcji pochodzą z zewnętrznego źródła.",
   "virtualCollections.sourceUrl": "Źródłowy adres URL *",
   "virtualCollections.subtitle": "Integracje zewnętrznych źródeł danych",
   "virtualCollections.takeFields": "Pobierz pola ze źródła",
   "virtualCollections.testing": "Testowanie…",
   "virtualCollections.visibleTo": "Nową widzą tylko administratorzy, dopóki rola nie dostanie dostępu. Wszystkie jednostki z prawem odczytu widzą te same rekordy.",
-  "virtualCollections.visibleToPerTenant": "Nową widzą tylko administratorzy, dopóki rola nie dostanie dostępu. Każdy dzierżawca widzi rekordy własnego źródła.",
+  "virtualCollections.visibleToPerTenant": "Nową widzą tylko administratorzy, dopóki rola nie dostanie dostępu. Każdy najemca widzi rekordy własnego źródła.",
   "webhooks.createFailed": "Nie udało się utworzyć webhooka",
   "webhooks.created": "Webhook utworzony",
   "wh.abandoned": "Porzucone",

@@ -34,7 +34,13 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { findExtensions, LOCALES, sortKeys, type Locale } from './lib/extension-i18n.ts';
+import {
+  findExtensions,
+  LOCALES,
+  sortKeys,
+  type Locale,
+  type Message,
+} from './lib/extension-i18n.ts';
 
 const STUDIO = join(import.meta.dir, '..');
 const DEV_SIBLING = join(STUDIO, '../../../zveltio-extensions');
@@ -49,16 +55,20 @@ const hasInstalledDir = Boolean(INSTALLED_DIR) && existsSync(INSTALLED_DIR);
 // installed extensions directory.
 const EXT_ROOT = hasDevSibling ? DEV_SIBLING : INSTALLED_DIR;
 
-function readJson(path: string): Record<string, string> {
+function readJson(path: string): Record<string, Message> {
   if (!existsSync(path)) return {};
-  return JSON.parse(readFileSync(path, 'utf8')) as Record<string, string>;
+  return JSON.parse(readFileSync(path, 'utf8')) as Record<string, Message>;
 }
 
-function loadBundle(locale: Locale): Record<string, string> {
-  const merged: Record<string, string> = {};
+/** JSON as the formatter writes it: a plural message's one declaration on its own line. */
+const asFormatted = (messages: Record<string, Message>): string =>
+  `${JSON.stringify(messages, null, 2).replace(/\[\n\s+("[^"\n]*")\n\s+\]/g, '[$1]')}\n`;
+
+function loadBundle(locale: Locale): Record<string, Message> {
+  const merged: Record<string, Message> = {};
   const enFallback = locale === 'en' ? {} : readJson(join(CORE_DIR, 'en.json'));
 
-  const layers: Record<string, string>[] = [];
+  const layers: Record<string, Message>[] = [];
 
   // Install-time overlay: floor = the full committed bundle so we never shrink
   // below what shipped. No-op in dev (dev regen is authoritative).
@@ -157,7 +167,7 @@ if (dropped.length) {
 const collisions: string[] = [];
 for (const locale of LOCALES) {
   const merged = loadBundle(locale);
-  writeFileSync(join(OUT_DIR, `${locale}.json`), JSON.stringify(merged, null, 2) + '\n');
+  writeFileSync(join(OUT_DIR, `${locale}.json`), asFormatted(merged));
   console.log(`[i18n:merge] ${locale}.json — ${Object.keys(merged).length} keys`);
 }
 

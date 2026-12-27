@@ -881,6 +881,7 @@ const SECTIONS: Section[] = [
       'packages/sdk/src/rpc/',
       // Generates the view/2 types and JSON Schema from packages/sdk/src/view/schema.ts.
       'scripts/check-api-answers.ts',
+      'scripts/check-messages.ts',
       'scripts/gen-view-spec.ts',
       'scripts/gen-manifest-schema.ts',
     ],

@@ -1,7 +1,7 @@
 <script lang="ts">
 import { Languages } from '@lucide/svelte';
 import { api } from '#lib/api.js';
-import { i18n, m } from '#lib/i18n.svelte.js';
+import { CHECKED_LOCALES, i18n, m } from '#lib/i18n.svelte.js';
 
 interface Props {
   collapsed?: boolean;
@@ -20,6 +20,9 @@ const labels: Record<string, () => string> = {
   hu: () => m['shell.localeHu'](),
 };
 
+const checked = i18n.availableLocales.filter((l) => CHECKED_LOCALES.includes(l));
+const unchecked = i18n.availableLocales.filter((l) => !CHECKED_LOCALES.includes(l));
+
 function choose(e: Event) {
   const language = (e.currentTarget as HTMLSelectElement).value;
   i18n.setLocale(language);
@@ -33,6 +36,17 @@ function choose(e: Event) {
     .catch(() => {});
 }
 </script>
+
+{#snippet choices(nameOf: (locale: string) => string)}
+  {#each checked as loc (loc)}
+    <option value={loc}>{nameOf(loc)}</option>
+  {/each}
+  <optgroup label={m['shell.localesUnchecked']()}>
+    {#each unchecked as loc (loc)}
+      <option value={loc}>{nameOf(loc)}</option>
+    {/each}
+  </optgroup>
+{/snippet}
 
 <div class="px-2 py-0.5">
   <label
@@ -53,9 +67,7 @@ function choose(e: Event) {
         value={i18n.locale}
         onchange={choose}
       >
-        {#each i18n.availableLocales as loc (loc)}
-          <option value={loc}>{labels[loc]?.() ?? loc}</option>
-        {/each}
+        {@render choices((loc) => labels[loc]?.() ?? loc)}
       </select>
     {:else}
       <select
@@ -64,9 +76,7 @@ function choose(e: Event) {
         value={i18n.locale}
         onchange={choose}
       >
-        {#each i18n.availableLocales as loc (loc)}
-          <option value={loc}>{loc.toUpperCase()}</option>
-        {/each}
+        {@render choices((loc) => loc.toUpperCase())}
       </select>
     {/if}
   </label>

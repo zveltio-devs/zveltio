@@ -1,0 +1,83 @@
+{
+  "collection": {
+    "use": "colección"
+  },
+  "record": {
+    "use": "registro"
+  },
+  "field": {
+    "use": "campo"
+  },
+  "relation": {
+    "use": "relación"
+  },
+  "view": {
+    "use": "vista"
+  },
+  "rule": {
+    "use": "regla"
+  },
+  "role": {
+    "use": "rol"
+  },
+  "permission": {
+    "use": "permiso"
+  },
+  "user": {
+    "use": "usuario"
+  },
+  "tenant": {
+    "use": "inquilino",
+    "never": ["tenant"]
+  },
+  "unit": {
+    "use": "unidad"
+  },
+  "instance": {
+    "use": "instancia"
+  },
+  "workspace": {
+    "use": "espacio de trabajo"
+  },
+  "extension": {
+    "use": "extensión"
+  },
+  "flow": {
+    "use": "flujo"
+  },
+  "webhook": {
+    "use": "webhook"
+  },
+  "action": {
+    "use": "acción"
+  },
+  "API key": {
+    "use": "clave API"
+  },
+  "passkey": {
+    "use": "clave de acceso",
+    "never": ["passkey", "llaves? de acceso"]
+  },
+  "backup": {
+    "use": "copia de seguridad",
+    "never": ["copias? de respaldo"]
+  },
+  "backup code": {
+    "use": "código de respaldo"
+  },
+  "audit log": {
+    "use": "registro de auditoría"
+  },
+  "file": {
+    "use": "archivo"
+  },
+  "draft": {
+    "use": "borrador"
+  },
+  "setting": {
+    "use": "ajuste"
+  },
+  "sign in": {
+    "use": "iniciar sesión"
+  }
+}

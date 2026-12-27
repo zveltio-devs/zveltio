@@ -1,7 +1,7 @@
 {
   "account.email": "E-mail",
   "account.name": "Naam",
-  "account.passkeys": "Toegangssleutels",
+  "account.passkeys": "Passkeys",
   "account.profile": "Profiel",
   "acct.myData": "Uw gegevens",
   "acct.myDataDesc": "Wat er over u als persoon wordt bewaard, in alle organisaties: profiel, activiteit, meldingen, API-sleutels en goedkeuringsverzoeken. De records waaraan u werkt horen er niet bij.",
@@ -147,7 +147,7 @@
   "audit.event.apiKeyRevoked": "API-sleutel ingetrokken",
   "audit.event.collectionCreated": "Collectie aangemaakt",
   "audit.event.collectionDeleted": "Collectie verwijderd",
-  "audit.event.factorChanged": "Aanmeldfactor gewijzigd",
+  "audit.event.factorChanged": "Inlogfactor gewijzigd",
   "audit.event.ownerOverride": "Eigenaarsoverride",
   "audit.event.permissionGranted": "Recht toegekend",
   "audit.event.permissionRevoked": "Recht ingetrokken",
@@ -180,7 +180,7 @@
   "auth.demoInstance": "Demo-instantie",
   "auth.email": "E-mail",
   "auth.orDivider": "of",
-  "auth.passkeyUnsupported": "Deze browser ondersteunt geen toegangssleutels",
+  "auth.passkeyUnsupported": "Deze browser ondersteunt geen passkeys",
   "auth.password": "Wachtwoord",
   "auth.passwordBreached": "Dit wachtwoord komt voor in een bekend datalek. Kies er een die je nergens anders gebruikt.",
   "auth.passwordTooCommon": "Dit wachtwoord wordt als een van de eerste geprobeerd. Kies een ander, bijvoorbeeld een paar woorden zonder verband.",
@@ -191,7 +191,7 @@
   "auth.signIn": "Inloggen",
   "auth.signInFailed": "Inloggen mislukt",
   "auth.insecureContext": "Deze pagina wordt niet via HTTPS geserveerd, dus de browser bewaart de inlogcookie niet en u komt na het inloggen hier terug. Open Studio via HTTPS of op http://localhost (bijvoorbeeld via een SSH-tunnel).",
-  "auth.signInWithPasskey": "Inloggen met toegangssleutel",
+  "auth.signInWithPasskey": "Inloggen met passkey",
   "auth.studioSubtitle": "Log in op je account",
   "auth.studioTitle": "Zveltio Studio",
   "auth.tooManyAttempts": "Te veel pogingen voor dit account. Wacht een minuut en probeer het opnieuw.",
@@ -296,24 +296,42 @@
   "colPerms.canRead": "Mag lezen",
   "colPerms.canWrite": "Mag schrijven",
   "colPerms.deleteMsg": "Regel voor \"{target}\" / \"{role}\" verwijderen?",
-  "colPerms.deleteTitle": "Kolommachtiging verwijderen",
+  "colPerms.deleteTitle": "Kolomrecht verwijderen",
   "colPerms.editRule": "Regel bewerken",
   "colPerms.emptyDesc1": "Standaard mogen alle rollen alle kolommen lezen en schrijven.",
   "colPerms.emptyDesc2": "Voeg een regel toe om de toegang tot een specifieke kolom te beperken.",
   "colPerms.emptyTitle": "Nog geen kolomregels",
   "colPerms.newRule": "Nieuwe regel",
-  "colPerms.permCreated": "Machtiging aangemaakt",
-  "colPerms.permDeleted": "Machtiging verwijderd",
-  "colPerms.permUpdated": "Machtiging bijgewerkt",
+  "colPerms.permCreated": "Recht aangemaakt",
+  "colPerms.permDeleted": "Recht verwijderd",
+  "colPerms.permUpdated": "Recht bijgewerkt",
   "colPerms.read": "Lezen",
-  "colPerms.ruleCount": "{count} regel(s)",
+  "colPerms.ruleCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} regel",
+      "countPlural=*": "{count} regels"
+    }
+  },
   "colPerms.selectPh": "Selecteren…",
   "colPerms.subtitle": "Bepaal per collectie welke kolommen elke rol mag lezen of schrijven.",
-  "colPerms.title": "Kolommachtigingen",
+  "colPerms.title": "Kolomrechten",
   "colPerms.write": "Schrijven",
   "collections.blank": "Leeg",
-  "collections.bulkDeleteMsg": "{count} collecties en al hun gegevens definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
-  "collections.bulkDeleteTitle": "{count} collecties verwijderen",
+  "collections.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} collectie en al haar gegevens definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
+      "countPlural=*": "{count} collecties en al hun gegevens definitief verwijderen? Dit kan niet ongedaan worden gemaakt."
+    }
+  },
+  "collections.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} collectie verwijderen",
+      "countPlural=*": "{count} collecties verwijderen"
+    }
+  },
   "collections.create": "Collectie aanmaken",
   "collections.createFailed": "Collectie aanmaken mislukt",
   "collections.deleteCollection": "Collectie verwijderen",
@@ -321,7 +339,13 @@
   "collections.deleteItem": "{name} verwijderen",
   "collections.deleteMsg": "Collectie '{name}' verwijderen? Dit kan niet ongedaan worden gemaakt.",
   "collections.deleteSelected": "Geselecteerde collecties verwijderen",
-  "collections.dropped": "{count} collecties verwijderd.",
+  "collections.dropped": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} collectie verwijderd.",
+      "countPlural=*": "{count} collecties verwijderd."
+    }
+  },
   "collections.droppedPartial": "{ok}/{total} verwijderd — {failed} mislukt.",
   "collections.enumPlaceholder": "actief, in behandeling, gearchiveerd (gescheiden door komma of nieuwe regel)",
   "collections.err.exists": "Er bestaat al een collectie met de naam '{name}'",
@@ -516,6 +540,13 @@
   "common.selectCollection": "— Kies collectie —",
   "common.selectPlaceholder": "— selecteren —",
   "common.selected": "geselecteerd",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} geselecteerd",
+      "countPlural=*": "{count} geselecteerd"
+    }
+  },
   "common.send": "Verzenden",
   "common.somethingWrong": "Er is iets misgegaan",
   "common.status.approved": "Goedgekeurd",
@@ -588,7 +619,13 @@
   "dashboard.step.permissionsHint": "Beperk elke collectie per rol voordat u live gaat.",
   "dashboard.step.webhook": "Een webhook instellen",
   "dashboard.step.webhookHint": "Andere diensten waarschuwen als gegevens wijzigen.",
-  "dashboard.stepsLeft": "nog {count}",
+  "dashboard.stepsLeft": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "nog {count}",
+      "countPlural=*": "nog {count}"
+    }
+  },
   "dashboard.summary": "Collecties: {collections} · Records: {records}",
   "dashboard.systemStatus": "Systeemstatus",
   "dashboard.totalRecords": "Totaal records",
@@ -598,7 +635,13 @@
   "data.createFirst": "Maak het eerste record in deze collectie",
   "data.deleteRecord": "Record verwijderen",
   "data.deleteSelected": "{count} verwijderen",
-  "data.deleteSelected.message": "{count} record(s) verwijderen? Dit kan niet ongedaan worden gemaakt.",
+  "data.deleteSelected.message": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} record verwijderen? Dit kan niet ongedaan worden gemaakt.",
+      "countPlural=*": "{count} records verwijderen? Dit kan niet ongedaan worden gemaakt."
+    }
+  },
   "data.deleteSelected.title": "Geselecteerde records verwijderen",
   "data.editRecord": "Record bewerken",
   "data.filter": "Filteren",
@@ -700,7 +743,20 @@
   "erd.backAria": "Terug naar de collectielijst",
   "erd.beingCreated": "Collectie \"{name}\" wordt aangemaakt.",
   "erd.cardTitle": "Sleep om te verplaatsen · klik om te openen",
-  "erd.counts": "{collections} collectie(s) · {relations} relatie(s)",
+  "erd.collectionCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} collectie",
+      "countPlural=*": "{count} collecties"
+    }
+  },
+  "erd.relationCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} relatie",
+      "countPlural=*": "{count} relaties"
+    }
+  },
   "erd.createFailed": "Aanmaken mislukt",
   "erd.createFirst": "Maak je eerste collectie",
   "erd.creating": "Aanmaken…",
@@ -903,7 +959,13 @@
   "flowEdit.saveFirst": "Sla eerst de wijzigingen op",
   "flowEdit.stepAria": "Stap {position}: {name}. Alt+Pijl omhoog of Alt+Pijl omlaag om te herschikken.",
   "flowEdit.stepConfig": "Stapconfiguratie",
-  "flowEdit.stepCount": "{count} stap(pen)",
+  "flowEdit.stepCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} stap",
+      "countPlural=*": "{count} stappen"
+    }
+  },
   "flowEdit.stepName": "Stapnaam",
   "flowEdit.steps": "Stappen",
   "flowEdit.trigger": "Trigger",
@@ -1044,7 +1106,7 @@
   "mkt.forwardPending": "Inloggegevens worden pas doorgegeven nadat je goedkeurt: {pairs}.",
   "mkt.forwardApproved": "Doorgeven van inloggegevens goedgekeurd voor {name}. Schakel uit en weer in om toe te passen.",
   "mkt.requestFailed": "Verzoek mislukt",
-  "mkt.requestsNewPerms": "Vraagt nieuwe machtigingen",
+  "mkt.requestsNewPerms": "Vraagt nieuwe rechten",
   "mkt.restart": "Herstart",
   "mkt.restartNeeded": "Sommige extensies vereisen een serverherstart om effect te hebben.",
   "mkt.running": "Actief",
@@ -1085,7 +1147,7 @@
   "nav.edgeFunctions": "Edge-functies",
   "nav.export": "Exporteren",
   "nav.extensions": "Extensies",
-  "nav.flows": "Stromen",
+  "nav.flows": "Flows",
   "nav.group.build": "Bouwen",
   "nav.group.business": "Bedrijf",
   "nav.group.communications": "Communicatie",
@@ -1105,7 +1167,7 @@
   "nav.marketplace": "Marktplaats",
   "nav.media": "Media",
   "nav.notifications": "Meldingen",
-  "nav.permissions": "Machtigingen",
+  "nav.permissions": "Rechten",
   "nav.posBottom": "Onder",
   "nav.posLeft": "Links",
   "nav.posRight": "Rechts",
@@ -1136,7 +1198,13 @@
   "notif.clearReadMsg": "Alle gelezen meldingen verwijderen ({count})? Dit kan niet ongedaan worden gemaakt.",
   "notif.empty": "Nog geen meldingen.",
   "notif.markAllRead": "Alles als gelezen markeren",
-  "notif.unreadCount": "{count} ongelezen melding(en)",
+  "notif.unreadCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} ongelezen melding",
+      "countPlural=*": "{count} ongelezen meldingen"
+    }
+  },
   "notif.unreadOnly": "Alleen ongelezen",
   "onboarding.apiKey": "API-sleutel",
   "onboarding.apiKeyWord": "API-sleutel",
@@ -1278,11 +1346,11 @@
   "palette.placeholder": "Zoek pagina's, collecties…",
   "palette.signOut": "Uitloggen",
   "palette.toggleTheme": "Licht / donker wisselen",
-  "passkey.add": "Toegangssleutel toevoegen",
-  "passkey.confirmDelete": "Deze toegangssleutel verwijderen? Je kunt er niet meer mee inloggen.",
-  "passkey.deleted": "Toegangssleutel verwijderd",
-  "passkey.empty": "Nog geen toegangssleutels. Klik op {action} om je eerste te registreren.",
-  "passkey.registered": "Toegangssleutel geregistreerd",
+  "passkey.add": "Passkey toevoegen",
+  "passkey.confirmDelete": "Deze passkey verwijderen? Je kunt er niet meer mee inloggen.",
+  "passkey.deleted": "Passkey verwijderd",
+  "passkey.empty": "Nog geen passkeys. Klik op {action} om je eerste te registreren.",
+  "passkey.registered": "Passkey geregistreerd",
   "passkeys.add": "Passkey toevoegen",
   "passkeys.added": "Toegevoegd op {date}",
   "passkeys.delete": "Passkey verwijderen",
@@ -1292,7 +1360,7 @@
   "passkeys.loading": "Passkeys laden…",
   "passkeys.namePrompt": "Geef deze passkey een naam (bijv. 'MacBook Touch ID', 'YubiKey 5')",
   "passkeys.noneYet": "Nog geen passkeys. Klik op {action} om de eerste te registreren.",
-  "passkeys.passwordIntro": "Dit is je eerste aanmeldfactor, bevestig deze daarom met je wachtwoord.",
+  "passkeys.passwordIntro": "Dit is je eerste inlogfactor, bevestig deze daarom met je wachtwoord.",
   "passkeys.passwordTitle": "Bevestig je wachtwoord",
   "passkeys.refreshList": "Lijst vernieuwen",
   "passkeys.registered": "Passkey geregistreerd",
@@ -1595,7 +1663,7 @@
   "settings.emailCode": "Inloggen met een code per e-mail",
   "settings.emailCodeHint": "De App biedt in plaats van het wachtwoord een code van zes cijfers aan, verstuurd naar het adres van de persoon. Hiervoor moet uitgaande e-mail zijn ingesteld. Een account met een tweede factor moet die nog steeds bevestigen.",
   "settings.enable2fa": "Tweefactorauthenticatie inschakelen",
-  "settings.enable2faHint": "Iedereen moet zich aanmelden met een tweede factor: een authenticator-app of een passkey. Wie er geen heeft, voegt die toe voordat er iets anders opengaat.",
+  "settings.enable2faHint": "Iedereen moet inloggen met een tweede factor: een authenticator-app of een passkey. Wie er geen heeft, voegt die toe voordat er iets anders opengaat.",
   "settings.fileTypes": "Bestandstypen die geüpload mogen worden",
   "settings.fileTypesHint": "Extensies gescheiden door komma's, bijvoorbeeld pdf, jpg, png. Leeg betekent elk type.",
   "settings.fromAddress": "Afzenderadres",
@@ -1693,6 +1761,7 @@
   "shell.localeNl": "Nederlands",
   "shell.localePl": "Pools",
   "shell.localeRo": "Roemeens",
+  "shell.localesUnchecked": "Nog niet door iemand nagelezen",
   "shell.openMenu": "Menu openen",
   "shell.preferences": "Voorkeuren",
   "shell.search": "Zoeken (⌘K)",
@@ -1702,11 +1771,11 @@
   "snippets.title": "Codefragmenten",
   "sso.add": "Provider toevoegen",
   "sso.certificate": "Ondertekeningscertificaten",
-  "sso.certificateHint": "In PEM-formaat, hoogstens vier. Voeg het volgende toe voordat de provider wisselt, zodat aanmelden blijft werken.",
+  "sso.certificateHint": "In PEM-formaat, hoogstens vier. Voeg het volgende toe voordat de provider wisselt, zodat inloggen blijft werken.",
   "sso.check": "Record controleren",
   "sso.clientId": "Client-ID",
   "sso.clientSecret": "Clientgeheim",
-  "sso.deleteMsg": "Niemand kan zich er nog mee aanmelden. De accounts blijven; wie geen wachtwoord heeft, heeft een andere manier van aanmelden nodig.",
+  "sso.deleteMsg": "Niemand kan er nog mee inloggen. De accounts blijven; wie geen wachtwoord heeft, heeft een andere manier van inloggen nodig.",
   "sso.deleteTitle": "{name} verwijderen?",
   "sso.dnsMissing": "Het record is nog niet zichtbaar of heeft een andere waarde.",
   "sso.dnsName": "Naam van het TXT-record",
@@ -1716,14 +1785,14 @@
   "sso.domainProven": "Het domein is aangetoond",
   "sso.edit": "{name} bewerken",
   "sso.empty": "Nog geen identiteitsprovider",
-  "sso.emptyHint": "Voeg die van je organisatie toe. Je krijgt wat je bij de provider invult en een link waarmee mensen zich aanmelden.",
+  "sso.emptyHint": "Voeg die van je organisatie toe. Je krijgt wat je bij de provider invult en een link waarmee mensen inloggen.",
   "sso.entityId": "Entiteits-ID van de provider",
   "sso.give": "In te vullen bij de identiteitsprovider",
   "sso.issuer": "Adres van de uitgever",
   "sso.issuerHint": "De overige adressen worden daar gelezen.",
-  "sso.link": "Hoe mensen zich aanmelden",
+  "sso.link": "Hoe mensen inloggen",
   "sso.linkHint": "Stuur deze link naar de mensen in je organisatie of zet hem op je intranet. Hij is voor de leden van deze organisatie.",
-  "sso.linkLabel": "Aanmeldlink",
+  "sso.linkLabel": "Inloglink",
   "sso.mapEmail": "Attribuut met het e-mailadres",
   "sso.mapHint": "Alleen als de provider het onder een andere naam stuurt.",
   "sso.mapName": "Attribuut met de naam",
@@ -1746,7 +1815,7 @@
   "sso.spAcs": "Antwoordadres (ACS)",
   "sso.spEntityId": "Entiteits-ID (audience)",
   "sso.spMetadata": "Metadata-adres",
-  "sso.ssoUrl": "Aanmeldadres (HTTP-Redirect)",
+  "sso.ssoUrl": "Inlogadres (HTTP-Redirect)",
   "sso.subtitle": "Mensen melden zich aan met het account dat ze hebben bij de identiteitsprovider van de organisatie, zoals Entra ID, Okta, Google Workspace of Keycloak.",
   "sso.title": "Eenmalige aanmelding (SSO)",
   "sso.unproven": "Nog niet aangetoond",
@@ -1770,8 +1839,20 @@
   "stor.switchDriverTitle": "Opslagdriver wisselen",
   "stor.testing": "Testen…",
   "stor.title": "Opslag",
-  "storage.bulkDeleteFailed": "{count} bestanden konden niet worden verwijderd",
-  "storage.bulkDeleteMsg": "{count} bestanden verwijderen? Dit kan niet ongedaan worden gemaakt.",
+  "storage.bulkDeleteFailed": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} bestand kon niet worden verwijderd",
+      "countPlural=*": "{count} bestanden konden niet worden verwijderd"
+    }
+  },
+  "storage.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} bestand verwijderen? Dit kan niet ongedaan worden gemaakt.",
+      "countPlural=*": "{count} bestanden verwijderen? Dit kan niet ongedaan worden gemaakt."
+    }
+  },
   "storage.bulkDeleteTitle": "Geselecteerde bestanden verwijderen",
   "storage.chooseStored": "Bestaand bestand kiezen",
   "storage.copyUrl": "URL kopiëren",
@@ -1782,7 +1863,6 @@
   "storage.noFiles": "Nog geen bestanden",
   "storage.noFilesOfKind": "Nog geen {kind}-bestanden",
   "storage.noFolder": "Geen map",
-  "storage.selectedCount": "{count} geselecteerd",
   "storage.showMore": "Meer tonen",
   "storage.uploadFailedNamed": "Uploaden mislukt: {name}",
   "tenantSwitcher.choose": "Kies een eenheid",
@@ -1834,10 +1914,16 @@
   "tenants.deletePurgeNeedsArchive": "Archiveer de tenant eerst; definitief verwijderen is de tweede stap.",
   "tenants.deleteConfirmSlug": "Typ {slug} om te bevestigen",
   "tenants.deleteArchived": "Tenant gearchiveerd",
-  "tenants.deletePurged": "Tenant definitief verwijderd: {rows} records, {files} bestanden",
+  "tenants.deletePurged": "Tenant definitief verwijderd. Records: {rows}, bestanden: {files}",
   "tenants.deleteUsers": "Ook gebruikersaccounts zonder tenant verwijderen",
   "tenants.deleteUsersHint": "Accounts zonder andere tenant en zonder andere rol worden verwijderd. De eigenaar van de instantie, beheerders en u blijven behouden.",
-  "tenants.deletedUsers": "{count} gebruikersaccounts verwijderd",
+  "tenants.deletedUsers": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} gebruikersaccount verwijderd",
+      "countPlural=*": "{count} gebruikersaccounts verwijderd"
+    }
+  },
   "tenants.suspendTitle": "Tenant opschorten",
   "tenants.tenant": "Tenant",
   "tenants.tenantLabel": "Tenant: {name}",
@@ -1861,9 +1947,21 @@
   "tr.subtitle": "Beheer meertalige inhoud",
   "update.available": "Zveltio {latest} is beschikbaar (huidig: {current})",
   "update.releaseNotes": "Release-opmerkingen",
-  "users.bulkDeleteMsg": "{count} geselecteerde gebruikers definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
+  "users.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} geselecteerde gebruiker definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
+      "countPlural=*": "{count} geselecteerde gebruikers definitief verwijderen? Dit kan niet ongedaan worden gemaakt."
+    }
+  },
   "users.bulkDeleteSome": "{done} van {count} verwijderd. {reason}",
-  "users.bulkDeleteTitle": "{count} gebruikers verwijderen",
+  "users.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} gebruiker verwijderen",
+      "countPlural=*": "{count} gebruikers verwijderen"
+    }
+  },
   "users.deleteMsg": "Gebruiker {email} verwijderen?",
   "users.deleteSelected": "Geselecteerde gebruikers verwijderen",
   "users.editName": "Gebruikersnaam bewerken",
@@ -1889,7 +1987,7 @@
   "users.removeItem": "{email} verwijderen",
   "users.resetFactors": "Verificatiemethoden resetten",
   "users.resetFactorsItem": "Verificatiemethoden van {email} resetten",
-  "users.resetFactorsMsg": "Alle passkeys en authenticator-apps van {email} verwijderen en overal afmelden? Bij de volgende aanmelding wordt een nieuwe toegevoegd, met het wachtwoord of een nieuwe aanmelding via de provider.",
+  "users.resetFactorsMsg": "Alle passkeys en authenticator-apps van {email} verwijderen en overal uitloggen? Bij de volgende keer inloggen wordt een nieuwe toegevoegd, met het wachtwoord of door opnieuw in te loggen via de provider.",
   "users.resetFactorsDone": "Verificatiemethoden van {email} gereset",
   "users.searchPlaceholder": "Gebruikers zoeken…",
   "users.selectAll": "Alle gebruikers op deze pagina selecteren",
@@ -1940,7 +2038,13 @@
   "virtualCollections.browseData": "Gegevens bekijken",
   "virtualCollections.collectionName": "Collectienaam *",
   "virtualCollections.connectDesc": "Verbind externe API's en blader door hun gegevens vanuit Studio.",
-  "virtualCollections.connectionOkRows": "Verbonden — de bron gaf {count} rijen terug",
+  "virtualCollections.connectionOkRows": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Verbonden — de bron gaf {count} rij terug",
+      "countPlural=*": "Verbonden — de bron gaf {count} rijen terug"
+    }
+  },
   "virtualCollections.credentialKept": "Opgeslagen. Laat leeg om te behouden. Typ opnieuw om de bron te testen of van server te wisselen.",
   "virtualCollections.deleteMsg": "\"{name}\" verwijderen? De records blijven bij de bron.",
   "virtualCollections.deleteTitle": "Virtuele collectie verwijderen",
@@ -2030,7 +2134,7 @@
   "stepUp.userVerificationOrCode": "Deze passkey bevestigde een aanraking, maar niet uw identiteit. Stel een pincode in of schakel ontgrendeling met vingerafdruk of gezicht in voor uw beveiligingssleutel, of voer de code uit uw authenticator-app in.",
   "stepUp.orCodeLabel": "Of een code uit uw authenticator-app",
   "passkeys.passwordWrong": "Dat wachtwoord is niet juist.",
-  "passkeys.signInAgain": "Meld u voor uw veiligheid af en opnieuw aan via uw aanmeldprovider, en voeg uw passkey binnen vijf minuten toe.",
+  "passkeys.signInAgain": "Log voor je veiligheid uit en opnieuw in via je inlogprovider, en voeg je passkey binnen vijf minuten toe.",
   "settings.tenantTimezone": "Tijdzone van de organisatie",
   "settings.tenantTimezoneHint": "Leeg = die van de instantie. Geldt nu: {zone}",
   "passkeys.registerFailed": "Passkey registreren is mislukt: {error}",
@@ -2062,7 +2166,13 @@
   "settings.theme.import": "Een daisyUI-thema importeren",
   "settings.theme.importHint": "Plak een thema uit de daisyUI-themagenerator of een [data-theme]-regel.",
   "settings.theme.importButton": "Importeren",
-  "settings.theme.imported": "{count} waarden geïmporteerd",
+  "settings.theme.imported": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} waarde geïmporteerd",
+      "countPlural=*": "{count} waarden geïmporteerd"
+    }
+  },
   "settings.theme.importNothing": "Niets te importeren: geen daisyUI-themawaarden gevonden",
   "settings.theme.preview": "Voorbeeld",
   "settings.theme.sample": "Voorbeeld",
@@ -2077,7 +2187,13 @@
   "settings.theme.generate": "Paletten maken",
   "settings.theme.darkHint": "Gebruikt als het apparaat in donkere modus staat, of als Basis Donker is. Een kleur die maar één palet zet, blijft aan daisyUI over.",
   "settings.theme.contrastPair": "{foreground} op {background}: {ratio}:1 (nodig {min}:1)",
-  "settings.theme.contrastLow": "{count} tekstkleuren zijn niet leesbaar op hun vlak (WCAG AA vraagt {min}:1). Pas ze aan om op te slaan.",
+  "settings.theme.contrastLow": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} tekstkleur is niet leesbaar op haar vlak (WCAG AA vraagt {min}:1). Pas die aan om op te slaan.",
+      "countPlural=*": "{count} tekstkleuren zijn niet leesbaar op hun vlak (WCAG AA vraagt {min}:1). Pas ze aan om op te slaan."
+    }
+  },
   "settings.theme.undo": "Ongedaan maken",
   "cli.title": "Een CLI-verzoek bevestigen",
   "cli.subtitle": "Een terminal vraagt om namens jou te handelen.",
@@ -2410,7 +2526,7 @@
   "users.bulkDeleteDone": "Verwijderde gebruikers: {count}",
   "users.blockedBy": "door {source}",
   "totp.title": "Authenticator-app",
-  "totp.intro": "Gebruik een zescijferige code uit een app zoals Aegis, Authy of Google Authenticator als tweede stap bij het aanmelden. Dat werkt op elk adres, ook een IP of gewoon http.",
+  "totp.intro": "Gebruik een zescijferige code uit een app zoals Aegis, Authy of Google Authenticator als tweede stap bij het inloggen. Dat werkt op elk adres, ook een IP of gewoon http.",
   "totp.statusOn": "Aan",
   "totp.statusOff": "Uit",
   "totp.enable": "Inschakelen",
@@ -2425,7 +2541,13 @@
   "totp.disabled": "Authenticator-app uitgeschakeld",
   "totp.backupTitle": "Back-upcodes",
   "totp.backupIntro": "Bewaar deze back-upcodes nu. Elke code werkt één keer als je je apparaat kwijtraakt. Ze worden niet opnieuw getoond.",
-  "settings.theme.savedWarnings": "Thema opgeslagen. {count} tekstkleuren blijven onder het aanbevolen contrast: {pairs}",
+  "settings.theme.savedWarnings": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Thema opgeslagen. {count} tekstkleur blijft onder het aanbevolen contrast: {pairs}",
+      "countPlural=*": "Thema opgeslagen. {count} tekstkleuren blijven onder het aanbevolen contrast: {pairs}"
+    }
+  },
   "settings.theme.readyName.ocean": "Oceaan",
   "settings.theme.readyName.forest": "Bos",
   "settings.theme.readyName.sunset": "Zonsondergang",

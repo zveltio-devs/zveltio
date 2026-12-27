@@ -74,8 +74,9 @@ describe('collections list — bulk selection', () => {
     await waitFor(() => expect(document.body.textContent).not.toContain('Orders'));
 
     (getByLabelText(/select all/i) as HTMLInputElement).click();
-    await waitFor(() => expect(document.querySelector('[role="region"] strong')).not.toBeNull());
-    expect(document.querySelector('[role="region"] strong')?.textContent).toBe('1');
+    await waitFor(() =>
+      expect(document.querySelector('[role="region"]')?.textContent).toContain('1 selected'),
+    );
   });
 
   it('matches a search term with a trailing space', async () => {

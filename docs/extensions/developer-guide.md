@@ -1085,6 +1085,17 @@ dotted: `finance/quotes` → `finance.quotes.*`.
 Studio merges every extension's catalogue with its own at build time
 (`bun run i18n:compile` in `packages/studio`).
 
+You can write the English file alone and have the rest drafted:
+
+```bash
+zveltio translate studio/messages --locale ro,fr,de,es,it,nl,pl,hu --with "<command>"
+```
+
+`<command>` is any program that reads a request on its input and answers in JSON. The request
+carries Zveltio's glossary, so your extension says "collection" the way Studio does; `--glossary`
+adds your own terms. A text that is there is never touched, and `studio/messages/drafts/` lists the
+drafts nobody has read yet. See [the CLI page](../engine/cli.md#zveltio-translate).
+
 #### Three rules, and the reason for each
 
 **1. Reuse the shared vocabulary instead of minting a key.** `common.*` and
@@ -1106,6 +1117,25 @@ already applies.
 whose translations live in the host renders correctly only on a host that already
 knows about it. That is not a property an installable extension can have, and it
 is fatal for a third-party one.
+
+#### A text that counts
+
+"{count} files" is wrong for one file, and Romanian says "5 fișiere" but "20 de fișiere". Write
+a form for each kind of number a language has:
+
+```json
+"quotes.selected": {
+  "declarations": ["local countPlural = count: plural"],
+  "match": {
+    "countPlural=one": "{count} quote selected",
+    "countPlural=*": "{count} quotes selected"
+  }
+}
+```
+
+Romanian and Polish also need `countPlural=few`. This works for the texts a page of yours
+calls with a number. A label in a view is one text, so keep it free of numbers. The engine sends
+such labels to front ends other than Studio, and leaves out the texts with forms.
 
 #### Your catalogue is yours, and it travels
 

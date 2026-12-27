@@ -432,7 +432,7 @@ function confirmDelete(user: any) {
       <div role="region" aria-label={m['common.bulkActions']()} class="card bg-primary/5 border border-primary/30">
         <div class="card-body p-3 flex flex-row items-center gap-3">
           <span class="text-sm">
-            {m['storage.selectedCount']({ count: selectedCount })}
+            {m['common.selectedCount']({ count: selectedCount })}
           </span>
           <button type="button" class="btn btn-ghost btn-sm" onclick={clearSelection} aria-label={m['common.clearSelection']()}>{m['common.clear']()}</button>
           <div class="grow"></div>

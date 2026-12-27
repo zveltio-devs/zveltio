@@ -474,7 +474,7 @@ function clearTemplate() {
     {#if selectedCount > 0}
       <div role="region" aria-label={m['common.bulkActions']()} class="card bg-primary/5 border border-primary/30">
         <div class="card-body p-3 flex flex-row items-center gap-3">
-          <span class="text-sm"><strong>{selectedCount}</strong> {m['common.selected']()}</span>
+          <span class="text-sm">{m['common.selectedCount']({ count: selectedCount })}</span>
           <button type="button" class="btn btn-ghost btn-sm" onclick={clearColSelection} aria-label={m['common.clearSelection']()}>{m['common.clear']()}</button>
           <div class="grow"></div>
           <button type="button" class="btn btn-error btn-sm gap-2" onclick={deleteSelectedCollections} aria-label={m['collections.deleteSelected']()}>

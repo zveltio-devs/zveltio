@@ -488,6 +488,11 @@ jobs:
         # translation because it looks finished. The surface is being converted
         # in tranches; this holds the ground already taken.
         run: bun run scripts/check-i18n-core.ts
+      - name: A counted text has each language's forms
+        # One text for every number read "1 files" and "20 fișiere" (Romanian
+        # says "20 de fișiere"). A language's missing form reaches the screen as
+        # the message's key, which no other check sees.
+        run: bun run check:messages
       - name: Shared message vocabulary in sync
         # The SDK ships a generated copy of `common.*` + `ext.*` so
         # `zveltio extension validate` can check SDUI schema keys in the

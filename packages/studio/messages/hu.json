@@ -1,7 +1,7 @@
 {
   "account.email": "E-mail",
   "account.name": "Név",
-  "account.passkeys": "Belépési kulcsok",
+  "account.passkeys": "Azonosítókulcsok",
   "account.profile": "Profil",
   "accounting.col.active": "Aktív",
   "accounting.col.balance": "Egyenleg",
@@ -261,7 +261,7 @@
   "auth.email": "E-mail",
   "auth.insecureContext": "Ez az oldal nem HTTPS-en keresztül érkezik, ezért a böngésző nem tartja meg a bejelentkezési sütit, és bejelentkezés után ide tér vissza. Nyissa meg a Studiót HTTPS-en vagy a http://localhost címen (például SSH-alagúton keresztül).",
   "auth.orDivider": "vagy",
-  "auth.passkeyUnsupported": "Ez a böngésző nem támogatja a belépési kulcsokat",
+  "auth.passkeyUnsupported": "Ez a böngésző nem támogatja az azonosítókulcsokat",
   "auth.password": "Jelszó",
   "auth.passwordBreached": "Ez a jelszó szerepel egy ismert adatszivárgásban. Válassz olyat, amelyet sehol máshol nem használsz.",
   "auth.passwordTooCommon": "Ez a jelszó az elsők között van, amelyeket kipróbálnak. Válassz másikat, például néhány össze nem tartozó szót.",
@@ -426,24 +426,42 @@
   "colPerms.canRead": "Olvashat",
   "colPerms.canWrite": "Írhat",
   "colPerms.deleteMsg": "Eltávolítod a(z) „{target}” / „{role}” szabályt?",
-  "colPerms.deleteTitle": "Oszlopengedély törlése",
+  "colPerms.deleteTitle": "Oszlopjogosultság törlése",
   "colPerms.editRule": "Szabály szerkesztése",
   "colPerms.emptyDesc1": "Alapértelmezés szerint minden szerepkör olvashatja és írhatja az összes oszlopot.",
   "colPerms.emptyDesc2": "Adj hozzá szabályt egy adott oszlop hozzáférésének korlátozásához.",
   "colPerms.emptyTitle": "Még nincsenek oszlopszabályok",
   "colPerms.newRule": "Új szabály",
-  "colPerms.permCreated": "Engedély létrehozva",
-  "colPerms.permDeleted": "Engedély törölve",
-  "colPerms.permUpdated": "Engedély frissítve",
+  "colPerms.permCreated": "Jogosultság létrehozva",
+  "colPerms.permDeleted": "Jogosultság törölve",
+  "colPerms.permUpdated": "Jogosultság frissítve",
   "colPerms.read": "Olvasás",
-  "colPerms.ruleCount": "{count} szabály",
+  "colPerms.ruleCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} szabály",
+      "countPlural=*": "{count} szabály"
+    }
+  },
   "colPerms.selectPh": "Válassz…",
   "colPerms.subtitle": "Szabályozd gyűjteményenként, hogy az egyes szerepkörök mely oszlopokat olvashatják vagy írhatják.",
-  "colPerms.title": "Oszlopengedélyek",
+  "colPerms.title": "Oszlopjogosultságok",
   "colPerms.write": "Írás",
   "collections.blank": "Üres",
-  "collections.bulkDeleteMsg": "Véglegesen eldobja a(z) {count} gyűjteményt és minden adatát? A művelet nem vonható vissza.",
-  "collections.bulkDeleteTitle": "{count} gyűjtemény törlése",
+  "collections.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Véglegesen eldobja a(z) {count} gyűjteményt és minden adatát? A művelet nem vonható vissza.",
+      "countPlural=*": "Véglegesen eldobja a(z) {count} gyűjteményt és minden adatát? A művelet nem vonható vissza."
+    }
+  },
+  "collections.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} gyűjtemény törlése",
+      "countPlural=*": "{count} gyűjtemény törlése"
+    }
+  },
   "collections.create": "Gyűjtemény létrehozása",
   "collections.createFailed": "A gyűjtemény létrehozása sikertelen",
   "collections.deleteCollection": "Gyűjtemény törlése",
@@ -451,7 +469,13 @@
   "collections.deleteItem": "{name} törlése",
   "collections.deleteMsg": "Törli a(z) „{name}” gyűjteményt? A művelet nem vonható vissza.",
   "collections.deleteSelected": "Kijelölt gyűjtemények törlése",
-  "collections.dropped": "{count} gyűjtemény eldobva.",
+  "collections.dropped": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} gyűjtemény eldobva.",
+      "countPlural=*": "{count} gyűjtemény eldobva."
+    }
+  },
   "collections.droppedPartial": "{ok}/{total} eldobva — {failed} nem sikerült.",
   "collections.enumPlaceholder": "aktív, függőben, archivált (vesszővel vagy új sorral elválasztva)",
   "collections.err.exists": "Már van „{name}” nevű gyűjtemény",
@@ -646,6 +670,13 @@
   "common.selectCollection": "— Válassz gyűjteményt —",
   "common.selectPlaceholder": "— válasszon —",
   "common.selected": "kiválasztva",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} kijelölve",
+      "countPlural=*": "{count} kijelölve"
+    }
+  },
   "common.send": "Küldés",
   "common.somethingWrong": "Valami hiba történt",
   "common.status.approved": "Jóváhagyva",
@@ -1499,7 +1530,13 @@
   "dashboard.step.permissionsHint": "Éles használat előtt korlátozza a gyűjteményeket szerepkörönként.",
   "dashboard.step.webhook": "Webhook beállítása",
   "dashboard.step.webhookHint": "Más szolgáltatások értesítése adatváltozáskor.",
-  "dashboard.stepsLeft": "{count} hátravan",
+  "dashboard.stepsLeft": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} hátravan",
+      "countPlural=*": "{count} hátravan"
+    }
+  },
   "dashboard.summary": "Gyűjtemények: {collections} · Rekordok: {records}",
   "dashboard.systemStatus": "Rendszerállapot",
   "dashboard.totalRecords": "Összes rekord",
@@ -1509,7 +1546,13 @@
   "data.createFirst": "Hozza létre a gyűjtemény első rekordját",
   "data.deleteRecord": "Rekord törlése",
   "data.deleteSelected": "{count} törlése",
-  "data.deleteSelected.message": "Töröl {count} rekordot? Nem vonható vissza.",
+  "data.deleteSelected.message": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Töröl {count} rekordot? Nem vonható vissza.",
+      "countPlural=*": "Töröl {count} rekordot? Nem vonható vissza."
+    }
+  },
   "data.deleteSelected.title": "Kijelölt rekordok törlése",
   "data.editRecord": "Rekord szerkesztése",
   "data.export.btn.csv": "CSV",
@@ -1796,7 +1839,13 @@
   "erd.backAria": "Vissza a gyűjtemények listájához",
   "erd.beingCreated": "A(z) „{name}” gyűjtemény létrehozás alatt.",
   "erd.cardTitle": "Húzd a mozgatáshoz · kattints a megnyitáshoz",
-  "erd.counts": "{collections} gyűjtemény · {relations} kapcsolat",
+  "erd.collectionCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} gyűjtemény",
+      "countPlural=*": "{count} gyűjtemény"
+    }
+  },
   "erd.createFailed": "A létrehozás sikertelen",
   "erd.createFirst": "Hozd létre az első gyűjteményed",
   "erd.creating": "Létrehozás…",
@@ -1830,6 +1879,13 @@
   "erd.newCollection": "Új gyűjtemény",
   "erd.noCollections": "Még nincsenek gyűjtemények.",
   "erd.pngFailed": "A PNG kódolása sikertelen",
+  "erd.relationCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} kapcsolat",
+      "countPlural=*": "{count} kapcsolat"
+    }
+  },
   "erd.relationSuffix": "{type} (kapcsolat)",
   "erd.relationTypes": "Kapcsolattípusok:",
   "erd.reload": "Séma újratöltése",
@@ -2256,7 +2312,13 @@
   "flowEdit.saveFirst": "Előbb mentse a módosításokat",
   "flowEdit.stepAria": "{position}. lépés: {name}. Átrendezés: Alt+Fel nyíl vagy Alt+Le nyíl.",
   "flowEdit.stepConfig": "Lépés beállításai",
-  "flowEdit.stepCount": "{count} lépés",
+  "flowEdit.stepCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} lépés",
+      "countPlural=*": "{count} lépés"
+    }
+  },
   "flowEdit.stepName": "Lépés neve",
   "flowEdit.steps": "Lépések",
   "flowEdit.trigger": "Indító",
@@ -3025,7 +3087,7 @@
   "mkt.rebuilding": "A Studio újraépül a(z) {name} engedélyezése után",
   "mkt.receivesCredential": "Megkapja a {header} fejlécedet ezen: {route}.",
   "mkt.requestFailed": "A kérés sikertelen",
-  "mkt.requestsNewPerms": "Új engedélyeket kér",
+  "mkt.requestsNewPerms": "Új jogosultságokat kér",
   "mkt.restart": "Újraindítás",
   "mkt.restartNeeded": "Egyes bővítmények szerverújraindítást igényelnek.",
   "mkt.running": "Fut",
@@ -3122,7 +3184,13 @@
   "notif.clearReadMsg": "Törlöd az összes olvasott értesítést ({count})? Ez nem vonható vissza.",
   "notif.empty": "Még nincsenek értesítések.",
   "notif.markAllRead": "Összes megjelölése olvasottként",
-  "notif.unreadCount": "{count} olvasatlan értesítés",
+  "notif.unreadCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} olvasatlan értesítés",
+      "countPlural=*": "{count} olvasatlan értesítés"
+    }
+  },
   "notif.unreadOnly": "Csak olvasatlanok",
   "onboarding.apiKey": "API-kulcs",
   "onboarding.apiKeyWord": "API-kulcs",
@@ -3888,19 +3956,19 @@
   "palette.newCollection": "Új gyűjtemény",
   "palette.newWebhook": "Új webhook",
   "palette.noResults": "Nincs találat erre: „{query}”",
-  "palette.placeholder": "Oldalak, kollekciók keresése…",
+  "palette.placeholder": "Oldalak, gyűjtemények keresése…",
   "palette.signOut": "Kijelentkezés",
   "palette.toggleTheme": "Világos / sötét váltás",
-  "passkey.add": "Belépési kulcs hozzáadása",
-  "passkey.confirmDelete": "Törli ezt a belépési kulcsot? Többé nem tud vele bejelentkezni.",
-  "passkey.deleted": "Belépési kulcs törölve",
-  "passkey.empty": "Még nincsenek belépési kulcsok. Kattints a(z) {action} gombra az első regisztrálásához.",
-  "passkey.registered": "Belépési kulcs regisztrálva",
+  "passkey.add": "Azonosítókulcs hozzáadása",
+  "passkey.confirmDelete": "Törli ezt az azonosítókulcsot? Többé nem tud vele bejelentkezni.",
+  "passkey.deleted": "Azonosítókulcs törölve",
+  "passkey.empty": "Még nincsenek azonosítókulcsok. Kattints a(z) {action} gombra az első regisztrálásához.",
+  "passkey.registered": "Azonosítókulcs regisztrálva",
   "passkeys.add": "Azonosítókulcs hozzáadása",
   "passkeys.added": "Hozzáadva: {date}",
   "passkeys.delete": "Azonosítókulcs törlése",
   "passkeys.deleteConfirm": "Törli ezt az azonosítókulcsot? Ezután nem tud vele bejelentkezni.",
-  "passkeys.deleteFailed": "A passkey törlése nem sikerült: {error}",
+  "passkeys.deleteFailed": "Az azonosítókulcs törlése nem sikerült: {error}",
   "passkeys.deleted": "Azonosítókulcs törölve",
   "passkeys.intro": "Jelentkezzen be jelszó nélkül az eszköz biometrikus hitelesítőjével (Touch ID, Windows Hello, biztonsági kulcs).",
   "passkeys.loading": "Azonosítókulcsok betöltése…",
@@ -3910,10 +3978,10 @@
   "passkeys.passwordTitle": "Jelszó megerősítése",
   "passkeys.passwordWrong": "A jelszó nem helyes.",
   "passkeys.refreshList": "Lista frissítése",
-  "passkeys.registerFailed": "A passkey regisztrálása nem sikerült: {error}",
+  "passkeys.registerFailed": "Az azonosítókulcs regisztrálása nem sikerült: {error}",
   "passkeys.registered": "Azonosítókulcs regisztrálva",
   "passkeys.registering": "Regisztrálás…",
-  "passkeys.signInAgain": "A biztonságod érdekében jelentkezz ki, majd jelentkezz be újra a bejelentkezési szolgáltatóddal, és öt percen belül add hozzá a jelszókulcsot.",
+  "passkeys.signInAgain": "A biztonságod érdekében jelentkezz ki, majd jelentkezz be újra a bejelentkezési szolgáltatóddal, és öt percen belül add hozzá az azonosítókulcsot.",
   "passkeys.synced": "Szinkronizált",
   "passkeys.title": "Azonosítókulcsok",
   "passkeys.unnamed": "Névtelen azonosítókulcs",
@@ -3927,7 +3995,7 @@
   "permissions.builtIn": "Beépített:",
   "permissions.builtInRoles": "Beépített szerepkörök (mindig aktívak, itt nem szerkeszthetők):",
   "permissions.casbinInheritance": "Casbin szerepkör-öröklés",
-  "permissions.changedReload": "Az engedélyek megváltoztak a képernyő betöltése óta. Most az aktuális szabályokat mutatja; alkalmazd újra a módosításaidat.",
+  "permissions.changedReload": "A jogosultságok megváltoztak a képernyő betöltése óta. Most az aktuális szabályokat mutatja; alkalmazd újra a módosításaidat.",
   "permissions.childRole": "Gyermek szerepkör (örökös)",
   "permissions.collectionsCount": "Gyűjtemények ({count})",
   "permissions.collectionsFiltered": "Gyűjtemények ({count} / {total})",
@@ -4276,8 +4344,8 @@
   "secondFactor.backup": "Tartalékkód",
   "secondFactor.confirm": "A folytatáshoz erősítsd meg a második tényeződet.",
   "secondFactor.continue": "Tovább",
-  "secondFactor.enroll": "Itt mindenki második tényezővel jelentkezik be, a fiókodnak pedig még nincs. Adj hozzá passkeyt vagy hitelesítő alkalmazást, majd lépj tovább.",
-  "secondFactor.notYet": "Előbb adj hozzá passkeyt vagy hitelesítő alkalmazást.",
+  "secondFactor.enroll": "Itt mindenki második tényezővel jelentkezik be, a fiókodnak pedig még nincs. Adj hozzá azonosítókulcsot vagy hitelesítő alkalmazást, majd lépj tovább.",
+  "secondFactor.notYet": "Előbb adj hozzá azonosítókulcsot vagy hitelesítő alkalmazást.",
   "secondFactor.title": "Kétlépcsős azonosítás szükséges",
   "settings.allowSignup": "Nyilvános önregisztráció engedélyezése",
   "settings.appName": "Alkalmazás neve",
@@ -4288,7 +4356,7 @@
   "settings.emailCode": "Belépés e-mailben küldött kóddal",
   "settings.emailCodeHint": "Az App jelszó helyett a személy címére küldött hatjegyű kódot kínál. Ehhez levélküldés szükséges. A második faktorral rendelkező fióktól azt továbbra is kérjük.",
   "settings.enable2fa": "Kétlépcsős azonosítás bekapcsolása",
-  "settings.enable2faHint": "Mindenkinek második tényezővel kell bejelentkeznie: hitelesítő alkalmazással vagy passkeyjel. Akinek nincs, az hozzáadja, mielőtt bármi más megnyílna.",
+  "settings.enable2faHint": "Mindenkinek második tényezővel kell bejelentkeznie: hitelesítő alkalmazással vagy azonosítókulccsal. Akinek nincs, az hozzáadja, mielőtt bármi más megnyílna.",
   "settings.fileTypes": "Feltölthető fájltípusok",
   "settings.fileTypesHint": "Kiterjesztések vesszővel elválasztva, például pdf, jpg, png. Üresen bármely típus.",
   "settings.fromAddress": "Feladó címe",
@@ -4384,7 +4452,13 @@
   "settings.tenantTimezoneHint": "Üres = a példányé. Érvényes most: {zone}",
   "settings.theme.border": "Szegélyvastagság",
   "settings.theme.colors": "Színek",
-  "settings.theme.contrastLow": "{count} szövegszín nem olvasható a hátterén (a WCAG AA {min}:1-et kér). Javítsa ki a mentéshez.",
+  "settings.theme.contrastLow": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} szövegszín nem olvasható a hátterén (a WCAG AA {min}:1-et kér). Javítsa ki a mentéshez.",
+      "countPlural=*": "{count} szövegszín nem olvasható a hátterén (a WCAG AA {min}:1-et kér). Javítsa ki a mentéshez."
+    }
+  },
   "settings.theme.contrastPair": "{foreground} ezen: {background}: {ratio}:1 (szükséges {min}:1)",
   "settings.theme.darkHint": "Akkor használt, ha az eszköz sötét módban van, vagy az Alap Sötét. Az egyetlen palettában megadott szín a daisyUI-é marad.",
   "settings.theme.default": "daisyUI alapértelmezés",
@@ -4405,7 +4479,13 @@
   "settings.theme.importButton": "Importálás",
   "settings.theme.importHint": "Illessz be egy témát a daisyUI témagenerátorból vagy egy [data-theme] szabályt.",
   "settings.theme.importNothing": "Nincs mit importálni: nem található daisyUI témaérték",
-  "settings.theme.imported": "{count} érték importálva",
+  "settings.theme.imported": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} érték importálva",
+      "countPlural=*": "{count} érték importálva"
+    }
+  },
   "settings.theme.picker": "színválasztó",
   "settings.theme.preview": "Előnézet",
   "settings.theme.radiusBox": "Lekerekítés: kártyák",
@@ -4424,7 +4504,13 @@
   "settings.theme.reset": "Vissza a daisyUI alapértelmezésre",
   "settings.theme.sample": "Minta",
   "settings.theme.save": "Téma mentése",
-  "settings.theme.savedWarnings": "A téma elmentve. {count} szövegszín az ajánlott kontraszt alatt van: {pairs}",
+  "settings.theme.savedWarnings": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "A téma elmentve. {count} szövegszín az ajánlott kontraszt alatt van: {pairs}",
+      "countPlural=*": "A téma elmentve. {count} szövegszín az ajánlott kontraszt alatt van: {pairs}"
+    }
+  },
   "settings.theme.scheme": "Alap",
   "settings.theme.schemeDark": "Sötét",
   "settings.theme.schemeDevice": "Az eszköz szerint",
@@ -4459,6 +4545,7 @@
   "shell.localeNl": "Holland",
   "shell.localePl": "Lengyel",
   "shell.localeRo": "Román",
+  "shell.localesUnchecked": "Ember még nem ellenőrizte",
   "shell.openMenu": "Menü megnyitása",
   "shell.preferences": "Beállítások",
   "shell.search": "Keresés (⌘K)",
@@ -4563,13 +4650,13 @@
   "sso.title": "Egyszeri bejelentkezés (SSO)",
   "sso.unproven": "Még nincs igazolva",
   "stepUp.codeLabel": "A hitelesítő alkalmazás kódja",
-  "stepUp.enrollFirst": "Ehhez a művelethez jelkulcs vagy hitelesítő alkalmazás szükséges a fiókodban. Előbb adj hozzá egyet itt.",
-  "stepUp.intro": "Ez a módosítás új megerősítést igényel a jelkulccsal vagy a hitelesítő alkalmazással.",
+  "stepUp.enrollFirst": "Ehhez a művelethez azonosítókulcs vagy hitelesítő alkalmazás szükséges a fiókodban. Előbb adj hozzá egyet itt.",
+  "stepUp.intro": "Ez a módosítás új megerősítést igényel az azonosítókulccsal vagy a hitelesítő alkalmazással.",
   "stepUp.orCodeLabel": "Vagy egy kód a hitelesítő alkalmazásodból",
   "stepUp.title": "Erősítsd meg, hogy te vagy",
-  "stepUp.usePasskey": "Jelkulcs használata",
-  "stepUp.userVerificationOrCode": "Ez a jelszókulcs egy érintést igazolt, de nem a személyazonosságodat. Állíts be PIN-kódot, vagy kapcsold be az ujjlenyomatos vagy arcfelismerős feloldást a biztonsági kulcsodon, vagy add meg a hitelesítő alkalmazásod kódját.",
-  "stepUp.userVerificationRequired": "Ez a jelszókulcs egy érintést igazolt, de nem a személyazonosságodat. Állíts be PIN-kódot, vagy kapcsold be az ujjlenyomatos vagy arcfelismerős feloldást a biztonsági kulcsodon, majd próbáld újra.",
+  "stepUp.usePasskey": "Azonosítókulcs használata",
+  "stepUp.userVerificationOrCode": "Ez az azonosítókulcs egy érintést igazolt, de nem a személyazonosságodat. Állíts be PIN-kódot, vagy kapcsold be az ujjlenyomatos vagy arcfelismerős feloldást a biztonsági kulcsodon, vagy add meg a hitelesítő alkalmazásod kódját.",
+  "stepUp.userVerificationRequired": "Ez az azonosítókulcs egy érintést igazolt, de nem a személyazonosságodat. Állíts be PIN-kódot, vagy kapcsold be az ujjlenyomatos vagy arcfelismerős feloldást a biztonsági kulcsodon, majd próbáld újra.",
   "stepUp.verifyCode": "Kód ellenőrzése",
   "stor.accessKey": "Hozzáférési kulcs",
   "stor.bucket": "Bucket",
@@ -4591,8 +4678,20 @@
   "stor.switchDriverTitle": "Tárolómeghajtó váltása",
   "stor.testing": "Tesztelés…",
   "stor.title": "Tárhely",
-  "storage.bulkDeleteFailed": "{count} fájlt nem sikerült törölni",
-  "storage.bulkDeleteMsg": "Törli a(z) {count} fájlt? A művelet nem vonható vissza.",
+  "storage.bulkDeleteFailed": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} fájlt nem sikerült törölni",
+      "countPlural=*": "{count} fájlt nem sikerült törölni"
+    }
+  },
+  "storage.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Törli a(z) {count} fájlt? A művelet nem vonható vissza.",
+      "countPlural=*": "Törli a(z) {count} fájlt? A művelet nem vonható vissza."
+    }
+  },
   "storage.bulkDeleteTitle": "Kijelölt fájlok törlése",
   "storage.chooseStored": "Meglévő fájl választása",
   "storage.cloud.applyRetention": "Az aktív szabályok alkalmazása most",
@@ -4657,7 +4756,6 @@
   "storage.seenByAll": "Az egész szervezet látja",
   "storage.seenByAnyone": "Bárki látja, akinek megvan a címe",
   "storage.seenByOwner": "Csak a tulajdonosa látja",
-  "storage.selectedCount": "{count} kijelölve",
   "storage.showMore": "Továbbiak",
   "storage.topLevel": "Összes mappa",
   "storage.uploadFailedNamed": "A feltöltés nem sikerült: {name}",
@@ -4725,11 +4823,17 @@
   "tenants.deletePurge": "Végleges törlés",
   "tenants.deletePurgeHint": "Törli a bérlő összes rekordját, fájlját és sémáját. Nem vonható vissza — előbb készítsen biztonsági mentést.",
   "tenants.deletePurgeNeedsArchive": "Előbb archiválja a bérlőt; a végleges törlés a második lépés.",
-  "tenants.deletePurged": "Bérlő véglegesen törölve: {rows} rekord, {files} fájl",
+  "tenants.deletePurged": "Bérlő véglegesen törölve. Rekordok: {rows}, fájlok: {files}",
   "tenants.deleteTitle": "„{name}” bérlő törlése",
   "tenants.deleteUsers": "A bérlő nélkül maradt felhasználói fiókok törlése is",
   "tenants.deleteUsersHint": "Törlődnek azok a fiókok, amelyeknek nincs más bérlőjük és más szerepük. A példány tulajdonosa, az adminisztrátorok és Ön megmaradnak.",
-  "tenants.deletedUsers": "{count} felhasználói fiók törölve",
+  "tenants.deletedUsers": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} felhasználói fiók törölve",
+      "countPlural=*": "{count} felhasználói fiók törölve"
+    }
+  },
   "tenants.emptyDesc": "A bérlők elkülönítik a környezeteket — SaaS esetén ideális: az ügyfelek a motoron osztoznak, az adataikon nem.",
   "tenants.emptyTitle": "Hozza létre az első bérlőt",
   "tenants.envHint": "pl. staging",
@@ -4834,9 +4938,21 @@
   "users.blockedBy": "forrás: {source}",
   "users.blockedUntil": "eddig: {date}",
   "users.bulkDeleteDone": "Törölt felhasználók: {count}",
-  "users.bulkDeleteMsg": "Véglegesen eltávolítja a kijelölt {count} felhasználót? A művelet nem vonható vissza.",
+  "users.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Véglegesen eltávolítja a kijelölt {count} felhasználót? A művelet nem vonható vissza.",
+      "countPlural=*": "Véglegesen eltávolítja a kijelölt {count} felhasználót? A művelet nem vonható vissza."
+    }
+  },
   "users.bulkDeleteSome": "{count} közül {done} törölve. {reason}",
-  "users.bulkDeleteTitle": "{count} felhasználó törlése",
+  "users.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} felhasználó törlése",
+      "countPlural=*": "{count} felhasználó törlése"
+    }
+  },
   "users.deleteMsg": "Törli a(z) {email} felhasználót?",
   "users.deleteSelected": "Kijelölt felhasználók törlése",
   "users.editName": "Felhasználónév szerkesztése",
@@ -4917,7 +5033,13 @@
   "virtualCollections.browseData": "Adatok böngészése",
   "virtualCollections.collectionName": "Gyűjtemény neve *",
   "virtualCollections.connectDesc": "Csatlakoztass külső API-kat, és böngészd az adataikat a Studióból.",
-  "virtualCollections.connectionOkRows": "Kapcsolódva — a forrás {count} sort adott vissza",
+  "virtualCollections.connectionOkRows": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Kapcsolódva — a forrás {count} sort adott vissza",
+      "countPlural=*": "Kapcsolódva — a forrás {count} sort adott vissza"
+    }
+  },
   "virtualCollections.credentialKept": "Mentve. Hagyd üresen, ha megtartod. Írd be újra a forrás teszteléséhez vagy szerverváltáshoz.",
   "virtualCollections.deleteMsg": "Törlöd ezt: „{name}”? A rekordok a forrásnál maradnak.",
   "virtualCollections.deleteTitle": "Virtuális gyűjtemény törlése",

@@ -1,0 +1,81 @@
+{
+  "collection": {
+    "use": "kolekcja"
+  },
+  "record": {
+    "use": "rekord"
+  },
+  "field": {
+    "use": "pole"
+  },
+  "relation": {
+    "use": "relacja"
+  },
+  "view": {
+    "use": "widok"
+  },
+  "rule": {
+    "use": "reguła"
+  },
+  "role": {
+    "use": "rola"
+  },
+  "permission": {
+    "use": "uprawnienie"
+  },
+  "user": {
+    "use": "użytkownik"
+  },
+  "tenant": {
+    "use": "najemca",
+    "never": ["dzierżaw", "tenant"]
+  },
+  "unit": {
+    "use": "jednostka"
+  },
+  "instance": {
+    "use": "instancja"
+  },
+  "workspace": {
+    "use": "obszar roboczy"
+  },
+  "extension": {
+    "use": "rozszerzenie"
+  },
+  "flow": {
+    "use": "przepływ"
+  },
+  "webhook": {
+    "use": "webhook"
+  },
+  "action": {
+    "use": "akcja"
+  },
+  "API key": {
+    "use": "klucz API"
+  },
+  "passkey": {
+    "use": "klucz dostępu"
+  },
+  "backup": {
+    "use": "kopia zapasowa"
+  },
+  "backup code": {
+    "use": "kod zapasowy"
+  },
+  "audit log": {
+    "use": "dziennik audytu"
+  },
+  "file": {
+    "use": "plik"
+  },
+  "draft": {
+    "use": "wersja robocza"
+  },
+  "setting": {
+    "use": "ustawienie"
+  },
+  "sign in": {
+    "use": "zalogować się"
+  }
+}

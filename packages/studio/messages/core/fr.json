@@ -149,8 +149,8 @@
   "audit.event.collectionDeleted": "Collection supprimée",
   "audit.event.factorChanged": "Facteur de connexion modifié",
   "audit.event.ownerOverride": "Dérogation propriétaire",
-  "audit.event.permissionGranted": "Autorisation accordée",
-  "audit.event.permissionRevoked": "Autorisation révoquée",
+  "audit.event.permissionGranted": "Permission accordée",
+  "audit.event.permissionRevoked": "Permission révoquée",
   "audit.event.recordCreated": "Enregistrement créé",
   "audit.event.recordDeleted": "Enregistrement supprimé",
   "audit.event.recordUpdated": "Enregistrement mis à jour",
@@ -270,7 +270,7 @@
   "col.translations.label": "Libellé",
   "col.reach.saved": "Portée enregistrée.",
   "col.reach.title": "Portée dans l'arbre des unités",
-  "col.reach.hint": "Quelles unités de l'arbre des tenants lisent et modifient les lignes de cette collection. Par défaut, la portée propre de chaque personne.",
+  "col.reach.hint": "Quelles unités de l'arbre des locataires lisent et modifient les lignes de cette collection. Par défaut, la portée propre de chaque personne.",
   "col.reach.read": "Portée de lecture",
   "col.reach.read.member": "Membre : la portée propre de chaque personne",
   "col.reach.read.tree": "Arbre : toutes les unités de l'arbre",
@@ -306,14 +306,32 @@
   "colPerms.permDeleted": "Permission supprimée",
   "colPerms.permUpdated": "Permission mise à jour",
   "colPerms.read": "Lecture",
-  "colPerms.ruleCount": "{count} règle(s)",
+  "colPerms.ruleCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} règle",
+      "countPlural=*": "{count} règles"
+    }
+  },
   "colPerms.selectPh": "Sélectionner…",
   "colPerms.subtitle": "Contrôlez quelles colonnes chaque rôle peut lire ou écrire, par collection.",
   "colPerms.title": "Permissions de colonnes",
   "colPerms.write": "Écriture",
   "collections.blank": "Vierge",
-  "collections.bulkDeleteMsg": "Supprimer définitivement {count} collections et toutes leurs données ? Action irréversible.",
-  "collections.bulkDeleteTitle": "Supprimer {count} collections",
+  "collections.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Supprimer définitivement {count} collection et toutes ses données ? Action irréversible.",
+      "countPlural=*": "Supprimer définitivement {count} collections et toutes leurs données ? Action irréversible."
+    }
+  },
+  "collections.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Supprimer {count} collection",
+      "countPlural=*": "Supprimer {count} collections"
+    }
+  },
   "collections.create": "Créer la collection",
   "collections.createFailed": "Impossible de créer la collection",
   "collections.deleteCollection": "Supprimer la collection",
@@ -321,7 +339,13 @@
   "collections.deleteItem": "Supprimer {name}",
   "collections.deleteMsg": "Supprimer la collection « {name} » ? Cette action est irréversible.",
   "collections.deleteSelected": "Supprimer les collections sélectionnées",
-  "collections.dropped": "{count} collections supprimées.",
+  "collections.dropped": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} collection supprimée.",
+      "countPlural=*": "{count} collections supprimées."
+    }
+  },
   "collections.droppedPartial": "{ok}/{total} supprimées — {failed} en échec.",
   "collections.enumPlaceholder": "actif, en attente, archivé (séparés par virgule ou saut de ligne)",
   "collections.err.exists": "Une collection nommée « {name} » existe déjà",
@@ -515,7 +539,14 @@
   "common.search": "Rechercher…",
   "common.selectCollection": "— Choisir une collection —",
   "common.selectPlaceholder": "— sélectionner —",
-  "common.selected": "sélectionné(s)",
+  "common.selected": "sélectionnés",
+  "common.selectedCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} sélectionné",
+      "countPlural=*": "{count} sélectionnés"
+    }
+  },
   "common.send": "Envoyer",
   "common.somethingWrong": "Une erreur est survenue",
   "common.status.approved": "Approuvé",
@@ -535,7 +566,7 @@
   "common.upload": "Téléverser",
   "common.uploadFailed": "Échec du téléversement",
   "common.uploading": "Téléversement…",
-  "common.verifyingPermissions": "Vérification des autorisations…",
+  "common.verifyingPermissions": "Vérification des permissions…",
   "common.view": "Afficher",
   "common.viewAll": "Tout voir",
   "common.yes": "Oui",
@@ -584,11 +615,17 @@
   "dashboard.step.collectionHint": "Les tables qui contiennent vos données.",
   "dashboard.step.flow": "Créer un flux",
   "dashboard.step.flowHint": "Transformez des déclencheurs en actions sans écrire de code.",
-  "dashboard.step.permissions": "Ajouter des autorisations",
+  "dashboard.step.permissions": "Ajouter des permissions",
   "dashboard.step.permissionsHint": "Limitez chaque collection par rôle avant la mise en production.",
   "dashboard.step.webhook": "Configurer un webhook",
   "dashboard.step.webhookHint": "Prévenez d'autres services quand les données changent.",
-  "dashboard.stepsLeft": "{count} restantes",
+  "dashboard.stepsLeft": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} restante",
+      "countPlural=*": "{count} restantes"
+    }
+  },
   "dashboard.summary": "Collections : {collections} · Enregistrements : {records}",
   "dashboard.systemStatus": "État du système",
   "dashboard.totalRecords": "Total des enregistrements",
@@ -598,7 +635,13 @@
   "data.createFirst": "Créez le premier enregistrement de cette collection",
   "data.deleteRecord": "Supprimer l’enregistrement",
   "data.deleteSelected": "Supprimer {count}",
-  "data.deleteSelected.message": "Supprimer {count} enregistrement(s) ? Cette action est irréversible.",
+  "data.deleteSelected.message": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Supprimer {count} enregistrement ? Cette action est irréversible.",
+      "countPlural=*": "Supprimer {count} enregistrements ? Cette action est irréversible."
+    }
+  },
   "data.deleteSelected.title": "Supprimer les enregistrements sélectionnés",
   "data.editRecord": "Modifier l’enregistrement",
   "data.filter": "Filtrer",
@@ -700,7 +743,20 @@
   "erd.backAria": "Retour à la liste des collections",
   "erd.beingCreated": "La collection « {name} » est en cours de création.",
   "erd.cardTitle": "Glissez pour déplacer · cliquez pour ouvrir",
-  "erd.counts": "{collections} collection(s) · {relations} relation(s)",
+  "erd.collectionCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} collection",
+      "countPlural=*": "{count} collections"
+    }
+  },
+  "erd.relationCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} relation",
+      "countPlural=*": "{count} relations"
+    }
+  },
   "erd.createFailed": "Échec de la création",
   "erd.createFirst": "Créez votre première collection",
   "erd.creating": "Création…",
@@ -903,7 +959,13 @@
   "flowEdit.saveFirst": "Enregistrez d’abord les modifications",
   "flowEdit.stepAria": "Étape {position} : {name}. Alt+Flèche haut ou Alt+Flèche bas pour réordonner.",
   "flowEdit.stepConfig": "Configuration de l'étape",
-  "flowEdit.stepCount": "{count} étape(s)",
+  "flowEdit.stepCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} étape",
+      "countPlural=*": "{count} étapes"
+    }
+  },
   "flowEdit.stepName": "Nom de l'étape",
   "flowEdit.steps": "Étapes",
   "flowEdit.trigger": "Déclencheur",
@@ -989,8 +1051,8 @@
   "mkt.activeRebuilt": "{name} est active. Studio reconstruit en {sec}.",
   "mkt.activeRefresh": "{name} est active. Actualisez pour voir ses pages.",
   "mkt.approvalFailed": "Échec de l'approbation : {error}",
-  "mkt.approved": "{caps} approuvé(s) pour {name} : appliqué immédiatement.",
-  "mkt.approvedNotLoaded": "{caps} approuvé(s) pour {name}, mais l'extension ne s'est pas rechargée : {error}",
+  "mkt.approved": "Vous avez approuvé {caps} pour {name} : appliqué immédiatement.",
+  "mkt.approvedNotLoaded": "Vous avez approuvé {caps} pour {name}, mais l'extension ne s'est pas rechargée : {error}",
   "mkt.asksFor1": "Cette version demande",
   "mkt.asksFor2": "que vous n'avez pas approuvées. Elle fonctionne sans elles.",
   "mkt.capAnyRead": "toute collection que la personne qui l'exécute peut lire",
@@ -1105,7 +1167,7 @@
   "nav.marketplace": "Place de marché",
   "nav.media": "Médias",
   "nav.notifications": "Notifications",
-  "nav.permissions": "Autorisations",
+  "nav.permissions": "Permissions",
   "nav.posBottom": "Bas",
   "nav.posLeft": "Gauche",
   "nav.posRight": "Droite",
@@ -1136,7 +1198,13 @@
   "notif.clearReadMsg": "Supprimer toutes les notifications lues ({count}) ? Cette action est irréversible.",
   "notif.empty": "Pas encore de notifications.",
   "notif.markAllRead": "Tout marquer comme lu",
-  "notif.unreadCount": "{count} notification(s) non lue(s)",
+  "notif.unreadCount": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} notification non lue",
+      "countPlural=*": "{count} notifications non lues"
+    }
+  },
   "notif.unreadOnly": "Non lues uniquement",
   "onboarding.apiKey": "Clé API",
   "onboarding.apiKeyWord": "Clé API",
@@ -1352,13 +1420,13 @@
   "permissions.filterResources": "Filtrer les ressources par nom...",
   "permissions.hierarchy": "Hiérarchie des rôles",
   "permissions.inheritExplain": "« [Enfant] hérite de toutes les permissions de [Parent] »",
-  "permissions.inheritanceExplained": "Quand le rôle A hérite du rôle B, toute autorisation accordée à B devient automatiquement disponible pour A. Exemple : {example} signifie que les managers obtiennent toutes les autorisations des employés, en plus des leurs.",
+  "permissions.inheritanceExplained": "Quand le rôle A hérite du rôle B, toute permission accordée à B devient automatiquement disponible pour A. Exemple : {example} signifie que les managers obtiennent toutes les permissions des employés, en plus des leurs.",
   "permissions.inherits": "hérite",
   "permissions.loadColumnsFailed": "Impossible de charger les permissions de colonnes",
   "permissions.matrix": "Matrice des permissions",
   "permissions.needRole": "Créez au moins un rôle pour configurer les permissions.",
   "permissions.noInheritance": "Aucune règle d'héritage définie.",
-  "permissions.noResources": "Aucune collection ni zone pour l'instant. Créez-en pour configurer les autorisations.",
+  "permissions.noResources": "Aucune collection ni zone pour l'instant. Créez-en pour configurer les permissions.",
   "permissions.noRoles": "Aucun rôle personnalisé pour l'instant.",
   "permissions.parentRole": "Rôle parent (hérité)",
   "permissions.publicRoleCreate": "Créer le rôle {role}",
@@ -1409,7 +1477,7 @@
   "portal.passwordMin": "Au moins 12 caractères.",
   "portal.profileHint": "Votre nom et votre mot de passe.",
   "portal.pushBlocked": "Bloquées par le navigateur",
-  "portal.pushBlockedHint": "Autorisez les notifications de ce site dans les réglages du navigateur.",
+  "portal.pushBlockedHint": "Autorisez les notifications de ce site dans les paramètres du navigateur.",
   "portal.pushNoServer": "Notifications du navigateur non configurées",
   "portal.pushNoServerHint": "Le serveur n’a pas de clés Web Push.",
   "portal.pushOff": "Activer les notifications du navigateur",
@@ -1618,7 +1686,7 @@
   "settings.limits.range": "De {min} à {max}. Par défaut : {default}.",
   "settings.limits.slowQuery": "Enregistrer les requêtes plus lentes que (ms)",
   "settings.limits.slowQueryHint": "0 enregistre chaque requête, ce qui coûte cher sur une instance chargée.",
-  "settings.loadFailedKeepSafe": "Les réglages n'ont pas pu être chargés ; l'enregistrement est donc désactivé, sinon ce formulaire écrirait ses valeurs par défaut par-dessus votre configuration. ({error})",
+  "settings.loadFailedKeepSafe": "Les paramètres n'ont pas pu être chargés ; l'enregistrement est donc désactivé, sinon ce formulaire écrirait ses valeurs par défaut par-dessus votre configuration. ({error})",
   "settings.locale": "Langue / paramètres régionaux",
   "settings.localeDefault": "Par défaut selon la région",
   "settings.localeHint": "BCP-47, ex. ro, de-AT",
@@ -1641,7 +1709,7 @@
   "settings.resetDefaults": "Rétablir les valeurs par défaut",
   "settings.resetDefaultsMsg": "Remettre chaque palier à ses valeurs d'origine ? Vos limites actuelles seront perdues.",
   "settings.resetDefaultsTitle": "Réinitialiser les limites",
-  "settings.saveSettings": "Enregistrer les réglages",
+  "settings.saveSettings": "Enregistrer les paramètres",
   "settings.saved": "Paramètres enregistrés",
   "settings.savedLabel": "✓ Enregistré",
   "settings.sessionExpiry": "Expiration de session (heures)",
@@ -1659,10 +1727,10 @@
   "settings.tab.smtp": "SMTP",
   "settings.tier": "Niveau",
   "settings.tierSaved": "Limites de {tier} enregistrées",
-  "settings.tenantAdminsMayLimit": "Les administrateurs de tenant peuvent fixer une limite plus stricte pour leur propre tenant",
-  "settings.tenantAdminsMayLimitHint": "Leur limite s'ajoute à la vôtre : elle ne peut que durcir la limite d'un tenant. La désactiver supprime toutes les limites qu'ils ont fixées.",
+  "settings.tenantAdminsMayLimit": "Les administrateurs de locataire peuvent fixer une limite plus stricte pour leur propre locataire",
+  "settings.tenantAdminsMayLimitHint": "Leur limite s'ajoute à la vôtre : elle ne peut que durcir la limite d'un locataire. La désactiver supprime toutes les limites qu'ils ont fixées.",
   "settings.ownLimitNone": "aucune",
-  "settings.ownLimitTitle": "Limites de votre tenant",
+  "settings.ownLimitTitle": "Limites de votre locataire",
   "settings.ownLimitHint": "S'ajoute à la limite de l'instance : la vôtre ne peut que la durcir, jamais l'assouplir.",
   "settings.ownLimitDisabled": "Les limites sont gérées par l'administrateur de l'instance.",
   "settings.ownLimitInstance": "Limite de l'instance",
@@ -1693,6 +1761,7 @@
   "shell.localeNl": "Néerlandais",
   "shell.localePl": "Polonais",
   "shell.localeRo": "Roumain",
+  "shell.localesUnchecked": "Pas encore relues par une personne",
   "shell.openMenu": "Ouvrir le menu",
   "shell.preferences": "Préférences",
   "shell.search": "Rechercher…",
@@ -1730,11 +1799,11 @@
   "sso.metadata": "Fichier de métadonnées",
   "sso.metadataHint": "Le fichier XML du fournisseur remplit les trois champs ci-dessous.",
   "sso.metadataUnread": "Ce fichier ne contient pas les métadonnées d'un fournisseur d'identité SAML.",
-  "sso.more": "Autres réglages",
+  "sso.more": "Autres paramètres",
   "sso.nameHint": "Pour le reconnaître ici.",
   "sso.nameIdFormat": "Format du NameID",
   "sso.noCertificate": "Collez le certificat avec ses lignes BEGIN CERTIFICATE et END CERTIFICATE.",
-  "sso.off": "L'authentification unique est désactivée sur cette instance. La personne qui gère le serveur l'active avec ce réglage d'environnement, puis redémarre le moteur :",
+  "sso.off": "L'authentification unique est désactivée sur cette instance. La personne qui gère le serveur l'active avec ce paramètre d'environnement, puis redémarre le moteur :",
   "sso.proof": "Le domaine vous appartient",
   "sso.proofHint": "Tant qu'il n'est pas prouvé, le fournisseur ne connecte personne à un compte existant et n'en crée aucun. Publiez cet enregistrement TXT dans le DNS du domaine, puis vérifiez-le. Un nouvel enregistrement peut mettre du temps à être visible.",
   "sso.protocol": "Protocole",
@@ -1770,8 +1839,20 @@
   "stor.switchDriverTitle": "Changer de pilote de stockage",
   "stor.testing": "Test en cours…",
   "stor.title": "Stockage",
-  "storage.bulkDeleteFailed": "{count} fichiers n'ont pas pu être supprimés",
-  "storage.bulkDeleteMsg": "Supprimer {count} fichiers ? Cette action est irréversible.",
+  "storage.bulkDeleteFailed": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} fichier n'a pas pu être supprimé",
+      "countPlural=*": "{count} fichiers n'ont pas pu être supprimés"
+    }
+  },
+  "storage.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Supprimer {count} fichier ? Cette action est irréversible.",
+      "countPlural=*": "Supprimer {count} fichiers ? Cette action est irréversible."
+    }
+  },
   "storage.bulkDeleteTitle": "Supprimer les fichiers sélectionnés",
   "storage.chooseStored": "Choisir un fichier existant",
   "storage.copyUrl": "Copier l'URL",
@@ -1782,7 +1863,6 @@
   "storage.noFiles": "Aucun fichier pour l'instant",
   "storage.noFilesOfKind": "Aucun fichier {kind} pour l'instant",
   "storage.noFolder": "Sans dossier",
-  "storage.selectedCount": "{count} sélectionnés",
   "storage.showMore": "Afficher plus",
   "storage.uploadFailedNamed": "Échec de l'envoi : {name}",
   "tenantSwitcher.choose": "Choisir une unité",
@@ -1834,10 +1914,16 @@
   "tenants.deletePurgeNeedsArchive": "Archivez d’abord le locataire ; la suppression définitive est la deuxième étape.",
   "tenants.deleteConfirmSlug": "Saisissez {slug} pour confirmer",
   "tenants.deleteArchived": "Locataire archivé",
-  "tenants.deletePurged": "Locataire supprimé définitivement : {rows} enregistrements, {files} fichiers",
+  "tenants.deletePurged": "Locataire supprimé définitivement. Enregistrements : {rows}, fichiers : {files}",
   "tenants.deleteUsers": "Supprimer aussi les comptes laissés sans locataire",
   "tenants.deleteUsersHint": "Les comptes sans autre locataire ni autre rôle sont supprimés. Le propriétaire de l’instance, les administrateurs et vous êtes conservés.",
-  "tenants.deletedUsers": "{count} comptes utilisateur supprimés",
+  "tenants.deletedUsers": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} compte utilisateur supprimé",
+      "countPlural=*": "{count} comptes utilisateur supprimés"
+    }
+  },
   "tenants.suspendTitle": "Suspendre le locataire",
   "tenants.tenant": "Locataire",
   "tenants.tenantLabel": "Locataire : {name}",
@@ -1861,9 +1947,21 @@
   "tr.subtitle": "Gérez le contenu multilingue",
   "update.available": "Zveltio {latest} est disponible (actuellement : {current})",
   "update.releaseNotes": "Notes de version",
-  "users.bulkDeleteMsg": "Supprimer définitivement {count} utilisateurs sélectionnés ? Action irréversible.",
+  "users.bulkDeleteMsg": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Supprimer définitivement {count} utilisateur sélectionné ? Action irréversible.",
+      "countPlural=*": "Supprimer définitivement {count} utilisateurs sélectionnés ? Action irréversible."
+    }
+  },
   "users.bulkDeleteSome": "{done} sur {count} supprimés. {reason}",
-  "users.bulkDeleteTitle": "Supprimer {count} utilisateurs",
+  "users.bulkDeleteTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Supprimer {count} utilisateur",
+      "countPlural=*": "Supprimer {count} utilisateurs"
+    }
+  },
   "users.deleteMsg": "Supprimer l'utilisateur {email} ?",
   "users.deleteSelected": "Supprimer les utilisateurs sélectionnés",
   "users.editName": "Modifier le nom de l'utilisateur",
@@ -1922,7 +2020,7 @@
   "view.reportDenied": "Vous n’êtes pas autorisé à voir ce rapport.",
   "view.showReport": "Afficher",
   "view.preview.extension": "Extension",
-  "view.preview.help": "Collez un document view/2 : il est vérifié et dessiné pendant la saisie, avec vos propres données et autorisations.",
+  "view.preview.help": "Collez un document view/2 : il est vérifié et dessiné pendant la saisie, avec vos propres données et permissions.",
   "view.richText": "Texte mis en forme",
   "view.editor.bold": "Gras",
   "view.editor.italic": "Italique",
@@ -1940,7 +2038,13 @@
   "virtualCollections.browseData": "Parcourir les données",
   "virtualCollections.collectionName": "Nom de la collection *",
   "virtualCollections.connectDesc": "Connectez des API externes et parcourez leurs données depuis le Studio.",
-  "virtualCollections.connectionOkRows": "Connecté — la source a renvoyé {count} lignes",
+  "virtualCollections.connectionOkRows": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Connecté — la source a renvoyé {count} ligne",
+      "countPlural=*": "Connecté — la source a renvoyé {count} lignes"
+    }
+  },
   "virtualCollections.credentialKept": "Enregistrée. Laissez vide pour la conserver. Saisissez-la de nouveau pour tester la source ou changer de serveur.",
   "virtualCollections.deleteMsg": "Supprimer « {name} » ? Ses enregistrements restent à la source.",
   "virtualCollections.deleteTitle": "Supprimer la collection virtuelle",
@@ -1960,22 +2064,22 @@
   "virtualCollections.noId": "Le premier enregistrement n’a pas de « {field} ». Sans identifiant, les enregistrements ne peuvent être ni ouverts, ni modifiés, ni supprimés.",
   "virtualCollections.noVC": "Pas encore de collections virtuelles.",
   "virtualCollections.ownCredentialKept": "Enregistrée. Laissez vide pour la conserver. Saisissez-la de nouveau pour changer de serveur.",
-  "virtualCollections.ownDeleteMsg": "Retirer la source de votre tenant pour « {name} » ? L'adresse et l'identifiant sont supprimés. Les enregistrements restent à la source.",
+  "virtualCollections.ownDeleteMsg": "Retirer la source de votre locataire pour « {name} » ? L'adresse et l'identifiant sont supprimés. Les enregistrements restent à la source.",
   "virtualCollections.ownDeleteTitle": "Retirer la source",
   "virtualCollections.ownEdit": "Source de « {name} »",
-  "virtualCollections.ownHint": "Ces collections lisent une source que chaque tenant indique. Sans elle, le vôtre n'a aucun enregistrement à afficher.",
+  "virtualCollections.ownHint": "Ces collections lisent une source que chaque locataire indique. Sans elle, le vôtre n'a aucun enregistrement à afficher.",
   "virtualCollections.ownMissing": "Pas encore de source",
   "virtualCollections.ownSet": "Source indiquée",
-  "virtualCollections.ownTitle": "Sources de votre tenant",
-  "virtualCollections.perTenant": "Chaque tenant a sa propre source",
-  "virtualCollections.perTenantHint": "L'administrateur de chaque tenant indique l'adresse et l'identifiant sur cette page. Pour reprendre les champs d'une source, testez-en une d'abord, puis activez ceci.",
+  "virtualCollections.ownTitle": "Sources de votre locataire",
+  "virtualCollections.perTenant": "Chaque locataire a sa propre source",
+  "virtualCollections.perTenantHint": "L'administrateur de chaque locataire indique l'adresse et l'identifiant sur cette page. Pour reprendre les champs d'une source, testez-en une d'abord, puis activez ceci.",
   "virtualCollections.sourceOnly": "Les champs de cette collection viennent d'une source externe.",
   "virtualCollections.sourceUrl": "URL source *",
   "virtualCollections.subtitle": "Intégrations de sources de données externes",
   "virtualCollections.takeFields": "Reprendre les champs de la source",
   "virtualCollections.testing": "Test en cours…",
   "virtualCollections.visibleTo": "Seuls les administrateurs voient une nouvelle collection, tant qu'aucun rôle n'y a accès. Toutes les unités autorisées voient les mêmes enregistrements.",
-  "virtualCollections.visibleToPerTenant": "Seuls les administrateurs voient une nouvelle collection, tant qu'aucun rôle n'y a accès. Chaque tenant voit les enregistrements de sa propre source.",
+  "virtualCollections.visibleToPerTenant": "Seuls les administrateurs voient une nouvelle collection, tant qu'aucun rôle n'y a accès. Chaque locataire voit les enregistrements de sa propre source.",
   "webhooks.createFailed": "Impossible de créer le webhook",
   "webhooks.created": "Webhook créé",
   "wh.abandoned": "Abandonnée",
@@ -2062,7 +2166,13 @@
   "settings.theme.import": "Importer un thème daisyUI",
   "settings.theme.importHint": "Collez un thème du générateur daisyUI ou une règle [data-theme].",
   "settings.theme.importButton": "Importer",
-  "settings.theme.imported": "{count} valeurs importées",
+  "settings.theme.imported": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} valeur importée",
+      "countPlural=*": "{count} valeurs importées"
+    }
+  },
   "settings.theme.importNothing": "Rien à importer : aucune valeur de thème daisyUI trouvée",
   "settings.theme.preview": "Aperçu",
   "settings.theme.sample": "Exemple",
@@ -2077,7 +2187,13 @@
   "settings.theme.generate": "Créer les palettes",
   "settings.theme.darkHint": "Utilisée quand l'appareil est en mode sombre, ou quand Base vaut Sombre. Une couleur définie dans une seule palette est laissée à daisyUI.",
   "settings.theme.contrastPair": "{foreground} sur {background} : {ratio}:1 (requis {min}:1)",
-  "settings.theme.contrastLow": "{count} couleurs de texte ne se lisent pas sur leur fond (WCAG AA exige {min}:1). Corrigez-les pour enregistrer.",
+  "settings.theme.contrastLow": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} couleur de texte ne se lit pas sur son fond (WCAG AA exige {min}:1). Corrigez-la pour enregistrer.",
+      "countPlural=*": "{count} couleurs de texte ne se lisent pas sur leur fond (WCAG AA exige {min}:1). Corrigez-les pour enregistrer."
+    }
+  },
   "settings.theme.undo": "Annuler",
   "cli.title": "Confirmer une demande de la CLI",
   "cli.subtitle": "Un terminal demande à agir en votre nom.",
@@ -2425,7 +2541,13 @@
   "totp.disabled": "Application d'authentification désactivée",
   "totp.backupTitle": "Codes de secours",
   "totp.backupIntro": "Enregistrez ces codes de secours maintenant. Chacun sert une fois si vous perdez votre appareil. Ils ne seront plus affichés.",
-  "settings.theme.savedWarnings": "Thème enregistré. {count} couleurs de texte sont sous le contraste conseillé : {pairs}",
+  "settings.theme.savedWarnings": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "Thème enregistré. {count} couleur de texte est sous le contraste conseillé : {pairs}",
+      "countPlural=*": "Thème enregistré. {count} couleurs de texte sont sous le contraste conseillé : {pairs}"
+    }
+  },
   "settings.theme.readyName.ocean": "Océan",
   "settings.theme.readyName.forest": "Forêt",
   "settings.theme.readyName.sunset": "Coucher de soleil",

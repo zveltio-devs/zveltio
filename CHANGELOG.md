@@ -4,6 +4,22 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Added: `zveltio translate` drafts the texts a language does not have yet.** It asks any command you name, or prints the
+requests for a person to answer, with a glossary per language, and never touches a text that is there. A draft that loses a
+placeholder or a plural form is not written, and the drafts nobody has read are listed. Studio's language list now says which
+languages nobody has checked yet: all but English and Romanian.
+
+**Fixed: one thing has one word in each language.** About 200 texts of the Studio and the App said it in two or more ways,
+such as "firmă" and "tenant" in Romanian or four words for a passkey in Hungarian. CI holds them to the glossary.
+
+**Fixed: a text that counts agrees with its number, in every language.** "1 rule(s)" is now "1 rule", and Romanian says
+"20 de fișiere". The Studio's and the App's counted texts have each language's own forms, picked by the browser's rules, and
+a check in CI holds them to it. Extensions can write theirs the same way (developer guide, section 10.5).
+
+**Added: `testHost`, one host for testing an extension's actions and jobs** (`@zveltio/sdk/testing`). It keeps records in memory
+and answers from the extension's own manifest and collections: what it may reach, its input schema, defaults, pages of 20, and a
+throw that undoes the writes. Its answers are compared with the data API's in the engine's tests.
+
 ## [3.0.0-beta.153] - 2026-12-27
 
 ### Breaking
@@ -79,10 +95,6 @@ rules, and `fields` narrows each of them.
 
 **Added: a quick start that is run on every change** (`docs/platform/quick-start.md`), from an empty folder to a page with accounts, and
 a page for those who come from Supabase. `zveltio adopt`, which brings a database over, is in the CLI reference.
-
-**Added: `testHost`, one host for testing an extension's actions and jobs** (`@zveltio/sdk/testing`). It keeps records in memory
-and answers from the extension's own manifest and collections: what it may reach, its input schema, defaults, pages of 20, and a
-throw that undoes the writes. Its answers are compared with the data API's in the engine's tests.
 
 **Added: an extension says how far it is.** `maturity` in its manifest is `preview`, `ready` or `proven`, each by what someone has done
 with it; without it, `preview`. The Marketplace and `docs/extensions/catalog.md` show it. The first-party extensions all start at
