@@ -148,6 +148,10 @@ throw that undoes the writes. Its answers are compared with the data API's in th
 sees only what is theirs; an administrator still sees everything. The background sync runs in the name of the person who added
 the mailbox.
 
+**`content/pages` 2.17.0: an address that changed still works, and search engines learn the languages.** A page published under a
+new address sends visitors of the old one to it for good (301). Pages that are translations of one another name each other to
+search engines (`hreflang`), in the page and in the sitemap.
+
 ## [3.0.0-beta.153] - 2026-12-27
 
 ### Breaking
