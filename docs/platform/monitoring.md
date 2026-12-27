@@ -140,6 +140,14 @@ A trace has one span per request to `/api` and `/ext`, and inside it one per rec
 
 Compatible with Jaeger, Tempo, Datadog, and any OTLP-compatible backend.
 
+### From an error to its trace
+
+Every answer of `/api` and `/ext` carries `X-Request-Id`, and an error repeats it as `traceId` (`error.traceId` in the SDK).
+The same id is on the request's line in Studio **Request Logs**, where searching for it also shows the functions the request
+ran and what they failed with, and it is the id of the trace. A function gets it as `request.headers['x-request-id']`.
+A request that sends a W3C `traceparent` keeps its own id. The request log leaves out `/api/auth`, `/api/health` and
+`/api/metrics`, and keeps only a share of the successes when `request_log_sample_rate` is below 1; errors are always kept.
+
 ## Alerting
 
 To set up alerts in Grafana, navigate to **Alerting → Alert Rules** and create rules based on Prometheus metrics. Recommended alerts:

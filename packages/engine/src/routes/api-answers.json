@@ -1568,6 +1568,57 @@
    ]
   }
  },
+ "GET /api/admin/logs/function-runs": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "function_runs": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "created_at": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "duration_ms": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "error": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "function": {
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "status": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "created_at",
+       "duration_ms",
+       "error",
+       "function",
+       "id",
+       "status"
+      ]
+     }
+    }
+   },
+   "required": [
+    "function_runs"
+   ]
+  }
+ },
  "GET /api/admin/onboarding/status": {
   "200": {
    "type": "object",

@@ -1485,6 +1485,8 @@
   "rlog.colTime": "Heure",
   "rlog.empty": "Aucune requête enregistrée pour l'instant.",
   "rlog.filterPath": "Filtrer par chemin…",
+  "rlog.functionRuns": "Fonctions exécutées par cette requête",
+  "rlog.requestId": "Identifiant de requête",
   "rlog.subtitle": "Toutes les requêtes API — filtrables par chemin, méthode, statut.",
   "rlog.title": "Journaux de requêtes",
   "rlog.totalCount": "{count} au total",

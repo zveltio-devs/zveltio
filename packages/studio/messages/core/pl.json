@@ -1485,6 +1485,8 @@
   "rlog.colTime": "Czas",
   "rlog.empty": "Nie zarejestrowano jeszcze żadnych żądań.",
   "rlog.filterPath": "Filtruj wg ścieżki…",
+  "rlog.functionRuns": "Funkcje uruchomione przez to żądanie",
+  "rlog.requestId": "Id żądania",
   "rlog.subtitle": "Wszystkie żądania API — filtrowalne wg ścieżki, metody i statusu.",
   "rlog.title": "Dzienniki żądań",
   "rlog.totalCount": "łącznie {count}",

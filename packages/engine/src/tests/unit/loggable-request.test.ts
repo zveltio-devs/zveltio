@@ -8,7 +8,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
-import { type Tracer, propagation, trace } from '@opentelemetry/api';
+import { INVALID_SPAN_CONTEXT, type Tracer, propagation, trace } from '@opentelemetry/api';
 import { Hono } from 'hono';
 import type { Database } from '../../db/index.js';
 import { consoleLog } from '../../middleware/request-log.js';
@@ -32,6 +32,7 @@ const tracer = {
   ) => {
     const rec: Recorded = { name, attributes: { ...opts.attributes } };
     const span = {
+      spanContext: () => INVALID_SPAN_CONTEXT,
       setAttribute: (k: string, v: unknown) => {
         rec.attributes[k] = v;
         return span;

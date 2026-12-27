@@ -1,4 +1,5 @@
 <script lang="ts">
+import { resolve } from '$app/paths';
 /**
  * Edge functions: list, edit source, method, time limit, network access and
  * variables, save, test-run, delete. The engine's `/api/edge-functions` (tenant admins);
@@ -40,6 +41,7 @@ type Log = {
   duration_ms: number | null;
   error: string | null;
   created_at: string;
+  request_id: string | null;
 };
 type RunResult = {
   ok: boolean;
@@ -418,6 +420,9 @@ const shown = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, nul
                 <li class="flex flex-wrap items-center gap-2">
                   <span class="badge badge-xs {log.error || log.status >= 400 ? 'badge-error' : 'badge-success'}">{log.status}</span>
                   <span class="text-base-content/65">{fmtDateTime(log.created_at)}</span>
+                  {#if log.request_id}
+                    <a class="link link-hover font-mono" href={`${resolve(`request-logs`)}?request=${log.request_id}`} title={m['rlog.requestId']()}>{log.request_id.slice(0, 8)}…</a>
+                  {/if}
                   {#if log.error}<span class="text-error break-words min-w-0">{log.error}</span>{/if}
                 </li>
               {/each}

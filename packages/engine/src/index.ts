@@ -18,6 +18,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { startMailSettingsRefresh } from './lib/mail-settings.js';
 import { startServiceSettingsRefresh } from './lib/service-settings.js';
 import { startTuningRefresh, TUNING, tuning } from './lib/tuning.js';
+import { REQUEST_ID_HEADER, requestIdHeader } from './lib/request-id.js';
 import { TUS_REQUEST_HEADERS, TUS_RESPONSE_HEADERS } from './routes/uploads.js';
 import { join, resolve } from 'path';
 import { getStudioFile, studioEmbedActive } from './studio-embed/index.js';
@@ -753,6 +754,8 @@ async function buildHonoApp(): Promise<Hono> {
   app.use('/api/*', trailingSlashRedirect);
   app.use('/ext/*', trailingSlashRedirect);
   app.use('*', consoleLog());
+  app.use('/api/*', requestIdHeader());
+  app.use('/ext/*', requestIdHeader());
   // Unified error envelope (H-13): thrown errors → problem+json; and every
   // non-2xx a route RETURNS under /api|/ext gets rewrapped into the envelope.
   // Registered outermost (before tenant/cors) so it wraps all inner responses.
@@ -826,7 +829,7 @@ async function buildHonoApp(): Promise<Hono> {
       'X-Zveltio-Step-Up',
       ...TUS_REQUEST_HEADERS,
     ],
-    exposeHeaders: TUS_RESPONSE_HEADERS,
+    exposeHeaders: [REQUEST_ID_HEADER, ...TUS_RESPONSE_HEADERS],
   };
   app.use('/ext/*', cors(corsOptions));
   app.use(

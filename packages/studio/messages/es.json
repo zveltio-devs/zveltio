@@ -4172,6 +4172,8 @@
   "rlog.colTime": "Hora",
   "rlog.empty": "Aún no se ha registrado ninguna petición.",
   "rlog.filterPath": "Filtrar por ruta…",
+  "rlog.functionRuns": "Funciones que ejecutó esta petición",
+  "rlog.requestId": "Id. de petición",
   "rlog.subtitle": "Todas las peticiones a la API — filtrables por ruta, método y estado.",
   "rlog.title": "Registros de peticiones",
   "rlog.totalCount": "{count} en total",

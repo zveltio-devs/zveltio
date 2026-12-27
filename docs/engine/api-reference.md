@@ -8,7 +8,9 @@ Which of these routes are a stable contract, and what may change between release
 
 Every non-2xx answer under `/api` and `/ext` is `application/problem+json`
 (RFC 9457): `type`, `title`, `status`, `detail`, `instance`, plus `code` (a
-stable string to branch on) and `traceId`. `detail` is for people.
+stable string to branch on) and `traceId`. `detail` is for people. `traceId` is
+also the `X-Request-Id` header of every answer: it finds the request in the log
+([monitoring.md](../platform/monitoring.md#from-an-error-to-its-trace)).
 
 A request the engine refuses for something in it lists each failure in
 `errors`, one entry per failure (ADR 0072):

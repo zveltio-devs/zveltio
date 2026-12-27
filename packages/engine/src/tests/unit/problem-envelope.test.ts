@@ -286,7 +286,8 @@ describe('H-13 error envelope', () => {
         path: '/api/missing',
         header: (name: string) => (name === 'traceparent' ? trace : undefined),
       },
-      res: { headers: { get: () => null } },
+      get: () => undefined,
+      set: () => undefined,
     } as unknown as Context;
 
     const res = problemNotFound(c);
@@ -309,13 +310,12 @@ describe('H-13 error envelope', () => {
     expect(typeof body.code).toBe('string');
   });
 
-  it('problemOnError extracts traceId from response traceparent when request header is absent', async () => {
-    const trace = '00-fedcba9876543210fedcba9876543210-0123456789abcdef-01';
+  it('problemOnError answers the id the request was given (lib/request-id.ts)', async () => {
     const app = new Hono();
     app.onError(problemOnError);
     app.get('/api/trace-res', (c) => {
-      c.res.headers.set('traceparent', trace);
-      throw problem('demo.trace', 400, 'trace from response headers');
+      c.set('requestId', 'fedcba9876543210fedcba9876543210');
+      throw problem('demo.trace', 400, 'named before it failed');
     });
     const res = await app.request('http://local/api/trace-res');
     const body = (await res.json()) as Record<string, unknown>;
