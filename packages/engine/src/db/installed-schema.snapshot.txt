@@ -298,6 +298,7 @@ table zv_edge_function_logs
   col function_id                    uuid NOT NULL
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col request_body                   text
+  col request_id                     text
   col response_body                  text
   col status                         integer NOT NULL
   col tenant_id                      uuid DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
@@ -779,6 +780,7 @@ table zv_request_logs
   col ip                             text
   col method                         text NOT NULL
   col path                           text NOT NULL
+  col request_id                     text
   col status                         integer NOT NULL
   col user_agent                     text
   col user_id                        text

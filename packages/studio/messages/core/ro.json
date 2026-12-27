@@ -1485,6 +1485,8 @@
   "rlog.colTime": "Oră",
   "rlog.empty": "Nicio cerere înregistrată încă.",
   "rlog.filterPath": "Filtrează după cale…",
+  "rlog.functionRuns": "Funcții rulate de această cerere",
+  "rlog.requestId": "Id cerere",
   "rlog.subtitle": "Toate cererile API — filtrabile după cale, metodă, stare.",
   "rlog.title": "Jurnale de cereri",
   "rlog.totalCount": "{count} în total",

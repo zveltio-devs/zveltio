@@ -4172,6 +4172,8 @@
   "rlog.colTime": "Idő",
   "rlog.empty": "Még nincs naplózott kérés.",
   "rlog.filterPath": "Szűrés útvonal szerint…",
+  "rlog.functionRuns": "A kérés által futtatott függvények",
+  "rlog.requestId": "Kérésazonosító",
   "rlog.subtitle": "Minden API-kérés — szűrhető útvonal, metódus és állapot szerint.",
   "rlog.title": "Kérésnaplók",
   "rlog.totalCount": "összesen {count}",

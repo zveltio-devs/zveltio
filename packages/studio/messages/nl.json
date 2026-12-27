@@ -4172,6 +4172,8 @@
   "rlog.colTime": "Tijd",
   "rlog.empty": "Nog geen verzoeken gelogd.",
   "rlog.filterPath": "Filteren op pad…",
+  "rlog.functionRuns": "Functies die dit verzoek uitvoerde",
+  "rlog.requestId": "Verzoek-id",
   "rlog.subtitle": "Alle API-verzoeken — te filteren op pad, methode en status.",
   "rlog.title": "Verzoeklogboeken",
   "rlog.totalCount": "{count} totaal",

@@ -1485,6 +1485,8 @@
   "rlog.colTime": "Time",
   "rlog.empty": "No requests logged yet.",
   "rlog.filterPath": "Filter by path…",
+  "rlog.functionRuns": "Functions this request ran",
+  "rlog.requestId": "Request id",
   "rlog.subtitle": "All API requests — filterable by path, method, status.",
   "rlog.title": "Request logs",
   "rlog.totalCount": "{count} total",

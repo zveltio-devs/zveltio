@@ -20,6 +20,7 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { sqlState } from '../db/bun-sql-quirks.js';
+import { requestId } from './request-id.js';
 
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
 
@@ -152,13 +153,6 @@ const statusTitle = (s: number): string =>
 const defaultCode = (s: number): string =>
   DEFAULT_CODES[s] ?? (s >= 500 ? 'internal_error' : 'request_error');
 
-/** Extract a correlation id from the W3C traceparent, else mint one. */
-function traceIdFrom(c: Context): string {
-  const tp = c.req.header('traceparent') ?? c.res.headers.get('traceparent') ?? '';
-  const m = /^00-([0-9a-f]{32})-/.exec(tp);
-  return m ? m[1] : crypto.randomUUID();
-}
-
 /**
  * An HTTPException carrying a stable `code` (+ optional structured `errors`).
  * Thrown by routes via `problem()`; `problemOnError` renders it to the envelope.
@@ -235,7 +229,7 @@ async function badBody(err: Error, c: Context): Promise<string | null> {
 /** Hono `app.onError` handler — renders thrown errors as problem+json. */
 export async function problemOnError(err: Error, c: Context): Promise<Response> {
   const instance = c.req.path;
-  const traceId = traceIdFrom(c);
+  const traceId = requestId(c);
 
   if (err instanceof ProblemException) {
     return toResponse(
@@ -414,7 +408,7 @@ export function problemNotFound(c: Context): Response {
     code: 'not_found',
     detail: `No route for ${c.req.method} ${c.req.path}.`,
     instance: c.req.path,
-    traceId: traceIdFrom(c),
+    traceId: requestId(c),
   });
 }
 
@@ -473,7 +467,7 @@ function normalizeBody(status: number, raw: string, c: Context): ProblemDetails 
     code,
     detail,
     instance: c.req.path,
-    traceId: traceIdFrom(c),
+    traceId: requestId(c),
     // `{ error: slug, message: text }` puts the slug in `detail`, so the text
     // travels in `errors`. `issues`: a route that answered a zod refusal itself.
     errors: toFieldErrors(

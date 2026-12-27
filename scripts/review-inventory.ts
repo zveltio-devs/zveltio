@@ -188,6 +188,7 @@ const SECTIONS: Section[] = [
       `${E}lib/request-path.ts`,
       `${E}routes/health.ts`,
       `${E}lib/health-registry.ts`,
+      `${E}lib/request-id.ts`,
       `${E}lib/advisor.ts`,
       `${E}lib/version-checker.ts`,
       `${E}routes/gone.ts`,

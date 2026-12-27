@@ -4172,6 +4172,8 @@
   "rlog.colTime": "Zeit",
   "rlog.empty": "Noch keine Anfragen protokolliert.",
   "rlog.filterPath": "Nach Pfad filtern…",
+  "rlog.functionRuns": "Von dieser Anfrage ausgeführte Funktionen",
+  "rlog.requestId": "Anfrage-ID",
   "rlog.subtitle": "Alle API-Anfragen — filterbar nach Pfad, Methode und Status.",
   "rlog.title": "Anfrageprotokolle",
   "rlog.totalCount": "{count} insgesamt",

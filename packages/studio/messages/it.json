@@ -4172,6 +4172,8 @@
   "rlog.colTime": "Ora",
   "rlog.empty": "Nessuna richiesta registrata finora.",
   "rlog.filterPath": "Filtra per percorso…",
+  "rlog.functionRuns": "Funzioni eseguite da questa richiesta",
+  "rlog.requestId": "Id richiesta",
   "rlog.subtitle": "Tutte le richieste API — filtrabili per percorso, metodo, stato.",
   "rlog.title": "Log delle richieste",
   "rlog.totalCount": "{count} in totale",

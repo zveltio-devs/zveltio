@@ -765,6 +765,7 @@ export interface ZvEdgeFunctionLogsTable {
   response_body: unknown; // JSONB
   error: string | null;
   created_at: Generated<Date>;
+  request_id: string | null;
 }
 
 export interface ZvAuditLogTable {
@@ -804,6 +805,7 @@ export interface ZvRequestLogsTable {
   ip: string | null;
   user_agent: string | null;
   created_at: Generated<Date>;
+  request_id: string | null;
 }
 
 export interface ZvSlowQueriesTable {

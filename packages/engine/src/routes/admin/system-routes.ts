@@ -880,7 +880,7 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
 
   // GET /logs — recent request log (filterable by path, status, method)
   app.get('/logs', async (c) => {
-    const { limit = '100', page = '1', path, status, method, user_id } = c.req.query();
+    const { limit = '100', page = '1', path, status, method, user_id, request_id } = c.req.query();
     const { limit: parsedLimit, offset } = paging(page, limit, 100, 1000);
 
     // One place that decides what "matching" means, applied to the rows and to
@@ -908,6 +908,7 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
         ...(status ? [eb('status', '=', parseInt(status))] : []),
         ...(method ? [eb('method', '=', method.toUpperCase())] : []),
         ...(user_id ? [eb('user_id', '=', user_id)] : []),
+        ...(request_id ? [eb('request_id', '=', request_id)] : []),
       ];
       return eb.and(parts);
     };
@@ -929,6 +930,29 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
     ]);
 
     return c.json({ logs, total: Number(total?.count ?? 0) });
+  });
+
+  // GET /logs/function-runs?request_id= — the edge functions a request ran, in this tenant.
+  app.get('/logs/function-runs', async (c) => {
+    const id = c.req.query('request_id');
+    if (!id) return c.json({ error: 'request_id is required' }, 400);
+    const runs = await reqDb(c, db)
+      .selectFrom('zv_edge_function_logs as l')
+      .innerJoin('zv_edge_functions as f', 'f.id', 'l.function_id')
+      .select([
+        'l.id',
+        'f.name as function',
+        'l.status',
+        'l.duration_ms',
+        'l.error',
+        'l.created_at',
+      ])
+      .where('l.request_id', '=', id)
+      .where('l.tenant_id', '=', tenantId(c))
+      .orderBy('l.created_at')
+      .limit(100)
+      .execute();
+    return c.json({ function_runs: runs });
   });
 
   // ── Slow Queries ──────────────────────────────────────────────

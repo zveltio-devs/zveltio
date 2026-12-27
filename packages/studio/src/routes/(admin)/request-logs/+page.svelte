@@ -2,6 +2,7 @@
 import { m } from '#lib/i18n.svelte.js';
 import { fmtTime } from '#lib/stores/format.svelte.js';
 import { onMount } from 'svelte';
+import { page as current } from '$app/state';
 import { api } from '#lib/api.js';
 import { Activity } from '@lucide/svelte';
 import PageSpinner from '#lib/components/common/PageSpinner.svelte';
@@ -16,6 +17,15 @@ interface LogEntry {
   ip: string | null;
   user_agent: string | null;
   created_at: string;
+  request_id: string | null;
+}
+interface FunctionRun {
+  id: string;
+  function: string;
+  status: number;
+  duration_ms: number | null;
+  error: string | null;
+  created_at: string;
 }
 
 let logs = $state<LogEntry[]>([]);
@@ -29,6 +39,9 @@ const limit = 100;
 let filterPath = $state('');
 let filterStatus = $state('');
 let filterMethod = $state('');
+// The `traceId` of an error, or the X-Request-Id of an answer.
+let filterId = $state(current.url.searchParams.get('request') ?? '');
+let runs = $state<FunctionRun[]>([]);
 
 async function load() {
   loading = true;
@@ -37,13 +50,24 @@ async function load() {
     if (filterPath) params.set('path', filterPath);
     if (filterStatus) params.set('status', filterStatus);
     if (filterMethod) params.set('method', filterMethod);
-    const res = await api.get<{ logs: LogEntry[]; total: number }>(`/api/admin/logs?${params}`);
+    const id = filterId.trim();
+    if (id) params.set('request_id', id);
+    const [res, ran] = await Promise.all([
+      api.get<{ logs: LogEntry[]; total: number }>(`/api/admin/logs?${params}`),
+      id
+        ? api.get<{ function_runs: FunctionRun[] }>(
+            `/api/admin/logs/function-runs?request_id=${encodeURIComponent(id)}`,
+          )
+        : { function_runs: [] },
+    ]);
     logs = res.logs;
+    runs = ran.function_runs;
     total = res.total;
     loadError = '';
   } catch (err) {
     // "No requests logged yet" used to be what a 403 or a 500 looked like.
     logs = [];
+    runs = [];
     total = 0;
     loadError = err instanceof Error ? err.message : m['common.loadFailed']();
   } finally {
@@ -71,6 +95,11 @@ function methodColor(method: string) {
   return map[method] ?? 'badge-ghost';
 }
 
+function show(id: string) {
+  filterId = id;
+  applyFilters();
+}
+
 function applyFilters() {
   page = 1;
   load();
@@ -92,6 +121,13 @@ function applyFilters() {
       class="input input-bordered input-sm w-56"
       placeholder={m['rlog.filterPath']()}
       bind:value={filterPath}
+      onkeydown={(e) => e.key === 'Enter' && applyFilters()}
+    />
+    <input
+      class="input input-bordered input-sm w-80 font-mono text-xs"
+      placeholder={m['rlog.requestId']()}
+      aria-label={m['rlog.requestId']()}
+      bind:value={filterId}
       onkeydown={(e) => e.key === 'Enter' && applyFilters()}
     />
     <select class="select select-bordered select-sm" bind:value={filterMethod} onchange={applyFilters}>
@@ -138,6 +174,7 @@ function applyFilters() {
             <th>{m['rlog.colDuration']()}</th>
             <th>{m['common.col.user']()}</th>
             <th>IP</th>
+            <th>{m['rlog.requestId']()}</th>
           </tr>
         </thead>
         <tbody>
@@ -150,11 +187,30 @@ function applyFilters() {
               <td class="text-xs {log.duration_ms > 500 ? 'text-warning font-bold' : ''}">{log.duration_ms}ms</td>
               <td class="font-mono text-xs truncate max-w-32" title={log.user_id ?? ''}>{log.user_id ? log.user_id.slice(0, 8) + '…' : '—'}</td>
               <td class="font-mono text-xs">{log.ip ?? '—'}</td>
+              <td class="font-mono text-xs">
+                {#if log.request_id}
+                  <button class="link link-hover" title={log.request_id} onclick={() => show(log.request_id!)}>{log.request_id.slice(0, 8)}…</button>
+                {:else}—{/if}
+              </td>
             </tr>
           {/each}
         </tbody>
       </table>
     </div>
+
+    {#if runs.length > 0}
+      <h2 class="font-semibold mt-6 mb-2">{m['rlog.functionRuns']()}</h2>
+      <ul class="space-y-1">
+        {#each runs as run (run.id)}
+          <li class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="badge badge-xs {statusColor(run.status)}">{run.status}</span>
+            <span class="font-mono">{run.function}</span>
+            <span class="text-base-content/65">{run.duration_ms ?? '—'}ms</span>
+            {#if run.error}<span class="text-error break-words min-w-0">{run.error}</span>{/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
 
     <!-- Pagination -->
     {#if total > limit}

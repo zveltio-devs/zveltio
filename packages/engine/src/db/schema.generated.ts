@@ -249,6 +249,7 @@ export interface ZvEdgeFunctionLogsTable {
   error: string | null;
   created_at: Generated<Date>;
   tenant_id: Generated<string | null>;
+  request_id: string | null;
 }
 
 export interface ZvEdgeFunctionsTable {
@@ -645,6 +646,7 @@ export interface ZvRequestLogsTable {
   ip: string | null;
   user_agent: string | null;
   created_at: Generated<Date>;
+  request_id: string | null;
 }
 
 export interface ZvRevisionsTable {

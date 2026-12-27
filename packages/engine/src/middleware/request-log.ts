@@ -5,6 +5,7 @@ import type { Insertable } from 'kysely';
 import type { Database } from '../db/index.js';
 import type { DbSchema } from '../db/schema.js';
 import { clientIpForAudit, loggablePath, loggableUrl } from '../lib/security/index.js';
+import { requestId } from '../lib/request-id.js';
 import { tuning } from '../lib/tuning.js';
 
 // Log /api/* requests to zv_request_logs (fire-and-forget, non-fatal).
@@ -142,6 +143,7 @@ export function requestLogMiddleware(poolDb: Database): MiddlewareHandler {
         // to be stored verbatim, unvalidated, from any caller.
         ip: clientIpForAudit(c),
         user_agent: c.req.header('user-agent') ?? null,
+        request_id: requestId(c),
       });
     });
   };

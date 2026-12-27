@@ -106,6 +106,10 @@ of a collection's numbers by category or by day, week, month or year, from one a
 Studio, the App and `@zveltio/react` draw it. A page marked `"home": true` in the manifest is also drawn on the App's home, for
 whoever can read what it shows. Fixed: the panes of a `split` stand one under the other on a phone.
 
+**Added: one id for a request.** `X-Request-Id` on every answer is the `traceId` of an error, the id of the trace, and what
+**Request Logs** in Studio searches for: the request's line and the functions it ran. A function gets it as a header
+(migration 164; [monitoring.md](docs/platform/monitoring.md#from-an-error-to-its-trace)).
+
 **Added: `zveltio functions`,** edge functions as files. `pull`, `diff` and `deploy` work as for the schema; `dev` deploys each
 file as it is saved, to the engine of `zveltio local`, so a function is written against the same limits it will run under; and a
 function may import other files and packages ([cli.md](docs/engine/cli.md#zveltio-functions)).
