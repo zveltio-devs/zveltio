@@ -178,7 +178,7 @@ $effect(() => {
                   <li>
                     <a
                       href="/app/data/{encodeURIComponent(c.name)}"
-                      class={['gap-2', { 'menu-active': page.url.pathname.startsWith(`/app/data/${encodeURIComponent(c.name)}`) }]}
+                      class={['gap-2', { 'menu-active': page.params.collection === c.name }]}
                     >
                       <Database size={18} />
                       {localized(c, i18n.locale).display_name}

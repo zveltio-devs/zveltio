@@ -2621,5 +2621,11 @@
   "pageBuilder.sectionUnsavedConfirm": "Teruggaan zonder de sectie op te slaan? De wijzigingen gaan verloren.",
   "pageBuilder.sections": "Secties",
   "pageBuilder.sectionsAfter": "Secties na de pagina",
-  "pageBuilder.sectionsBefore": "Secties voor de pagina"
+  "pageBuilder.sectionsBefore": "Secties voor de pagina",
+  "stepUp.enrollTitle": "Beveilig eerst je account",
+  "stepUp.enrollIntro": "Een wijziging aan de instantie bevestig je met een passkey of een authenticator-app, zodat een gestolen wachtwoord niet genoeg is. Voeg er nu een toe en je gaat verder waar je was.",
+  "stepUp.notDone": "Er is niets gewijzigd: de wijziging is niet bevestigd.",
+  "audit.showReads": "Ook wat eigenaren alleen bekeken",
+  "permissions.memberHint": "Elk account heeft deze rol: wat je hier aanvinkt, mag iedereen die inlogt.",
+  "col.notFound": "Er is geen collectie met de naam {name}."
 }

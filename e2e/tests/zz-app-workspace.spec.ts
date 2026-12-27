@@ -63,7 +63,7 @@ test('the workspace lists a readable collection and creates a record in it', asy
     .toBe(200);
 
   await page.goto('/app', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('link', { name: 'App probe' }).click();
+  await page.getByRole('link', { name: 'App probe' }).first().click();
   await page.waitForURL(new RegExp(`/app/data/${name}$`));
   await expect(page.getByText('No records')).toBeVisible();
 

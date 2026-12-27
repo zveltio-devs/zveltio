@@ -1,5 +1,6 @@
 <script lang="ts">
 import { dateTimeText } from '@zveltio/ui/dates';
+import { localized } from '@zveltio/ui/fields';
 import { homePages } from '@zveltio/ui/view/pages';
 import ViewPage from '@zveltio/ui/view/ViewPage.svelte';
 import { extensions } from '#lib/extensions.svelte.js';
@@ -264,6 +265,22 @@ const has = (id: string) => !!dash?.widgets.includes(id);
           <ViewPage view={f.view} ext={f.extension.name} pages={f.extension.studio?.pages} />
         </section>
       {/each}
+
+      {#if figures.length === 0 && data.collections.length > 0}
+        <nav class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3" aria-label={m['app.data']()}>
+          {#each data.collections as c (c.name)}
+            <a
+              href="/app/data/{encodeURIComponent(c.name)}"
+              class="card bg-base-200 hover:bg-base-300 transition-colors"
+            >
+              <span class="card-body p-4 flex-row items-center gap-3 font-medium">
+                <Database size={18} class="text-primary shrink-0" />
+                {localized(c, i18n.locale).display_name}
+              </span>
+            </a>
+          {/each}
+        </nav>
+      {/if}
 
       {#if has('people') || has('data') || has('activity')}
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">

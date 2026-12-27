@@ -10,6 +10,7 @@ import { Plus, Code, Database, Layers, Settings, GitFork, Columns } from '@lucid
 import { resolve } from '$app/paths';
 import SnippetGenerator from '#lib/components/admin/SnippetGenerator.svelte';
 import Breadcrumb from '#lib/components/common/Breadcrumb.svelte';
+import EmptyState from '#lib/components/common/EmptyState.svelte';
 import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
 import Slot from '#lib/components/common/Slot.svelte';
 import RecordDrawer from '#lib/components/collections/RecordDrawer.svelte';
@@ -34,6 +35,7 @@ let relations = $state<Relation[]>([]);
 // The schema is not this person's to change: they work with the records alone.
 let readOnly = $state(false);
 let loading = $state(true);
+let missing = $state(false);
 // Data-table state (records, pagination, search/sort/selection, realtime) now
 // lives in CollectionDataTable; the page holds a ref to call reload() after a
 // RecordDrawer save.
@@ -151,6 +153,7 @@ const relationsOf = (name: string) =>
 async function loadAll(name: string) {
   const seq = ++loadSeq;
   loading = true;
+  missing = false;
   try {
     const [colRes, relsRes, typesRes, colsRes] = await Promise.all([
       collectionsApi.get(name),
@@ -168,7 +171,8 @@ async function loadAll(name: string) {
     );
   } catch (e) {
     if (seq !== loadSeq) return;
-    toast.error((e as Error).message || m['col.loadFailed']());
+    if ((e as { status?: number }).status === 404) missing = true;
+    else toast.error((e as Error).message || m['col.loadFailed']());
   } finally {
     // Only the newest load owns the spinner; a stale one clearing it would
     // report the page as settled while the current request is still out.
@@ -252,6 +256,15 @@ const m2oTargetMap = $derived.by(() => {
     { label: (collection ? collectionLabel(collection, i18n.locale) : collectionName) },
   ]} />
 
+  {#if missing}
+    <EmptyState
+      icon={Database}
+      title={m['col.notFound']({ name: collectionName })}
+      description=""
+      actionLabel={m['nav.collections']()}
+      actionHref={resolve(`collections`)}
+    />
+  {:else}
   <!-- Header -->
   <div class="flex items-start justify-between mt-4 mb-5">
     <div>
@@ -409,6 +422,7 @@ const m2oTargetMap = $derived.by(() => {
       {/if}
 
     </div>
+  {/if}
   {/if}
 
 </div>

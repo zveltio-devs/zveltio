@@ -2621,5 +2621,11 @@
   "pageBuilder.sectionUnsavedConfirm": "Visszalép a szakasz mentése nélkül? A módosításai elvesznek.",
   "pageBuilder.sections": "Szakaszok",
   "pageBuilder.sectionsAfter": "Szakaszok az oldal után",
-  "pageBuilder.sectionsBefore": "Szakaszok az oldal előtt"
+  "pageBuilder.sectionsBefore": "Szakaszok az oldal előtt",
+  "stepUp.enrollTitle": "Először védd meg a fiókodat",
+  "stepUp.enrollIntro": "A példány módosítását azonosítókulccsal vagy hitelesítő alkalmazással kell megerősíteni, hogy egy ellopott jelszó ne legyen elég. Adj hozzá egyet most, és ott folytatod, ahol tartottál.",
+  "stepUp.notDone": "Semmi sem változott: a módosítást nem erősítették meg.",
+  "audit.showReads": "Az is, amit a tulajdonosok csak megtekintettek",
+  "permissions.memberHint": "Minden fiók rendelkezik ezzel a szerepkörrel: amit itt bejelölsz, azt bárki megteheti, aki bejelentkezik.",
+  "col.notFound": "Nincs {name} nevű gyűjtemény."
 }

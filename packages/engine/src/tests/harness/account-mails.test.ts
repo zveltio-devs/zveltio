@@ -90,6 +90,8 @@ d('account mails', () => {
 
   it("are in the account's language, else the instance's, else English", async () => {
     const { email, cookie } = await createMemberSession(app, db);
+    // Its sign-in is told by mail too, in the background: let that one come first.
+    expect((await mailTo(email)).subject).toStartWith('A new sign-in');
     forget();
     mailFactorChange(email, 'passkey_added');
     expect((await mailTo(email)).subject).toBe('Your sign-in methods changed');

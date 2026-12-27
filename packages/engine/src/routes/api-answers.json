@@ -1545,6 +1545,12 @@
          "null"
         ]
        },
+       "user_email": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
        "user_id": {
         "type": [
          "string",
@@ -2004,6 +2010,9 @@
      "items": {
       "type": "object",
       "properties": {
+       "builtin": {
+        "type": "boolean"
+       },
        "created_at": {
         "type": "string",
         "format": "date-time"

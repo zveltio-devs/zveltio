@@ -2641,5 +2641,11 @@
   "pageBuilder.sectionUnsavedConfirm": "Wrócić bez zapisania sekcji? Jej zmiany zostaną utracone.",
   "pageBuilder.sections": "Sekcje",
   "pageBuilder.sectionsAfter": "Sekcje po stronie",
-  "pageBuilder.sectionsBefore": "Sekcje przed stroną"
+  "pageBuilder.sectionsBefore": "Sekcje przed stroną",
+  "stepUp.enrollTitle": "Najpierw zabezpiecz swoje konto",
+  "stepUp.enrollIntro": "Zmianę w instancji potwierdza się kluczem dostępu lub aplikacją uwierzytelniającą, aby skradzione hasło nie wystarczyło. Dodaj teraz jedną z metod i kontynuuj to, co robisz.",
+  "stepUp.notDone": "Nic nie zmieniono: zmiana nie została potwierdzona.",
+  "audit.showReads": "Także to, co właściciele tylko przeglądali",
+  "permissions.memberHint": "Każde konto ma tę rolę: to, co tu zaznaczysz, może robić każdy, kto się zaloguje.",
+  "col.notFound": "Nie ma kolekcji o nazwie {name}."
 }

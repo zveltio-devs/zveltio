@@ -2621,5 +2621,11 @@
   "pageBuilder.sectionUnsavedConfirm": "Tornare indietro senza salvare la sezione? Le modifiche andranno perse.",
   "pageBuilder.sections": "Sezioni",
   "pageBuilder.sectionsAfter": "Sezioni dopo la pagina",
-  "pageBuilder.sectionsBefore": "Sezioni prima della pagina"
+  "pageBuilder.sectionsBefore": "Sezioni prima della pagina",
+  "stepUp.enrollTitle": "Proteggi prima il tuo account",
+  "stepUp.enrollIntro": "Una modifica all'istanza si conferma con una passkey o un'app di autenticazione, così una password rubata non basta. Aggiungine una ora e riprendi da dove eri.",
+  "stepUp.notDone": "Nulla è stato modificato: la modifica non è stata confermata.",
+  "audit.showReads": "Anche ciò che i proprietari hanno solo visualizzato",
+  "permissions.memberHint": "Ogni account ha questo ruolo: ciò che selezioni qui può farlo chiunque acceda.",
+  "col.notFound": "Non esiste alcuna raccolta di nome {name}."
 }

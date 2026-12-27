@@ -4,6 +4,20 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**The first quarter of an hour with a new instance** (a journey in the browser now holds it, `e2e/tests/zz-first-run.spec.ts`):
+
+- The first change an administrator makes, such as the wizard's first collection, was refused for want of a second factor, with a
+  sentence and no way on. Studio now offers to add a passkey or an authenticator app there, and the change goes on.
+- Invitation links lead to the instance. A new instance held `http://localhost:3000` as its saved site address, which won over
+  its own; migration 165 removes it where nobody saved another.
+- The role `member`, which every account has, is in the permission matrix, first. `GET /api/admin/roles` marks the roles that
+  cannot be deleted (`builtin`), and Studio no longer offers to.
+- "Lucrări" becomes `lucrari` (it became `lucrri`), and the collection keeps the name it was given.
+- The audit log and the dashboard show what changed; what an owner only viewed is one tick away
+  (`GET /api/admin/audit?reads=0`). Request logs name the account.
+- A collection that does not exist says so. The menu shows the page in use. The App's home lists the collections when no
+  extension draws figures there.
+
 **Added: the App opens without a connection** and shows the records it showed last. Signing out leaves none of them in the
 browser. See "The App without a connection" in `docs/engine/offline-sync.md`.
 

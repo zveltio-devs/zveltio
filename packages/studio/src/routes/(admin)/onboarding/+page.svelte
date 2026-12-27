@@ -3,8 +3,9 @@ import { goto } from '$app/navigation';
 import { copyText } from '#lib/clipboard.js';
 import { resolve } from '$app/paths';
 import { m } from '#lib/i18n.svelte.js';
-import { api } from '#lib/api.js';
+import { api, collectionsApi } from '#lib/api.js';
 import { ENGINE_URL } from '#lib/config.js';
+import { slugify } from '#lib/utils/slug.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import {
   CircleCheck,
@@ -39,14 +40,6 @@ let colName = $state('');
 let colLabel = $state('');
 let colCreated = $state(false);
 let colNameManuallyEdited = $state(false);
-
-/** The collection slug rule, in one place: it was written out three times. */
-const slugify = (v: string) =>
-  v
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, '_')
-    .replace(/[^a-z0-9_]/g, '');
 
 /** What step 2 actually created (or is about to), as the engine names it. */
 const colSlug = () => slugify(colName);
@@ -90,9 +83,9 @@ async function createCollection() {
   if (!colName.trim()) return;
   loading = true;
   try {
-    await api.post('/api/collections', {
+    await collectionsApi.create({
       name: colSlug(),
-      label: colLabel || colName,
+      displayName: colLabel || colName,
       fields: [{ name: 'title', type: 'text', required: true }],
     });
     colCreated = true;

@@ -35,7 +35,7 @@ function isActive(href: string) {
 </script>
 
 <svelte:head>
-  {#if theme?.app_name}<title>{theme.app_name}</title>{/if}
+  <title>{theme?.app_name || import.meta.env.PUBLIC_APP_NAME || 'Zveltio'}</title>
   {#if theme?.custom_css}<style>{safeCss(theme.custom_css)}</style>{/if}
 </svelte:head>
 

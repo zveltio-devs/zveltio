@@ -2621,5 +2621,11 @@
   "pageBuilder.sectionUnsavedConfirm": "¿Volver sin guardar la sección? Sus cambios se perderán.",
   "pageBuilder.sections": "Secciones",
   "pageBuilder.sectionsAfter": "Secciones después de la página",
-  "pageBuilder.sectionsBefore": "Secciones antes de la página"
+  "pageBuilder.sectionsBefore": "Secciones antes de la página",
+  "stepUp.enrollTitle": "Protege primero tu cuenta",
+  "stepUp.enrollIntro": "Un cambio en la instancia se confirma con una clave de acceso o una aplicación de autenticación, para que una contraseña robada no baste. Añade una ahora y seguirás donde estabas.",
+  "stepUp.notDone": "No se ha cambiado nada: el cambio no se confirmó.",
+  "audit.showReads": "También lo que los propietarios solo consultaron",
+  "permissions.memberHint": "Todas las cuentas tienen este rol: lo que marques aquí podrá hacerlo cualquiera que inicie sesión.",
+  "col.notFound": "No hay ninguna colección llamada {name}."
 }

@@ -2621,5 +2621,11 @@
   "pageBuilder.sectionUnsavedConfirm": "Go back without saving the section? Its changes will be lost.",
   "pageBuilder.sections": "Sections",
   "pageBuilder.sectionsAfter": "Sections after the page",
-  "pageBuilder.sectionsBefore": "Sections before the page"
+  "pageBuilder.sectionsBefore": "Sections before the page",
+  "stepUp.enrollTitle": "Protect your account first",
+  "stepUp.enrollIntro": "A change to the instance is confirmed with a passkey or an authenticator app, so a stolen password is not enough. Add one now, and what you were doing goes on.",
+  "stepUp.notDone": "Nothing was changed: the change was not confirmed.",
+  "audit.showReads": "Also what owners only viewed",
+  "permissions.memberHint": "Every account has this role: what you tick here, everyone who signs in may do.",
+  "col.notFound": "There is no collection named {name}."
 }

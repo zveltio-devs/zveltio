@@ -6,8 +6,15 @@
  */
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
-import { createStepUp, StepUpCancelled, StepUpEnrollmentRequired } from '@zveltio/ui/step-up';
+import {
+  createStepUp,
+  STEP_UP_HEADER,
+  type StepUp,
+  StepUpCancelled,
+  StepUpEnrollmentRequired,
+} from '@zveltio/ui/step-up';
 import { api } from './api.js';
+import { enroll } from './enroll.svelte.js';
 import { m } from './i18n.svelte.js';
 import { toast } from './stores/toast.svelte.js';
 
@@ -41,10 +48,32 @@ export function refusalText(body: Record<string, unknown>, status: number, totp 
   return String(body.detail ?? body.message ?? body.error ?? `HTTP ${status}`);
 }
 
-export const stepUp = createStepUp({
+const kit = createStepUp({
   fetch: (path, init) => api.fetch(path, init),
   refusalText,
 });
+
+/** An account with no factor adds one first (enroll.svelte.ts), then confirms with it. */
+async function token(action: string): Promise<string> {
+  try {
+    return await kit.token(action);
+  } catch (e) {
+    if (!(e instanceof StepUpEnrollmentRequired) || action.startsWith('factor.')) throw e;
+    if (!(await enroll.ask())) throw e;
+    return kit.token(action);
+  }
+}
+
+export const stepUp: StepUp = {
+  get pending() {
+    return kit.pending;
+  },
+  firstFactor: kit.firstFactor,
+  token,
+  headers: async (action) => ({ [STEP_UP_HEADER]: await token(action) }),
+  confirm: kit.confirm,
+  cancel: kit.cancel,
+};
 
 /** `{ X-Zveltio-Step-Up: token }` for `action`. */
 export async function stepUpHeaders(action: string): Promise<Record<string, string>> {

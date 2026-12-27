@@ -50,6 +50,7 @@ import DemoBanner from '#lib/components/common/DemoBanner.svelte';
 import MaintenanceNotice from '#lib/components/common/MaintenanceNotice.svelte';
 import Slot from '#lib/components/common/Slot.svelte';
 import ToastContainer from '#lib/components/common/ToastContainer.svelte';
+import EnrollDialog from '#lib/components/common/EnrollDialog.svelte';
 import StepUpModal from '#lib/components/common/StepUpModal.svelte';
 import UpdateBanner from '#lib/components/common/UpdateBanner.svelte';
 import CommandPalette from '#lib/components/common/CommandPalette.svelte';
@@ -317,6 +318,7 @@ async function signOut() {
 {/if}
 
 <ToastContainer />
+<EnrollDialog />
 <StepUpModal />
 <UpdateBanner />
 <CommandPalette open={cmdOpen} onclose={() => (cmdOpen = false)} navItems={paletteNavItems} />

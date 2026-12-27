@@ -2621,5 +2621,11 @@
   "pageBuilder.sectionUnsavedConfirm": "Ohne Speichern des Abschnitts zurückgehen? Seine Änderungen gehen verloren.",
   "pageBuilder.sections": "Abschnitte",
   "pageBuilder.sectionsAfter": "Abschnitte nach der Seite",
-  "pageBuilder.sectionsBefore": "Abschnitte vor der Seite"
+  "pageBuilder.sectionsBefore": "Abschnitte vor der Seite",
+  "stepUp.enrollTitle": "Schützen Sie zuerst Ihr Konto",
+  "stepUp.enrollIntro": "Eine Änderung an der Instanz wird mit einem Passkey oder einer Authenticator-App bestätigt, damit ein gestohlenes Passwort nicht ausreicht. Fügen Sie jetzt eine Methode hinzu, danach geht es an derselben Stelle weiter.",
+  "stepUp.notDone": "Nichts wurde geändert: Die Änderung wurde nicht bestätigt.",
+  "audit.showReads": "Auch, was Inhaber nur angesehen haben",
+  "permissions.memberHint": "Jedes Konto hat diese Rolle: Was Sie hier ankreuzen, darf jeder, der sich anmeldet.",
+  "col.notFound": "Es gibt keine Sammlung namens {name}."
 }
