@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.154] - 2026-12-27
+
 **Fixed: what the App keeps in the browser belongs to one person.** The records it keeps for when there is no connection, and the
 local store, are deleted when someone else signs in, not only when the person before signs out.
 
@@ -44,6 +46,7 @@ that ANAF refuses; make it again.
 **Fixed: an extension's action or job reads its own writes.** On an instance with Valkey, a list inside an action or a job could
 be answered from the query cache, without the records the same run had just written, so a run could make the same record twice
 and be refused. It also left in that cache records that might still be undone. Such a list now always reads the table.
+`finance/purchases` 1.0.2, `finance/accounting` 4.0.2 and `hr/payroll` 4.0.2 need it, so they ask for this version of the engine.
 
 **Faster: a request asks for less before it answers.** On one machine, before and after: a record read by id 6.8 to 4.1 ms, a
 create 14.3 to 8.9 ms, a list 5.2 to 3.1 ms, a list with a related record 11.4 to 6.4 ms; with ten clients at once, 1.6 to 1.9
