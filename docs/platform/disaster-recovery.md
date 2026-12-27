@@ -24,8 +24,8 @@ not a backup**. Run the quarterly drill (§ 6).
 - **RTO** (Recovery Time Objective): the maximum acceptable outage. T3's
   "≤ 30 min" is from "PBS restore initiated" to "/api/health returns 200".
 
-An install with a daily backup schedule (§ 3.1) is **T1**; nothing schedules one
-for you. T2 and T3
+An install with a daily backup schedule (§ 3.1) is **T1**. An instance made after
+`3.0.0-beta.152` has one from its first administrator on; an older one needs it made. T2 and T3
 are documented below; T4 is out of scope for v1.
 
 ---
@@ -74,7 +74,11 @@ cluster, so `pg_dump` alone does not carry them; this is what lets the archive
 restore onto a new server in one command (§ 4 Scenario B). It needs no
 superuser to take, unlike `pg_dumpall --roles-only`.
 
-Schedule it daily with a **backup schedule**, not a system `cron` calling the
+A new instance has the schedule *Daily backup*: 02:00 on the engine's clock, seven kept
+on this disk, a mail to the first administrator when a run fails (once a
+[mail server](configuration.md#mail-server) is set). Change, pause or delete it like any other.
+
+To add one, make a **backup schedule**, not a system `cron` calling the
 API. In Studio: Backups, *New schedule*. Over the API, `POST
 /api/backup/schedules`, for example
 `{"name":"nightly","cron_expression":"0 3 * * *","retention_count":7}`, as an
@@ -376,14 +380,37 @@ somewhere else than on it:
 | Extensions | `/opt/zveltio/extensions` | with the files |
 | Keys and settings | `/opt/zveltio/.env`, and the version in `/opt/zveltio/.version` | **apart from the other two**: with both, a thief reads the encrypted fields |
 
-Nothing in Zveltio makes these copies. For example, as root on the other machine:
+`offsite-backup.sh` copies the first two every day, encrypted, to any S3-compatible bucket. Take
+one backup in Studio first, then as root:
 
 ```sh
-rsync -a --delete-after root@OLD_SERVER:/opt/zveltio/{storage,extensions,.version} /srv/zveltio-copy/
+bash /opt/zveltio/offsite-backup.sh setup    # asks for the bucket and its key, makes the first copy
+bash /opt/zveltio/offsite-backup.sh status   # the copies, and the next run
 ```
 
-`--delete-after` also repeats deletions, so keep several days (a snapshot of
-the copy, or a tool that keeps versions such as `restic`).
+- **Keep the password it prints**, together with `.env`, apart from both the server and the
+  bucket (a password manager). Without it nobody can open the copy.
+- It runs at 03:30, after the daily backup of 02:00 (a new instance has that schedule), and keeps
+  7 daily, 5 weekly and 12 monthly copies. It uses [restic](https://restic.net), so only what
+  changed is sent.
+- **A run fails when the newest whole database backup is older than 26 hours**, so a daily backup
+  that stopped is noticed here too. A failure is mailed to the addresses of the backup schedules,
+  through the mail server in Settings. `setup` sends a test mail. No mail goes out while the
+  database or the whole server is down: watch the server itself from elsewhere.
+- **The server's key can delete the copies.** Turn on versioning or object lock for the bucket, so
+  that whoever takes over the server cannot also remove them.
+- Files kept in an S3 bucket (`STORAGE_DRIVER=s3`, or set in Studio) are not in this copy: that
+  bucket needs versioning or a copy of its own. With SeaweedFS on this server, `setup` refuses.
+- A server installed before the script existed:
+  `curl -fsSL https://raw.githubusercontent.com/zveltio-devs/zveltio/master/install/offsite-backup.sh -o /opt/zveltio/offsite-backup.sh`.
+  The mail on failure needs an engine that knows `zveltio backup-alert`.
+
+**Get the copy back** on the new server, as root, then put your `.env` in `/root/copy` too:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zveltio-devs/zveltio/master/install/offsite-backup.sh -o /root/offsite-backup.sh
+bash /root/offsite-backup.sh restore /root/copy    # asks for the bucket, its key and the password
+```
 
 **On the new server**, a clean Ubuntu or Debian, as root, with the copies in
 `/root/copy` (`storage/`, `extensions/`, `.version`, `.env`):
@@ -402,15 +429,16 @@ systemctl stop zveltio
 cd /tmp
 sudo -u postgres psql -c 'ALTER DATABASE zveltio RENAME TO zveltio_empty'
 sudo -u postgres createdb -O zveltio zveltio
-ARCHIVE=$(ls /root/copy/storage/.backups/*.sql.gz | tail -1)   # or the one you choose
+ARCHIVE=$(ls -t /root/copy/storage/.backups/*.sql.gz | head -1)   # the newest, or the one you choose
 gunzip -c "$ARCHIVE" | sudo -u postgres psql -q -v ON_ERROR_STOP=1 -d zveltio
 
 # 4. Files and extensions.
-rsync -a /root/copy/storage/ /opt/zveltio/storage/
-rsync -a /root/copy/extensions/ /opt/zveltio/extensions/
+cp -a /root/copy/storage/. /opt/zveltio/storage/
+cp -a /root/copy/extensions/. /opt/zveltio/extensions/
 chown -R zveltio:zveltio /opt/zveltio/storage /opt/zveltio/extensions
 
 # 5. Start, run § 5, take a backup, then drop the empty database.
+#    Last, set the copy off the server up again (offsite-backup.sh setup).
 systemctl start zveltio
 sudo -u postgres dropdb zveltio_empty
 ```

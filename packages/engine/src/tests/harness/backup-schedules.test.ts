@@ -8,7 +8,7 @@ import { rmSync } from 'node:fs';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { scheduleBackups } from '../../lib/backup/scheduler.js';
+import { mailOffsiteAlert, scheduleBackups } from '../../lib/backup/scheduler.js';
 import { _internalForTests as emailInternals } from '../../lib/email.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
@@ -130,5 +130,33 @@ d('backup schedules (in-process)', () => {
     await run(async () => (await stored()).last_run_status === 'failed');
     await Bun.sleep(100);
     expect(mine()).toHaveLength(2);
+  });
+
+  it('the alert of the copy off the server goes to the addresses of the active schedules', async () => {
+    const mailed = () => sendMail.mock.calls.map(([m]) => m.to);
+    await send('PATCH', `/${id}`, { is_active: true, notify_on_failure: true });
+    sendMail.mockClear();
+    const sent = await mailOffsiteAlert(db, 'failed');
+    expect(sent).toBe(mailed().length);
+    expect(mailed()).toEqual(expect.arrayContaining(['a@example.com', 'b@example.com']));
+    expect(sendMail.mock.calls[0]![0].subject).toContain('did not succeed');
+
+    await send('PATCH', `/${id}`, { is_active: false });
+    sendMail.mockClear();
+    await mailOffsiteAlert(db, 'test').catch(() => 0);
+    expect(mailed()).not.toContain('a@example.com');
+  });
+
+  it('an alert no address received is an error', async () => {
+    await send('PATCH', `/${id}`, { is_active: true, notify_on_failure: true });
+    sendMail.mockImplementation(async () => {
+      throw new Error('relay refused');
+    });
+    try {
+      await expect(mailOffsiteAlert(db, 'failed')).rejects.toThrow('relay refused');
+    } finally {
+      sendMail.mockImplementation(async () => ({ messageId: 'msg-1' }));
+      await send('PATCH', `/${id}`, { is_active: false });
+    }
   });
 });

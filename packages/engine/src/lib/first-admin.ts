@@ -17,6 +17,7 @@
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { auditLog } from './audit.js';
+import { scheduleDailyBackup } from './backup/scheduler.js';
 import { getAuth, revokeAllUserSessions, withAuthorizedUserCreation } from './auth.js';
 
 /** Refused before anything was written; the message is for the operator. */
@@ -81,6 +82,7 @@ export async function createFirstAdmin(
         resourceType: 'user',
         metadata: { reason: 'first_admin', role: 'god' },
       });
+      await scheduleDailyBackup(trx, user);
       return user;
     });
   } catch (err) {

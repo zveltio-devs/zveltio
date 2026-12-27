@@ -393,6 +393,8 @@ COMMANDS
                                      and what extensions sealed under the current field or
                                      MAIL_ENCRYPTION_KEYS key; report what is left under
                                      each key id.
+  backup-alert failed|test           Mail the addresses of the backup schedules about the
+                                     copy off the server (offsite-backup.sh calls it).
   status                             Show service status.
   update                             How to update (points to update.sh).
   version                            Print version.
@@ -563,6 +565,28 @@ if (_cmd === 'rotate-keys') {
     process.exit(_report.unopenable.length > 0 || !_report.oldKeysDroppable ? 2 : 0);
   } catch (err) {
     console.error(`❌ rotate-keys failed: ${(err as Error).message}`);
+    process.exit(1);
+  }
+}
+
+if (_cmd === 'backup-alert') {
+  const _kind = process.argv[3];
+  if (_kind !== 'failed' && _kind !== 'test') {
+    console.error('Usage: zveltio backup-alert failed|test');
+    process.exit(1);
+  }
+  if (process.env.NATIVE_DATABASE_URL) {
+    process.env.DATABASE_URL = process.env.NATIVE_DATABASE_URL;
+  }
+  // A one-shot command beside a live engine: see create-god.
+  process.env.DB_POOL_MAX ??= '2';
+  const { initDatabase: _initDb4 } = await import('./db/index.js');
+  const { mailOffsiteAlert } = await import('./lib/backup/scheduler.js');
+  try {
+    console.log(`✅ Mailed ${await mailOffsiteAlert(await _initDb4(), _kind)} address(es)`);
+    process.exit(0);
+  } catch (err) {
+    console.error(`❌ backup-alert: no mail sent: ${(err as Error).message}`);
     process.exit(1);
   }
 }
