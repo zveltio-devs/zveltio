@@ -11,19 +11,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * next click on Save wrote all of that over the instance's real configuration.
  */
 const { get, patch, post, getAll, updateBulk } = vi.hoisted(() => ({
-  get: vi.fn(
-    async (path: string): Promise<unknown> =>
-      path === '/api/settings/email'
-        ? { source: 'environment' }
-        : {
-            rate_limits: [
-              { key_prefix: 'api', window_ms: 30000, max_requests: 100, is_active: true },
-            ],
-          },
-  ),
+  get: vi.fn(async (path: string): Promise<unknown> => {
+    if (path === '/api/settings/email') return { source: 'environment' };
+    if (path === '/api/settings/account-mails') return { mails: [] };
+    return {
+      rate_limits: [{ key_prefix: 'api', window_ms: 30000, max_requests: 100, is_active: true }],
+    };
+  }),
   patch: vi.fn(async (_path: string, _body: unknown) => ({})),
   post: vi.fn(async (_path: string, _body: unknown): Promise<unknown> => ({})),
-  getAll: vi.fn(),
+  getAll: vi.fn(async (): Promise<unknown> => ({})),
   // Typed: an untyped `vi.fn()` infers its arguments as the empty tuple, and
   // `mock.calls[0][0]` below then fails typecheck with TS2493.
   updateBulk: vi.fn(async (_settings: Record<string, unknown>) => ({})),

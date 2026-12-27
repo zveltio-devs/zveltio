@@ -1,3 +1,4 @@
+import { i18n } from '#lib/i18n.svelte.js';
 import { authClient, useSession } from '#lib/auth-client.js';
 import { goto } from '$app/navigation';
 import { sync } from '#lib/zveltio.js';
@@ -44,8 +45,29 @@ export function useAuth() {
       return { error, secondFactor: true };
     },
 
+    /** The engine answers the same whether or not the address has an account. */
+    async sendSignInCode(email: string) {
+      const { error } = await authClient.$fetch('/email-otp/send-verification-otp', {
+        method: 'POST',
+        body: { email, type: 'sign-in' },
+      });
+      return { error };
+    },
+
+    /** An account with a second factor is asked for it by the guard of the page this opens. */
+    async signInWithCode(email: string, otp: string) {
+      const { error } = await authClient.$fetch('/sign-in/email-otp', {
+        method: 'POST',
+        body: { email, otp },
+      });
+      if (!error) await goto(afterSignIn(new URL(window.location.href)));
+      return { error };
+    },
+
     async signUp(data: { email: string; password: string; name: string }) {
-      const result = await authClient.signUp.email(data);
+      // The account's own field: the language the engine's mails to it are written in.
+      const withLanguage = { ...data, language: i18n.locale };
+      const result = await authClient.signUp.email(withLanguage);
       if (!result.error) {
         await goto('/auth/login?registered=true');
       }

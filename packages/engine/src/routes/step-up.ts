@@ -23,6 +23,8 @@ import {
 } from '@simplewebauthn/server/helpers';
 import type { Context, Hono, Next } from 'hono';
 import type { Database } from '../db/index.js';
+import { mailFactorChange } from '../lib/account-mail.js';
+import type { MailedFactorChange } from '../lib/account-mail-texts.js';
 import { auth } from '../lib/auth.js';
 import { auditLog } from '../lib/audit.js';
 import { refuseWithoutSession } from '../lib/admin-guard.js';
@@ -31,7 +33,6 @@ import { isTooManyAttempts, tooManyAttempts } from '../lib/sign-in-attempts.js';
 import {
   firstFactorRule,
   hasStepUpFactor,
-  mailFactorChange,
   requireStepUp,
   signInOrigin,
   stepUpOptions,
@@ -48,11 +49,12 @@ type FactorChange =
   | 'totp.reveal'
   | 'backup-codes.regenerate';
 
-const DESCRIBE: Partial<Record<FactorChange, string>> = {
-  'passkey.add': 'A passkey was added to your account.',
-  'passkey.remove': 'A passkey was removed from your account.',
-  'totp.add': 'An authenticator app was enabled on your account.',
-  'totp.disable': 'The authenticator app was disabled on your account.',
+/** The changes that are recorded and mailed; the others change no factor. */
+const MAILED: Partial<Record<FactorChange, MailedFactorChange>> = {
+  'passkey.add': 'passkey_added',
+  'passkey.remove': 'passkey_removed',
+  'totp.add': 'totp_added',
+  'totp.disable': 'totp_removed',
 };
 
 function recordFactorChange(
@@ -71,7 +73,8 @@ function recordFactorChange(
     ip: clientIpForAudit(c) ?? undefined,
     tenantId: null,
   }).catch((err: Error) => console.error('[step-up] factor-change audit failed:', err.message));
-  mailFactorChange(user.email, DESCRIBE[change] ?? change);
+  const mailed = MAILED[change];
+  if (mailed) mailFactorChange(user.email, mailed);
 }
 
 /** Does the body's password match; or the refusal, after too many that did not. */
@@ -194,7 +197,7 @@ export function registerStepUpRoutes(app: Hono, poolDb: Database): void {
     if (confirmedBy instanceof Response) return confirmedBy;
     await next();
     // A TOTP secret is live only once verify-totp confirms it; that is audited there.
-    if (c.res.status < 400 && change !== 'totp.add' && DESCRIBE[change]) {
+    if (c.res.status < 400 && change !== 'totp.add' && MAILED[change]) {
       recordFactorChange(c, poolDb, session.user, change, confirmedBy);
     }
   };

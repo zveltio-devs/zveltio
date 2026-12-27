@@ -31,6 +31,8 @@ const OPEN = new Set([
   // Signing in, again or another way.
   '/api/auth/sign-in/email',
   '/api/auth/sign-in/magic-link',
+  '/api/auth/email-otp/send-verification-otp',
+  '/api/auth/sign-in/email-otp',
   '/api/auth/sign-in/social',
   '/api/auth/sign-in/sso',
   '/api/auth/magic-link/verify',

@@ -11,6 +11,10 @@ const REFUSALS: Record<string, () => string> = {
   password_breached: () => m['auth.password_breached'](),
   too_many_attempts: () => m['auth.too_many_attempts'](),
   INVALID_CODE: () => m['account.wrong_code'](),
+  // An e-mailed code that is wrong, too old, or tried three times.
+  INVALID_OTP: () => m['auth.email_code_wrong'](),
+  OTP_EXPIRED: () => m['auth.email_code_wrong'](),
+  TOO_MANY_ATTEMPTS: () => m['auth.email_code_wrong'](),
   recent_sign_in_required: () => m['account.sign_in_again'](),
   user_protected: () => m['account.delete_owner'](),
 };

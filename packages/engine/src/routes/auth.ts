@@ -237,6 +237,7 @@ export function invitationRoutes(db: Database, auth: any): Hono {
               email: invite.email,
               password,
               name: bodyName ?? invite.name ?? invite.email.split('@')[0],
+              ...(invite.language ? { language: invite.language } : {}),
             },
             headers: c.req.raw.headers,
           }),

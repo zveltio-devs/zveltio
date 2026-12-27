@@ -112,6 +112,12 @@ After five wrong passwords for one address, the next try waits: 429 with the cod
 `too_many_attempts` and `Retry-After` in seconds
 ([authentication](authentication.md#wrong-passwords-and-codes)).
 
+### POST /api/auth/email-otp/send-verification-otp, POST /api/auth/sign-in/email-otp
+
+Sign in with a code sent by mail: `{ email, type: "sign-in" }`, then `{ email, otp }`. Off
+until `email_code_sign_in` is on (403 `email_code_disabled`)
+([authentication](authentication.md#sign-in-with-an-e-mailed-code)).
+
 ### POST /api/auth/sign-out
 
 Invalidate the current session.
@@ -269,9 +275,9 @@ user.
 
 ### POST /api/users/invite
 
-Invites a person into the request's tenant: `email`, and optionally `name` and
-`role` (`admin`, `manager` or `member`, the default). Instance administrators
-only. Answers 201:
+Invites a person into the request's tenant: `email`, and optionally `name`,
+`role` (`admin`, `manager` or `member`, the default) and `language`, the language of
+the mail and then of the account. Instance administrators only. Answers 201:
 
 ```json
 {

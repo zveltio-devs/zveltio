@@ -11,6 +11,8 @@ Complete guide for configuring and using authentication in Zveltio.
 - [OAuth Providers](#oauth-providers)
 - [Single sign-on (SAML and OIDC)](#single-sign-on-saml-and-oidc)
 - [Password reset, address verification and sign-in links](#password-reset-address-verification-and-sign-in-links)
+- [Sign-in with an e-mailed code](#sign-in-with-an-e-mailed-code)
+- [Mails about an account](#mails-about-an-account)
 - [Sign-in providers from extensions](#sign-in-providers-from-extensions)
 - [Two-Factor Authentication (2FA)](#two-factor-authentication-2fa)
 - [Sign-in audit](#sign-in-audit)
@@ -343,7 +345,7 @@ Three requests send a link by mail:
 |---------|------|-------------------|
 | `POST /api/auth/request-password-reset` | `{ email, redirectTo }` | An address with an account |
 | `POST /api/auth/send-verification-email` | `{ email, callbackURL }` | An address with an account that is not verified yet |
-| `POST /api/auth/sign-in/magic-link` | `{ email, callbackURL }` | Any address; the link signs in only one with an account, and never makes one. The account's [second factor](#after-a-sign-in-link) is still asked for |
+| `POST /api/auth/sign-in/magic-link` | `{ email, callbackURL }` | Any address; the link signs in only one with an account, and never makes one. The account's [second factor](#after-a-sign-in-link-or-an-e-mailed-code) is still asked for |
 
 ```bash
 POST /api/auth/request-password-reset
@@ -369,6 +371,67 @@ so its request waits for the mail server and answers 500 when that fails.
 
 The links start with `BETTER_AUTH_URL`, the engine's own address. `site_url` is the App's,
 used by invitations.
+
+---
+
+## Sign-in with an e-mailed code
+
+Off by default. The setting `email_code_sign_in` (Studio, Settings, Security; or
+`PUT /api/settings/email_code_sign_in` with `{"value": true}`) lets a person sign in to the App
+with a six-digit code sent to their address, in place of the password. It needs a
+[mail server](../platform/configuration.md#mail-server). `GET /api/settings/public` answers
+`email_code_sign_in: true` when both are there, and the App then offers it on its sign-in page.
+Studio's sign-in page does not.
+
+```bash
+POST /api/auth/email-otp/send-verification-otp
+{ "email": "user@example.com", "type": "sign-in" }
+
+POST /api/auth/sign-in/email-otp
+{ "email": "user@example.com", "otp": "123456" }
+→ sets session cookie
+```
+
+- A code is valid for five minutes, once, and for three tries. It is stored as a hash.
+- An address may ask for five codes an hour; more answer 429 `too_many_attempts` with
+  `Retry-After`.
+- The first request answers the same for an address without an account. No account is created.
+- An account with a second factor is [still asked for it](#after-a-sign-in-link-or-an-e-mailed-code).
+- While the setting is off, both answer 403 `email_code_disabled`. Better Auth's other uses of
+  such a code (password reset, change of address) are not served.
+
+---
+
+## Mails about an account
+
+The engine writes these itself: password reset, address verification, sign-in link, sign-in
+code, invitation, sign-in methods changed, account blocked and unblocked, sign-in from a new
+browser.
+
+**The language** is the account's own (`"user".language`), else the instance's `language`
+setting, else English. The account gets it from the App at sign-up, from the language selector
+of Studio, or from `POST /api/auth/update-user` with `{ "language": "ro" }`. An invitation is
+written in the language chosen when inviting. There are nine: `de`, `en`, `es`, `fr`, `hu`,
+`it`, `nl`, `pl`, `ro`. Any other value is refused.
+
+**The texts** can be changed in Studio, under Settings, SMTP, for each mail and language. They
+are plain text with placeholders such as `{link}`; the engine escapes the values and draws the
+HTML. `GET /api/settings/account-mails` lists each mail with its original texts and the
+placeholders it takes and needs. The replacements are the `account_mail_texts` setting:
+
+```bash
+PUT /api/settings/account_mail_texts
+{ "value": { "invitation": { "en": { "subject": "Join {site}", "body": "Open {link}" } } } }
+```
+
+A text without a placeholder it needs, or with an unknown one, is refused with 400. `null`
+puts every original text back.
+
+**A sign-in from a new browser** is mailed to the account's owner, with the browser, the
+network address and the time. A browser is known by a signed cookie (`browser_…`, 400 days)
+that it gets at its first sign-in. No mail is sent for the first browser of an account, for a
+program that signs in again from the same address without keeping cookies, or for single
+sign-on and extensions' providers, which watch their own sign-ins.
 
 ---
 
@@ -472,12 +535,12 @@ POST /api/auth/two-factor/disable
 { "password": "current-password" }
 ```
 
-### After a sign-in link
+### After a sign-in link or an e-mailed code
 
-An account that has a second factor is asked for it after a sign-in link too, whatever the
-instance demands: whoever can read its mail is not in yet. The link opens a session that
-answers 403 `second_factor_required` until its owner confirms, exactly as under the setting
-below. An account without a factor signs in by the link alone.
+An account that has a second factor is asked for it after a sign-in link or an e-mailed code too,
+whatever the instance demands: whoever can read its mail is not in yet. Such a sign-in opens
+a session that answers 403 `second_factor_required` until its owner confirms, exactly as under the setting
+below. An account without a factor signs in by the mail alone.
 
 ### Make a second factor mandatory
 
@@ -496,7 +559,7 @@ off, so those who already sign in with two factors notice nothing:
 | Passkey that checked its user (PIN, fingerprint, face) | yes |
 | Single sign-on (SAML, OpenID Connect), or an extension's sign-in provider | yes, the provider answers for it |
 | The CLI, approved in the browser | yes, approving takes a [step-up](api-reference.md) |
-| Password alone, sign-in link, social sign-in, sign-up | no |
+| Password alone, sign-in link, e-mailed code, social sign-in, sign-up | no |
 
 A step-up, a backup code and adding a first factor confirm the session that does them. When
 an account's last factor is removed, by its owner or an administrator, its sessions lose the
@@ -547,6 +610,7 @@ agent. `metadata.provider` names the method:
 | Passkey | `passkey` |
 | Second factor after the password | `two_factor:totp`, `two_factor:backup_code`, `two_factor:otp` |
 | Magic link | `magic_link` |
+| E-mailed code | `email_code` |
 | OAuth (Google, GitHub, ...) | `oauth:<provider>` |
 | Single sign-on | `sso:<id>` |
 | An extension's provider | the provider's id, with `actor: "ext:<name>"` |
@@ -750,6 +814,8 @@ Authorization: Bearer zvk_abc123...
 | `POST` | `/api/auth/reset-password` | Set a new password with the link's token |
 | `POST` | `/api/auth/send-verification-email` | Mail an address-verification link |
 | `POST` | `/api/auth/sign-in/magic-link` | Mail a sign-in link |
+| `POST` | `/api/auth/email-otp/send-verification-otp` | Mail a sign-in code, with `email_code_sign_in` on |
+| `POST` | `/api/auth/sign-in/email-otp` | Sign in with that code |
 | `POST` | `/api/auth/two-factor/enable` | Enable 2FA — returns TOTP URI |
 | `POST` | `/api/auth/two-factor/verify-totp` | Verify TOTP code |
 | `POST` | `/api/auth/two-factor/disable` | Disable 2FA |

@@ -26,6 +26,16 @@ link, whether or not the instance makes it mandatory. Accounts without a factor 
 **Changed: a passkey is added only if it checks who is using it** (PIN, fingerprint or face). A security key without a PIN is
 asked to set one; before, it was accepted and then refused at the next confirmation.
 
+**Added: the mails about an account are in the person's language, and their texts can be changed.** Resets, invitations,
+sign-in links and security notices are written in the account's language, in nine languages; sign-up in
+the App and the language selector of Studio save it, and an invitation takes `language`. Each text can be replaced in Studio, under Settings, SMTP
+(`account_mail_texts`).
+
+**Added: a mail about a sign-in from a new browser**, with the browser, the address and the time. Not for single sign-on.
+
+**Added: sign-in to the App with an e-mailed code**, off by default (`email_code_sign_in`). An account with a second factor is
+still asked for it.
+
 **Added: failed sign-ins are counted for each account.** After five wrong passwords or codes, the next try waits 1 second, then
 2, 4 and so on up to a minute (429, `too_many_attempts`, `Retry-After`), from whatever address it comes. A browser that has
 signed in before has its own count, so nobody can keep a person out by guessing.

@@ -138,9 +138,10 @@ d('mail server saved in Settings', () => {
     expect(await res.json()).toEqual({ sent_to: me.rows[0]!.email, source: 'settings' });
     expect(seen.map((m) => m.to)).toEqual([`<${me.rows[0]!.email}>`]);
 
-    const { cookie: member } = await createMemberSession(app, db);
+    const { cookie: member, email } = await createMemberSession(app, db);
     expect((await tryIt(member)).status).toBe(403);
-    expect(seen).toHaveLength(1);
+    // The member's own sign-in may be mailed about; a test message is not sent.
+    expect(seen.filter((m) => m.to !== `<${email}>`)).toHaveLength(1);
   });
 
   it("another instance's change arrives with the next load", async () => {

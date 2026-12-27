@@ -2,7 +2,7 @@
  * The settings of `zv_settings` that open or close what the instance takes
  * in: `maintenance_mode` (`middleware/maintenance.ts`), `two_factor_enabled`
  * (`middleware/second-factor.ts`), `breached_password_check` (new passwords,
- * `lib/auth.ts`) and `allowed_file_types` (uploads by people,
+ * `lib/auth.ts`), `email_code_sign_in` (`lib/email-code.ts`) and `allowed_file_types` (uploads by people,
  * `routes/storage.ts` and `lib/resumable-uploads.ts`).
  *
  * Read at boot, after every write here, and every 30 s, so a change made on
@@ -15,12 +15,14 @@ const KEYS = [
   'maintenance_mode',
   'two_factor_enabled',
   'breached_password_check',
+  'email_code_sign_in',
   'allowed_file_types',
 ] as const;
 
 let maintenance = false;
 let secondFactor = false;
 let breachedCheck = false;
+let emailCode = false;
 /** Extensions a person may upload; empty means any. */
 let fileTypes: readonly string[] = [];
 
@@ -34,6 +36,9 @@ export const secondFactorRequired = (): boolean => secondFactor;
 
 /** Is a new password looked up among the known breached ones, online? */
 export const breachedPasswordCheck = (): boolean => breachedCheck;
+
+/** May a person sign in with a code sent to their address? */
+export const emailCodeSignIn = (): boolean => emailCode;
 
 const EXTENSION = /^[a-z0-9]{1,16}$/;
 const isTypeList = (value: unknown): value is string[] =>
@@ -68,6 +73,7 @@ export async function refreshServiceSettings(db: Database): Promise<void> {
   const stored = new Map(rows.map((r) => [r.key, r.value as unknown]));
   maintenance = stored.get('maintenance_mode') === true;
   breachedCheck = stored.get('breached_password_check') === true;
+  emailCode = stored.get('email_code_sign_in') === true;
   const types = stored.get('allowed_file_types');
   fileTypes = isTypeList(types) ? types : [];
   const demanded = secondFactor;
