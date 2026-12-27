@@ -104,7 +104,8 @@ describe('validateStepConfig — per-type happy paths', () => {
       }).valid,
     ).toBe(true);
     expect(
-      validateStepConfig('delete_record', { collection: 'posts', id: '{{record.id}}' }).valid,
+      validateStepConfig('delete_record', { collection: 'posts', id: '{{trigger.record.id}}' })
+        .valid,
     ).toBe(true);
   });
 

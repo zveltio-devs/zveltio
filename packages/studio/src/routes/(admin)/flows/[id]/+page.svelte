@@ -26,6 +26,10 @@ import {
   FileDown,
   RefreshCw,
   X,
+  FilePlus,
+  FilePen,
+  FileX,
+  Zap,
 } from '@lucide/svelte';
 import TriggerFields, {
   TRIGGER_LABELS,
@@ -33,6 +37,8 @@ import TriggerFields, {
   triggerBody,
   triggerReady,
 } from '../TriggerFields.svelte';
+import type { CollectionSummary } from '#lib/components/collections/types.js';
+import WriteStepFields, { WRITE_STEPS } from './WriteStepFields.svelte';
 import { type Branch, branchOf, gatesOf, withBranch, withLaterBranches } from './flow-branches.js';
 
 // Only types the engine runs (EXECUTABLE_STEP_TYPES, flow-executor.ts); it
@@ -42,6 +48,10 @@ const STEP_TYPES = [
   { value: 'send_email', label: m['flowEdit.typeEmail'], icon: Mail },
   { value: 'send_notification', label: m['flowEdit.typeNotification'], icon: Bell },
   { value: 'export_collection', label: m['flowEdit.typeExport'], icon: FileDown },
+  { value: 'create_record', label: m['flowEdit.typeCreateRecord'], icon: FilePlus },
+  { value: 'update_record', label: m['flowEdit.typeUpdateRecord'], icon: FilePen },
+  { value: 'delete_record', label: m['flowEdit.typeDeleteRecord'], icon: FileX },
+  { value: 'run_action', label: m['flowEdit.typeAction'], icon: Zap },
   { value: 'webhook', label: m['flowEdit.typeWebhook'], icon: Webhook },
   { value: 'condition', label: m['flowEdit.typeCondition'], icon: GitBranch },
 ] as const;
@@ -93,7 +103,7 @@ interface Flow {
 let flowId = $derived(page.params.id ?? '');
 let flow = $state<Flow | null>(null);
 let trigger = $state<Trigger>({ type: 'manual' });
-let collections = $state<Array<{ name: string }>>([]);
+let collections = $state<CollectionSummary[]>([]);
 let runs = $state<Run[]>([]);
 let starting = $state(false);
 let loading = $state(true);
@@ -698,6 +708,16 @@ function updateStep(patch: Partial<Pick<Step, 'name' | 'on_error' | 'config'>>) 
                   oninput={(e) => updateStepConfig('url', (e.target as HTMLInputElement).value)}
                 />
               </div>
+
+            {:else if WRITE_STEPS.includes(selectedStep.type)}
+              {#key selectedStep.id}
+                <WriteStepFields
+                  type={selectedStep.type}
+                  config={selectedStep.config}
+                  {collections}
+                  onedit={(config) => updateStep({ config })}
+                />
+              {/key}
 
             {:else if selectedStep.type === 'send_notification'}
               <div class="form-control">

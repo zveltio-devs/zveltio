@@ -365,7 +365,11 @@ export interface ZvFlowStepsTable {
     | 'webhook'
     | 'condition'
     | 'send_notification'
-    | 'export_collection';
+    | 'export_collection'
+    | 'create_record'
+    | 'update_record'
+    | 'delete_record'
+    | 'run_action';
   config: Generated<unknown>; // JSONB DEFAULT '{}'
   on_error: Generated<'stop' | 'continue' | 'retry'>; // DEFAULT 'stop'
   created_at: Generated<Date>;

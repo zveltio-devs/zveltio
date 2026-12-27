@@ -9,6 +9,7 @@
  */
 
 import {
+  isRoleSubject,
   issuerRowIdentity,
   keyIssuerRowActor,
   principalRole,
@@ -130,9 +131,11 @@ export async function authenticate(
  * key-authenticated create and update was refused by the database with
  * `23503 foreign_key_violation` — the wizard hands out a key to write with and
  * the key could not write. Authorship for a key falls to the person who issued
- * it, and to NULL when that is unknown, which the column allows.
+ * it, and to NULL when that is unknown, which the column allows. A flow's role
+ * (`role:<name>`, ADR 0094) is nobody: NULL.
  */
 export function rowAuthorId(user: { id: string; authorUserId?: string | null }): string | null {
+  if (isRoleSubject(user.id)) return null;
   return isApiKeyPrincipal(user) ? (user.authorUserId ?? null) : user.id;
 }
 

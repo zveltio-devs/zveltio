@@ -25,7 +25,7 @@ import type {
 } from '@zveltio/sdk/extension';
 import { getDb } from '../../db/index.js';
 import { auditLog } from '../audit.js';
-import { problem, toFieldErrors } from '../problem.js';
+import { problem, ProblemException, toFieldErrors } from '../problem.js';
 import { egressAllows } from '../edge-functions/egress.js';
 import {
   declaredCapabilities,
@@ -35,6 +35,7 @@ import {
   slotBindings,
 } from './consent.js';
 import {
+  asGatePrincipal,
   gateAdmitsAction,
   gatePrincipal,
   publicRouteRequest,
@@ -59,9 +60,11 @@ import {
   encodeApiKeyScopes,
   beforeRequestTransactionEnds,
   getCurrentTenantTrx,
+  isRoleSubject,
   issuerRowIdentity,
   keyIssuerRowActor,
   rowActor,
+  runAfterCommitJob,
 } from '../tenancy/index.js';
 import { activeForRequest } from './activation.js';
 import { withSavepoint } from '../savepoint.js';
@@ -295,6 +298,8 @@ export async function mayRunAction(
 ): Promise<boolean> {
   if (!gateAdmitsAction(extName, def.name, user)) return false;
   const { resource, action } = def.permission;
+  // An `admin` grant needs a person's step-up window; a flow's role is nobody.
+  if (resource === 'admin' && isRoleSubject(user.id)) return false;
   // A key's scope was the gate's answer, so a key naming the action passes
   // without the permission action; what is left is its issuer's permission now,
   // as `keyAwareCheckPermission` asks it — a key never exceeds its issuer.
@@ -427,56 +432,133 @@ async function actionHost(
               : `action "${def.name}" was itself run by another action, and cannot run "${call}"`,
           );
         }
-        // An absent or switched-off extension answers as the HTTP route does: not found.
-        const target = served.get(extension);
-        const called = target?.actions.get(action);
-        if (!target || !called || !(await activeForRequest(c, extension, getDb()))) {
-          throw problem('not_found', 404, `No action "${call}" is available.`);
-        }
-        // The same checks as `POST /ext/<extension>/actions/<action>`, for the same
-        // caller, through the called extension's own context.
-        const { resource, action: verb } = called.permission;
-        if (!(await mayRunAction(p.user, extension, called, target.ctx))) {
-          throw problem(
-            'permission_required',
-            403,
-            `Running "${call}" needs "${verb}" on "${resource}".`,
-          );
-        }
-        // Only the user hands files, over HTTP; a dependency never receives
-        // files handed to another extension (ADR 0032).
-        if (hasFiles(input)) {
-          throw problem('invalid_input', 400, `$files is not an input of "${call}".`);
-        }
-        const parsed = called.input.safeParse(input);
-        if (!parsed.success) {
-          throw problem(
-            'invalid_input',
-            400,
-            `Invalid input for "${call}".`,
-            toFieldErrors(parsed.error.issues),
-          );
-        }
-        let threw = false;
-        auditAction(c, p, extension, action, () => threw);
-        const host = await actionHost(c, p, trx, extension, called, target.ctx, false);
-        // Its writes carry `extension`'s mark, so a field ADR 0013 keeps for the
-        // called extension's actions accepts them. A refusal it throws reaches the
-        // caller unchanged, to catch or to let answer the request — and in a
-        // savepoint, so what it wrote before throwing goes with it, as over HTTP:
-        // a caller that catches must not keep half of the owner's invariant.
-        return withSavepoint(
-          trx,
-          'zv_called_action',
-          () => called.run(parsed.data, host),
-          (err) => {
-            threw = true;
-            throw err;
-          },
-        );
+        return callAction(c, p, trx, extension, action, input, false);
       },
     },
   };
+}
+
+/**
+ * Run `extension`'s `action` for the caller, checked as its route checks it: for
+ * another action (`ActionHost.actions.run`), or for a flow's role.
+ */
+async function callAction(
+  c: Context,
+  p: GatePrincipal,
+  trx: NonNullable<GatePrincipal['trx']>,
+  extension: string,
+  action: string,
+  input: unknown,
+  mayCall: boolean,
+): Promise<unknown> {
+  // An absent or switched-off extension answers as the HTTP route does: not found.
+  const call = `${extension}.${action}`;
+  const target = served.get(extension);
+  const called = target?.actions.get(action);
+  if (!target || !called || !(await activeForRequest(c, extension, getDb()))) {
+    throw problem('not_found', 404, `No action "${call}" is available.`);
+  }
+  // The same checks as `POST /ext/<extension>/actions/<action>`, for the same
+  // caller, through the called extension's own context.
+  const { resource, action: verb } = called.permission;
+  if (!(await mayRunAction(p.user, extension, called, target.ctx))) {
+    throw problem(
+      'permission_required',
+      403,
+      `Running "${call}" needs "${verb}" on "${resource}".`,
+    );
+  }
+  // Only the user hands files, over HTTP; a dependency never receives
+  // files handed to another extension (ADR 0032).
+  if (hasFiles(input)) {
+    throw problem('invalid_input', 400, `$files is not an input of "${call}".`);
+  }
+  const parsed = called.input.safeParse(input);
+  if (!parsed.success) {
+    throw problem(
+      'invalid_input',
+      400,
+      `Invalid input for "${call}".`,
+      toFieldErrors(parsed.error.issues),
+    );
+  }
+  let threw = false;
+  auditAction(c, p, extension, action, () => threw);
+  const host = await actionHost(c, p, trx, extension, called, target.ctx, mayCall);
+  // Its writes carry `extension`'s mark, so a field ADR 0013 keeps for the
+  // called extension's actions accepts them. A refusal it throws reaches the
+  // caller unchanged, to catch or to let answer the request — and in a
+  // savepoint, so what it wrote before throwing goes with it, as over HTTP:
+  // a caller that catches must not keep half of the owner's invariant.
+  return withSavepoint(
+    trx,
+    'zv_called_action',
+    () => called.run(parsed.data, host),
+    (err) => {
+      threw = true;
+      throw err;
+    },
+  );
+}
+
+type DetachedEnv = { Bindings: { serve: (c: Context) => Promise<void> } };
+let detachedApp: Hono<DetachedEnv> | undefined;
+
+/**
+ * An action run with no request, as `user` (ADR 0094 decision 5: a flow's role):
+ * what `POST /ext/<extension>/actions/<action>` does, on the one transaction
+ * `transaction` opens, with its audit row after that has ended. A refusal is
+ * thrown, and with it the transaction rolls back.
+ */
+export async function runActionDetached(run: {
+  extension: string;
+  action: string;
+  input: unknown;
+  user: RequestUser;
+  tenantId: string;
+  transaction: <T>(fn: (trx: Database) => Promise<T>) => Promise<T>;
+}): Promise<unknown> {
+  // An action's host and its data calls are bound to a context: an app of its own
+  // makes one that holds only what is set here.
+  if (!detachedApp) {
+    const { Hono } = await import('hono');
+    detachedApp = new Hono<DetachedEnv>();
+    detachedApp.post('/', async (c) => {
+      await c.env.serve(c as unknown as Context);
+      return c.body(null, 204);
+    });
+  }
+  let outcome: { result: unknown } | { error: unknown } | undefined;
+  const serve = async (c: Context): Promise<void> => {
+    const settled: (() => void | Promise<void>)[] = [];
+    c.set('tenant', { id: run.tenantId } as never);
+    c.set('afterRequestSettles', settled);
+    try {
+      const result = await run.transaction((trx) => {
+        c.set('tenantTrx', trx);
+        const p: GatePrincipal = {
+          user: run.user,
+          authType: 'session',
+          trx,
+          tenantId: run.tenantId,
+        };
+        return asGatePrincipal(c, p, () =>
+          callAction(c, p, trx, run.extension, run.action, run.input, true),
+        );
+      });
+      outcome = { result: result ?? null };
+    } catch (err) {
+      const error = refusalProblem(err) ?? err;
+      outcome = { error };
+      const status = error instanceof ProblemException ? error.status : 500;
+      c.res = new Response(null, { status });
+    }
+    for (const job of settled) await runAfterCommitJob(job);
+  };
+  await detachedApp.fetch(new Request('http://actions.internal/', { method: 'POST' }), { serve });
+  if (!outcome) throw new Error(`action ${run.extension}.${run.action} did not run`);
+  if ('error' in outcome) throw outcome.error;
+  return outcome.result;
 }
 
 /** A request body carrying the engine's `$files` (ADR 0032). */

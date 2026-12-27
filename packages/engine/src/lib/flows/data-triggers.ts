@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import { getDb, type Database } from '../../db/index.js';
 import { type JobQueue, jobQueue, onJobQueueStart, principalRecord } from '../data/index.js';
+import { flowChainSetting, parseFlowChain } from '../flow-chain.js';
 import { storableText, toJsonb } from '../jsonb.js';
 import {
   reconcilePolicies,
@@ -37,6 +38,8 @@ export interface FlowJob {
   /** The outbound record (no unserved, no sealed columns). */
   data: Record<string, unknown>;
   timestamp: string;
+  /** The flows whose writes led to this one (ADR 0094); absent: a person's or a key's write. */
+  chain?: string[];
 }
 
 /** A trigger job with the retry count it is on. */
@@ -68,24 +71,27 @@ export function ensureFlowQueue(boss: JobQueue): Promise<void> {
  * A `trigger_config` stored as a JSON string scalar (a driver that bound the
  * text, not the object) is unwrapped, as `runFlowJob` and the old in-process
  * trigger read it: such a flow fired before and must keep firing.
+ *
+ * A flow the write's own chain names is left out (ADR 0094): no flow starts itself.
  */
 export async function triggeredFlows(
   trx: Database,
   tenant: string,
   event: string,
   collection: string,
-): Promise<string[]> {
+): Promise<{ ids: string[]; chain: string[] }> {
   const type = TRIGGER_TYPE[event as DataEvent];
-  if (!type) return [];
-  const { rows } = await sql<{ id: string }>`
-    SELECT id::text AS id FROM zv_flows
+  if (!type) return { ids: [], chain: [] };
+  const { rows } = await sql<{ id: string; chain: string | null }>`
+    SELECT id::text AS id, ${flowChainSetting} AS chain FROM zv_flows
      WHERE is_active = true
        AND tenant_id = ${tenant}::uuid
        AND trigger_type = ${type}
        AND (CASE WHEN jsonb_typeof(trigger_config) = 'string'
                  THEN (trigger_config #>> '{}')::jsonb
                  ELSE trigger_config END)->>'collection' = ${collection}`.execute(trx);
-  return rows.map((r) => r.id);
+  const chain = parseFlowChain(rows[0]?.chain);
+  return { ids: rows.map((r) => r.id).filter((id) => !chain.includes(id)), chain };
 }
 
 /**
@@ -170,7 +176,7 @@ export async function runFlowJob(job: { data: FlowJob }, db: Database = getDb())
   `.execute(db);
   // Another delivery of this job claimed it first.
   if (!claimed.rows[0]) return;
-  await executeFlow(db, d.flowId, trigger, claimed.rows[0].id);
+  await executeFlow(db, d.flowId, trigger, claimed.rows[0].id, 1, d.chain);
 }
 
 /**

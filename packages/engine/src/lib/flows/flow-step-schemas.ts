@@ -139,6 +139,13 @@ export const stepSchemas = {
     id: z.union([z.string().uuid(), z.string().startsWith('{{')]),
   }),
 
+  /** Run an extension's action, as `POST /ext/<extension>/actions/<action>` would for the flow's role */
+  run_action: z.object({
+    extension: z.string().min(1, 'Extension is required'),
+    action: z.string().min(1, 'Action is required'),
+    input: z.unknown().optional(),
+  }),
+
   /** Send an SMS message via the configured SMS provider */
   send_sms: z.object({
     to: z.union([z.string(), z.string().startsWith('{{')]),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { renameInStep } from '../../lib/flows/step-tokens.js';
 
-const both = { ofTrigger: true, ofExport: true };
+const both = { ofTrigger: true, ofStep: true };
 const condition = (expression: string) =>
   renameInStep('condition', { expression }, 'total', 'sum', both).expression;
 
@@ -38,5 +38,18 @@ describe('a step after a field of its record is renamed', () => {
       body: { total: '{{trigger.record.sum.0.total}}', other: ['{{output.total}}'] },
       body_template: '{{trigger.record.total}}',
     });
+  });
+
+  it('renames the field a step writes, and only in the collection it writes', () => {
+    const config = {
+      collection: 'orders',
+      data: { total: '{{trigger.record.total}}', note: 'total' },
+    };
+    expect(renameInStep('create_record', config, 'total', 'sum', both).data).toEqual({
+      sum: '{{trigger.record.sum}}',
+      note: 'total',
+    });
+    const other = { ofTrigger: false, ofStep: false };
+    expect(renameInStep('create_record', config, 'total', 'sum', other)).toEqual(config);
   });
 });
