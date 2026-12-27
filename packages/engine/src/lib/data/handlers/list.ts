@@ -120,7 +120,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     const cached = await getQueryCache(qcKey);
     if (cached) {
       // Still compute ETag from cached records so If-None-Match / 304 works on cache hits
-      const etag = `"${await computeEtag(cached.records ?? [])}"`;
+      const etag = `"${computeEtag(cached.records ?? [])}"`;
       c.header('ETag', etag);
       c.header('Cache-Control', 'private, max-age=0, must-revalidate');
       c.header('Vary', 'Cookie, X-API-Key, Authorization');
@@ -807,7 +807,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   });
 
   // ── ETag + Cache-Control ───────────────────────────────────────
-  const etag = `"${await computeEtag(serialized)}"`;
+  const etag = `"${computeEtag(serialized)}"`;
   c.header('ETag', etag);
   c.header('Cache-Control', 'private, max-age=0, must-revalidate');
   c.header('Vary', 'Cookie, X-API-Key, Authorization');

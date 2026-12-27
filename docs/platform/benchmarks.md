@@ -50,6 +50,36 @@ Treat these as the shape of the curve on small hardware, not as a ceiling.
 Not measured on this run: sign-in, edge functions under load, memory over
 time, cold start. See [what is not published](#what-is-not-published).
 
+## Next to Supabase (2026-12-27)
+
+The same work on both, on one machine, one after the other: each product as its own command starts it for local work
+(`zveltio local`, `supabase start`, CLI 3.8.0), two people with 10 000 notes each, and a rule that shows each their own.
+The script, what is the same and what is not: [`bench/compare/supabase`](../../bench/compare/supabase/README.md).
+
+| | Zveltio | Supabase |
+|---|---|---|
+| Containers | 3 | 12 |
+| Start, images on the machine | 13 s | 30 s |
+| Memory, 60 s after the start | 259 MB | 1708 MB |
+| Memory, after the work below | 514 MB | 1936 MB |
+| create, one at a time: p50 / p95 | 10.9 ms / 13.7 ms | 2.0 ms / 2.5 ms |
+| get, one at a time: p50 / p95 | 5.7 ms / 7.0 ms | 1.7 ms / 2.4 ms |
+| list, one at a time: p50 / p95 | 4.4 ms / 5.9 ms | 2.1 ms / 2.6 ms |
+| list with its folder, one at a time: p50 / p95 | 9.3 ms / 11.7 ms | 2.6 ms / 3.2 ms |
+| create, ten at a time | 258/s | 1247/s |
+| get, ten at a time | 412/s | 1584/s |
+| list, ten at a time | 505/s | 1384/s |
+| list with its folder, ten at a time | 219/s | 1137/s |
+| Write to realtime event: p50 / p95 | 11.0 ms / 14.3 ms | 417.5 ms / 418.8 ms |
+
+Zveltio takes a fraction of the memory, starts sooner, and a write reaches a subscriber far sooner. **Supabase answers a
+single request two to six times faster.** The engine is one JavaScript thread: it checks the session, the rights and the row
+rules itself, and writes a request log row and a revision, while Supabase spreads the work over several processes and
+leaves the rules to Postgres. On this run the thread is the limit, not the database, so more engines
+([horizontal-scaling.md](horizontal-scaling.md)) are the way to more requests a second; how much each adds is not measured yet.
+
+One run on a 4-CPU, 15 GB virtual machine that also ran the client. Read it as a comparison there, not as what either does on a server.
+
 ## Reproducing
 
 ```bash

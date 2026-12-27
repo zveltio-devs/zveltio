@@ -73,6 +73,10 @@ rules, and `fields` narrows each of them.
 **Added: a quick start that is run on every change** (`docs/platform/quick-start.md`), from an empty folder to a page with accounts, and
 a page for those who come from Supabase. `zveltio adopt`, which brings a database over, is in the CLI reference.
 
+**Changed: each request costs the engine less.** It no longer looks up the tenant's environment, which nothing read
+(`X-Environment` had no effect), and four smaller things. The same work measured on Zveltio and on Supabase is in
+`docs/platform/benchmarks.md`.
+
 **Changed: `zveltio local` lets a page on the usual development ports call it** (`CORS_ORIGINS` in `.zveltio/.env` for others).
 
 **Fixed: a schema file that did not name `admin`, `tenant_admin` or `tenant_owner` took away everything they may do.** They stay as they

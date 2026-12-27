@@ -152,6 +152,14 @@ function sendRenewed(c: Context, cookies: string[]): void {
   }
 }
 
+/**
+ * Loaded on first use, not at the top: both barrels reach back to this file's
+ * importers. Kept, because an `import()` of a loaded module still costs every
+ * request a turn of the module loader.
+ */
+let tenancy: typeof import('../lib/tenancy/index.js') | undefined;
+let data: typeof import('../lib/data/index.js') | undefined;
+
 export function sessionPrefetch(
   auth: SessionReader,
   db: Database,
@@ -172,7 +180,8 @@ export function sessionPrefetch(
     }
     let renewed: string[] = [];
     try {
-      const { sweepGeneration } = await import('../lib/tenancy/index.js');
+      tenancy ??= await import('../lib/tenancy/index.js');
+      const { sweepGeneration, isGodUser, resolveUserRole, keyIssuerRowActor, rowActor } = tenancy;
       c.set('prefetchSweepGen', sweepGeneration());
       const found = await auth.api.getSession({
         headers: c.req.raw.headers,
@@ -191,7 +200,8 @@ export function sessionPrefetch(
       // row, so a key costs one lookup per request, as before.
       let issuer: string | null | undefined;
       if (!session) {
-        const { findApiKey, requestApiKey } = await import('../lib/data/index.js');
+        data ??= await import('../lib/data/index.js');
+        const { findApiKey, requestApiKey } = data;
         const rawKey = requestApiKey(c);
         if (rawKey) {
           const key = await findApiKey(db, rawKey);
@@ -202,7 +212,6 @@ export function sessionPrefetch(
           // a row rule resolves the key to (`rowActor`) — asked even where the
           // issuer's half stands down.
           if (key && issuer) {
-            const { keyIssuerRowActor, rowActor } = await import('../lib/tenancy/index.js');
             const principal = { id: `apikey:${key.id}`, authorUserId: issuer };
             await Promise.all([
               keyIssuerRowActor(principal).catch(() => null),
@@ -231,7 +240,6 @@ export function sessionPrefetch(
       // per request for it (api-key-one-connection.test.ts).
       const userId = (session as { user?: { id?: unknown } } | null)?.user?.id ?? issuer;
       if (typeof userId === 'string' && userId !== '') {
-        const { isGodUser, resolveUserRole } = await import('../lib/tenancy/index.js');
         await Promise.all([
           isGodUser(userId).catch(() => false),
           // The write path asks for the role after the transaction is open, and

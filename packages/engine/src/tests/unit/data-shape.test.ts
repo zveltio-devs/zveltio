@@ -164,19 +164,19 @@ describe('applyExpand guards', () => {
 
 describe('computeEtag', () => {
   it('is a 64-char hex SHA-256', async () => {
-    const tag = await computeEtag([{ id: '1' }] as Any);
+    const tag = computeEtag([{ id: '1' }] as Any);
     expect(tag).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('is deterministic for equal input', async () => {
-    const a = await computeEtag([{ id: '1', v: 2 }] as Any);
-    const b = await computeEtag([{ id: '1', v: 2 }] as Any);
+    const a = computeEtag([{ id: '1', v: 2 }] as Any);
+    const b = computeEtag([{ id: '1', v: 2 }] as Any);
     expect(a).toBe(b);
   });
 
   it('changes when the payload changes', async () => {
-    const a = await computeEtag([{ id: '1' }] as Any);
-    const b = await computeEtag([{ id: '2' }] as Any);
+    const a = computeEtag([{ id: '1' }] as Any);
+    const b = computeEtag([{ id: '2' }] as Any);
     expect(a).not.toBe(b);
   });
 });

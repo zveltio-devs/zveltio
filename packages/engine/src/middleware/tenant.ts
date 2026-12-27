@@ -21,7 +21,6 @@ function closeTracedWindow(c: { res: Response }): void {
 }
 import {
   resolveTenantFromRequest,
-  resolveEnvironment,
   withTenantIsolation,
   type Tenant,
   type Environment,
@@ -263,10 +262,6 @@ export const tenantMiddleware = createMiddleware(async (c, next) => {
         // query that must see tenant data has to run on this `tenantTrx`.
         const path = c.req.path;
         if (TXN_SKIP_PREFIXES.some((p) => path.startsWith(p))) {
-          // No environment lookup either. `zv_environments` is policed
-          // (migration 029), so asking here would open a transaction per
-          // request — on health checks and auth — for a value no handler on
-          // these paths reads.
           await next();
         } else {
           // The acting user, so the transaction can resolve their reach into
@@ -355,10 +350,6 @@ export const tenantMiddleware = createMiddleware(async (c, next) => {
           await withTenantIsolation(
             tenant.id,
             async (trx) => {
-              // `zv_environments` is policed (migration 029): read as the
-              // tenant, in the transaction the request already holds.
-              const env = await resolveEnvironment(trx, tenant, c.req.raw.headers);
-              c.set('environment', env);
               // Traced only when ZVELTIO_TRACE_CONNECTIONS=1; a no-op otherwise.
               beginTracedTransaction();
               c.set('tenantTrx', trx);
@@ -434,7 +425,6 @@ export const tenantMiddleware = createMiddleware(async (c, next) => {
           404,
         );
       }
-      c.set('environment', null);
       await next();
     }
   } catch (err) {

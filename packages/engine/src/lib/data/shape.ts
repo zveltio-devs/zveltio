@@ -256,12 +256,8 @@ export async function serializeSnapshot(
 }
 
 /** Compute a strong ETag over a serialized payload (SHA-256, full hex). */
-export async function computeEtag(data: DynamicRow[]): Promise<string> {
-  const str = JSON.stringify(data);
+export function computeEtag(data: DynamicRow[]): string {
   // SHA-256: stronger than SHA-1 and not truncated — avoids collision risk
   // (truncated SHA-1 to 64 bits had birthday-attack probability of ~2^-32).
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  return new Bun.CryptoHasher('sha256').update(JSON.stringify(data)).digest('hex');
 }
