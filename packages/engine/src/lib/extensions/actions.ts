@@ -385,7 +385,7 @@ async function actionHost(
     collections: hostCollections(
       `action "${def.name}"`,
       def,
-      callerData(c, ctx.internals, extName),
+      absentIsMissing(callerData(c, ctx.internals, extName), trx, def.reads),
       secretReveal(trx, p.tenantId, extName),
       // ADR 0047: `"*"` only here, where `callerData` is the data API as the
       // caller and nothing else — not on a route's host, nor a job's.
@@ -788,6 +788,26 @@ function callerData(c: Context, internals: ExtensionInternals, extName: string):
       return w.delete(c, collection, id, {});
     },
     catalog: () => catalogAsCaller(c),
+  };
+}
+
+/**
+ * A collection the action names in `reads` and no installed extension has made
+ * answers 404 to every caller. The data API asks for the permission first, so
+ * a member, who has none on a collection that is not there, was refused with
+ * 403, and an action that goes on without an optional extension worked for an
+ * administrator only. Under `"*"` nothing changes: the name comes from the
+ * caller there, who is not told which collections exist.
+ */
+function absentIsMissing(io: DataIo, trx: Database, reads: ReadonlySet<string>): DataIo {
+  const checked = async (collection: string, a: DataApiAnswer): Promise<DataApiAnswer> =>
+    a.status === 403 && reads.has(collection) && !(await DDLManager.getCollection(trx, collection))
+      ? { status: 404, body: { error: `No collection "${collection}".` } }
+      : a;
+  return {
+    ...io,
+    read: async (collection, id) => checked(collection, await io.read(collection, id)),
+    list: async (collection, query) => checked(collection, await io.list(collection, query)),
   };
 }
 

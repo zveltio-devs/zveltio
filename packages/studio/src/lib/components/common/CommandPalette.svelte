@@ -25,9 +25,11 @@ interface Props {
   onclose: () => void;
   /** Core + extension routes from `buildPaletteNavItems`. */
   navItems: PaletteNavItem[];
+  /** False for someone who administers a unit and not the installation. */
+  instance?: boolean;
 }
 
-let { open, onclose, navItems }: Props = $props();
+let { open, onclose, navItems, instance = true }: Props = $props();
 
 let query = $state('');
 let selectedIdx = $state(0);
@@ -52,8 +54,17 @@ const actionItems = $derived.by((): PaletteItem[] => {
   void _locale;
   const group = m['palette.group.actions']();
   return [
-    { label: m['palette.newCollection'](), href: resolve(`collections?new=1`), icon: Plus, group },
-    { label: m['palette.inviteUser'](), href: resolve(`users?new=1`), icon: UserPlus, group },
+    ...(instance
+      ? [
+          {
+            label: m['palette.newCollection'](),
+            href: resolve(`collections?new=1`),
+            icon: Plus,
+            group,
+          },
+          { label: m['palette.inviteUser'](), href: resolve(`users?new=1`), icon: UserPlus, group },
+        ]
+      : []),
     { label: m['palette.newApiKey'](), href: resolve(`api-keys?new=1`), icon: KeyRound, group },
     { label: m['palette.newWebhook'](), href: resolve(`webhooks?new=1`), icon: Webhook, group },
     {
