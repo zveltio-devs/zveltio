@@ -23,6 +23,11 @@ answered with a 502, and one named inside a cluster (`*.svc.cluster.local`) is s
 visit to Studio takes 597 KB instead of 2,847, and on a 10 Mbit/s line its sign-in page shows in 1.4 s instead of 2.9. Nothing to set, and a
 proxy in front needs no compression of its own for them. API answers are not compressed.
 
+**Accounting posts the cost of the goods sold** (`finance/accounting` 4.1.0, `operations/inventory` 5.1.0): 607 = 371, one entry a day from what
+left the stock at its average cost, less what customers returned. Tick it when you choose the day documents are posted from. Until now a
+sale showed its income and never its cost, so profit was overstated. In Inventory, goods a customer returned are a movement of their own, and
+an order in another currency asks for the day's exchange rate when it is received: its price entered the stock as if it were in lei.
+
 **The shop sells from the warehouse, and a variant is a product** (`masterdata` 1.1.0, `operations/inventory` 5.0.0, `ecommerce/store` 5.0.0).
 A size or a colour has its own code, barcode, price and stock everywhere a product is named; it was kept twice, once in Inventory, where it
 could not be stocked, and once in the shop. Tick **Supplies the shop** on a warehouse, and the shop offers what is there, less what is ordered:
