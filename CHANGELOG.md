@@ -12,10 +12,10 @@ difference used to appear only when the invoice was paid.
 go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
 another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.
 
-**Fixed: a validation rule the engine does not know is refused when the schema is applied.** A schema file with a rule such as `regex`, or a
-`pattern` rule without its pattern, was applied without a word. An unknown rule then refused every save in that collection. `zveltio schema validate`,
-`plan` and `apply` now name the rule and the ones that exist. `zveltio extension validate` reads the collection files of an extension the same way.
-Both warn about a field key the engine does not read, such as `requierd`.
+**Fixed: `zveltio adopt plan` dropped a column's default and its rules without a word**, so an insert that worked in the old database was refused
+in the new one. Constant defaults, now, today and random keys are carried; a PostgreSQL text column checked against a list becomes a choice of those
+values; every other default and CHECK is in the report by name. A row's own `created_at` and `updated_at`, lost until now, are kept as
+`source_created_at` and `source_updated_at`.
 
 **Excel files in and out.** Data Export 3.1.0 saves a collection as an `.xlsx` whose numbers add up and whose dates sort, and Data Import
 3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
@@ -31,6 +31,11 @@ before is removed with its data and installed again.
 left the stock at its average cost, less what customers returned. Tick it when you choose the day documents are posted from. Until now a
 sale showed its income and never its cost, so profit was overstated. In Inventory, goods a customer returned are a movement of their own, and
 an order in another currency asks for the day's exchange rate when it is received: its price entered the stock as if it were in lei.
+
+**Fixed: a validation rule the engine does not know is refused when the schema is applied.** A schema file with a rule such as `regex`, or a
+`pattern` rule without its pattern, was applied without a word. An unknown rule then refused every save in that collection. `zveltio schema validate`,
+`plan` and `apply` now name the rule and the ones that exist. `zveltio extension validate` reads the collection files of an extension the same way.
+Both warn about a field key the engine does not read, such as `requierd`.
 
 ## [3.0.0-beta.155] - 2026-12-28
 
