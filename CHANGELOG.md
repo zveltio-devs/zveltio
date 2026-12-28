@@ -38,6 +38,7 @@ second one, and Stripe is asked about its payments however many NETOPIA payments
 renderer in Studio, in the App and in React (ADR 0042). A page in the old format is refused by `extension validate` and `extension pack`,
 and the engine does not serve it; its log says why. An extension of your own that still has one: `docs/extensions/ui-model.md`.
 `@zveltio/sdk/validate` no longer has `validateSduiSchema`, `extractEngineRoutes`, `SDUI_I18N_SLOTS` and `SDUI_SHARED_READ_ALLOWLIST`.
+After this upgrade, update the extensions too: `forms` 3 and `content/pages` 2.17 have no screens until they are updated.
 
 **The App and Studio are checked against WCAG 2.1 AA** in every pull request: the sign-in screens, the App and 31 screens of Studio, wide, at
 320 pixels, Studio in dark too, and by the keyboard (`e2e/tests/zz-accessibility.spec.ts`). What it found is fixed:
