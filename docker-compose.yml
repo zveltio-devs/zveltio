@@ -328,7 +328,7 @@ services:
       METRICS_TOKEN: '${METRICS_TOKEN:?ERROR: METRICS_TOKEN must be set in .env - generate with: openssl rand -hex 32}'
 
       # Studio dist is baked into the engine image at release (Tier-3 pages
-      # baked, SDUI pages are data) — served directly, no rebuild sidecar.
+      # baked, extension pages are data) — served directly, no rebuild sidecar.
       STUDIO_DIST_PATH: '/app/studio-dist'
 
     volumes:

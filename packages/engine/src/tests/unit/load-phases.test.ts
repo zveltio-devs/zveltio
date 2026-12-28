@@ -166,7 +166,7 @@ describe('resolveManifest', () => {
   });
 
   it('embeds studio page schemas into manifestMeta', async () => {
-    const schema = { type: 'object', properties: { title: { type: 'string' } } };
+    const schema = { spec: 'zveltio.view/2', type: 'list', collection: 'things' };
     const dir = tmpExt({
       'manifest.json': JSON.stringify({
         name: 'studio-ext',

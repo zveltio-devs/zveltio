@@ -49,9 +49,9 @@ function findManifests(dir: string, acc: string[] = []): string[] {
 
 type Row = {
   name: string;
-  tier: 'sdui' | 'bespoke' | 'no-studio';
-  sduiOk: boolean | null;
-  sduiErrors: string[];
+  tier: 'views' | 'bespoke' | 'no-studio';
+  viewsOk: boolean | null;
+  viewErrors: string[];
   validateOk: boolean;
   otherErrors: string[];
   hasEngine: boolean;
@@ -72,8 +72,8 @@ for (const manifestPath of findManifests(ROOT).sort()) {
     rows.push({
       name: dir.replace(ROOT + '/', '').replace(/\\/g, '/'),
       tier: 'no-studio',
-      sduiOk: null,
-      sduiErrors: [`BAD_MANIFEST_JSON: ${(e as Error).message}`],
+      viewsOk: null,
+      viewErrors: [`BAD_MANIFEST_JSON: ${(e as Error).message}`],
       validateOk: false,
       otherErrors: [],
       hasEngine: false,
@@ -89,7 +89,7 @@ for (const manifestPath of findManifests(ROOT).sort()) {
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   const schemaPages = pages.filter((p: any) => p?.schema);
   const tier: Row['tier'] =
-    pages.length === 0 ? 'no-studio' : schemaPages.length > 0 ? 'sdui' : 'bespoke';
+    pages.length === 0 ? 'no-studio' : schemaPages.length > 0 ? 'views' : 'bespoke';
 
   const hasEngineTs = existsSync(join(dir, 'engine/index.ts'));
   const hasEngineJs = existsSync(join(dir, 'engine/index.js'));
@@ -111,33 +111,22 @@ for (const manifestPath of findManifests(ROOT).sort()) {
   const schemaIssues = schemaErrors(manifest);
   const validateOk = proc.status === 0 && schemaIssues.length === 0;
 
-  // Every SDUI_* line the validator emitted, errors and warnings alike — worth
-  // printing either way.
-  const sduiFindings = [...out.matchAll(/SDUI_[A-Z_]+[^\n]*/g)].map((m) => m[0].trim());
-  // Whether any of them is a HARD error comes from the summary line, not from
-  // the presence of a code: the validator also warns (hardcoded schema text),
-  // and warnings must not fail the build. The summary already distinguishes
-  // them — "N error(s)" vs "N OK, M warning(s)" — so it stays correct as new
-  // codes are added on either side.
-  const sduiSummary = out.split('\n').find((l) => l.includes('SDUI schemas:')) ?? '';
-  const sduiHasErrors = /error/.test(sduiSummary);
+  const viewErrors = [...out.matchAll(/VIEW_[A-Z_]+[^\n]*/g)].map((m) => m[0].trim());
   const allErrLines = out
     .split('\n')
     .filter((l) => l.includes('error') || l.includes('Error') || /\[31m/.test(l))
     // Strip ANSI color codes. Build the regex from a string so there's no
     // literal control character in a regex literal (biome noControlCharactersInRegex).
     .map((l) => l.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '').trim())
-    .filter((l) => l && !l.startsWith('SDUI schemas:'));
+    .filter((l) => l && !l.startsWith('Views:'));
 
-  const otherErrors = allErrLines.filter(
-    (l) => !l.startsWith('SDUI_') && !l.includes('SDUI schemas'),
-  );
+  const otherErrors = allErrLines.filter((l) => !l.startsWith('VIEW_'));
 
   rows.push({
     name,
     tier,
-    sduiOk: tier === 'sdui' ? !sduiHasErrors : null,
-    sduiErrors: sduiFindings,
+    viewsOk: tier === 'views' ? viewErrors.length === 0 : null,
+    viewErrors,
     validateOk,
     otherErrors: validateOk ? [] : [...schemaIssues, ...otherErrors].slice(0, 4),
     hasEngine: hasEngineTs || hasEngineJs,
@@ -148,10 +137,10 @@ for (const manifestPath of findManifests(ROOT).sort()) {
 }
 
 // Summary
-const sdui = rows.filter((r) => r.tier === 'sdui');
+const withViews = rows.filter((r) => r.tier === 'views');
 const bespoke = rows.filter((r) => r.tier === 'bespoke');
 const noStudio = rows.filter((r) => r.tier === 'no-studio');
-const sduiFail = sdui.filter((r) => !r.sduiOk);
+const viewFail = withViews.filter((r) => !r.viewsOk);
 const validateFail = rows.filter((r) => !r.validateOk);
 const hashFail = rows.filter((r) => r.bundleHashOk === false);
 
@@ -159,30 +148,18 @@ console.log('\n=== EXTENSION VALIDATION REPORT ===');
 console.log(`Root: ${ROOT}`);
 console.log(`Total: ${rows.length}`);
 console.log(
-  `  SDUI (declarative): ${sdui.length} (${sdui.length - sduiFail.length} OK, ${sduiFail.length} FAIL)`,
+  `  Views: ${withViews.length} (${withViews.length - viewFail.length} OK, ${viewFail.length} FAIL)`,
 );
 console.log(`  Bespoke (+page.svelte): ${bespoke.length}`);
 console.log(`  No studio pages: ${noStudio.length}`);
 console.log(`  validate --first-party OK: ${rows.length - validateFail.length}/${rows.length}`);
 console.log(`  bundle hash drift: ${hashFail.length}`);
 
-if (sduiFail.length) {
-  console.log('\n--- SDUI FAILURES ---');
-  for (const r of sduiFail) {
+if (viewFail.length) {
+  console.log('\n--- VIEW FAILURES ---');
+  for (const r of viewFail) {
     console.log(`  ${r.name}`);
-    for (const e of r.sduiErrors) console.log(`    ${e}`);
-  }
-}
-
-// Warnings are reported, never gated: hardcoded schema text is real debt but
-// nothing the user sees as breakage, and a report that fails on it stops being
-// read.
-const sduiWarn = sdui.filter((r) => r.sduiOk && r.sduiErrors.length > 0);
-if (sduiWarn.length) {
-  console.log('\n--- SDUI WARNINGS (not gating) ---');
-  for (const r of sduiWarn) {
-    console.log(`  ${r.name}`);
-    for (const e of r.sduiErrors) console.log(`    ${e}`);
+    for (const e of r.viewErrors) console.log(`    ${e}`);
   }
 }
 
@@ -192,19 +169,19 @@ if (hashFail.length) {
 }
 
 if (validateFail.length) {
-  console.log('\n--- VALIDATE FAILURES (non-SDUI) ---');
+  console.log('\n--- VALIDATE FAILURES (other than views) ---');
   for (const r of validateFail) {
-    if (r.tier === 'sdui' && !r.sduiOk) continue; // already listed under SDUI FAILURES
+    if (r.tier === 'views' && !r.viewsOk) continue; // already listed under VIEW FAILURES
     console.log(`  ${r.name} [${r.tier}]`);
     for (const e of r.otherErrors) console.log(`    ${e}`);
   }
 }
 
 console.log('\n--- PER EXTENSION ---');
-console.log('name\ttier\tsdui\tvalidate\tbundle_hash\tpages');
+console.log('name\ttier\tviews\tvalidate\tbundle_hash\tpages');
 for (const r of rows) {
   console.log(
-    `${r.name}\t${r.tier}\t${r.sduiOk === null ? '-' : r.sduiOk ? 'OK' : 'FAIL'}\t${r.validateOk ? 'OK' : 'FAIL'}\t${r.bundleHashOk === null ? '-' : r.bundleHashOk ? 'OK' : 'DRIFT'}\t${r.studioPages}`,
+    `${r.name}\t${r.tier}\t${r.viewsOk === null ? '-' : r.viewsOk ? 'OK' : 'FAIL'}\t${r.validateOk ? 'OK' : 'FAIL'}\t${r.bundleHashOk === null ? '-' : r.bundleHashOk ? 'OK' : 'DRIFT'}\t${r.studioPages}`,
   );
 }
 
@@ -213,4 +190,4 @@ if (rows.length === 0) {
   console.log(`\nNo manifest.json under ${ROOT} — wrong extensions root?`);
   process.exit(1);
 }
-process.exit(sduiFail.length + hashFail.length + validateFail.length > 0 ? 1 : 0);
+process.exit(viewFail.length + hashFail.length + validateFail.length > 0 ? 1 : 0);

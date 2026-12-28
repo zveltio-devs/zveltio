@@ -5,7 +5,7 @@ with each contribution.
 
 > The authoring side — how to *write* these — is
 > [../extensions/developer-guide.md](../extensions/developer-guide.md) §10.
-> The page schema itself is [../ui/sdui.md](../ui/sdui.md).
+> The views themselves are [../extensions/ui-model.md](../extensions/ui-model.md).
 
 ---
 
@@ -25,7 +25,7 @@ is a **Studio** API, not an SDK one — three call sites use it.
 
 ## 2. Pages: declarative by default
 
-A manifest page entry points either at an SDUI schema or at nothing (meaning a
+A manifest page entry points either at a view or at nothing (meaning a
 bespoke page):
 
 ```json
@@ -39,12 +39,10 @@ bespoke page):
 }
 ```
 
-**With a `schema`**, the host renders the page itself using trusted generic
-components — `SchemaPage.svelte`, `SettingsPage.svelte`, `DetailLayout.svelte`,
-`BuilderLayout.svelte`. No extension code runs in the admin bundle, there is no
-per-extension build step, and no third-party JavaScript enters the Studio.
-A schema with `"spec": "zveltio.view/2"` is drawn by the kit (`packages/ui/src/view/`) instead
-(ADR 0042): the kinds it draws, its fallbacks and the live preview at
+**With a `schema`**, a `zveltio.view/2` document, the page is drawn by the kit
+(`packages/ui/src/view/`, ADR 0042). No extension code runs in the admin bundle,
+there is no per-extension build step, and no third-party JavaScript enters the
+Studio. The kinds it draws, its fallbacks and the live preview at
 *Developer → View preview* are in
 [../extensions/ui-model.md](../extensions/ui-model.md#in-studio-and-in-the-app).
 

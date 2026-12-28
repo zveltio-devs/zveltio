@@ -197,7 +197,7 @@
       "displayName": "Pages",
       "description": "Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules.",
       "category": "content",
-      "version": "2.17.0",
+      "version": "2.18.0",
       "author": "Zveltio",
       "tags": ["cms", "pages", "sites", "portals", "content"],
       "permissions": ["data:write"]
@@ -217,7 +217,7 @@
       "displayName": "Form Builder",
       "description": "Forms, checklists and inspections: public one-shot forms and responses attached to records, filled field by field, with completion, scoring and recurrence",
       "category": "forms",
-      "version": "3.1.1",
+      "version": "4.0.0",
       "author": "Zveltio",
       "tags": ["forms", "submissions", "builder"],
       "permissions": ["data:write", "data:system"]

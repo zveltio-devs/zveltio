@@ -383,7 +383,7 @@ export function readDependencyFiles(
  * earlier pane, a pane id used twice, a `navigate`/`open` to no view of the
  * extension, a message key its `en.json` does not ship, a field its collection
  * does not declare. A page file that is
- * missing or is not JSON is an error too. A `view/1` page is not checked here.
+ * missing or is not JSON is an error too, and so is one of any other format.
  * The engine runs the same schema when it loads the extension.
  */
 export function checkViews(dir: string, manifest: unknown): ValidationError[] {
@@ -400,20 +400,21 @@ export function checkViews(dir: string, manifest: unknown): ValidationError[] {
     const file = `studio/${schema}`;
     const abs = join(dir, 'studio', schema);
     if (!existsSync(abs)) {
-      out.push({ code: 'SDUI_SCHEMA_MISSING', message: 'schema file not found', file });
+      out.push({ code: 'VIEW_MISSING', message: 'view file not found', file });
       continue;
     }
     try {
       docs.push({ file, doc: JSON.parse(readFileSync(abs, 'utf8')) });
     } catch (e) {
       out.push({
-        code: 'SDUI_SCHEMA_BAD_JSON',
+        code: 'VIEW_BAD_JSON',
         message: `not valid JSON: ${(e as Error).message}`,
         file,
       });
     }
   }
-  const views = docs.filter((d) => isViewDocument(d.doc));
+  // A manifest page with no `schema` names no view.
+  const views = docs.filter((d) => d.doc !== undefined);
   const own = ownMessageKeys(dir);
   const facetFields = new Map<string, string[]>();
   const fields = declaredFields(dir, names(m.collections), facetFields);
@@ -434,7 +435,9 @@ export function checkViews(dir: string, manifest: unknown): ValidationError[] {
             (d) => names(d.collections),
           )
         : [],
-    views: views.map((d) => (d.doc as { id?: unknown }).id).filter((x) => typeof x === 'string'),
+    views: views
+      .map((d) => (d.doc as { id?: unknown } | null)?.id)
+      .filter((x) => typeof x === 'string'),
     messageKeys: own && [...own, ...SHARED_MESSAGE_KEYS],
     fields,
     facetFields,

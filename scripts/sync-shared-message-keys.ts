@@ -4,8 +4,8 @@
  *
  * Why this exists:
  *
- *   `zveltio extension validate` checks that every user-visible string in an
- *   SDUI schema resolves to a real message key. It runs in the extension
+ *   `zveltio extension validate` checks that every user-visible string in a
+ *   view resolves to a real message key. It runs in the extension
  *   author's repository, where the Studio's catalogue does not exist — so the
  *   shared part of that catalogue has to travel with the SDK.
  *
@@ -38,7 +38,7 @@ const body = `/**
  * GENERATED — do not edit. Run \`bun run scripts/sync-shared-message-keys.ts\`.
  *
  * The subset of the Studio's core message catalogue that extensions may use
- * in SDUI schemas without shipping the key themselves: the generic vocabulary
+ * in views without shipping the key themselves: the generic vocabulary
  * (\`common.*\`) plus the shared extension helpers (\`ext.*\`).
  *
  * An extension that needs anything else must ship it in its own

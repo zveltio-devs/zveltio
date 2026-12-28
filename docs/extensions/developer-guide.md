@@ -1045,7 +1045,7 @@ Studio, `@zveltio/react` and any other front end draw it, and nothing is
 built (ADR 0042). The format, the kinds, navigation and what
 `extension validate` checks: [ui-model.md](ui-model.md). No extension code
 runs in a browser; a screen that needs code is a front-end package outside
-the extension. View/1 schemas, code pages, form alters and slots are legacy
+the extension. Code pages, form alters and slots are legacy
 ([Appendix B](#appendix-b-legacy-v1-surface)).
 
 ### Field types
@@ -1171,32 +1171,25 @@ correctness.
 The engine never merges them. It carries your catalogue the way it carries your
 page schema: as your artefact, unread.
 
-#### Declarative (SDUI) pages
+#### Views
 
-In a schema, every user-visible string **is a key**. `title`, `subtitle`,
-`label`, `placeholder`, `note`, `confirm`, `description`, `emptyText`,
-`emptyTitle` and `hint` are resolved against the bundle:
+In a view, every user-visible string **is a key**: `title`, `label` and `confirm`
+are resolved against the bundle:
 
 ```json
-{ "name": "bindDN", "label": "auth.ldap.ui.bind_dn", "type": "text" }
+{ "field": "bind_dn", "label": "auth.ldap.ui.bind_dn" }
 ```
 
 The host falls back to rendering the string literally when a key is unknown, so a
 typo is silent — the user just sees `auth.ldap.ui.bnid_dn` in the form. This is
-exactly why the validator checks schemas: they are data, so every slot can be
+exactly why the validator checks views: they are data, so every slot can be
 verified precisely, with no source parsing and no guessing at what is prose.
 
 #### What `validate` reports
 
 | | |
 |---|---|
-| `SDUI_I18N_KEY_MISSING` | **Error.** A key-shaped string that resolves in neither your catalogue, the shared vocabulary, nor a declared dependency. The user sees the raw key. |
-| `SDUI_I18N_HARDCODED` | **Warning.** Prose sitting in a slot instead of a key — it stays English in the other eight locales. |
-
-Literals are legitimate for things that do not translate: protocol tokens
-(`JSON`, `CSV`), code samples (`status=active`, a PEM block), and vendor names
-(`Notion`, `Okta`). Vendor names are a curated list in the validator, because
-nothing can tell `Notion` from `Furniture` automatically — send a PR to add one.
+| `VIEW_REFERENCE` | **Error.** Also a key-shaped string that resolves in neither your catalogue nor the shared vocabulary. The user sees the raw key. |
 
 ```bash
 zveltio extension validate --dir path/to/your-extension
@@ -1964,8 +1957,8 @@ Working as intended. An extension has no SQL: `ctx.db`, `ctx.adminDb` and
 - **Tier-3 page:** confirm `manifest.studio.pages[].path` matches the URL and
   that `studio/pages/` was synced into the monorepo (`sync-extensions`) and
   committed under `packages/studio/src/routes/(admin)/…`.
-- **SDUI page:** confirm `manifest.studio.pages[].schema` resolves and
-  `GET /api/extensions` inlines the schema in meta.
+- **View:** run `zveltio extension validate`. The engine does not serve a page
+  that is no valid `zveltio.view/2`, and its log says why.
 - **Slot widget:** confirm `studio/src/contribute.ts` exists, is listed in
   `.synced.json` `contributions`, and the extension is enabled.
 - There is **no** `studio/dist/bundle.js` path anymore (removed beta.15).
@@ -2694,22 +2687,13 @@ Hot-reload:
 
 ### 10. Studio: pages, field types, form alters, slots
 
-There are **two ways** to ship an extension's Studio UI. Pick by the shape of
-the page:
-
-| | Declarative (SDUI schema) — **preferred** | Code page (bespoke) |
-|---|---|---|
-| You ship | `studio/schemas/<slug>.json` | `studio/pages/**/+page.svelte` |
-| Rendered by | trusted generic host components | your compiled Svelte |
-| Install cost | **zero build toolchain** (data, not code) | Studio rebuild / release-time bake |
-| Use for | list+form, multi-tab, settings, cards, master-detail | editors, canvases, maps, kanban, chat, file browsers, live timers, composers |
-
-Most CRUD/settings pages are declarative. Reach for a code page only when the UI
-needs a genuinely bespoke widget the schema vocabulary can't express.
+A page is a view (`studio/schemas/<name>.json`, `zveltio.view/2`): see
+[ui-model.md](ui-model.md). What follows is the older way, Svelte compiled into
+Studio, which only `ai` and `storage/cloud` still use.
 
 #### The page belongs to the extension
 
-Whichever form you pick, the page lives in the extension and is declared in its
+The page lives in the extension and is declared in its
 manifest. The engine must not carry a hand-written page for an extension
 feature, for a reason that is easy to state and was learned the hard way: an
 extension is optional, so anything the engine holds on its behalf ships to
@@ -2731,8 +2715,8 @@ Anything else is one of three faults, and the gate names which:
   engine ships an older screen than the extension does. This is not theoretical:
   the media library's committed copy drifted onto i18n keys belonging to
   `storage/cloud` and `communications/mail`.
-- **SHADOWS** — the extension ships a declarative schema for this path and a code
-  page sits on top of it. The schema never renders, and nobody maintaining it can
+- **SHADOWS** — the extension ships a view for this path and a code
+  page sits on top of it. The view never renders, and nobody maintaining it can
   tell.
 
 Two routes for one feature is the failure this prevents. BYOD had exactly that:
@@ -2741,121 +2725,17 @@ it, and an extension page calling endpoints that did not exist. The engine's
 copy was the only working one, and the extension's had been broken since it
 shipped, because nothing looked.
 
-#### Declarative pages (SDUI schema) — preferred
-
-An extension page is a JSON file referenced from the manifest. The engine inlines
-it into `/api/extensions` at load (`embedPageSchemas`), and the Studio catch-all
-route renders it with `SchemaPage`/`SettingsPage` — **no per-host build, no
-third-party JS in the admin**.
-
-**1. Author** `studio/schemas/<slug>.json`. Two archetypes:
-
-```jsonc
-// list + form (PageSchema). One resource → a single table; many → tabs.
-{
-  "sduiSchema": 1,
-  "title": "crm.title",                 // i18n key (resolved via m[key]()) or literal
-  "subtitle": "crm.subtitle",
-  "newLabel": "common.new",             // header "+ New" button → opens active resource's form
-  "resources": [
-    {
-      "id": "contacts",
-      "label": "crm.tab.contacts",
-      "icon": "Users",
-      "dataSource": "/ext/crm/contacts",  // GET; array read from dataPath
-      "dataPath": "data",
-      "search": { "fields": ["first_name", "email"] },   // client-side; or { "param": "q" } server-side
-      "columns": [
-        { "key": "first_name", "label": "crm.col.name", "join": { "keys": ["first_name", "last_name"], "sep": " " } },
-        { "key": "email", "label": "crm.col.email" },
-        { "key": "status", "label": "common.col.status", "type": "badge",
-          "badge": { "colors": { "active": "badge-success" }, "labels": { "active": "crm.status.active" } } },
-        { "key": "value", "label": "crm.col.value", "type": "currency", "currency": { "codeKey": "currency" } }
-      ],
-      "rowActions": [
-        { "id": "delete", "icon": "Trash2", "variant": "text-error", "label": "common.delete",
-          "method": "DELETE", "endpoint": "/ext/crm/contacts/{id}", "confirm": "ext.confirmDelete" }
-      ],
-      "form": {
-        "endpoint": "/ext/crm/contacts",
-        "fields": [
-          { "name": "first_name", "label": "crm.form.firstName", "required": true, "colSpan": 1 },
-          { "name": "email", "label": "crm.col.email", "type": "email", "colSpan": 1 }
-        ]
-      }
-    }
-  ]
-}
-```
-
-```jsonc
-// settings (SettingsSchema) — a singleton config page, not a list.
-{
-  "kind": "settings",
-  "sduiSchema": 1,
-  "title": "acme.sso.title",
-  "dataSource": "/ext/acme/sso/config",   // GET the config object
-  "dataPath": "config",
-  "saveEndpoint": "/ext/acme/sso/config",  // POST to save
-  "info": [                                  // read-only rows w/ copy button; {ENGINE_URL} token
-    { "label": "acme.sso.ui.metadata_url", "value": "{ENGINE_URL}/ext/acme/sso/metadata" }
-  ],
-  "sections": [
-    { "title": "acme.sso.section.idp", "fields": [
-      { "name": "enabled", "label": "acme.sso.enable", "type": "boolean", "colSpan": 2 },
-      { "name": "cert", "label": "acme.sso.ui.cert", "type": "textarea", "rows": 5, "mono": true, "colSpan": 2 }
-    ] }
-  ],
-  "actions": [ { "id": "test", "label": "acme.sso.testConnection", "endpoint": "/ext/acme/sso/test" } ]
-}
-```
-
-**2. Reference it** from `manifest.json`:
-
-```jsonc
-"studio": {
-  "navGroup": "business",
-  "pages": [
-    { "path": "/admin/crm", "label": "CRM", "icon": "Users", "schema": "schemas/crm.json" }
-  ]
-}
-```
-
-**3. Don't ship a `+page.svelte`** for that slug — the catch-all route owns it.
-Schemas live in `studio/schemas/` (not `studio/pages/`), so the sync step ignores
-them automatically.
-
-**Vocabulary** (full reference: [SDUI-SCHEMA-REFERENCE.md](../ui/sdui.md);
-source of truth: [`packages/studio/src/lib/sdui/types.ts`](../../packages/studio/src/lib/sdui/types.ts)):
-- **Resources**: single or multi-tab; per-resource `dataSource`/`dataPath`/`search`/`filters`/`pagination`/`stats`.
-- **Columns** `type`: `text` · `mono` · `date` · `currency` (`code` or `codeKey`) · `badge` (`colors`+`labels`) · `relation` (id→label from another endpoint) · `boolean` (✓/—). Plus `secondary` (two-line cell), `join`, `template` (`{ENGINE_URL}`/`{field}` tokens), `classWhen` (conditional CSS), `editable` (inline select/text PATCH on change).
-- **Row/detail actions**: `kind` `call`|`edit`|`download` (opens cookie-authed endpoint in a new tab), `method`, `endpoint` (`{id}`/`{field}` tokens), `visibleWhen`, `confirm`, `body` (`{field}` tokens, `{a-b}` subtraction).
-- **Form fields** `type`: text/email/tel/number/date/select/relation/boolean/password/textarea/json/file. Plus `required`, `colSpan` (1|2), `default` (incl. `"today"`), `placeholder`, `options`, `relation`, `visibleWhen` (conditional fields), `accept` (file).
-- **Form `submit`**: default = JSON POST/PATCH; `{ "kind": "download" }` = GET endpoint → querystring → new tab; `{ "kind": "upload" }` = multipart POST. Escape hatches: `repeatable` (line items) + `computed` (sums).
-- **Layouts**: `layout: "cards"` (+`card:{title,badge,subtitle}`); `master` (+`detailActions`) = left selector list → detail table templated `{masterId}`.
-- **Stats**: KPI tiles above the table.
-
-i18n: every string is an `m[key]()` lookup with literal fallback — same Paraglide
-keys as code pages (see i18n note below). A malformed/future-version schema renders
-a friendly error panel (see `validateSchema`), never a white screen.
-
 #### Code pages (bespoke / Tier-3) + i18n
 
 > **Being retired (ADR 0042).** Do not add new code pages; see [ui-model.md](ui-model.md).
 
-For UIs the schema can't express (editors, canvases, maps, kanban, AI chat, file
-browsers, live timers, message composers), ship `studio/pages/+page.svelte` under
-the extension repo. At install/sync time these are copied into Studio's route tree
+A code page is `studio/pages/+page.svelte` in the extension repo. At install/sync time these are copied into Studio's route tree
 (`packages/studio/src/routes/(admin)/…`). In page code, import Studio libs
 via `$lib/…` (same as core pages).
 
 **All user-visible strings must use Paraglide** — see [§10.5 Translating your
 extension](#105-translating-your-extension) for the rules, the shared vocabulary
 and what `validate` enforces.
-
-**Layout:** use `ExtensionPageShell`, `ExtensionDataPanel`, and `ConfirmModal`
-instead of ad-hoc headers / `confirm()`. See
-`packages/studio/src/lib/components/extension/README.md`.
 
 **Sidebar grouping:** set `studio.navGroup` in `manifest.json` (`business`,
 `finance`, `hr`, …). Extension labels in the nav come from the manifest
@@ -2884,10 +2764,6 @@ Declare the URL in `manifest.studio.pages[].path` (e.g. `/admin/my-feature`).
   <div>{item.name}</div>
 {/each}
 ```
-
-Prefer **SDUI** (`manifest.studio.pages[].schema` → JSON under `studio/schemas/`)
-when the UI is CRUD-shaped — zero Studio build, same delivery model as first-party
-extensions. See [authoring.md](authoring.md).
 
 **Do not** use `registerRoute()` from a runtime bundle — that was the removed v1
 IIFE path (`studio/dist/bundle.js`, deleted beta.15).

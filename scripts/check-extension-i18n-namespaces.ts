@@ -7,7 +7,7 @@
  * Catalogues travel to the host: `GET /api/extensions?messages=<locale>`
  * attaches each extension's own `studio/messages/<locale>.json` to its entry,
  * so a host that cannot compile them at build time (anything not our Studio)
- * can still resolve the labels in an SDUI page schema. The host merges the
+ * can still resolve the labels in a view. The host merges the
  * per-extension catalogues, and a merge is last-one-wins.
  *
  * That makes disjointness a correctness property rather than a tidiness one.
@@ -40,8 +40,8 @@
  *
  * WHAT IS NOT CHECKED
  *   Whether a key is USED, whether its text is translated in all nine locales,
- *   and whether an SDUI schema references a key that exists — the last is
- *   `zveltio extension validate` (SDUI_I18N_KEY_MISSING), which runs in the
+ *   and whether a view references a key that exists — the last is
+ *   `zveltio extension validate` (VIEW_REFERENCE), which runs in the
  *   extension's own repository where the schema and the catalogue sit together.
  *
  * Run: bun scripts/check-extension-i18n.ts [extensionsDir]
