@@ -38,7 +38,13 @@ export async function recordFile(c: Context, db: Database): Promise<Response> {
   // the table: a cached copy could name the file the record held before.
   const read = await dataApiRead(
     db,
-    { user, authType: c.get('authType'), trx: c.get('tenantTrx') ?? undefined, tenantId, fresh: true },
+    {
+      user,
+      authType: c.get('authType'),
+      trx: c.get('tenantTrx') ?? undefined,
+      tenantId,
+      fresh: true,
+    },
     collection,
     c.req.param('id')!,
   );

@@ -661,6 +661,9 @@ export async function actionHostCall(
     case 'files.read':
       if (!host.files) throw new Error('host.files is not available');
       return host.files.read(str(a, 'id'));
+    case 'files.share':
+      if (!host.files) throw new Error('host.files is not available');
+      return host.files.share(str(a, 'id'));
     case 'files.put':
       if (!host.files) throw new Error('host.files is not available');
       if (!(a instanceof Uint8Array)) throw new Error('host.files.put: bytes must be bytes');

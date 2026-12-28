@@ -313,6 +313,9 @@ const { url } = await client.storage.signedUrl(file.id);
 const thumb = await client.storage.image(file.id, { width: 200, format: 'webp' });
 img.src = client.storage.imageUrl(file.id, { width: 200 }); // a page signed in by cookie
 
+// The file a record owns: one address, whatever file it holds, for whoever may read the record
+link.href = client.collection('documents').fileUrl(record.id, 'file');
+
 // Folders
 const { folder } = await client.storage.folders.create('Contracts');
 await client.storage.folders.update(folder.id, { name: 'Signed contracts' });

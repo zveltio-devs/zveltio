@@ -411,6 +411,7 @@ function actionHost(timezone: string): unknown {
     },
     files: {
       read: (id: string) => call('files.read', id),
+      share: (id: string) => call('files.share', id),
       put: (bytes: Uint8Array, options?: unknown) =>
         call('files.put', bytes, ...(options === undefined ? [] : [options])),
     },

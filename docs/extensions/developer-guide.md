@@ -470,6 +470,10 @@ const out = await host.files.put(bytes, { contentType: 'text/csv' }); // under w
 return { file: out.id };
 ```
 
+`await host.files.share(fileId)` lets everyone in the tenant read a handed file, for an action such as "Publish": only its
+uploader or a tenant administrator may, else 403 `file_refused`. A record that owns the file then opens it to whoever may read
+the record, a visitor included ([API](../engine/api-reference.md#get-apidatacollectionidfilesfield)). Engines after 3.0.0-beta.155.
+
 `read` takes only an id of `read` (any other throws 403 `file_not_granted`, even
 your caller's own file). The engine holds the bytes whole: one action reads at most
 the `max_upload_size_mb` setting (one upload's worth, 50 MB by default) in all, 413

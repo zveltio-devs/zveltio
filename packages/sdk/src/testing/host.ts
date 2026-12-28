@@ -88,6 +88,8 @@ export interface TestHost {
   readonly mail: JobMailMessage[];
   /** What was stored through `host.files.put`. */
   readonly stored: (HostFile & { bytes: Uint8Array })[];
+  /** The ids of the files opened to the tenant through `host.files.share`. */
+  readonly shared: string[];
 }
 
 /** `$files`: the stored files the caller hands an action. */
@@ -200,6 +202,7 @@ export function testHost(options: TestHostOptions): TestHost {
   let queued: TestHost['queued'] = [];
   const mail: JobMailMessage[] = [];
   const stored: TestHost['stored'] = [];
+  const shared: string[] = [];
   let made = 0;
   const newId = () => `00000000-0000-4000-8000-${String(++made).padStart(12, '0')}`;
   const table = (c: string): TestRow[] => {
@@ -426,6 +429,10 @@ export function testHost(options: TestHostOptions): TestHost {
         const f = granted?.read?.find((x) => x.id === id) ?? notGranted();
         return { ...f, size: f.bytes.length };
       },
+      share: async (id) => {
+        if (!granted?.read?.some((x) => x.id === id)) notGranted();
+        shared.push(id);
+      },
       put: async (bytes, o) => {
         const grant = granted?.write ?? notGranted();
         if (put) refuse(409, 'file_already_put', 'One file a request');
@@ -528,12 +535,14 @@ export function testHost(options: TestHostOptions): TestHost {
     const before = structuredClone(tables);
     const queue = [...queued];
     const files = stored.length;
+    const opened = shared.length;
     try {
       return await work();
     } catch (err) {
       tables = before;
       queued = queue;
       stored.length = files;
+      shared.length = opened;
       throw err;
     }
   }
@@ -556,5 +565,6 @@ export function testHost(options: TestHostOptions): TestHost {
     },
     mail,
     stored,
+    shared,
   };
 }

@@ -430,7 +430,7 @@ references with it.
 
 Every route takes a session or an API key. The read routes
 (`GET /api/data`, `GET /api/data/:collection`, `GET /api/data/:collection/aggregate`,
-`GET /api/data/:collection/:id`)
+`GET /api/data/:collection/:id`, `GET /api/data/:collection/:id/files/:field`)
 also answer a request with neither, as the tenant's `public` role: its grants,
 row rules and column permissions decide, as for any role, and it holds none
 until an operator grants it `read` on a collection (403 until then). Writes
@@ -785,6 +785,23 @@ See [collections](./collections.md#relationships) for the rules.
 Get a single record by ID. Supports `?as_of=<ISO8601>` for historical data.
 `?as_of=` (here and on the list) answers 403 when an extension's query alter
 restricts which rows of the collection you can read.
+
+### GET /api/data/:collection/:id/files/:field
+
+The file a record holds in `field`, for whoever may read the record: a 302 to a link that works for 15 minutes. Without a
+credential it asks the `public` role, as every read here does, so this is the address to put on a public page. It stays the same
+when the file is replaced, and answers 404 once a row rule no longer admits the record to its reader. A link already given works
+until its 15 minutes are over.
+
+`?file=<id>` names one of several files; without it, the first. 404 for:
+
+- a record or a field the caller may not read, or a file the record does not hold;
+- a field that is not declared `ownsFile` ([authoring](../extensions/authoring.md));
+- a private file (`visibility: "personal"`) of someone else. An upload starts private: share it with
+  `PATCH /api/storage/:id`, or from an extension's action with `host.files.share(id)`.
+
+A file uploaded with `public=true` also has an address of its own, which keeps working while the file exists, whatever becomes
+of the record. Leave `public` out for a document that may be withdrawn.
 
 ### PATCH /api/data/:collection/:id
 

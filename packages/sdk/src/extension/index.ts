@@ -403,6 +403,15 @@ export interface ActionHostFiles {
    */
   read(id: string): Promise<HostFile & { bytes: Uint8Array }>;
   /**
+   * Let everyone in the tenant read a file of `ActionFiles.read`, as `PATCH
+   * /api/storage/:id` with `visibility: "tenant"` does for the same caller: its
+   * uploader or a tenant admin, else 403. A record that owns the file then opens
+   * it to whoever may read the record, a visitor included (`GET
+   * /api/data/:collection/:id/files/:field`). In the request transaction. Engines
+   * after 3.0.0-beta.155.
+   */
+  share(id: string): Promise<void>;
+  /**
    * Store the one file of `ActionFiles.write`: under its name, private, the
    * caller's own upload, counted against their quota. `contentType` is used
    * only when neither the bytes nor the name say what the file is. Its bytes

@@ -4,6 +4,7 @@
  * stays the same while the file behind it changes.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { createZveltioClient } from '@zveltio/sdk';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
@@ -167,6 +168,15 @@ d('the file of a record, for whoever reads the record (ADR 0106)', () => {
     expect((await open(id)).status).toBe(404);
     for (const field of ['attachment', 'status', 'nothing', 'annexes'])
       expect((await open(id, field)).status, field).toBe(404);
+  });
+
+  it('the SDK names the address', async () => {
+    const [a, b] = [await make('one'), await make('two')];
+    const id = await send('POST', '', { status: 'published', annexes: [a, b] });
+    const records = createZveltioClient({ baseUrl: 'http://zveltio.test/' }).collection(C);
+    const ask = (url: string) => app.request(url.slice('http://zveltio.test'.length));
+    expect(await follow(await ask(records.fileUrl(id, 'annexes')))).toBe('one');
+    expect(await follow(await ask(records.fileUrl(id, 'annexes', b.id)))).toBe('two');
   });
 
   it('one file of several, by its id, and none the record does not hold', async () => {
