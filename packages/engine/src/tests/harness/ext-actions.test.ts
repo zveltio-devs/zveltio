@@ -43,6 +43,8 @@ const STAMP = Date.now();
 const C = `act_${STAMP}`;
 const CU = `act_u_${STAMP}`;
 const RES = `act_res_${STAMP}`;
+/** Of an extension that is not installed. */
+const ABSENT = `act_absent_${STAMP}`;
 const EXT = `act-ext-${STAMP}`;
 const NOCAP = `act-nocap-${STAMP}`;
 const NOTRX = `act-notrx-${STAMP}`;
@@ -100,6 +102,10 @@ export default {
       });
     },
     zone: async (_input, host) => host.timezone,
+    beside: async (input, host) => {
+      const list = () => host.collections.list(input.absent ? '${ABSENT}' : '${CU}');
+      return list().then(() => 200, (err) => err.status);
+    },
     relabel: async (input, host) => {
       const { id, from, to, field } = input;
       return host.collections.update(
@@ -234,6 +240,12 @@ d('extension actions run as the caller, in the request transaction', () => {
         },
         { name: 'zone', permission: { resource: RES }, input: { type: 'object' } },
         {
+          name: 'beside',
+          permission: { resource: RES },
+          input: { type: 'object', properties: { absent: { type: 'boolean' } } },
+          reads: [ABSENT, CU],
+        },
+        {
           name: 'relabel',
           permission: { resource: RES },
           input: {
@@ -314,6 +326,18 @@ d('extension actions run as the caller, in the request transaction', () => {
     expect(result.label).toBe('by-member');
     const rows = await rowsLabelled('by-member');
     expect(rows).toEqual([{ id: result.id, created_by: member.userId }]);
+  });
+
+  // An optional extension's collection: a member was told 403 where an administrator was told 404.
+  it('a declared collection that is not there answers 404 to a member, and one not theirs 403', async () => {
+    const status = async (absent: boolean) =>
+      (
+        (await (await act(EXT, 'beside', { absent }, member.cookie)).json()) as {
+          result: number;
+        }
+      ).result;
+    expect(await status(true)).toBe(404);
+    expect(await status(false)).toBe(403);
   });
 
   it('refuses a caller without the declared permission, before running anything', async () => {

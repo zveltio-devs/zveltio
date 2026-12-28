@@ -51,6 +51,7 @@ const LOADS = [
   'compliance/ro/efactura',
   'compliance/ro/etransport',
   'compliance/ro/procurement',
+  'compliance/ro/handover',
   'compliance/ro/saft',
   'content/document-templates',
   'content/documents',
