@@ -4,10 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
-**A record opens the file it owns to whoever may read the record.** `GET /api/data/:collection/:id/files/:field` is an address that stays the same when the file is
-replaced, and stops answering when the record is withdrawn. It works for visitors too, where the `public` role may read the record, so a published document no longer needs a
-file with a permanent public address. It is off until an administrator turns it on for a field, in Studio (the collection's Schema tab) or with `opens_file`, so an upgrade
-opens nothing; an API key also needs `$storage` `read`. In the SDK: `client.collection(name).fileUrl(id, field)`. An extension's action shares a file it was handed with `host.files.share(id)`.
+**`ecommerce/store` 5.1.0: the courier's own price at checkout.** A delivery rate of the new type "The courier's price" is asked of Sameday,
+Cargus or FAN Courier for the buyer's cart and town, or locker. When the courier does not answer, the rate's own price stands. The site
+asks with `askDeliveryPrice` and gives the answer to `checkout`; the steps are in the extension's README. Not tried with a real account
+yet.
 
 **Payroll covers what declaration 112 still lacked** (`hr/payroll` 4.1.0): a payslip for each contract of a person in the month (until now only the
 newest contract was paid), particular and special working conditions with the employer's 4% or 8% CAS, the income tax of secondary offices, and work
@@ -15,6 +15,11 @@ accidents confirmed by the pension house. ANAF's own validator accepts the file.
 
 **D406 for fixed assets and for stocks** (`compliance/ro/saft` 3.6.0, `operations/assets` 3.3.0): the yearly file of assets, and the file of stocks that ANAF asks for by
 letter, are made from the registers of Assets and Inventory. ANAF's own validator accepts both.
+
+**A record opens the file it owns to whoever may read the record.** `GET /api/data/:collection/:id/files/:field` is an address that stays the same when the file is
+replaced, and stops answering when the record is withdrawn. It works for visitors too, where the `public` role may read the record, so a published document no longer needs a
+file with a permanent public address. It is off until an administrator turns it on for a field, in Studio (the collection's Schema tab) or with `opens_file`, so an upgrade
+opens nothing; an API key also needs `$storage` `read`. In the SDK: `client.collection(name).fileUrl(id, field)`. An extension's action shares a file it was handed with `host.files.share(id)`.
 
 **Expense reports are posted by themselves** (`finance/accounting` 4.8.0, `compliance/ro/saft` 3.5.0): an approved report of Expenses and what is paid back on it are
 entries, with the VAT of its receipts in D300 and D406. It is off until it is chosen in **Post documents from a day on**.
