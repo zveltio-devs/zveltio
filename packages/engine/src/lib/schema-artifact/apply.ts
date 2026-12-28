@@ -61,7 +61,7 @@ import {
   UnenforceableRuleError,
   updateRlsPolicy,
 } from '../tenancy/index.js';
-import { checkValidationExpression, invalidateRulesCache } from '../validation-engine.js';
+import { invalidateRulesCache, ruleConfigRefusal } from '../validation-engine.js';
 import { exportSchema, memberKey } from './export.js';
 import { sql } from 'kysely';
 import { sqlState } from '../../db/bun-sql-quirks.js';
@@ -417,16 +417,10 @@ function checkEntry(target: string, list: string, e: Record<string, unknown>) {
   if (list === 'validationGroups' || list === 'indexes') return;
   const problem = entryProblem(list as keyof typeof ENTRY_KEYS, e);
   if (problem) throw new SchemaFileError(`${target}: ${problem}`);
-  if (
-    list === 'validation' &&
-    (e.rule === 'nlp' || e.rule === 'custom' || e.rule === 'transition')
-  ) {
-    // The same check the validation rules API runs before storing an expression.
-    const verdict = checkValidationExpression(
-      String((e.config as { expression?: unknown })?.expression ?? ''),
-      e.rule,
-    );
-    if (!verdict.ok) throw new SchemaFileError(`${target}: the expression ${verdict.reason}`);
+  if (list === 'validation') {
+    // The same check the validation rules API runs before storing a rule.
+    const refusal = ruleConfigRefusal(String(e.rule), e.config);
+    if (refusal) throw new SchemaFileError(`${target}: ${refusal}`);
   }
 }
 

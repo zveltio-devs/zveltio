@@ -59,6 +59,11 @@ left the stock at its average cost, less what customers returned. Tick it when y
 sale showed its income and never its cost, so profit was overstated. In Inventory, goods a customer returned are a movement of their own, and
 an order in another currency asks for the day's exchange rate when it is received: its price entered the stock as if it were in lei.
 
+**Fixed: a validation rule the engine does not know is refused when the schema is applied.** A schema file with a rule such as `regex`, or a
+`pattern` rule without its pattern, was applied without a word. An unknown rule then refused every save in that collection. `zveltio schema validate`,
+`plan` and `apply` now name the rule and the ones that exist. `zveltio extension validate` reads the collection files of an extension the same way.
+Both warn about a field key the engine does not read, such as `requierd`.
+
 ## [3.0.0-beta.155] - 2026-12-28
 
 ### Breaking

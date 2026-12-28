@@ -12,7 +12,12 @@
 import { createHash } from 'crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { isAbsolute, join, relative, resolve } from 'path';
-import { validateExtension, type ValidationError } from '@zveltio/sdk/validate';
+import {
+  SCHEMA_FILE_RULES,
+  validateExtension,
+  validateSchemaFiles,
+  type ValidationError,
+} from '@zveltio/sdk/validate';
 import { OPERATOR_FIELD_PREFIX } from '@zveltio/sdk/extension';
 import { jobsEntryMissing } from '../lib/bundle-sources.js';
 import { checkViews, hashEngineSources } from './extension-pack.js';
@@ -178,6 +183,45 @@ export function checkOperatorFieldNames(dir: string, manifest: unknown): Validat
     }
   }
   return out;
+}
+
+/**
+ * Each declared collection's file, as `zveltio schema validate` reads one: the
+ * engine refuses the same at load. `writtenBy` and `defaultGrants` are an
+ * extension's alone, so that check does not get to see them.
+ */
+export function checkCollectionFiles(dir: string, manifest: unknown): ValidationError[] {
+  const declared = (manifest as { collections?: unknown } | null)?.collections;
+  const files: Record<string, string> = {
+    'zveltio-schema.json': JSON.stringify({ format: SCHEMA_FILE_RULES.format }),
+    'roles.json': '{}',
+  };
+  for (const name of Array.isArray(declared) ? declared : []) {
+    const rel = `collections/${String(name)}.json`;
+    const path = join(dir, 'schema', rel);
+    if (!existsSync(path)) continue; // file presence reports it
+    const text = readFileSync(path, 'utf8');
+    try {
+      const { defaultGrants: _, ...file } = JSON.parse(text);
+      // On the collection, and on a field of it.
+      files[rel] = JSON.stringify(file, (key, value) => (key === 'writtenBy' ? undefined : value));
+    } catch {
+      files[rel] = text; // the check says why it cannot be read
+    }
+  }
+  const { errors, warnings } = validateSchemaFiles(files);
+  const report = (e: { file: string; message: string }): ValidationError => ({
+    code: 'COLLECTION_FILE',
+    message: e.message,
+    file: `schema/${e.file}`,
+  });
+  return [
+    ...errors.map(report),
+    // That an expression is compiled only at load asks nothing of the author.
+    ...warnings
+      .filter((w) => !w.message.includes('(CEL)'))
+      .map((w) => ({ ...report(w), severity: 'warning' as const })),
+  ];
 }
 
 export function checkBundleIntegrity(dir: string, manifest: unknown): ValidationError[] {
@@ -459,7 +503,10 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
     if (integrityErrors.some((e) => e.severity !== 'warning')) result.ok = false;
   }
 
-  const operatorFieldErrors = checkOperatorFieldNames(dir, manifest);
+  const operatorFieldErrors = [
+    ...checkOperatorFieldNames(dir, manifest),
+    ...checkCollectionFiles(dir, manifest),
+  ];
   if (operatorFieldErrors.length > 0) {
     result.errors.push(...operatorFieldErrors);
     result.ok = false;
