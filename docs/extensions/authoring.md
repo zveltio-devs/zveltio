@@ -394,6 +394,9 @@ export default extension;
   writes count as the called extension's, so a `writtenBy: "actions"` field of
   that extension accepts them. A refusal it throws reaches the caller. An action
   run this way cannot run another. Optional member: absent before 3.0.0-beta.94.
+- A job may catch a refused write and go on: what it wrote before stays, also
+  when PostgreSQL itself refused (a date that is none, a unique key). Catch it
+  where one bad document must not hold back the others, and store what was wrong.
 - `host.timezone` is the tenant's IANA zone. Use `todayIn(host.timezone)` for
   "today", never `new Date().toISOString().slice(0, 10)`.
 - A route has `host.collections` too (ADR 0025), over the collections the manifest declares

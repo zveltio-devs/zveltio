@@ -38,6 +38,7 @@ import type { Database } from '../../db/index.js';
 import { publishFlowChain, readFlowChain } from '../flow-chain.js';
 import { auditLog } from '../audit.js';
 import { isExtensionActiveAnywhere, tenantsWithExtension } from './activation.js';
+import type { DataApiAnswer } from './host-types.js';
 import {
   dataApiRead,
   DDLManager,
@@ -1296,15 +1297,36 @@ export function jobData(
     data: Record<string, unknown>,
     expect?: UpdateExpect,
   ) => {
-    const res = await dataApiWriteDetached(op, db, {
-      ...who,
-      collection,
-      id,
-      body: async () => data,
-      expect,
-      writtenBy,
-    });
-    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+    // In a savepoint: a write PostgreSQL itself refuses (a date that is none, a
+    // unique key) aborts the transaction, so a job that lists the document it
+    // could not store and goes on would lose the whole run, at every run. Any
+    // other refusal keeps what it holds: a precondition's row lock, to the end.
+    let refused: DataApiAnswer | undefined;
+    return withSavepoint(
+      trx,
+      'ext_data_write',
+      async () => {
+        const res = await dataApiWriteDetached(op, db, {
+          ...who,
+          collection,
+          id,
+          body: async () => data,
+          expect,
+          writtenBy,
+        });
+        const answer = {
+          status: res.status,
+          body: (await res.json()) as Record<string, unknown>,
+        };
+        if (answer.status < 500 && answer.body.sqlstate === undefined) return answer;
+        refused = answer;
+        throw new Error('refused');
+      },
+      (err) => {
+        if (refused) return refused;
+        throw err;
+      },
+    );
   };
   const read = async (collection: string, id: string | null, query?: object) => {
     const res = await dataApiRead(db, who, collection, id, query);
