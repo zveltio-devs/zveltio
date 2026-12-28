@@ -191,16 +191,9 @@ package outside the extension. See docs/extensions/ui-model.md.`);
 
   await writeFile(
     join(targetDir, 'engine', 'index.ts'),
-    `import { ActionRefusal, defineExtension } from '@zveltio/sdk/extension';
+    `import { ActionRefusal, type ZveltioExtension } from '@zveltio/sdk/extension';
 
-// The capabilities this extension uses: the same list as "permissions" in
-// manifest.json (\`zveltio extension validate\` compares them).
-export default defineExtension(['data:write'], {
-  name: '${extName}',
-  category: '${category}',
-  // Actions are served only on the extension's own sub-app.
-  mountStrategy: 'subapp',
-
+const extension: ZveltioExtension = {
   // Business logic is an action: \`POST /ext/${extName}/actions/markDone\`.
   // The engine checks the caller holds the manifest's \`permission\` and that
   // the body matches \`input\`, then runs it as the caller, inside the request
@@ -217,9 +210,9 @@ export default defineExtension(['data:write'], {
       return host.collections.update('${collection}', id, { done: true }, { expect: { done: [false] } });
     },
   },
+};
 
-  async register() {},
-});
+export default extension;
 `,
   );
 
