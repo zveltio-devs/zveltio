@@ -230,6 +230,15 @@ const CHECKS: Check[] = [
       ),
   },
   {
+    // From the gate itself, so it is what this process serves, not what a manifest on disk says.
+    check: 'public_extension_route',
+    level: 'info',
+    run: async () => {
+      const { publicExtensionRoutes } = await import('../middleware/extension-auth-gate.js');
+      return publicExtensionRoutes().map((route) => ({ id: route, label: route }));
+    },
+  },
+  {
     // Only an index someone asked for on a field: the engine's own cannot be taken off.
     check: 'index_unused',
     level: 'info',

@@ -10,6 +10,7 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { auth } from '../../lib/auth.js';
 import { DEFAULT_TENANT_ID, withTenantIsolation } from '../../lib/tenancy/index.js';
+import { enqueueChangeEvent, withSubscriberLookup } from '../../lib/webhooks.js';
 import {
   asDefaultTenant,
   createMemberSession,
@@ -131,6 +132,82 @@ d('zveltio_log_revision', () => {
       log(trx, crypto.randomUUID(), '{}', crypto.randomUUID()),
     );
     expect(failed).toContain('42501');
+  });
+});
+
+d('the revision and the subscriber lookup of a write, in one trip', () => {
+  const collection = `${COLLECTION}_one`;
+  const revision = (record: string, data: string) =>
+    sql<string | null>`zveltio_log_revision(${collection}, ${record}, 'create', ${data}, NULL,
+                         ${member.userId}, ${DEFAULT_TENANT_ID}::uuid, NULL)`;
+  const change = (id: string) => ({
+    id: crypto.randomUUID(),
+    event: 'insert',
+    collection,
+    data: { id },
+    timestamp: new Date().toISOString(),
+  });
+  type Execute = (this: object, q: { sql?: string }) => Promise<unknown>;
+  /** The statements `run` sends that name one of the two functions. */
+  async function trips(run: () => Promise<unknown>): Promise<string[]> {
+    const probe = await db.getExecutor().provideConnection(async (c) => c);
+    const proto = Object.getPrototypeOf(probe) as { executeQuery: Execute };
+    const original = proto.executeQuery;
+    const seen: string[] = [];
+    proto.executeQuery = function (this: object, q: { sql?: string }) {
+      if (/zveltio_(log_revision|change_subscribers)/.test(q.sql ?? '')) seen.push(q.sql!);
+      return original.call(this, q);
+    };
+    try {
+      await run();
+    } finally {
+      proto.executeQuery = original;
+    }
+    return seen;
+  }
+
+  it('one statement for the first write, the revision alone for the next', async () => {
+    const [a, b] = [crypto.randomUUID(), crypto.randomUUID()];
+    const seen = await trips(() =>
+      withTenantIsolation(DEFAULT_TENANT_ID, async (trx) => {
+        for (const id of [a, b]) {
+          expect(
+            await withSubscriberLookup(trx, null, 'insert', collection, revision(id, '{}')),
+          ).toBeNull();
+          await enqueueChangeEvent(trx, null, change(id));
+        }
+      }),
+    );
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).toContain('zveltio_change_subscribers');
+    expect(seen[1]).not.toContain('zveltio_change_subscribers');
+  });
+
+  it('a revision that fails leaves the subscribers found and the transaction usable', async () => {
+    await withTenantIsolation(DEFAULT_TENANT_ID, async (trx) => {
+      const failed = await withSubscriberLookup(
+        trx,
+        null,
+        'insert',
+        collection,
+        revision(crypto.randomUUID(), 'not json'),
+      );
+      expect(failed).toContain('22P02');
+      await enqueueChangeEvent(trx, null, change('x'));
+    });
+  });
+
+  it('a lookup that fails refuses the write, and its revision goes with it', async () => {
+    const id = crypto.randomUUID();
+    const refused = await withTenantIsolation(DEFAULT_TENANT_ID, (trx) =>
+      withSubscriberLookup(trx, crypto.randomUUID(), 'insert', collection, revision(id, '{}')),
+    ).catch((e: unknown) => e);
+    expect(refused).toMatchObject({ status: 503, code: 'webhooks.enqueue_failed' });
+    const { rows } = await asDefaultTenant(
+      db,
+      sql`SELECT 1 FROM zv_revisions WHERE collection = ${collection} AND record_id = ${id}`,
+    );
+    expect(rows).toHaveLength(0);
   });
 });
 

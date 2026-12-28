@@ -12,6 +12,7 @@ import {
   isMariaDb,
   kindName,
   mssqlNotes,
+  KEPT_AS,
   mysqlSession,
   openMssql,
   openMysql,
@@ -42,7 +43,10 @@ export const BUCKET_HASH = 'byod_bucket_hash';
 // ── Pure parts ──────────────────────────────────────────────────────────────
 
 export interface Col {
+  /** The source column. */
   name: string;
+  /** The record's field, when it is not named as the column. */
+  field?: string;
   ftype: string;
   sourceType: string;
   required: boolean;
@@ -1129,10 +1133,14 @@ export function buildJobs(
     const userFk = userFks(table, intro.users);
     const fileFk = fileFks(table, intro.files);
     for (const f of file.fields) {
-      const sc: SrcColumn | undefined = table.columns.find((c) => c.name === f.name);
+      const own = (n: string) => table.columns.find((c) => c.name === n);
+      // `source_created_at` holds the source's `created_at` (`adopt plan`).
+      const from = own(f.name) ? f.name : Object.keys(KEPT_AS).find((k) => KEPT_AS[k] === f.name);
+      const sc: SrcColumn | undefined = own(from ?? f.name);
       if (!sc || sc.generated) continue;
       const col: Col = {
-        name: f.name,
+        name: sc.name,
+        ...(sc.name === f.name ? {} : { field: f.name }),
         ftype: f.type,
         sourceType: sc.sourceType,
         required: Boolean(f.required),
@@ -1650,7 +1658,7 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
           if (c.hidden) continue;
           const v = r.vals[i];
           if (!c.ref || v === null) {
-            rec[c.name] = v;
+            rec[c.field ?? c.name] = v;
             continue;
           }
           const tk = targetKey(c, v as string);

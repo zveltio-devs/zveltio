@@ -130,7 +130,9 @@ d('schema as code acceptance', () => {
       filter_value_source: 'static:x',
     });
     await sql`INSERT INTO zv_validation_rules (collection, field_name, rule_type, rule_config, error_message)
-              VALUES (${POST}, 'title', 'length', '{"max": 80}'::jsonb, 'Too long')`.execute(db);
+              VALUES (${POST}, 'title', 'maxLength', '{"value": 80}'::jsonb, 'Too long')`.execute(
+      db,
+    );
   });
 
   afterAll(async () => {

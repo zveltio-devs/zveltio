@@ -161,6 +161,11 @@ describe.skipIf(!MY)('adopt plan (MySQL)', () => {
       dt datetime(3), ts timestamp NULL, dte date, tm time, yr year, c1 char(1), c5 char(5), vc varchar(20),
       tx text, bl blob, js json, pt point, gen int GENERATED ALWAYS AS (small * 2) VIRTUAL,
       parent_id int, UNIQUE KEY (vc), KEY (parent_id), CONSTRAINT fk_p FOREIGN KEY (parent_id) REFERENCES ${db}.parent (pid) ON DELETE CASCADE)`);
+    await q(
+      `CREATE TABLE ${db}.d (id int AUTO_INCREMENT PRIMARY KEY, st varchar(9) NOT NULL DEFAULT 'nou', n int DEFAULT 3,
+        flag tinyint(1) DEFAULT 1, price decimal(10,2) DEFAULT 1.5, at datetime DEFAULT CURRENT_TIMESTAMP,
+        code varchar(9) DEFAULT (upper('x')), nothing varchar(9) DEFAULT NULL, CONSTRAINT pos CHECK (n > 0))`,
+    );
     await q(`CREATE TABLE ${db}.lab (id int PRIMARY KEY, x enum('a\\\\b','it''s'))`);
     const srid = (n: number) => (maria ? `REF_SYSTEM_ID=${n}` : `SRID ${n}`);
     await q(
@@ -172,6 +177,25 @@ describe.skipIf(!MY)('adopt plan (MySQL)', () => {
   afterAll(async () => {
     await sql.unsafe(`DROP DATABASE ${db}`);
     await sql.close();
+  });
+
+  it('carries the defaults it can and names the rest, and each CHECK', async () => {
+    const { files, plan } = buildPlan(await readMysql(dsnFor(db)), db);
+    const f = JSON.parse(files['collections/d.json']!).fields as Record<string, unknown>[];
+    expect(Object.fromEntries(f.map((x) => [x.name, x.defaultValue]))).toEqual({
+      st: 'nou',
+      n: 3,
+      flag: true,
+      price: '1.50',
+      at: 'now()',
+      code: undefined,
+      nothing: undefined,
+    });
+    const note = (c: string) => plan.columns.find((x) => x.table === 'd' && x.column === c)!.note;
+    expect(note('code')).toContain('not carried');
+    expect(note('nothing')).not.toContain('not carried');
+    expect(plan.manual.checks).toHaveLength(1);
+    expect(plan.manual.checks![0]).toStartWith('d.pos: ');
   });
 
   it('reads the catalog: types, keys, relations, manual work', async () => {
@@ -221,8 +245,10 @@ describe.skipIf(!MY)('adopt plan (MySQL)', () => {
         refSchema: db,
       },
     ]);
-    expect(intro.tables.map((x) => x.name)).toEqual(['geo', 'lab', 'parent', 't']);
-    expect(intro.tables[1].columns[1].mapped.options).toEqual({ values: ['a\\b', "it's"] }); // the view is manual work
+    expect(intro.tables.map((x) => x.name)).toEqual(['d', 'geo', 'lab', 'parent', 't']);
+    expect(intro.tables.find((x) => x.name === 'lab')!.columns[1].mapped.options).toEqual({
+      values: ['a\\b', "it's"],
+    }); // the view is manual work
     expect(intro.manual.views).toEqual(['v']);
     expect(intro.manual.triggers).toEqual(['t.trg']);
   });
