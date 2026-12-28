@@ -5,7 +5,7 @@
  * caller. `/api/validation` and `ctx.internals` both come here.
  */
 import { sql } from 'kysely';
-import type { ValidationRuleGroupWrite, ValidationRuleWrite } from '@zveltio/sdk/extension';
+import type { ValidationRuleGroupWrite, ValidationRuleWrite } from './extensions/host-types.js';
 import { getDb, type Database } from '../db/index.js';
 import { sqlState } from '../db/bun-sql-quirks.js';
 import { auditLog } from './audit.js';

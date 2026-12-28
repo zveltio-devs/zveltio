@@ -408,8 +408,7 @@ outside the set refuses that operation with `unit_not_writable`, the rest of
 the push is written). A pushed update or delete of a row the person reads but
 may not write (a sibling, or any other unit for a `self` writer) is refused for
 that operation (`row_level_security_violation`), one it cannot read is a
-`conflict`; the row is unchanged. An extension has no SQL of its own (ADR 0062 d4);
-the retired `ctx.db` wrote the own unit only.
+`conflict`; the row is unchanged. An extension has no SQL of its own (ADR 0062 d4).
 
 The write half still carries the reach's verdict (migration 060): a member whose
 assignments have all lapsed reads nothing, and since 060 cannot INSERT either —
@@ -700,11 +699,7 @@ What follows the setting:
   tree set); a reader who only reads it gets 403 — reading is not writing. Its
   author deletes a comment wherever it lives, a tenant administrator any
   comment of the own unit; anything else is refused with 403 (it used to answer
-  success and delete nothing). The retired `ctx.db` (ADR 0062 d4) update that names no row
-  on a tree collection, while a unit other than its own holds a validation rule
-  there, is held to the rules of every unit its WHERE matches and written only
-  in those units; a chain with more than `where` / `whereRef` clauses (a join,
-  a `limit`) cannot be replayed to find them and is refused. A validation rule written on one instance is dropped
+  success and delete nothing). A validation rule written on one instance is dropped
   from every instance's cache (`validation.rules` on the realtime bus).
   Migration 144 (decision 7) moved the satellites written before 143: a
   revision tagged with another unit than `data->>'tenant_id'` is re-tagged to
@@ -1044,11 +1039,8 @@ handler's `host.collections` calls carry the request's tenant.
 
 A declared extension (2.x, ADR 0002) runs no SQL: its collections are created
 by the engine and reached through the data API under the caller's grants, row
-rules and the tenant, like any other collection. No extension runs SQL (ADR 0062 d4). `ctx.db`, `ctx.adminDb` and `ctx.reqDb(c)`
-are retired: each throws on first use, and an extension reaches data through
-`host.collections`, under the caller's grants, row rules and the tenant. The
-extension SQL analyzer, the per-extension database roles and the role windows
-that switched into them are deleted.
+rules and the tenant, like any other collection. No extension runs SQL (ADR 0062 d4): it
+reaches data through `host.collections`.
 
 No SQL crosses from extension code running in a worker (RFC
 extension-model-v3 decision 2, phase D slice 4): the host refuses every

@@ -15,7 +15,6 @@ import { sql } from 'kysely';
 import type {
   ActionHost,
   CatalogCollection,
-  DataApiAnswer,
   DataApiReadQuery,
   ExtensionAction,
   HostCollections,
@@ -23,6 +22,7 @@ import type {
   RouteHost,
   UpdateExpect,
 } from '@zveltio/sdk/extension';
+import type { DataApiAnswer } from './host-types.js';
 import { getDb } from '../../db/index.js';
 import { auditLog } from '../audit.js';
 import { problem, ProblemException, toFieldErrors } from '../problem.js';

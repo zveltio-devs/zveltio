@@ -1,4 +1,4 @@
-import type { ServiceRegistry } from '@zveltio/sdk/extension';
+import type { ServiceRegistry } from './extensions/host-types.js';
 
 /**
  * Inter-extension service registry implementation.

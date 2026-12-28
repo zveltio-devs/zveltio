@@ -59,8 +59,6 @@ import { forgetCapabilities } from './capabilities.js';
  *   at runtime because Hono does not support route de-registration.
  *   If the extension registered routes, a process restart is required for
  *   those routes to disappear. `needs_restart` is set to true in that case.
- * - If the extension exported a `cleanup()` function it will be called
- *   before removal (good for closing DB connections, timers, etc.).
  */
 export async function unloadExtension(
   loader: ExtensionLoader,
@@ -73,16 +71,6 @@ export async function unloadExtension(
       needs_restart: false,
       message: `Extension "${name}" is not loaded.`,
     };
-  }
-
-  // Call extension-provided cleanup if available
-  if (ext.cleanup) {
-    try {
-      await ext.cleanup();
-      console.log(`🔌 Extension "${name}" cleanup() completed.`);
-    } catch (err) {
-      console.error(`🔌 Extension "${name}" cleanup() threw an error:`, err);
-    }
   }
 
   // End the worker process, for extensions that have one.

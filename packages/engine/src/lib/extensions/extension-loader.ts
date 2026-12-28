@@ -249,7 +249,6 @@ interface LoadedExtension {
   /** Manifest `version` it loaded at — what a dependent's `minVersion` is held to. */
   version?: string;
   /** Cleanup callback captured from the extension module, if exported. */
-  cleanup?: () => Promise<void>;
   /** True if the extension registered HTTP routes — unload requires restart. */
   registeredRoutes: boolean;
   /** EFFECTIVE capabilities (granted ∩ declared) — kept so a hot-reload
@@ -624,8 +623,6 @@ export class ExtensionLoader {
    *   at runtime because Hono does not support route de-registration.
    *   If the extension registered routes, a process restart is required for
    *   those routes to disappear. `needs_restart` is set to true in that case.
-   * - If the extension exported a `cleanup()` function it will be called
-   *   before removal (good for closing DB connections, timers, etc.).
    */
   async unload(
     name: string,

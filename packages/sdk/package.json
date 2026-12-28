@@ -38,10 +38,6 @@
       "types": "./dist/studio/index.d.ts",
       "import": "./dist/studio/index.js"
     },
-    "./ddl": {
-      "types": "./dist/ddl/index.d.ts",
-      "import": "./dist/ddl/index.js"
-    },
     "./rpc": {
       "types": "./dist/rpc/index.d.ts",
       "import": "./dist/rpc/index.js"
@@ -86,27 +82,11 @@
   "dependencies": {
     "hono": "^4.13.27",
     "idb": "^8.0.4",
-    "kysely": "^0.29.10",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@testcontainers/postgresql": "^11.14.0",
-    "@types/pg": "^8.23.1",
     "fake-indexeddb": "^6.2.5",
-    "pg": "^8.23.1",
     "typescript": "^6.0.3"
-  },
-  "peerDependencies": {
-    "@testcontainers/postgresql": "^11.0.0",
-    "pg": "^8.13.0"
-  },
-  "peerDependenciesMeta": {
-    "@testcontainers/postgresql": {
-      "optional": true
-    },
-    "pg": {
-      "optional": true
-    }
   },
   "repository": {
     "type": "git",

@@ -32,6 +32,11 @@ renderer in Studio, in the App and in React (ADR 0042). A page in the old format
 and the engine does not serve it; its log says why. An extension of your own that still has one: `docs/extensions/ui-model.md`.
 `@zveltio/sdk/validate` no longer has `validateSduiSchema`, `extractEngineRoutes`, `SDUI_I18N_SLOTS` and `SDUI_SHARED_READ_ALLOWLIST`.
 
+**Breaking for authors of extensions: an extension module is its actions, jobs and routes** (extension API v2, entries 13, 18, 19 and 20 of
+`docs/extensions/v2-candidates.md`). The `ctx` of `register(app, ctx)` has reached nothing since every extension runs as a worker, and it is now gone from the
+SDK, with `defineExtension`, `permissionGate`, `readMultipart`, `toJsonb`, `@zveltio/sdk/ddl`, the mock `ctx` of `@zveltio/sdk/testing`
+(`testHost` stays) and `zveltio extension types`. The engine loads a module without `register`; extensions already built keep loading.
+
 **The App and Studio are checked against WCAG 2.1 AA** in every pull request: the sign-in screens, the App and 31 screens of Studio, wide, at
 320 pixels, Studio in dark too, and by the keyboard (`e2e/tests/zz-accessibility.spec.ts`). What it found is fixed:
 - Studio's tab said nothing: every screen now has a title, with the name of the collection when it is of one.

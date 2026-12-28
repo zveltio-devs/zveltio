@@ -32,8 +32,6 @@ export { LocalStore } from './local-store.js';
 export { SyncManager } from './sync-manager.js';
 export type {
   ZveltioExtension,
-  ExtensionContext,
-  FieldTypeRegistryAPI,
   StudioExtensionAPI,
   StudioRoute,
   StudioFieldType,
