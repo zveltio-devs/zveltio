@@ -89,7 +89,7 @@ import { configStepUp } from '../middleware/config-step-up.js';
 // engine served fifteen translation routes here while `i18n/translations`
 // served the same fifteen under `/ext/i18n/translations` — two live
 // implementations over one set of tables, and the Studio called neither, since
-// its own text is compiled in by paraglide.
+// its own text is in its own files.
 //
 // The comparison that settled it: not one route existed only in the engine.
 // Deleting them loses nothing. And every other name in this list already

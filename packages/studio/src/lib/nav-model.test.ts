@@ -26,10 +26,10 @@ const shown = (label: string) => buildExtensionNavGroups(nav(label))[0]!.items[0
 afterEach(() => i18n.setLocale('en'));
 
 describe("an extension's name in the menu", () => {
-  it('follows the language when the label is a message key', () => {
-    i18n.setLocale('en');
+  it('follows the language when the label is a message key', async () => {
+    await i18n.setLocale('en');
     expect(shown('common.save')).toBe('Save');
-    i18n.setLocale('ro');
+    await i18n.setLocale('ro');
     expect(shown('common.save')).toBe('Salvează');
     const palette = buildPaletteNavItems(
       nav('common.save'),

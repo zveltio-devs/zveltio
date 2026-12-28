@@ -497,6 +497,9 @@ for the same reason:
 | `MIGRATIONS_AUTO` | `1` | `0` boots without applying pending migrations. The engine still refuses to run against a schema NEWER than itself. |
 | `ZVELTIO_VERSION` | the build's version | Overrides the version the migration runner compares against. Diagnostics only. |
 
+A build leaves a `.br` and a `.gz` beside each hashed file of both (`_app/immutable/`), and the engine sends the one the browser takes. A proxy
+in front needs no compression for them. Without the copies the files go out as they are.
+
 ## Connection pool
 
 The shipped defaults serve one engine against one database. CI overrides them
