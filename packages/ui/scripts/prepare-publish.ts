@@ -24,13 +24,18 @@ if (build.exitCode !== 0) process.exit(build.exitCode ?? 1);
 type Target = Record<string, string>;
 const pkgPath = join(root, 'package.json');
 const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as {
-  exports: Record<string, Target>;
+  exports: Record<string, Target | string>;
   files: string[];
 };
 
 // `./src/X.svelte` → `./dist/X.svelte` + `./dist/X.svelte.d.ts`;
 // `./src/x.ts` (and `x.svelte.ts`) → `./dist/x.js` + `./dist/x.d.ts`.
+// A stylesheet is a plain path, copied as it is.
 for (const [key, target] of Object.entries(pkg.exports)) {
+  if (typeof target === 'string') {
+    pkg.exports[key] = target.replace('./src/', './dist/');
+    continue;
+  }
   const src = target.svelte ?? target.default;
   const out = src.replace('./src/', './dist/');
   pkg.exports[key] = src.endsWith('.svelte')
@@ -40,7 +45,7 @@ for (const [key, target] of Object.entries(pkg.exports)) {
 pkg.files = ['dist', 'README.md'];
 
 const missing = Object.values(pkg.exports)
-  .flatMap((t) => Object.values(t))
+  .flatMap((t) => (typeof t === 'string' ? [t] : Object.values(t)))
   .filter((p) =>
     p.includes('*') ? globSync(p, { cwd: root }).length === 0 : !existsSync(join(root, p)),
   );
