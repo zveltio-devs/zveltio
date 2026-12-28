@@ -12,8 +12,10 @@ difference used to appear only when the invoice was paid.
 go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
 another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.
 
-**Added: the Advisor lists the extension routes anyone can call.** An extension may serve a shop, a form or a webhook without a sign-in. Those
-routes stood only in its manifest; Advisor now shows each one, with its method and address, for information.
+**Fixed: `zveltio adopt plan` dropped a column's default and its rules without a word**, so an insert that worked in the old database was refused
+in the new one. Constant defaults, now, today and random keys are carried; a PostgreSQL text column checked against a list becomes a choice of those
+values; every other default and CHECK is in the report by name. A row's own `created_at` and `updated_at`, lost until now, are kept as
+`source_created_at` and `source_updated_at`.
 
 **Excel files in and out.** Data Export 3.1.0 saves a collection as an `.xlsx` whose numbers add up and whose dates sort, and Data Import
 3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
@@ -24,6 +26,9 @@ A size or a colour has its own code, barcode, price and stock everywhere a produ
 could not be stocked, and once in the shop. Tick **Supplies the shop** on a warehouse, and the shop offers what is there, less what is ordered:
 the goods leave the warehouse when the order is sent and return when it is cancelled or refunded as fit to sell. A shop with variants made
 before is removed with its data and installed again.
+
+**Added: the Advisor lists the extension routes anyone can call.** An extension may serve a shop, a form or a webhook without a sign-in. Those
+routes stood only in its manifest; Advisor now shows each one, with its method and address, for information.
 
 **Accounting posts the cost of the goods sold** (`finance/accounting` 4.1.0, `operations/inventory` 5.1.0): 607 = 371, one entry a day from what
 left the stock at its average cost, less what customers returned. Tick it when you choose the day documents are posted from. Until now a
