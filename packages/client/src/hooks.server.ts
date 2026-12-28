@@ -1,5 +1,9 @@
 import type { HandleFetch } from '@sveltejs/kit/hooks';
+import { i18n } from '#lib/i18n.svelte.js';
 import { secondFactorRefused } from '#lib/second-factor.js';
+
+/** A public page is rendered here in the base language, which must have been read. */
+export const init = () => i18n.ready;
 
 /**
  * A server-side `load` that calls the engine API on this origin is answered by

@@ -42,7 +42,8 @@ const TRANSLATED = [
   'src/routes/(admin)/collections/[name]/fields/+page.svelte',
   'src/routes/(admin)/collections/[name]/relations/+page.svelte',
   'src/routes/(admin)/ai/chat/+page.svelte',
-  'src/routes/(admin)/+page.svelte',
+  'src/routes/(admin)/InstanceHome.svelte',
+  'src/routes/(admin)/UnitHome.svelte',
   'src/routes/(admin)/collections/+page.svelte',
   'src/routes/(admin)/users/+page.svelte',
   'src/routes/(admin)/api-keys/+page.svelte',
@@ -308,11 +309,7 @@ function checkMessageImports(): string[] {
       if (!entry.name.endsWith('.svelte')) continue;
       const src = readFileSync(p, 'utf-8');
       if (!/\bm\[['"]/.test(src)) continue;
-      // Any import that binds `m`, not one blessed path: the wrapper
-      // `$lib/i18n.svelte.js` is the usual source, but extension components
-      // import the compiled runtime `$lib/paraglide/messages.js` directly and
-      // are perfectly correct. A first version named only the wrapper and
-      // reported `ReceivablesCard` — which imports the other one — as broken.
+      // Any import that binds `m`, not one blessed path.
       if (/import\s*\{[^}]*\bm\b[^}]*\}\s*from/.test(src)) continue;
       broken.push(relative(STUDIO, p));
     }
@@ -344,7 +341,7 @@ if (brokenRefs.length > 0) {
     `\nThese throw a TypeError at render and blank the page — they are not\n` +
       `missing translations, they are crashes. Add the key to\n` +
       `packages/studio/messages/core/*.json (all nine locales) and re-run\n` +
-      `\`bun run i18n:compile\` in packages/studio to regenerate the bundle.\n`,
+      `\`bun run i18n:merge\` in packages/studio to regenerate the bundle.\n`,
   );
   process.exit(1);
 }

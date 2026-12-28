@@ -10,7 +10,7 @@ describe('the language list', () => {
       const values = (selector: string) =>
         [...container.querySelectorAll<HTMLOptionElement>(selector)].map((o) => o.value);
       expect(values('select > option')).toEqual(['en', 'ro']);
-      expect(values('optgroup > option')).toEqual(['fr', 'de', 'es', 'it', 'pl', 'nl', 'hu']);
+      expect(values('optgroup > option')).toEqual(['de', 'es', 'fr', 'hu', 'it', 'nl', 'pl']);
       expect(container.querySelector('optgroup')?.label).toBe('Not checked by a person yet');
     },
   );
