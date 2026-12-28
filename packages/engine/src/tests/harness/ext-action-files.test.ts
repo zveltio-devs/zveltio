@@ -339,7 +339,7 @@ d('an action reads and writes the files its request hands it (ADR 0052)', () => 
     expect(await seen(mine)).toBe('tenant');
 
     // A colleague's, once they may read it: still not theirs to change.
-    await asEveryTenant(db, (trx) =>
+    await asTenant(db, DEFAULT_TENANT_ID, (trx) =>
       trx
         .updateTable('zv_media_files')
         .set({ visibility: 'tenant' })

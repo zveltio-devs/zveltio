@@ -43,12 +43,16 @@ d('the file of a record, for whoever reads the record (ADR 0106)', () => {
   const made: string[] = [];
 
   /** A file of `writer`, shared with the tenant unless `personal`. */
-  const make = async (text: string, visibility: 'tenant' | 'personal' = 'tenant') => {
-    const stored = await asTenant(db, DEFAULT_TENANT_ID, async (trx) => {
+  const make = async (
+    text: string,
+    visibility: 'tenant' | 'personal' = 'tenant',
+    tenantId: string = DEFAULT_TENANT_ID,
+  ) => {
+    const stored = await asTenant(db, tenantId, async (trx) => {
       const s = await storeFile(
         trx,
         {
-          tenantId: DEFAULT_TENANT_ID,
+          tenantId,
           principalId: writer.userId,
           author: writer.userId,
           apiKeyRow: null,
@@ -268,6 +272,46 @@ d('the file of a record, for whoever reads the record (ADR 0106)', () => {
     expect((await open(id)).status).toBe(404);
     for (const field of ['attachment', 'status', 'nothing', 'annexes'])
       expect((await open(id, field)).status, field).toBe(404);
+  });
+
+  it('opens nothing of another tenant: not its record, nor its file named in one’s own', async () => {
+    const B = { id: crypto.randomUUID(), slug: `recfile-b-${Date.now()}` };
+    try {
+      await sql`INSERT INTO zv_tenants (id, slug, name, status)
+                VALUES (${B.id}::uuid, ${B.slug}, 'record file', 'active')`.execute(db);
+      const other = await createMemberSession(app, db);
+      await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role)
+                VALUES (${B.id}::uuid, ${other.userId}, 'member')`.execute(db);
+      await (await getEnforcer()).addPolicy(other.userId, B.id, C, 'read');
+      await invalidateAllPermissionCaches();
+      const theirs = await make('of the other tenant', 'tenant', B.id);
+      // Past the write's own check, so that the read is what answers.
+      const plant = async (tenant: string) =>
+        (
+          await asTenant(db, tenant, (trx) =>
+            sql<{ id: string }>`
+              INSERT INTO ${sql.id(`zvd_${C}`)} (tenant_id, status, doc)
+              VALUES (${tenant}::uuid, 'published', ${JSON.stringify(theirs)}::jsonb)
+              RETURNING id::text`.execute(trx),
+          )
+        ).rows[0]!.id;
+      const [inB, inOwn] = [await plant(B.id), await plant(DEFAULT_TENANT_ID)];
+
+      const asB = { cookie: other.cookie, 'x-tenant-slug': B.slug };
+      expect(await follow(await open(inB, 'doc', asB))).toBe('of the other tenant');
+      const mine = { cookie: writer.cookie };
+      for (const id of [inB, inOwn]) {
+        expect((await open(id, 'doc', mine)).status).toBe(404);
+        expect((await open(id)).status).toBe(404);
+      }
+    } finally {
+      await asTenant(db, B.id, (trx) => sql`DELETE FROM ${sql.id(`zvd_${C}`)}`.execute(trx));
+      await asTenant(db, B.id, (trx) =>
+        sql`DELETE FROM zv_media_files WHERE tenant_id = ${B.id}::uuid`.execute(trx),
+      );
+      await sql`DELETE FROM zv_tenant_users WHERE tenant_id = ${B.id}::uuid`.execute(db);
+      await sql`DELETE FROM zv_tenants WHERE id = ${B.id}::uuid`.execute(db);
+    }
   });
 
   it('the SDK names the address', async () => {
