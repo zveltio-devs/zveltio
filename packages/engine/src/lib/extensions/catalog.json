@@ -235,9 +235,9 @@
     {
       "name": "crm",
       "displayName": "CRM",
-      "description": "Contacts and transactions of the shared partners",
+      "description": "Deals through their stages on a board, the calls, meetings and tasks around them, and the contacts of the shared partners",
       "category": "business",
-      "version": "3.0.1",
+      "version": "4.0.0",
       "author": "Zveltio",
       "tags": ["crm", "contacts", "sales"],
       "permissions": ["data:write"]
@@ -357,7 +357,7 @@
       "displayName": "Quotes & Proposals",
       "description": "Quotes and proposals for the shared partners, converted into invoices",
       "category": "finance",
-      "version": "3.0.1",
+      "version": "3.1.0",
       "author": "Zveltio",
       "tags": ["quotes", "proposals", "pdf", "crm"],
       "permissions": ["data:write", "data:system"]

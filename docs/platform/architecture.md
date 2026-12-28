@@ -140,7 +140,7 @@ Read [multi-tenancy.md](multi-tenancy.md) before changing anything in this path.
 
 Several `/api/*` paths now return **410 Gone** with a pointer to the extension
 that replaced them — `registerCoreRoutes` mounts `goneRoutes(...)` for
-`/api/approvals`, `/api/export`, `/api/import`, `/api/media`, `/api/briefing`
+`/api/approvals`, `/api/export`, `/api/import`, `/api/media`
 and `/api/templates`. The built-in application templates are the `templates/*`
 official extensions (`templates/invoicing`, `templates/project`,
 `templates/helpdesk`, `templates/inventory`, `templates/ansvsa`), installed from
