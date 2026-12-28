@@ -14,6 +14,10 @@ leaves the version and every other setting as they are.
 **Fixed: the App opens without a connection after the first sign-in.** It kept nothing until a page of it was loaded a second time, so
 a phone that signed in and then lost its connection was shown the sign-in page.
 
+**Changed: a native install needs Ubuntu 24.04 or Debian 12, or newer.** On Ubuntu 22.04 and Debian 11 no extension could start, because their
+polkit cannot let the engine start only the extensions' own services. The installer now refuses them and says what to use instead. `update.sh`
+still updates an installation made there before, with a warning. Docker is not affected.
+
 **Fixed: files open when they are kept in the object store that comes with Zveltio** (`STORAGE_DRIVER=s3` with SeaweedFS, native or Docker). Their
 links led to `http://127.0.0.1:8333` or `http://storage:8333`, which no browser reaches. The engine now serves them itself, under the same
 time-limited signature as files on disk. A bucket with an address of its own is used as before. A store that is down is asked once and

@@ -91,12 +91,19 @@ you know what you are running, and what you may leave out.
 **Bun ≥ 1.3.13** is needed to build from source or to develop. The released
 binaries are compiled and do not need it.
 
+### Operating system, for a native install
+
+Ubuntu 24.04 or newer, or Debian 12 or newer. The installer refuses Ubuntu 22.04 and Debian 11: the engine starts each
+extension as a systemd unit of its own, and their polkit (0.105) cannot give it that right for those units alone, so no
+extension would start. `update.sh` still updates an installation made there before, and warns; move it with
+[Scenario B2](disaster-recovery.md). Docker does not depend on this.
+
 ### Kernel: Landlock, for isolated extension jobs
 
 A job of a worker-isolated extension, and any job that declares egress, runs as
 its own process confined by the kernel's **Landlock** (ADR 0062 d6). It needs
 **Linux 5.13 or newer with Landlock enabled**: `landlock` must appear in
-`cat /sys/kernel/security/lsm`. Ubuntu 22.04+ and other current distributions
+`cat /sys/kernel/security/lsm`. Ubuntu, Debian and other current distributions
 enable it; where it is missing, add it to the `lsm=` boot parameter, keeping
 the modules already listed (for example
 `lsm=landlock,lockdown,yama,integrity,apparmor,bpf` in
