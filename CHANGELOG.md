@@ -22,6 +22,11 @@ a phone that signed in and then lost its connection was shown the sign-in page.
 unknown (400), so an extension could not tell that another one is not installed: **Accounting** without **Purchases** or **Invoicing** posted
 no document at all.
 
+**`ecommerce/store` 5.1.0: the courier's own price at checkout.** A delivery rate of the new type "The courier's price" is asked of Sameday,
+Cargus or FAN Courier for the buyer's cart and town, or locker. When the courier does not answer, the rate's own price stands. The site
+asks with `askDeliveryPrice` and gives the answer to `checkout`; the steps are in the extension's README. Not tried with a real account
+yet.
+
 **Fixed: one bad document no longer holds back the rest.** When the database itself refused something a background job of an extension
 stored, everything the job had done was undone, and the same document stopped it again at the next run: one supplier invoice with an
 impossible date kept every later one out. The job now lists that one and goes on.

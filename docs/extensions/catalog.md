@@ -110,7 +110,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `ecommerce/store` | eCommerce | 5.0.0 | preview | Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions |
+| `ecommerce/store` | eCommerce | 5.1.0 | preview | Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions |
 
 ## finance
 
