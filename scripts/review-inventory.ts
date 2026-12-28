@@ -154,6 +154,7 @@ const SECTIONS: Section[] = [
     match: [
       `${E}index.ts`,
       `${E}lib/client-ssr.ts`,
+      `${E}lib/precompressed.ts`,
       `${E}routes/index.ts`,
       `${E}lib/startup-guards.ts`,
       `${E}lib/operational-modes.ts`,

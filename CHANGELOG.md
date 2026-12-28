@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Studio and the App load faster on every install.** The engine sends their files compressed, from copies made when they are built: the first
+visit to Studio takes 597 KB instead of 2,847, and on a 10 Mbit/s line its sign-in page shows in 1.4 s instead of 2.9. Nothing to set, and a
+proxy in front needs no compression of its own for them. API answers are not compressed.
+
 **Fixed: a running native install takes a new site name.** Running the installer again with another `ZVELTIO_DOMAIN` said the name
 changes, then ended without changing anything. It now rewrites the Caddyfile and the addresses in `.env`, restarts the engine, and
 leaves the version and every other setting as they are.
