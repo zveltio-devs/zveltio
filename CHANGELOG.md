@@ -4,9 +4,23 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Advances have an invoice of their own** (`finance/invoicing` 4.1.0, `finance/accounting` 4.3.0, `compliance/ro/saft` 3.0.3): **Invoice an advance** on a proforma makes
+an invoice for a percentage or an amount of it, with its VAT, and **Convert to invoice** takes the advances off. They are posted to 419, and D406 reports them there with the
+tax code of their rate. Until now an advance went to 419 without VAT.
+
 **Accounting revalues other currencies at each month end** (`finance/accounting` 4.2.0, `compliance/ro/saft` 3.0.2): what customers and suppliers
 owe and what the bank and cash hold in another currency, at the rate of the month's last day, as income or expense of that month. The
 difference used to appear only when the invoice was paid.
+
+**Breaking, for extension authors: an extension's jobs live in `engine/jobs.ts`, and nowhere else.** `jobs` is gone from the type
+`ZveltioExtension`, where the engine never read it, and `zveltio extension pack` and `validate` refuse a manifest that declares jobs beside no
+`engine/jobs.ts`; only the enable did. The cookbook has a job that calls an external service, from the manifest to the approval, and the
+pages that showed jobs in `engine/index.ts` are right.
+
+**Fixed: `zveltio extension dev` says it reloaded only when the engine did.** On an engine without the reload endpoint it read the app's page as
+a success; it now stops and says why, and a signed extension with jobs no longer reloads without end. The engine answers 404, not a page, to
+a `POST`, `PUT`, `PATCH` or `DELETE` on a path that does not exist. A job whose host waits for an administrator says so, with the capability to
+approve, and `host.collections.read` with an empty id finds nothing instead of failing.
 
 **Changed: creating, editing or deleting a record makes fewer trips to the database.** The history entry and the search for webhooks and flows
 go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
@@ -30,6 +44,9 @@ A size or a colour has its own code, barcode, price and stock everywhere a produ
 could not be stocked, and once in the shop. Tick **Supplies the shop** on a warehouse, and the shop offers what is there, less what is ordered:
 the goods leave the warehouse when the order is sent and return when it is cancelled or refunded as fit to sell. A shop with variants made
 before is removed with its data and installed again.
+
+**Added: the Advisor lists the extension routes anyone can call.** An extension may serve a shop, a form or a webhook without a sign-in. Those
+routes stood only in its manifest; Advisor now shows each one, with its method and address, for information.
 
 **Accounting posts the cost of the goods sold** (`finance/accounting` 4.1.0, `operations/inventory` 5.1.0): 607 = 371, one entry a day from what
 left the stock at its average cost, less what customers returned. Tick it when you choose the day documents are posted from. Until now a

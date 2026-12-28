@@ -53,6 +53,8 @@
   "advisor.public_change.why": "Cualquiera en internet puede hacerlo sin iniciar sesión. Quite el permiso al rol público si no es intencionado.",
   "advisor.public_create": "Los visitantes pueden crear registros",
   "advisor.public_create.why": "Correcto para un formulario de contacto, y una puerta abierta a registros no deseados en cualquier otro caso.",
+  "advisor.public_extension_route": "Rutas de extensiones que cualquiera puede llamar",
+  "advisor.public_extension_route.why": "La extensión comprueba quién llama, o atiende a todos a propósito: una tienda, un formulario, un webhook. Quite las extensiones que no use.",
   "advisor.public_function": "Funciones que cualquiera puede llamar",
   "advisor.public_function.why": "Su código decide lo que recibe un visitante. Compruebe que cada una deba ser pública.",
   "advisor.public_read": "Los visitantes pueden leer registros",

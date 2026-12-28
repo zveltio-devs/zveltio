@@ -49,7 +49,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `billing` | Billing & Usage | 3.0.8 | preview | Usage metering and Stripe billing integration |
+| `billing` | Billing & Usage | 3.0.9 | preview | Usage metering and Stripe billing integration |
 
 ## business
 
@@ -79,7 +79,7 @@ accurate counts.
 | `compliance/ro/etransport` | e-Transport RO | 2.1.3 | preview | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
 | `compliance/ro/procurement` | Achiziții publice RO | 5.0.1 | preview | Romanian public procurement management — purchase orders, supplier evaluations, budget tracking |
 | `compliance/ro/handover` | Accountant hand-over RO | 1.0.1 | preview | The month for an outside accountant, as one file: registers of invoices, receipts and payments, files for SAGA C., and the e-Factura documents, with a list of what to check first |
-| `compliance/ro/saft` | SAF-T RO | 3.0.2 | preview | Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed |
+| `compliance/ro/saft` | SAF-T RO | 3.0.3 | preview | Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed |
 
 ## content
 
@@ -116,9 +116,9 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `finance/invoicing` | Invoicing | 4.0.1 | preview | Recurring invoices, payment tracking and overdue management |
+| `finance/invoicing` | Invoicing | 4.1.0 | preview | Recurring invoices, payment tracking and overdue management |
 | `finance/purchases` | Supplier invoices | 1.0.4 | preview | Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid |
-| `finance/accounting` | Accounting | 4.2.0 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes |
+| `finance/accounting` | Accounting | 4.3.0 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes |
 | `finance/banking` | Banking Sync | 2.7.0 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 3.0.1 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 3.2.1 | preview | Employee expense reports with receipt management, categorization and approval flow |
@@ -155,7 +155,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `integrations/api-connector` | API Connector | 2.3.6 | preview | No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks |
+| `integrations/api-connector` | API Connector | 2.3.7 | preview | No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks |
 | `integrations/migrators` | Data Migrators | 3.0.8 | preview | Import your data from HubSpot, Notion and Airtable into Zveltio collections, through the data API as the importing user |
 
 ## operations
@@ -178,7 +178,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `sms` | SMS / Push Notifications | 2.4.5 | preview | Send SMS through Twilio or Vonage, with templates and delivery reports |
+| `sms` | SMS / Push Notifications | 2.4.6 | preview | Send SMS through Twilio or Vonage, with templates and delivery reports |
 
 ## storage
 

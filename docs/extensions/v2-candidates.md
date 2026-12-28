@@ -527,3 +527,22 @@ same day. `testHost` gave the plain day, so their unit tests passed.
 **Shipped** (ADR 0104). A `date` field reads as it is written, `YYYY-MM-DD`, everywhere the engine answers a record: the data API, aggregates,
 history, events, webhooks, flows and `host.collections`. A `datetime` field stays an instant. Code that takes the first ten characters, or gives the
 value to `new Date()`, needs no change.
+
+## 22. `ZveltioExtension.jobs` can never run — narrowing, shipped
+
+**What happens.** Every extension is a worker, and a worker's jobs run in the
+job runner from `engine/jobs.js`, which `extension pack` builds from
+`engine/jobs.ts` (ADR 0022, ADR 0062). Jobs exported from `engine/index.ts` run
+nowhere: with no `engine/jobs.ts` the engine refuses the load, and with one it
+ignores them. Four pages of the documentation taught the wrong place, and
+`pack` and `validate` passed the extension the enable then refused.
+
+**What v1 does.** The type offers `jobs`, with a comment that says to use it.
+
+**What v2 should do.** Drop it from the type. The job itself (`ExtensionJob`,
+`JobHost`) stays as it is.
+
+**Shipped.** `ZveltioExtension` is `actions` and `routes`. `extension pack` and
+`extension validate` refuse a manifest that declares jobs beside no
+`engine/jobs.ts`, and say what to write. An extension already packed keeps
+running: the engine never read the member.

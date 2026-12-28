@@ -387,6 +387,16 @@ export function unregisterExtensionPublicRoutes(extName: string): void {
   registry.delete(extName);
 }
 
+/** Every route served without a session, as `POST /ext/<name>/<path>`: what the Advisor lists. A family names no method. */
+export function publicExtensionRoutes(): string[] {
+  const open: string[] = [];
+  for (const [name, entry] of registry) {
+    for (const r of entry.publicRoutes) open.push(`* /ext/${name}${r.pattern}`);
+    for (const r of entry.routes) if (r.public) open.push(`${r.method} /ext/${name}${r.pattern}`);
+  }
+  return open.sort();
+}
+
 /** Test seam: wipe the registry between test files. */
 export function _resetPublicRouteRegistryForTests(): void {
   registry.clear();

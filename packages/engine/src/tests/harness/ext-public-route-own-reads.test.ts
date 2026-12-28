@@ -94,6 +94,7 @@ export default {
       foreign: await tried(host.own.read('${F}', params.fid)),
       engine: await tried(host.own.list('user', {})),
       missing: await tried(host.own.read('${S}', '00000000-0000-4000-8000-000000000000')),
+      blank: await tried(host.own.read('${S}', '')),
       asCaller: await tried(host.collections.read('${S}', params.id)),
       unnamed: await tried(host.enqueue('internal', { label: 'unnamed' })),
     })),
@@ -402,11 +403,13 @@ d('a public declared route reads its own collections as the extension (ADR 0062)
     expect(left.map((x) => x.label)).toEqual(['settings']);
     expect(p.missing!.status).toBe(200);
     expect(p.missing!.v).toBeNull();
+    // An empty id names no record: not the list, not a 500.
+    expect(p.blank).toMatchObject({ status: 200, v: null });
     // Every read and every refused collection is audited, under the declared
     // pattern, never the URL the caller sent (its ids, a token, stay out).
     const audited = await until(
       reads,
-      (rows) => rows.filter((a) => a.metadata.route === '/probe/:id/:fid').length >= 5,
+      (rows) => rows.filter((a) => a.metadata.route === '/probe/:id/:fid').length >= 6,
     );
     const probe = audited
       .filter((a) => a.metadata.route === '/probe/:id/:fid')
@@ -417,6 +420,7 @@ d('a public declared route reads its own collections as the extension (ADR 0062)
         [T, 'success', []],
         [F, 'refused', []],
         ['user', 'refused', []],
+        [S, 'not_found', []],
         [S, 'not_found', []],
       ].sort(),
     );
