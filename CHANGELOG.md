@@ -4,6 +4,9 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**What a till sells is posted by itself** (`finance/accounting` 4.7.0, `compliance/ro/saft` 3.4.0): when a session of Point of Sale is closed, its money, its income
+and its VAT by rate are one entry, and D300 and D406 hold it. It is off until it is chosen in **Post documents from a day on**.
+
 **VAT booked by hand is in the returns** (`finance/accounting` 4.6.0, `compliance/ro/saft` 3.3.0): the line of 4426 or 4427 says whether it is for something sold, bought or
 imported, and D300 and D406 hold it. This covers customs declarations, the till and expenses until they post by themselves.
 
