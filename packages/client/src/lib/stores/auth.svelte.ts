@@ -2,7 +2,7 @@ import { i18n } from '#lib/i18n.svelte.js';
 import { authClient, useSession } from '#lib/auth-client.js';
 import { fromStore } from 'svelte/store';
 import { goto } from '$app/navigation';
-import { forgetWorkspace } from '#lib/offline.js';
+import { forgetWorkspace, openWorkspace } from '#lib/offline.js';
 import { sync } from '#lib/zveltio.js';
 import { afterSignIn } from '#lib/guards.js';
 import { ownWorkspace } from '#lib/workspace-owner.js';
@@ -11,7 +11,7 @@ import { ownWorkspace } from '#lib/workspace-owner.js';
 async function enter(data: unknown): Promise<void> {
   const id = (data as { user?: { id?: string } } | null)?.user?.id;
   if (id) await ownWorkspace(id);
-  await goto(afterSignIn(new URL(window.location.href)));
+  openWorkspace(afterSignIn(new URL(window.location.href)));
 }
 
 /**

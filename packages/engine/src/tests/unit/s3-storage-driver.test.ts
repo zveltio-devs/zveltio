@@ -124,6 +124,29 @@ describe('S3Driver (offline surface)', () => {
     await get('/files/public/%252e%252e/uploads/a.html');
     expect(path).toEndWith('/public/%252e%252e/uploads/a.html');
 
+    // No object's name; and a range that says nothing is ignored, as for a file on disk.
+    path = '';
+    expect((await get('/files/public/')).status).toBe(404);
+    expect(path).toBe('');
+
+    // A store in trouble is asked once, and the answer is a 502 also when it is down.
+    let asks = 0;
+    globalThis.fetch = (async (req: Request) => {
+      asks++;
+      expect(req.headers.get('range')).toBeNull();
+      if (asks > 1) throw new TypeError('connection refused');
+      return new Response('', { status: 503 });
+    }) as typeof fetch;
+    expect((await get('/files/public/a.png', { range: 'bytes=5-2' })).status).toBe(502);
+    expect(asks).toBe(1);
+    expect((await get('/files/public/a.png')).status).toBe(502);
+
+    // A name of a private network is not one a browser is sent to.
+    process.env.S3_ENDPOINT = 'http://seaweedfs.storage.svc.cluster.local:8333';
+    expect(d.servedByEngine()).toBe(true);
+    process.env.S3_ENDPOINT = 'http://host.docker.internal:8333';
+    expect(d.servedByEngine()).toBe(true);
+
     // A store with an address of its own hands out its own links.
     process.env.S3_ENDPOINT = 'https://s3.example.com';
     expect((await get(`${url.pathname}${url.search}`)).status).toBe(404);

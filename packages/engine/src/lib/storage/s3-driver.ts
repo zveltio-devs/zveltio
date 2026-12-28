@@ -25,13 +25,14 @@ export class S3Driver implements StorageDriver {
 
   // Built per-call from the resolved config (cheap) so a settings change is
   // picked up without recreating the driver.
-  private client(): AwsClient {
+  private client(retries?: number): AwsClient {
     const { accessKey, secretKey, region } = storageConfig().s3;
     return new AwsClient({
       accessKeyId: accessKey,
       secretAccessKey: secretKey,
       region: region || 'us-east-1',
       service: 's3',
+      retries,
     });
   }
 
@@ -156,7 +157,8 @@ export class S3Driver implements StorageDriver {
    * `public/%2e%2e/uploads/x` names a private object once a URL is made of it.
    */
   async open(key: string, range?: string): Promise<Response> {
-    return this.client().fetch(this.url(key.split('/').map(encodeURIComponent).join('/')), {
+    // Asked once: a person waits for the answer, and a store in trouble needs no eleven requests for it.
+    return this.client(0).fetch(this.url(key.split('/').map(encodeURIComponent).join('/')), {
       headers: range ? { Range: range } : {},
     });
   }
