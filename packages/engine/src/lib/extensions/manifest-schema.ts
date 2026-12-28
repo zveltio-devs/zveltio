@@ -968,6 +968,11 @@ export function isSupportedLocaleName(locale: string): boolean {
  * particular extension says. The host merges, because the host owns
  * `common.*` and decides precedence.
  *
+ * Only the keys under a prefix it declared (`i18nPrefixes`), and none of the
+ * host's shared words: a front end puts all catalogues in one table, before its
+ * own words, so a key of another owner changed that text on every extension's
+ * screen. The gate that refuses such a key reads only first-party extensions.
+ *
  * Returns undefined when the extension ships no catalogue for that locale —
  * which is normal (an extension may translate only some of the nine) and must
  * not be reported as an error.
@@ -975,6 +980,7 @@ export function isSupportedLocaleName(locale: string): boolean {
 export async function loadExtensionMessages(
   extDir: string,
   locale: string,
+  prefixes: readonly string[] = [],
 ): Promise<Record<string, string> | undefined> {
   if (!isSupportedLocaleName(locale)) return undefined;
   const path = join(extDir, 'studio', 'messages', `${locale}.json`);
@@ -984,6 +990,9 @@ export async function loadExtensionMessages(
     for (const [k, v] of Object.entries(parsed)) {
       // `$schema` is an editor affordance in the source file, not a message.
       if (k === '$schema') continue;
+      if (/^(common|ext)\./.test(k)) continue;
+      // An extension packed before prefixes were asked for declares none.
+      if (prefixes.length > 0 && !prefixes.some((p) => k === p || k.startsWith(`${p}.`))) continue;
       if (typeof v === 'string') out[k] = v;
     }
     return out;

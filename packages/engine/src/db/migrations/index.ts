@@ -1,4 +1,5 @@
 import { sqlState } from '../bun-sql-quirks.js';
+import { retryDeadlock } from '../deadlock.js';
 import type { Database } from '../index.js';
 import { sql } from 'kysely';
 import { join } from 'path';
@@ -327,8 +328,6 @@ export function migrationTimeoutPreamble(): string[] {
   ];
 }
 
-const DEADLOCK_ATTEMPTS = 3;
-
 /**
  * One transactional migration step, an UP or a DOWN: opened with the timeout
  * preamble, and run again when Postgres picks it as the victim of a deadlock.
@@ -339,31 +338,18 @@ const DEADLOCK_ATTEMPTS = 3;
  * `zv_audit_log`) and then asks for ACCESS EXCLUSIVE (its CREATE POLICY) waits
  * on autovacuum while autovacuum waits on it. Postgres aborts one of the two,
  * and it was the migration: CI failed with 40P01 at 128 statement 4/9 after the
- * 087 rollback test rolled the chain back. A deadlock leaves nothing applied
- * and the other side finishes once we let go, so the retry is safe and is what
- * Postgres asks of every deadlock victim. A lock timeout (55P03) is not
- * retried: that is a long holder, and waiting longer is what it must not do.
+ * 087 rollback test rolled the chain back.
  */
 export async function migrationTransaction<T>(
   db: Database,
   fn: (trx: Database) => Promise<T>,
 ): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await db.transaction().execute(async (trx) => {
-        for (const stmt of migrationTimeoutPreamble()) await sql.raw(stmt).execute(trx);
-        return fn(trx);
-      });
-    } catch (err) {
-      // `runStatements` wraps the driver's error and keeps it as the cause.
-      const deadlock = sqlState(err) === '40P01' || sqlState((err as Error)?.cause) === '40P01';
-      if (!deadlock || attempt === DEADLOCK_ATTEMPTS) throw err;
-      console.warn(
-        `[migrations] deadlock victim, nothing applied; running it again ` +
-          `(attempt ${attempt + 1} of ${DEADLOCK_ATTEMPTS})`,
-      );
-    }
-  }
+  return retryDeadlock('migrations', () =>
+    db.transaction().execute(async (trx) => {
+      for (const stmt of migrationTimeoutPreamble()) await sql.raw(stmt).execute(trx);
+      return fn(trx);
+    }),
+  );
 }
 
 /**
