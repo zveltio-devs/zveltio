@@ -401,6 +401,6 @@ Three pieces, all in the template:
 
 What happens on a move (a mail, an ERP call) is a webhook on `update` of that
 collection whose receiver acts when `status` changed, or an extension action.
-Sync and `ctx.db` updates read no stored row, so a write through them that sets
+Sync reads no stored row, so a write through them that sets
 a field with a `transition` rule is refused: move the status through the data
 API.

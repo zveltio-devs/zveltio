@@ -19,7 +19,6 @@ import { startCommand } from './commands/start.js';
 import { deployCommand } from './commands/deploy.js';
 import { migrateCommand } from './commands/migrate.js';
 import { extensionCommand } from './commands/extension.js';
-import { extensionTypesCommand } from './commands/extension-types.js';
 import { extensionValidateCommand } from './commands/extension-validate.js';
 import { extensionPublishCommand } from './commands/extension-publish.js';
 import { extensionDevCommand } from './commands/extension-dev.js';
@@ -628,18 +627,9 @@ ext
   });
 
 ext
-  .command('types')
-  .description(
-    "Generate a .d.ts from the extension's SQL migrations (S4-01). Writes <extension>/.zveltio/db.d.ts.",
-  )
-  .option('--dir <dir>', 'Extension root directory (defaults to cwd)')
-  .option('--output <path>', 'Output file path (default: <dir>/.zveltio/db.d.ts)')
-  .action((opts) => extensionTypesCommand(opts));
-
-ext
   .command('validate')
   .description(
-    'Pre-publish checks: manifest schema, peerDeps allow-list, migrations parse, destructive DDL has DOWN, bundle quota (S4-04)',
+    'Pre-publish checks: manifest schema, peerDeps allow-list, collections and views, bundle quota (S4-04)',
   )
   .option('--dir <dir>', 'Extension root directory (defaults to cwd)')
   .option('--first-party', 'Ignored; kept so existing scripts keep working')

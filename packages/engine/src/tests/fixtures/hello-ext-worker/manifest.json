@@ -19,7 +19,7 @@
     "isolation": "worker"
   },
   "integrity": {
-    "engineSha256": "ef35de3db04b6d89f70cf5edb91e261c09bbcb847a4e59b83ef755bcf0e208f7"
+    "engineSha256": "f3de39f6f287f2a248b594ad04174bcc1e743373fa2c7d456ba8f7bbd6e48d05"
   },
   "routes": [
     {
