@@ -4,13 +4,23 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: "Sign in with passkey" in Studio.** The button always ended in "Failed to start passkey sign-in: HTTP 404". Confirming a change
+with a passkey, and adding one, worked.
+
 **Fixed: a running native install takes a new site name.** Running the installer again with another `ZVELTIO_DOMAIN` said the name
 changes, then ended without changing anything. It now rewrites the Caddyfile and the addresses in `.env`, restarts the engine, and
 leaves the version and every other setting as they are.
 
+**Fixed: the App opens without a connection after the first sign-in.** It kept nothing until a page of it was loaded a second time, so
+a phone that signed in and then lost its connection was shown the sign-in page.
+
 **Fixed: files open when they are kept in the object store that comes with Zveltio** (`STORAGE_DRIVER=s3` with SeaweedFS, native or Docker). Their
 links led to `http://127.0.0.1:8333` or `http://storage:8333`, which no browser reaches. The engine now serves them itself, under the same
-time-limited signature as files on disk. A bucket with an address of its own is used as before.
+time-limited signature as files on disk. A bucket with an address of its own is used as before. A store that is down is asked once and
+answered with a 502, and one named inside a cluster (`*.svc.cluster.local`) is served by the engine too.
+
+**Studio and the App load faster on a native install.** Caddy now compresses their files: the first visit to Studio takes 691 KB instead
+of 2,479. An existing installation gets it with two lines in its Caddyfile (`docs/platform/installation.md`).
 
 **Fixed: `ecommerce/store` 4.3.0 reads a returned parcel as returned.** One that came back, or was not delivered, could be taken for
 delivered, and its cash-on-delivery order for paid. The order is now paid only on Sameday's own flag or FAN Courier's own code; for
@@ -25,6 +35,10 @@ and the engine does not serve it; its log says why. An extension of your own tha
 **`forms` 4.0.0: a form's fields are records**, added as lines under the form, and a response is answered on its own page. The fields of the
 forms you have are not carried over. **`content/pages` 2.18.0**: the lists of sites and pages are searched and paged, and a page is taken off
 the site by an action, `unpublish`.
+
+**Fixed: Studio shows the texts of an extension newer than the engine.** An extension published after the engine's release had tabs and
+buttons named by their keys (`ecommerce.store.tab.payments`). Studio now takes an extension's texts from the installed extension, as the
+App does.
 
 ## [3.0.0-beta.154] - 2026-12-27
 
