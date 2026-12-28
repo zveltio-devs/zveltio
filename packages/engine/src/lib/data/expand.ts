@@ -18,7 +18,7 @@ import { checkAccess } from './auth.js';
 import { DDLManager } from './ddl-manager.js';
 import type { AnyLink } from './m2a.js';
 import { attachLinks, m2mFields } from './m2m-read.js';
-import { type ReadScope, readScope } from './read-scope.js';
+import { readableRows, readScope, type ReadScope } from './read-scope.js';
 import { normalizeFields, serializeRecord } from './shape.js';
 import type { CollectionDef, DynamicRow, ExpandTarget, RequestUser } from './types.js';
 import { selectReadable } from './write-pipeline.js';
@@ -412,38 +412,22 @@ async function readTargets(
   ids: string[],
   { role, user, authType }: Reader,
 ): Promise<{ byId: Map<string, DynamicRow>; def: CollectionDef; columns: ColumnAccess } | null> {
-  // Read on the TARGET collection, the same check the caller would face if
-  // they asked for it directly. Silently skipping (rather than failing the
-  // whole request) keeps `?expand=` usable across a mixed set of relations:
-  // the caller gets what they may see and no hint of what they may not.
-  // `checkAccess`, not `checkPermission`: a key's read is its scopes AND its
-  // issuer's (`apikey:<uuid>` is no Casbin subject), so asking Casbin refused
-  // every key's expansion, scoped or not.
-  if (user && !(await checkAccess(db, user, exp.targetCollection, 'read').catch(() => false))) {
-    return null;
-  }
-
-  // The target's read gate: row policies, extension alters, entity access and
-  // column permissions, as a direct read of the target applies them. Expand
-  // once applied row policies and columns only, so a row an extension's alter
-  // or ownership rule hides came back nested in its referrer. Not caught: a
-  // failed lookup read as "nothing to filter" expanded every hidden row.
   let rows: DynamicRow[];
   let columns: ColumnAccess;
-  // Through the target's masking view (L37 layer 3); a sealed target without
-  // one (layer 2) refuses `SELECT *`.
-  const source = await readSource(db, exp.targetTable);
-  const readable = source.view ? null : await readableColumns(db, exp.targetTable);
   if (user) {
-    const scope = await readScope(db, exp.targetCollection, user, authType);
-    const from = (db as unknown as RuntimeDb).selectFrom(source.from);
-    const base = (readable ? from.select(readable) : from.selectAll())
-      .where('id', 'in', ids)
-      .modifyEnd(source.version);
-    rows = await scope.keep(await scope.query(base).execute());
-    columns = scope.columns;
+    // The target's own read gate: collection, row policies, extension alters,
+    // entity access and columns, as a direct read of the target applies them.
+    // No read on it skips the relation rather than failing the request: the
+    // caller gets what they may see and no hint of what they may not.
+    const read = await readableRows(db, exp.targetCollection, ids, user, authType);
+    if (!read) return null;
+    ({ rows, columns } = read);
   } else {
     // An internal caller with no request identity: columns by role only.
+    // Through the target's masking view (L37 layer 3); a sealed target without
+    // one (layer 2) refuses `SELECT *`.
+    const source = await readSource(db, exp.targetTable);
+    const readable = source.view ? null : await readableColumns(db, exp.targetTable);
     rows = (
       await sql<DynamicRow>`
           SELECT ${readable ? sql.join(readable.map((c) => sql.id(c))) : sql`*`} FROM ${sql.table(source.view ?? exp.targetTable)}

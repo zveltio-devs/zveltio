@@ -82,6 +82,7 @@ import {
   writtenByRefusal,
 } from '../written-by.js';
 import { dropReachedLists } from '../query-cache.js';
+import { linkTargets, missingTargetBody, ownIds, withoutHeld } from '../link-targets.js';
 import { claimRefusal, claimRefusalBody, releaseRowFiles } from '../owned-files.js';
 import type { RequestUser } from '../types.js';
 import type { DynamicRecord } from '../../../db/dynamic-types.js';
@@ -615,6 +616,10 @@ export async function createRecord(
     unit ? { tenant_id: unit } : null,
   );
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
+  const asked = { user, authType: w.authType, canRead };
+  const judge = linkTargets(effectiveDb, collectionDef, asked, [finalInsert]);
+  const { refused } = await judge(finalInsert);
+  if (refused.length > 0) return c.json(missingTargetBody(refused), 422);
 
   const result = await handlePgErrors(c, async () => {
     const { row, links } = splitLinks(collectionDef, finalInsert);
@@ -790,6 +795,10 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
     beforeRow,
   );
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
+  const asked = { user, authType: c.get('authType'), canRead };
+  const judge = linkTargets(effectiveDb, collectionDef, asked, [finalPatch]);
+  const { refused, held } = await judge(finalPatch, beforeRow, ownIds([beforeRow.id]));
+  if (refused.length > 0) return c.json(missingTargetBody(refused), 422);
 
   const result = await handlePgErrors(c, async () => {
     // ADR 0075 d9: a row of another unit the request writes this collection in
@@ -799,16 +808,17 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
     const rowUnit = beforeRow.tenant_id;
     // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
     const { row, links } = splitLinks(collectionDef, finalPatch);
-    const touch = Object.keys(links).length > 0;
+    const touch = Object.keys(links).length > 0 || held.length > 0;
     // Nothing to write: the row as it is, with no revision and no event.
     if (!touch && changesNoColumn(row)) {
       if (!canRead) return c.json({ success: true, id });
       return c.json(await serializeRecord(beforeRow, collectionDef, colAccessPut));
     }
+    const set = withoutHeld(row, held);
     const record = await tracedQuery(`${tableName}.update`, () =>
       inWriteUnit(effectiveDb, here, rowUnit, collection, () =>
         engineRead(canRead, effectiveDb, collection, () =>
-          dynamicUpdate(effectiveDb, tableName, id, row, { updated_by: author }, touch),
+          dynamicUpdate(effectiveDb, tableName, id, set, { updated_by: author }, touch),
         ),
       ),
     );
@@ -1052,21 +1062,26 @@ export async function patchRecord(
     beforeRow,
   );
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
+  const asked = { user, authType: w.authType, canRead };
+  const judge = linkTargets(effectiveDb, collectionDef, asked, [finalPatch]);
+  const { refused, held } = await judge(finalPatch, beforeRow, ownIds([beforeRow.id]));
+  if (refused.length > 0) return c.json(missingTargetBody(refused), 422);
 
   const result = await handlePgErrors(c, async () => {
     // ADR 0075 d9: as in replaceRecord.
     const rowUnit = beforeRow.tenant_id;
     // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
     const { row, links } = splitLinks(collectionDef, finalPatch);
-    const touch = Object.keys(links).length > 0;
+    const touch = Object.keys(links).length > 0 || held.length > 0;
     // Nothing to write: the row as it is, with no revision and no event.
     if (!touch && changesNoColumn(row)) {
       if (!canRead) return c.json({ success: true, id });
       return c.json(await serializeRecord(beforeRow, collectionDef, colAccessPatch));
     }
+    const set = withoutHeld(row, held);
     const record = await inWriteUnit(effectiveDb, w.tenantId, rowUnit, collection, () =>
       engineRead(canRead, effectiveDb, collection, () =>
-        dynamicUpdate(effectiveDb, tableName, id, row, { updated_by: author }, touch),
+        dynamicUpdate(effectiveDb, tableName, id, set, { updated_by: author }, touch),
       ),
     );
     if (!record) return c.json({ error: 'Record not found' }, 404);
