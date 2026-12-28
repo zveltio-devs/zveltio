@@ -31,6 +31,15 @@ in the new one. Constant defaults, now, today and random keys are carried; a Pos
 values; every other default and CHECK is in the report by name. A row's own `created_at` and `updated_at`, lost until now, are kept as
 `source_created_at` and `source_updated_at`.
 
+**Fixed: changing a row or column rule while an index is built on the collection could answer 500** ("deadlock detected"). The change is made
+again by itself. Any other request PostgreSQL ends for the same reason answers `409 write_conflict` and can be sent again.
+
+**Fixed: an extension could change another's words, or Studio's `common.*`, on every extension screen.** The engine now sends only the texts
+under the `i18nPrefixes` an extension declares.
+
+**Fixed: `install.sh` with a new site name kept an old `PASSKEY_RP_ID`** from `.env`, and no passkey could be made on the new name. With a
+Caddyfile of your own it no longer says that Zveltio answers there before the site is in it.
+
 **`zveltio local` runs your own extensions.** It packs, signs, copies in and enables each directory of `./extensions`, and a second run brings what
 changed, code and collections, with the records kept. Until now an extension of your own had to be copied into the Docker volume by hand.
 
