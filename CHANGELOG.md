@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Accounting splits supplier invoices** (`finance/accounting` 4.4.0, `compliance/ro/saft` 3.1.0): each line, or part of a line, has an account of its own and says how much
+of its VAT is taken back: all, half (cars) or none, and a supplier's next invoices can follow. D300 row 31 and the D406 tax codes follow from it. An invoice that is mostly
+for assets is owed on 404.
+
 **Advances have an invoice of their own** (`finance/invoicing` 4.1.0, `finance/accounting` 4.3.0, `compliance/ro/saft` 3.0.3): **Invoice an advance** on a proforma makes
 an invoice for a percentage or an amount of it, with its VAT, and **Convert to invoice** takes the advances off. They are posted to 419, and D406 reports them there with the
 tax code of their rate. Until now an advance went to 419 without VAT.
