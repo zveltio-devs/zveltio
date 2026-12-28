@@ -73,7 +73,12 @@ import {
   publicRouteRequest,
 } from '../../middleware/extension-auth-gate.js';
 import { compileInput, type DataIo, hostCollections, hostPdf, secretReveal } from './actions.js';
-import { EGRESS_LIMITS, parseRequest, performEgress } from '../edge-functions/egress.js';
+import {
+  EGRESS_LIMITS,
+  egressAllows,
+  parseRequest,
+  performEgress,
+} from '../edge-functions/egress.js';
 import { EGRESS_PREFIX, readGranted, slotBindings } from './consent.js';
 import { type FileGrant, jobFiles } from './file-grants.js';
 import { MAIL_LIMITS, sendJobMail } from './job-mail.js';
@@ -964,7 +969,9 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
             // (uninstalled) or no consent recorded: no egress — it is never
             // grandfathered.
             const { allowed, privateList } = jobEgress(runner, await readGranted(getDb(), extName));
-            return jobFetch(allowed, privateList, args[0], ended.signal);
+            return jobFetch(allowed, privateList, args[0], ended.signal, (host, url) =>
+              egressRefusal(extName, job, runner, host, url),
+            );
           });
         }
         if (name.startsWith('tcp.')) return tcp(name, args);
@@ -1107,12 +1114,6 @@ function limiter(max: number, inFlight: number, what: string) {
 }
 
 /**
- * The job's `fetch`: the edge-function egress bridge's request, held to the
- * job's CONSENTED authorities on every redirect hop, the SSRF guard, and an
- * address pinned even behind a configured proxy. Answers the bridge's answer
- * without its id; a refusal is the job's error.
- */
-/**
  * What a run of the job may reach under `granted`: each declared authority
  * consented as `egress:<authority>`, and each authority bound to a declared
  * slot (ADR 0026). `privateList` holds the bound ones marked private.
@@ -1134,11 +1135,43 @@ export function jobEgress(
   };
 }
 
+/**
+ * Why a job may not reach `url`: its manifest names the host and an
+ * administrator has not approved it, or nothing names it. The first is the
+ * operator's to act on, the second the author's.
+ */
+export function egressRefusal(
+  extName: string,
+  job: string,
+  runner: { egress: readonly string[]; egressSlots: readonly string[] },
+  host: string,
+  url: URL,
+): string {
+  const waiting = runner.egress.find((a) => egressAllows([a], url));
+  if (waiting) {
+    return (
+      `[egress] ${host} waits for approval: "${extName}" declares it, and an administrator ` +
+      `has not approved the capability ${EGRESS_PREFIX}${waiting}`
+    );
+  }
+  const slots = runner.egressSlots.length
+    ? ` and is bound to none of its slots (${runner.egressSlots.join(', ')})`
+    : '';
+  return `[egress] ${host} is not in the "egress" of job "${job}"${slots}`;
+}
+
+/**
+ * The job's `fetch`: the edge-function egress bridge's request, held to the
+ * job's CONSENTED authorities on every redirect hop, the SSRF guard, and an
+ * address pinned even behind a configured proxy. Answers the bridge's answer
+ * without its id; a refusal is the job's error.
+ */
 async function jobFetch(
   allowed: readonly string[],
   privateList: readonly string[],
   arg: unknown,
   signal: AbortSignal,
+  refusal: (host: string, url: URL) => string,
 ): Promise<unknown> {
   const req = parseRequest(JSON.stringify({ ...(arg as object), id: 0 }));
   if (!req) throw new Error('fetch: malformed request');
@@ -1148,6 +1181,7 @@ async function jobFetch(
     AbortSignal.any([signal, AbortSignal.timeout(FETCH_TIMEOUT_S * 1000)]),
     true,
     privateList,
+    refusal,
   );
   if (!a.ok) throw new Error(a.error);
   const { id: _, ...answer } = a;

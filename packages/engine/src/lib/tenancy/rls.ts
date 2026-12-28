@@ -12,6 +12,7 @@
 
 import { type RawBuilder, sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { retryDeadlock } from '../../db/deadlock.js';
 import { getCache, readCache } from '../runtime/index.js';
 import { decodeSigned, encodeSigned } from './signed-cache.js';
 import { noteReconcile, startReconcile } from './reconcile-failures.js';
@@ -815,13 +816,17 @@ async function writeRowRules<T>(
   write: (trx: Database) => Promise<{ result: T; collections: string[] }>,
 ): Promise<T> {
   const { applyRowRulePolicies, lockRowRules } = await import('./row-rule-policy.js');
-  const out = await _db.transaction().execute(async (trx) => {
-    // Against a create or adoption in flight: neither would see the other.
-    await lockRowRules(trx, 'write');
-    const done = await write(trx);
-    await applyRowRulePolicies(trx, done.collections);
-    return done;
-  });
+  // An index build on the table (`queueRuleIndexes`, after the rule before this
+  // one) waits for this transaction while this one waits for its lock.
+  const out = await retryDeadlock('row-rules', () =>
+    _db.transaction().execute(async (trx) => {
+      // Against a create or adoption in flight: neither would see the other.
+      await lockRowRules(trx, 'write');
+      const done = await write(trx);
+      await applyRowRulePolicies(trx, done.collections);
+      return done;
+    }),
+  );
   for (const c of new Set(out.collections)) await invalidateRlsCache(c, { policyRebuilt: true });
   return out.result;
 }

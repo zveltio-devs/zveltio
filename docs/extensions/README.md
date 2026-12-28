@@ -50,7 +50,7 @@ work", and a finding reported against source that never executes.
 ├── manifest.json        identity, capabilities, collections, actions, jobs, routes, pages, integrity
 ├── schema/collections/  one file per declared collection — the engine creates and owns it
 ├── engine/
-│   ├── index.ts         entry point — the ZveltioExtension object (actions, jobs, routes)
+│   ├── index.ts         entry point — the ZveltioExtension object (actions, routes)
 │   └── index.js         the BUILT BUNDLE — this is what runs
 └── studio/
     ├── schemas/*.json   pages: zveltio.view/2 documents

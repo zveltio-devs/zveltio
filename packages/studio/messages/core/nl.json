@@ -53,6 +53,8 @@
   "advisor.public_change.why": "Iedereen op internet kan dit zonder in te loggen. Neem het recht van de openbare rol af als dit niet de bedoeling is.",
   "advisor.public_create": "Bezoekers kunnen records aanmaken",
   "advisor.public_create.why": "Goed voor een contactformulier, en elders een open deur voor ongewenste records.",
+  "advisor.public_extension_route": "Routes van extensies die iedereen kan aanroepen",
+  "advisor.public_extension_route.why": "De extensie controleert zelf wie aanroept, of bedient bewust iedereen: een winkel, een formulier, een webhook. Verwijder extensies die u niet gebruikt.",
   "advisor.public_function": "Functies die iedereen kan aanroepen",
   "advisor.public_function.why": "Hun code bepaalt wat een bezoeker krijgt. Controleer of elke functie openbaar moet zijn.",
   "advisor.public_read": "Bezoekers kunnen records lezen",

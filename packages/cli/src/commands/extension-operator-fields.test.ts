@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { OPERATOR_FIELD_PREFIX } from '@zveltio/sdk/extension';
-import { checkOperatorFieldNames } from './extension-validate.js';
+import { checkCollectionFiles, checkOperatorFieldNames } from './extension-validate.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'zv-opfield-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -30,5 +30,35 @@ describe('checkOperatorFieldNames', () => {
   it('passes the extension its own names', () => {
     ship('plain', { name: 'plain', fields: [{ name: 'my', type: 'text' }] });
     expect(checkOperatorFieldNames(dir, { collections: ['plain'] })).toEqual([]);
+  });
+});
+
+describe('checkCollectionFiles', () => {
+  it('refuses a rule the engine does not know, and accepts what only an extension may say', () => {
+    const field = { name: 'code', type: 'text' };
+    ship('rules', {
+      name: 'rules',
+      writtenBy: 'actions',
+      defaultGrants: false,
+      fields: [field],
+      validation: [{ field: 'code', rule: 'regex', config: { pattern: '^a' } }],
+    });
+    ship('fine', {
+      name: 'fine',
+      writtenBy: 'actions',
+      fields: [{ ...field, writtenBy: 'actions' }],
+    });
+    ship('typo', {
+      name: 'typo',
+      fields: [{ ...field, requierd: true }],
+      validation: [{ field: 'code', rule: 'custom', config: { expression: 'value != ""' } }],
+    });
+    const typo = checkCollectionFiles(dir, { collections: ['typo'] });
+    expect(typo.map((e) => [e.severity, e.message])).toEqual([
+      ['warning', 'typo.code: the engine does not read requierd'],
+    ]);
+    const out = checkCollectionFiles(dir, { collections: ['rules', 'fine', 'absent'] });
+    expect(out.map((e) => e.file)).toEqual(['schema/collections/rules.json']);
+    expect(out[0]?.message).toContain('There is no rule "regex"');
   });
 });

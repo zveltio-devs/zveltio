@@ -80,6 +80,7 @@ const localOptions = (c: Command) =>
     .option('--release <version>', "Zveltio release to run (default: the CLI's own)")
     .option('--image <image>', 'Engine image to run instead of a release')
     .option('--schema <dir>', 'Schema files to apply (zveltio schema pull)', './schema')
+    .option('--extensions <dir>', 'Your own extensions to run', './extensions')
     .option(
       '--functions <dir>',
       'Edge functions to deploy, with the values of <dir>/.env',
@@ -90,7 +91,9 @@ const localOptions = (c: Command) =>
 localOptions(
   local
     .command('start', { isDefault: true })
-    .description('Start it, or bring it to what ./schema, ./functions and ./seed say now'),
+    .description(
+      'Start it, or bring it to what ./schema, ./extensions, ./functions and ./seed say now',
+    ),
 ).action(localStartCommand);
 local.command('stop').description('Stop it; its data stays').action(localStopCommand);
 localOptions(local.command('reset').description('Delete its data and start over'))
@@ -410,7 +413,10 @@ program
     '--approve-forward-credentials',
     "Approve the caller-credential forwarding the extension's manifest declares",
   )
-  .option('--totp <code>', 'Authenticator code for the first confirmation (asked for otherwise)')
+  .option(
+    '--totp <code>',
+    'Authenticator codes, one for each confirmation: 123456,654321 (asked for otherwise)',
+  )
   .action((name, opts) => installCommand(name, opts));
 
 // ── zveltio extensions ────────────────────────────────────────────────────────
@@ -434,7 +440,10 @@ extensions
     '--approve-forward-credentials',
     "Approve the caller-credential forwarding the extension's manifest declares",
   )
-  .option('--totp <code>', 'Authenticator code for the first confirmation (asked for otherwise)')
+  .option(
+    '--totp <code>',
+    'Authenticator codes, one for each confirmation: 123456,654321 (asked for otherwise)',
+  )
   .action((name, opts) => installCommand(name, opts));
 
 for (const [verb, description] of [
@@ -446,7 +455,10 @@ for (const [verb, description] of [
     .command(`${verb} <name>`)
     .description(description)
     .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
-    .option('--totp <code>', 'Authenticator code for the first confirmation (asked for otherwise)')
+    .option(
+      '--totp <code>',
+      'Authenticator codes, one for each confirmation: 123456,654321 (asked for otherwise)',
+    )
     .action((name: string, opts: { url?: string; totp?: string }) =>
       extensionMutationCommand(verb, name, opts),
     );
@@ -483,7 +495,10 @@ tenant
     "The administrator's write reach on data: self or subtree (with --read-scope subtree or org)",
   )
   .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
-  .option('--totp <code>', 'Authenticator code for the first confirmation (asked for otherwise)')
+  .option(
+    '--totp <code>',
+    'Authenticator codes, one for each confirmation: 123456,654321 (asked for otherwise)',
+  )
   .action((opts) => tenantCreateCommand(opts));
 
 // ── zveltio login / logout ────────────────────────────────────────────────────

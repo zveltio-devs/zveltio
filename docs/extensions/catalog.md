@@ -49,7 +49,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `billing` | Billing & Usage | 3.0.8 | preview | Usage metering and Stripe billing integration |
+| `billing` | Billing & Usage | 3.0.9 | preview | Usage metering and Stripe billing integration |
 
 ## business
 
@@ -155,7 +155,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `integrations/api-connector` | API Connector | 2.3.6 | preview | No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks |
+| `integrations/api-connector` | API Connector | 2.3.7 | preview | No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks |
 | `integrations/migrators` | Data Migrators | 3.0.8 | preview | Import your data from HubSpot, Notion and Airtable into Zveltio collections, through the data API as the importing user |
 
 ## operations
@@ -178,7 +178,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `sms` | SMS / Push Notifications | 2.4.5 | preview | Send SMS through Twilio or Vonage, with templates and delivery reports |
+| `sms` | SMS / Push Notifications | 2.4.6 | preview | Send SMS through Twilio or Vonage, with templates and delivery reports |
 
 ## storage
 

@@ -1,3 +1,4 @@
+import { retryDeadlock } from '../../db/deadlock.js';
 import type { Database } from '../../db/index.js';
 import { getCache, readCache } from '../runtime/index.js';
 import { checkPermission, principalRole, revalidateSocketsEverywhere } from './permissions.js';
@@ -184,14 +185,17 @@ export async function writeColumnRules<T>(
   write: (trx: Database) => Promise<{ result: T; collections: string[] }>,
 ): Promise<T> {
   const { applyColumnGuard, sealColumns } = await import('../data/index.js');
-  const out = await db.transaction().execute(async (trx) => {
-    const done = await write(trx);
-    for (const c of new Set(done.collections)) {
-      await applyColumnGuard(trx, c);
-      await sealColumns(trx, c);
-    }
-    return done;
-  });
+  // As in `writeRowRules`: an index build on the table can wait for this one.
+  const out = await retryDeadlock('column-rules', () =>
+    db.transaction().execute(async (trx) => {
+      const done = await write(trx);
+      for (const c of new Set(done.collections)) {
+        await applyColumnGuard(trx, c);
+        await sealColumns(trx, c);
+      }
+      return done;
+    }),
+  );
   for (const c of new Set(out.collections)) await invalidateColumnPermCache(c);
   return out.result;
 }

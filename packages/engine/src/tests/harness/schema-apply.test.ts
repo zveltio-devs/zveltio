@@ -128,7 +128,7 @@ d('schema apply', () => {
     probe.rowRules = [{ role: ROLE, field: 'title', op: 'eq', value: 'static:x', enabled: false }];
     probe.columnPermissions = [{ role: ROLE, column: 'title', read: true, write: false }];
     probe.validation = [
-      { field: 'title', rule: 'length', config: { max: 9 }, message: 'Too long' },
+      { field: 'title', rule: 'maxLength', config: { value: 9 }, message: 'Too long' },
     ];
     const roles = JSON.parse(files['roles.json']);
     const role = roles.roles.find((r: { name: string }) => r.name === ROLE);
@@ -272,7 +272,7 @@ d('schema apply', () => {
     // `previous` is in scope for a transition rule only.
     const custom = await withRule('custom', 'value == previous');
     expect(custom.status).toBe(400);
-    expect(((await custom.json()) as { detail: string }).detail).toContain('the expression');
+    expect(((await custom.json()) as { detail: string }).detail).toContain('The expression');
     expect((await withRule('transition', 'value == (')).status).toBe(400);
     expect(
       await jobOutcome(app, await withRule('transition', 'value == previous'), { cookie }),

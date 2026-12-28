@@ -87,9 +87,11 @@ export async function dataApiRead(
   id: string | null,
   query: ReadQuery = {},
 ): Promise<Response> {
-  if (collection === '' || collection === '.' || collection === '..' || id === '.' || id === '..') {
-    // A dot segment would be resolved away by the URL, and an empty name is
-    // the catalog's path (`dataApiCatalog`): either would reach another route.
+  const elsewhere = (segment: string | null) =>
+    segment === '' || segment === '.' || segment === '..';
+  if (elsewhere(collection) || elsewhere(id)) {
+    // A dot segment would be resolved away by the URL, an empty name is the
+    // catalog's path (`dataApiCatalog`) and an empty id no route's at all.
     return Response.json({ error: 'Record not found' }, { status: 404 });
   }
   const qs = new URLSearchParams();

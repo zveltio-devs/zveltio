@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join, resolve, sep } from 'path';
+import { checkedValues, fieldDefault, readDefault, type SrcDefault } from './adopt-defaults.js';
 import { type Mapped, mapMssqlType, mapMysqlType, mapPgType, mapSqliteType } from './adopt-map.js';
 import { schemaApplyCommand, schemaPullCommand } from './schema.js';
 
@@ -20,6 +21,8 @@ export interface SrcColumn {
   mapped: Mapped;
   nullable: boolean;
   generated: boolean;
+  /** What the column holds when an insert leaves it out. */
+  default?: SrcDefault | null;
 }
 export interface SrcFk {
   cols: string[];
@@ -36,8 +39,12 @@ export interface SrcTable {
   pk: string[];
   uniques: string[][];
   fks: SrcFk[];
+  /** The table's CHECK rules, `name: definition`. */
+  checks?: string[];
 }
 interface Manual {
+  /** CHECK rules the plan does not carry, `table.name: definition`. */
+  checks?: string[];
   policies: string[];
   triggers: string[];
   functions: string[];
@@ -123,6 +130,7 @@ interface PgColRow {
   col: string;
   nullable: boolean;
   gen: boolean;
+  dflt: string | null;
   udt: string;
   typtype: string;
   typ_oid: number;
@@ -140,9 +148,21 @@ interface PgConRow {
   del: string;
   upd: string;
 }
+interface CheckRow {
+  tbl: string;
+  name: string;
+  def: string;
+}
+const addChecks = (tables: Map<string, SrcTable>, rows: CheckRow[]) => {
+  for (const r of rows) {
+    const t = tables.get(r.tbl);
+    if (t) t.checks = [...(t.checks ?? []), `${r.name}: ${r.def}`];
+  }
+};
 interface LiteRow {
   name: string;
   type: string;
+  dflt_value: string | null;
   notnull: number;
   pk: number;
   hidden: number;
@@ -177,6 +197,14 @@ const RESERVED_FIELD_NAMES = new Set([
   'cmax',
 ]);
 
+/** The two moments the engine writes by itself, and the field that keeps the source's. */
+export const KEPT_AS: Record<string, string | undefined> = {
+  created_at: 'source_created_at',
+  updated_at: 'source_updated_at',
+};
+/** The words a column's note uses for what the collection does not have. */
+const NOT_CARRIED = ' not carried';
+
 const FK_ACTION: Record<string, string> = {
   a: 'NO ACTION',
   r: 'RESTRICT',
@@ -199,7 +227,9 @@ async function readPgCatalog(sql: Bun.SQL, schema: string): Promise<Introspectio
   {
     const cols = await sql`
       SELECT c.relname::text AS tbl, a.attname::text AS col, NOT a.attnotnull AS nullable,
-             a.attgenerated <> '' AS gen, t.typname::text AS udt, t.typtype::text AS typtype,
+             a.attgenerated <> '' AS gen,
+             CASE WHEN a.attidentity <> '' THEN 'generated as identity'
+                  ELSE pg_get_expr(d.adbin, d.adrelid) END AS dflt, t.typname::text AS udt, t.typtype::text AS typtype,
              t.oid::int AS typ_oid, format_type(a.atttypid, a.atttypmod) AS ft,
              bt.typname::text AS base_udt, format_type(t.typbasetype, t.typtypmod) AS base_ft
         FROM pg_class c
@@ -207,8 +237,16 @@ async function readPgCatalog(sql: Bun.SQL, schema: string): Promise<Introspectio
         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
         JOIN pg_type t ON t.oid = a.atttypid
         LEFT JOIN pg_type bt ON bt.oid = t.typbasetype AND t.typtype = 'd'
+        LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
        WHERE n.nspname = ${schema} AND c.relkind IN ('r', 'p')
        ORDER BY c.relname, a.attnum`;
+    const checks = await sql`
+      SELECT c.relname::text AS tbl, con.conname::text AS name, pg_get_constraintdef(con.oid) AS def
+        FROM pg_constraint con
+        JOIN pg_class c ON c.oid = con.conrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = ${schema} AND con.contype = 'c'
+       ORDER BY 1, 2`;
     const enums = await sql`
       SELECT enumtypid::int AS oid, enumlabel::text AS label FROM pg_enum ORDER BY enumtypid, enumsortorder`;
     const enumValues = new Map<number, string[]>();
@@ -247,6 +285,7 @@ async function readPgCatalog(sql: Bun.SQL, schema: string): Promise<Introspectio
         sourceType: r.ft,
         nullable: r.nullable,
         generated: r.gen,
+        default: readDefault(r.dflt),
         mapped: mapPgType({
           udt: r.udt,
           formatType: r.ft,
@@ -257,6 +296,7 @@ async function readPgCatalog(sql: Bun.SQL, schema: string): Promise<Introspectio
         }),
       });
     }
+    addChecks(tables, checks as unknown as CheckRow[]);
     for (const k of cons as unknown as PgConRow[]) {
       const t = tables.get(k.tbl);
       if (!t) continue;
@@ -570,6 +610,8 @@ interface MyColRow {
   column_type: string;
   gen: string | null;
   srid: number | string | null;
+  dflt: string | null;
+  extra: string;
 }
 interface MyIdxRow {
   tbl: string;
@@ -616,6 +658,23 @@ export async function isMariaDb(tx: Bun.SQL): Promise<boolean> {
   );
 }
 
+/**
+ * MariaDB writes a default as SQL (`'a'`, `current_timestamp()`); MySQL writes a
+ * constant bare (`a`) and marks an expression in EXTRA, `CURRENT_TIMESTAMP`
+ * before 8.0 by its name alone.
+ */
+export function mysqlDefault(
+  r: { dflt: string | null; extra: string; data_type: string },
+  maria: boolean,
+): SrcDefault | null {
+  if (/auto_increment/i.test(r.extra)) return { expr: 'auto_increment' };
+  if (r.dflt === null || maria) return readDefault(r.dflt);
+  if (/DEFAULT_GENERATED/i.test(r.extra)) return { expr: r.dflt };
+  if (/^(datetime|timestamp)$/.test(r.data_type) && /^current_timestamp/i.test(r.dflt))
+    return { expr: r.dflt };
+  return /^b'/.test(r.dflt) ? readDefault(r.dflt) : { value: r.dflt };
+}
+
 /** MySQL and MariaDB: `information_schema` of the database in the DSN, in one READ ONLY transaction. */
 export async function readMysql(dsn: string): Promise<Introspection> {
   const db = mysqlDatabase(dsn);
@@ -627,7 +686,7 @@ export async function readMysql(dsn: string): Promise<Introspection> {
       const rows = <T>(q: string) => tx.unsafe(q, [db]) as unknown as Promise<T[]>;
       const cols = await rows<MyColRow>(
         `SELECT c.TABLE_NAME AS tbl, c.COLUMN_NAME AS col, c.IS_NULLABLE AS nullable, LOWER(c.DATA_TYPE) AS data_type,
-                c.COLUMN_TYPE AS column_type, c.GENERATION_EXPRESSION AS gen,
+                c.COLUMN_TYPE AS column_type, c.GENERATION_EXPRESSION AS gen, c.COLUMN_DEFAULT AS dflt, c.EXTRA AS extra,
                 ${maria ? 'g.SRID' : 'c.SRS_ID'} AS srid
            FROM information_schema.COLUMNS c
            JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
@@ -665,6 +724,7 @@ export async function readMysql(dsn: string): Promise<Introspection> {
           sourceType: columnType,
           nullable: r.nullable === 'YES',
           generated: Boolean(r.gen),
+          default: mysqlDefault(r, maria),
           mapped: mapMysqlType({ dataType: r.data_type, columnType }),
         });
       }
@@ -697,6 +757,20 @@ export async function readMysql(dsn: string): Promise<Introspection> {
         fk.cols.push(r.col);
         fk.refCols.push(r.ref_col);
       }
+      // MySQL before 8.0.16 has no CHECK rules, and no such view.
+      const checks = await rows<CheckRow>(
+        `SELECT t.TABLE_NAME AS tbl, c.CONSTRAINT_NAME AS name, c.CHECK_CLAUSE AS def
+           FROM information_schema.CHECK_CONSTRAINTS c
+           JOIN information_schema.TABLE_CONSTRAINTS t
+             ON t.CONSTRAINT_SCHEMA = c.CONSTRAINT_SCHEMA AND t.CONSTRAINT_NAME = c.CONSTRAINT_NAME
+            ${maria ? 'AND t.TABLE_NAME = c.TABLE_NAME' : ''}
+          WHERE c.CONSTRAINT_SCHEMA = ? AND t.CONSTRAINT_TYPE = 'CHECK' ORDER BY 1, 2`,
+      ).catch(() => []);
+      // MariaDB's JSON is text with this rule of its own.
+      addChecks(
+        tables,
+        checks.filter((k) => !(maria && /^json_valid\(`[^`]+`\)$/i.test(k.def))),
+      );
       const names = async (q: string) => (await rows<{ n: string }>(q)).map((r) => r.n);
       return {
         kind: 'mysql' as const,
@@ -877,6 +951,7 @@ interface MsColRow {
   prec: number;
   scale: number;
   computed: number | boolean;
+  dflt: string | null;
 }
 interface MsIdxRow {
   tbl: string;
@@ -914,7 +989,8 @@ export async function readMssql(dsn: string, schema: string): Promise<Introspect
     // An alias type resolves to its base type; a CLR type (geography, hierarchyid) keeps its own name.
     const cols = await rows<MsColRow>(
       `SELECT t.name AS tbl, c.name AS col, c.is_nullable AS nullable, ISNULL(bt.name, ty.name) AS data_type,
-              c.max_length AS max_len, c.precision AS prec, c.scale AS scale, c.is_computed AS computed
+              c.max_length AS max_len, c.precision AS prec, c.scale AS scale, c.is_computed AS computed,
+              CASE WHEN c.is_identity = 1 THEN 'identity' ELSE OBJECT_DEFINITION(c.default_object_id) END AS dflt
          FROM sys.columns c
          JOIN sys.tables t ON t.object_id = c.object_id
          JOIN sys.types ty ON ty.user_type_id = c.user_type_id
@@ -954,6 +1030,7 @@ export async function readMssql(dsn: string, schema: string): Promise<Introspect
         nullable: Boolean(r.nullable),
         // A computed column and a rowversion are the server's to fill: not copied.
         generated: Boolean(r.computed) || /^(timestamp|rowversion)$/i.test(r.data_type),
+        default: readDefault(r.dflt),
         mapped: mapMssqlType({ dataType: r.data_type, columnType }),
       });
     }
@@ -985,6 +1062,12 @@ export async function readMssql(dsn: string, schema: string): Promise<Introspect
       fk.cols.push(r.col);
       fk.refCols.push(r.ref_col);
     }
+    const checks = await rows<CheckRow>(
+      `SELECT t.name AS tbl, k.name AS name, k.definition AS def
+         FROM sys.check_constraints k JOIN sys.tables t ON t.object_id = k.parent_object_id
+        WHERE t.schema_id = SCHEMA_ID(@p0) ORDER BY 1, 2`,
+    );
+    addChecks(tables, checks);
     const names = async (q: string) => (await rows<{ n: string }>(q)).map((r) => r.n);
     return {
       kind: 'mssql' as const,
@@ -1028,6 +1111,7 @@ export function readSqlite(path: string): Introspection {
           sourceType: c.type || '(none)',
           nullable: !c.notnull && !c.pk,
           generated: c.hidden === 2 || c.hidden === 3,
+          default: readDefault(c.dflt_value),
           mapped: mapSqliteType(c.type ?? ''),
         });
         if (c.pk) pkCols.push({ n: c.name, seq: c.pk });
@@ -1055,6 +1139,11 @@ export function readSqlite(path: string): Introspection {
         fks.set(f.id, fk);
       }
       t.fks = [...fks.values()];
+      // SQLite keeps a CHECK only in the table's text: said, not read.
+      const [def] = db
+        .query('SELECT sql FROM sqlite_master WHERE type = ? AND name = ?')
+        .all('table', name) as { sql: string }[];
+      if (/\bCHECK\s*\(/i.test(def?.sql ?? '')) t.checks = ['CHECK rules in its CREATE TABLE'];
       tables.push(t);
     }
     const names = (type: string) =>
@@ -1091,7 +1180,7 @@ export function buildPlan(
       : null,
     tables: [],
     columns: [],
-    manual: src.manual,
+    manual: { ...src.manual, checks: [] },
   };
   const relationNames = new Set<string>();
   // A users table in the schema read holds password hashes: `adopt users` moves it, never `adopt data`.
@@ -1151,6 +1240,16 @@ export function buildPlan(
     const unique = new Set(t.uniques.filter((u) => u.length === 1).map((u) => u[0]));
     if (t.pk.length === 1) unique.add(t.pk[0]);
     const written = new Set<string>();
+    // `CHECK (status IN ('a', 'b'))` is a choice of values; any other rule is written by hand.
+    const choices = new Map<string, string[]>();
+    for (const check of t.checks ?? []) {
+      const one = checkedValues(check.slice(check.indexOf(': ') + 2));
+      const col = one && t.columns.find((c) => c.name === one.column);
+      const plain = col?.mapped.type === 'text' || col?.mapped.type === 'varchar';
+      if (one && plain && !choices.has(one.column) && !toUsers.has(one.column))
+        choices.set(one.column, one.values);
+      else plan.manual.checks!.push(`${t.name}.${check}`);
+    }
 
     const fields: Record<string, unknown>[] = [];
     const relations: Record<string, unknown>[] = [];
@@ -1163,8 +1262,28 @@ export function buildPlan(
         add(c, null, 'column name is not a valid field name: not written', false);
         continue;
       }
+      const keptAs = KEPT_AS[c.name];
+      if (keptAs && c.mapped.type && !t.columns.some((x) => x.name === keptAs)) {
+        // The engine writes its own; the source's moment is the record's history.
+        fields.push({ name: keptAs, type: c.mapped.type });
+        add(
+          c,
+          c.mapped.type,
+          [c.mapped.note, `kept as ${keptAs}: the engine writes ${c.name} itself`]
+            .filter(Boolean)
+            .join('; '),
+        );
+        continue;
+      }
       if (RESERVED_FIELD_NAMES.has(c.name)) {
-        add(c, null, 'reserved system field name: not written; values mapped at data time', false);
+        add(
+          c,
+          null,
+          c.name === t.pk[0]
+            ? 'the key: every record gets a new id, and the key map keeps the pair'
+            : 'reserved system field name: its values are not copied',
+          false,
+        );
         continue;
       }
       // A password hash must not become a readable collection field by accident: the person
@@ -1252,6 +1371,30 @@ export function buildPlan(
       } else {
         if (unique.has(c.name)) field.unique = true;
         if (c.mapped.options) field.options = c.mapped.options;
+        const values = choices.get(c.name);
+        if (values) {
+          field.type = 'enum';
+          field.options = { values };
+          extra.push(`its CHECK becomes a choice of ${values.length} values`);
+        }
+      }
+      if (c.default) {
+        // A key of the source means nothing here, so a reference takes no default.
+        const value =
+          fk || fileFk || userFk
+            ? undefined
+            : fieldDefault(
+                c.default,
+                field.type as string,
+                field.options as Record<string, unknown> | undefined,
+              );
+        if (value !== undefined) field.defaultValue = value;
+        else {
+          const was = 'expr' in c.default ? c.default.expr : c.default.value;
+          extra.push(
+            `default ${was}${NOT_CARRIED}${c.nullable ? '' : ': an insert must send a value'}`,
+          );
+        }
       }
       fields.push(field);
       written.add(c.name);
@@ -1329,6 +1472,12 @@ function printReport(plan: Plan, out: string) {
         : 'Files: no Supabase storage.objects or Directus directus_files found',
   );
   show(
+    'Not carried',
+    plan.columns
+      .filter((c) => c.field_type && !c.changes_type && c.note.includes(NOT_CARRIED))
+      .map((c) => `${c.table}.${c.column}  ${c.note}`),
+  );
+  show(
     'Table notes',
     plan.tables.flatMap((t) => t.notes.map((x) => `${t.name}: ${x}`)),
   );
@@ -1336,6 +1485,7 @@ function printReport(plan: Plan, out: string) {
   show('Manual work: triggers', plan.manual.triggers);
   show('Manual work: functions', plan.manual.functions);
   show('Manual work: views', plan.manual.views);
+  show('Manual work: CHECK rules, as validation rules', plan.manual.checks ?? []);
   console.log(
     `\nWrote ${out}/plan.json and ${out}/schema/collections/. Review them, then: zveltio adopt schema --out ${out}`,
   );
