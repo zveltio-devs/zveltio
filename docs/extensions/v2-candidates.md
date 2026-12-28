@@ -344,7 +344,7 @@ was the one first-party caller refused (its filter expression); it records
 `filtered` instead.
 
 
-## 13. Unbound field ciphertext from the extension surfaces — narrowing
+## 13. Unbound field ciphertext from the extension surfaces — narrowing, shipped
 
 **What happens.** Field values are sealed to their row since ADR 0059
 (amendment 2026-11-21): `enc:v2:` carries a key id, and AES-GCM associated data
@@ -369,6 +369,10 @@ keyring, the mail keyring's `aes256gcm:` included (ADR 0059 step 3).
 seals and opens field values); make `encryptSecret` / `decryptSecret` take the
 row they bind to, or remove them; refuse ciphertext as input; and refuse a
 `ctx.db` update that sets an encrypted field without naming one row.
+
+**Shipped.** With entry 20: an extension has no `ctx.internals` and no `ctx.db`, so no such writer is
+left. A setting that must be sealed is a `secret` field of a collection the
+extension declares, bound to its row like any other.
 
 ## 14. `engine.isolation` decides nothing — narrowing, shipped (ADR 0063)
 
@@ -442,7 +446,7 @@ ADR 0072 entries (`{ pointer, detail, code }`, `code` the slug).
 **v2.** `code` is the slug, as over HTTP; first-party extensions switch on
 `unique_violation` (or read `errors[].code`).
 
-## 18. `ctx.DDLManager.registerRelation` accepts a foreign `junction_table` — narrowing
+## 18. `ctx.DDLManager.registerRelation` accepts a foreign `junction_table` — narrowing, shipped
 
 **What happens.** An m2m's links live in an engine junction (`zvd_jnc_*`): the
 engine creates it, gives it the source collection's policies (ADR 0079 d5) and
@@ -460,7 +464,9 @@ an m2m (crm dropped its junction in the wave).
 or drop the parameter: an m2m is declared in a schema file and the engine makes
 its junction.
 
-## 19. `ctx.db` drops an m2m value without saying so — narrowing
+**Shipped.** With entry 20: `ctx.DDLManager` is gone, and an m2m is declared in a schema file.
+
+## 19. `ctx.db` drops an m2m value without saying so — narrowing, shipped
 
 **What happens.** An m2m field has no column; the data API (and
 `host.collections`) writes it as the row's link set (ADR 0079 d3). An inline
@@ -474,7 +480,9 @@ frozen surface.
 (`relation_not_served`, with its pointer), and point at `host.collections`,
 which writes links under the caller.
 
-## 20. The inline `ctx` surface reaches nothing — narrowing
+**Shipped.** With entry 20: `ctx.db` is gone; `host.collections` writes the links.
+
+## 20. The inline `ctx` surface reaches nothing — narrowing, shipped
 
 **What happens.** Every extension runs as a worker (ADR 0062 d1), and inline
 loading is deleted (step 6). A worker's `register()` gets an app and a `ctx`
@@ -495,3 +503,15 @@ written against v1 still compiles. `defineExtension`'s capability narrowing of
 members above and `ExtensionInternals`, and the capabilities that only gated
 them (`tenant:enter`, `db:admin`), leaving the declared model: manifest
 `collections`, `actions`, `jobs` and `routes`, reaching data through `host`.
+
+**Shipped.** The SDK's `ZveltioExtension` is `actions`, `jobs` and `routes`. Gone
+from `@zveltio/sdk/extension`: `ExtensionContext`, `ExtensionInternals`,
+`defineExtension` and the capability types, `permissionGate`, `readMultipart`,
+`toJsonb`, and every type only they used; `@zveltio/sdk/ddl`; the mock `ctx`,
+`createTestApp` and `withTestDb` of `@zveltio/sdk/testing` (`testHost` stays);
+and `zveltio extension types`. The old capability names stay declarable and
+unlock nothing. `register`, `name`, `category` and `mountStrategy` stay as
+optional members nobody needs, because engines up to 3.0.0-beta.154 refuse a
+module without `register`: the engine takes a module without one, and still
+fails the load of one whose `register` uses what it is handed. They leave when
+no supported engine asks for them.

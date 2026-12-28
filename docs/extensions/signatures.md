@@ -68,12 +68,8 @@ new account has only `member` until it is given that role
 `schema/collections/`), actions, jobs and declared routes (ADR 0039), and
 nothing else (ADR 0056 d1):
 
-- its `register()` is handed an app and a `ctx` that refuse every use: a
-  `register()` that adds a route, reads `ctx.db` or touches any other `ctx`
-  member fails the load, naming the member. Keep it `async register() {}`;
-- the engine refuses, at the call, everything a `register()` ctx would send it
-  (`ctx.db`, `ctx.services`, `ctx.events`, `checkPermission`, …), whatever the
-  extension's process sends, and serves only its declared routes;
+- it reaches the engine through the `host` of its actions, jobs and routes, and
+  through nothing else;
 - `engine/migrations/*.sql` is refused at load: declare the collections;
 - its jobs are default-exported from `engine/jobs.ts`, as every worker-isolated
   extension's ([authoring](authoring.md#actions-and-jobs--extension-api-v1)).
