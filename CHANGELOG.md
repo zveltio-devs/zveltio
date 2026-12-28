@@ -8,6 +8,16 @@ All notable changes to Zveltio will be documented in this file.
 go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
 another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.
 
+**Breaking, for extension authors: an extension's jobs live in `engine/jobs.ts`, and nowhere else.** `jobs` is gone from the type
+`ZveltioExtension`, where the engine never read it, and `zveltio extension pack` and `validate` refuse a manifest that declares jobs beside no
+`engine/jobs.ts`; only the enable did. The cookbook has a job that calls an external service, from the manifest to the approval, and the
+pages that showed jobs in `engine/index.ts` are right.
+
+**Fixed: `zveltio extension dev` says it reloaded only when the engine did.** On an engine without the reload endpoint it read the app's page as
+a success; it now stops and says why, and a signed extension with jobs no longer reloads without end. The engine answers 404, not a page, to
+a `POST`, `PUT`, `PATCH` or `DELETE` on a path that does not exist. A job whose host waits for an administrator says so, with the capability to
+approve, and `host.collections.read` with an empty id finds nothing instead of failing.
+
 **Excel files in and out.** Data Export 3.1.0 saves a collection as an `.xlsx` whose numbers add up and whose dates sort, and Data Import
 3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
 brought back. The reader and the writer are in the SDK, `@zveltio/sdk/xlsx`, for any extension (`docs/engine/sdk.md`).

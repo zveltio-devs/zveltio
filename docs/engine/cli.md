@@ -661,7 +661,7 @@ extensions/custom/my-feature/
 ├── studio/messages/en.json
 ├── package.json                           only outside a Zveltio checkout: pins @zveltio/sdk
 ├── .gitattributes
-└── .github/workflows/ci.yml
+└── .github/workflows/ext-<category>-<name>.yml
 ```
 
 Outside a checkout the scaffold pins `@zveltio/sdk` to the CLI's own version. A

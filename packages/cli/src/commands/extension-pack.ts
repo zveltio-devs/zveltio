@@ -33,7 +33,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
-import { hashEngineSources } from '../lib/bundle-sources.js';
+import { hashEngineSources, jobsEntryMissing } from '../lib/bundle-sources.js';
 import { bundleExtensionEngine, EXTENSION_BUNDLE_CORE_DEPS } from '../lib/extension-bundle.js';
 import { SHARED_MESSAGE_KEYS, type ValidationError } from '@zveltio/sdk/validate';
 import {
@@ -522,6 +522,9 @@ export async function extensionPackCommand(opts: ExtensionPackOptions): Promise<
 
   const manifest = readManifest(dir);
   console.log(`📦 Packing ${c.bold(manifest.name)} v${manifest.version}`);
+
+  const noJobs = jobsEntryMissing(dir, manifest);
+  if (noJobs) throw new Error(noJobs);
 
   // Validate peer-deps against the allow-list. If a publisher wants to
   // ship a peer-dep that's NOT in the allow-list, they must set

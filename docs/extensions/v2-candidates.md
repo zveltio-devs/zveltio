@@ -515,3 +515,22 @@ optional members nobody needs, because engines up to 3.0.0-beta.154 refuse a
 module without `register`: the engine takes a module without one, and still
 fails the load of one whose `register` uses what it is handed. They leave when
 no supported engine asks for them.
+
+## 22. `ZveltioExtension.jobs` can never run — narrowing, shipped
+
+**What happens.** Every extension is a worker, and a worker's jobs run in the
+job runner from `engine/jobs.js`, which `extension pack` builds from
+`engine/jobs.ts` (ADR 0022, ADR 0062). Jobs exported from `engine/index.ts` run
+nowhere: with no `engine/jobs.ts` the engine refuses the load, and with one it
+ignores them. Four pages of the documentation taught the wrong place, and
+`pack` and `validate` passed the extension the enable then refused.
+
+**What v1 does.** The type offers `jobs`, with a comment that says to use it.
+
+**What v2 should do.** Drop it from the type. The job itself (`ExtensionJob`,
+`JobHost`) stays as it is.
+
+**Shipped.** `ZveltioExtension` is `actions` and `routes`. `extension pack` and
+`extension validate` refuse a manifest that declares jobs beside no
+`engine/jobs.ts`, and say what to write. An extension already packed keeps
+running: the engine never read the member.

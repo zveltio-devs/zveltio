@@ -67,7 +67,7 @@ model and the pages are data, and code is only the business rules.
 | Surface | What you contribute | Where |
 |---|---|---|
 | **schema/** | Collections the engine creates and owns | `schema/collections/*.json`, manifest `collections` |
-| **engine/** | Actions, jobs, declared routes | `ZveltioExtension` from `@zveltio/sdk/extension` |
+| **engine/** | Actions and declared routes in `index.ts`, jobs in `jobs.ts` | `ZveltioExtension` and `ExtensionJob` from `@zveltio/sdk/extension` |
 | **studio/** | Pages as `zveltio.view/2` documents, their messages | `studio/schemas/*.json`, `studio/messages/en.json` |
 
 Any subset is valid: an extension with only collections and views has no
@@ -168,8 +168,9 @@ Limits (intentional):
   `schema/collections/` file (checked against `schemaSha256`) when the
   extension is enabled.
 - **Endpoint is dev-only.** `POST /__zveltio_dev_reload` is mounted only
-  under `NODE_ENV=development` or `test`; unset is production. If you see
-  HTTP 404 from the dev probe, check the engine's env.
+  under `NODE_ENV=development` or `test`; unset is production, and so is the
+  engine of `zveltio local`. `extension dev` stops at once when the endpoint is
+  not there: check the engine's env.
 
 ---
 
@@ -182,7 +183,8 @@ Limits (intentional):
 │   └── collections/       # one file per declared collection
 ├── engine/
 │   ├── index.ts           # default-exports a ZveltioExtension
-│   ├── actions.ts         # actions and jobs
+│   ├── actions.ts         # actions
+│   ├── jobs.ts            # default-exports the jobs by name, if any
 │   ├── routes.ts          # declared route handlers, if any
 │   └── lib/               # internal helpers
 └── studio/
@@ -213,9 +215,9 @@ Minimal valid manifest (v2 — what `zveltio extension pack` produces):
   "category": "content",
   "description": "What this extension does, in one sentence.",
   "version": "1.0.0",
-  "zveltioMinVersion": "1.0.0",
+  "zveltioMinVersion": "3.0.0-beta.155",
   "package": "@yourorg/zveltio-ext-my-feature",
-  "permissions": ["database"],
+  "permissions": [],
   "contributes": {
     "engine": true,
     "studio": true
@@ -243,7 +245,7 @@ computes the SHA-256, and patches these blocks in place.
 |---|---|---|---|
 | `name` | string | yes | Must match folder path. |
 | `displayName` | string | yes | Shown in marketplace + Studio nav. |
-| `category` | string | yes | One of: `auth`, `content`, `crm`, `finance`, `hr`, `operations`, `developer`, `compliance`, `communications`, `analytics`, `geospatial`, `ai`, `integrations`, `i18n`, `workflow`, `storage`, `ecommerce`, `projects`. |
+| `category` | string | no | Any word; `custom` when left out. The first-party ones are filed under `auth`, `content`, `crm`, `finance`, `hr`, `operations`, `developer`, `compliance`, `communications`, `analytics`, `geospatial`, `ai`, `integrations`, `i18n`, `workflow`, `storage`, `ecommerce`, `projects`. |
 | `description` | string | yes | One sentence. |
 | `maturity` | string | no | `preview` (the default), `ready` or `proven`: how far it is, in your word. `ready` means a person did the whole job it describes, from start to end, in its screens, and an update keeps the data; `proven`, that an organization runs that work on it. Shown beside your tier in the Marketplace. It confers nothing. |
 | `version` | semver | yes | Enforced strict semver. |
@@ -318,7 +320,8 @@ is a field of type `secret` (ADR 0024), which the engine encrypts.
 **Consent.** The manifest *asks*; an administrator *decides*. What was approved
 is recorded at install, and a later version that declares more runs **without**
 the additions until an admin approves them
-(`POST /api/marketplace/<name>/approve-capabilities`). The approval names the
+(`POST /api/marketplace/<name>/approve-capabilities` with
+`{ "capabilities": ["data:write", "egress:api.example.com"] }`). The approval names the
 exact set, so it can narrow as well as widen, and it applies at once: a running
 extension whose effective set changed is reloaded, on every replica, under the
 set on record. Widening your manifest is
@@ -338,7 +341,9 @@ cannot name in advance — an AI provider's base URL, a tenant's REST API —
 declares a slot instead of an authority: `"egressSlots": ["provider"]`. The
 operator binds it (`POST /api/marketplace/<name>/bind-egress-slot` with
 `{ "slot": "provider", "authorities": ["api.example.com"], "private": false }`,
-god with step-up, audited; Studio's marketplace card has the form). The job
+god with step-up, audited; Studio's marketplace card has the form). The
+extension's capabilities are approved first: without a recorded consent the
+binding answers 409. The job
 reads the binding with `await host.egress.slot('provider')`: `[]` means unbound,
 so treat the feature as off. `host.fetch` then reaches exactly the bound
 authorities. A private or loopback address (a local Ollama) only when the
@@ -510,14 +515,15 @@ unit. Anything but a string throws. Engines from 3.0.0-beta.145.
 
 ```ts
 import type { ZveltioExtension } from '@zveltio/sdk/extension';
-import { actions, jobs } from './actions.js';
+import { actions } from './actions.js';
 
-const extension: ZveltioExtension = { actions, jobs };
+const extension: ZveltioExtension = { actions };
 export default extension;
 ```
 
-The module exports what runs and nothing else: `actions`, `jobs` and `routes`,
-each a function by the name the manifest gives it. The name, the category and
+The module exports what runs and nothing else: `actions` and `routes`,
+each a function by the name the manifest gives it. Jobs are the default export of
+`engine/jobs.ts`, by name too. The name, the category and
 the capabilities are the manifest's. Actions, jobs and declared routes, with
 their manifest entries and every rule of `host`, are specified in
 [authoring.md](authoring.md#actions-and-jobs--extension-api-v1) and
@@ -1702,10 +1708,18 @@ const extension: ZveltioExtension = {
       await host.enqueue('notify', { id });
     },
   },
-  jobs: { async notify(input, host) { /* network I/O is fine here */ } },
   routes: { hook },
 };
 export default extension;
+```
+
+```typescript
+// engine/jobs.ts
+import type { ExtensionJob } from '@zveltio/sdk/extension';
+
+const notify: ExtensionJob = async (input, host) => { /* host.fetch, once the job lists `egress` */ };
+
+export default { notify };
 ```
 
 *End of guide. Last updated: 2026-12-28.*
