@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Excel files in and out.** Data Export 3.1.0 saves a collection as an `.xlsx` whose numbers add up and whose dates sort, and Data Import
+3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
+brought back. The reader and the writer are in the SDK, `@zveltio/sdk/xlsx`, for any extension (`docs/engine/sdk.md`).
+
 ## [3.0.0-beta.155] - 2026-12-28
 
 ### Breaking

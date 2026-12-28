@@ -589,7 +589,9 @@ export default extension;
 ```
 
 1. Import from `@zveltio/sdk/extension` only (types, `ActionRefusal` and
-   `todayIn`). Never import engine source or another extension: run its action
+   `todayIn`) and, for a file, from
+   [`@zveltio/sdk/xlsx`](../engine/sdk.md#excel-and-zip-files-zveltiosdkxlsx).
+   Never import engine source or another extension: run its action
    (`host.actions.run`) instead.
 2. The name, the category and the capabilities are the manifest's; the module
    does not repeat them.

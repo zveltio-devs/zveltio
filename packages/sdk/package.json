@@ -56,6 +56,10 @@
       "types": "./dist/upload/index.d.ts",
       "import": "./dist/upload/index.js"
     },
+    "./xlsx": {
+      "types": "./dist/xlsx/index.d.ts",
+      "import": "./dist/xlsx/index.js"
+    },
     "./theme": {
       "types": "./dist/theme/index.d.ts",
       "bun": "./src/theme/index.ts",
