@@ -30,6 +30,10 @@ person's save with 409, because the two took the collection's locks in opposite 
 visit to Studio takes 597 KB instead of 2,847, and on a 10 Mbit/s line its sign-in page shows in 1.4 s instead of 2.9. Nothing to set, and a
 proxy in front needs no compression of its own for them. API answers are not compressed.
 
+**Studio and the App load one language, not nine.** Every text of every extension in nine languages came with the first page: the scripts of
+Studio's sign-in page were 2,535 KB before compression and are 458 KB. Another language is loaded when a person chooses it. A hint in the
+page builder that read "Write undefined} anywhere on this page" says `{{field}}` again.
+
 **Fixed: `ecommerce/store` 4.3.0 reads a returned parcel as returned.** One that came back, or was not delivered, could be taken for
 delivered, and its cash-on-delivery order for paid. The order is now paid only on Sameday's own flag or FAN Courier's own code; for
 Cargus, or money in cash, a person presses **The money came**. After an AWB whose answer was lost, another courier is not asked for a
