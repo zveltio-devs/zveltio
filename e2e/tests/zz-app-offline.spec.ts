@@ -134,6 +134,12 @@ test('a sign-in that returns straight to the workspace starts it afresh', async 
   await expect
     .poll(() => page.evaluate(async () => !!(await caches.match('/api/data/left_behind'))))
     .toBe(false);
+  // The browser is theirs only once the name is changed, after what was kept is deleted. The
+  // answers read before that can be here already; without a connection the change would start
+  // again and delete them.
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('zveltio.workspaceOwner')))
+    .not.toBe('someone-else');
   await expect
     .poll(() =>
       page.evaluate(async () => {
