@@ -1,0 +1,4 @@
+{
+  "name": "notes_items",
+  "fields": [{ "name": "title", "type": "text", "required": true }]
+}

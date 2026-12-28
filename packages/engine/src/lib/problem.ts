@@ -370,6 +370,20 @@ export async function problemOnError(err: Error, c: Context): Promise<Response> 
     );
   }
 
+  // 40P01 (deadlock_detected): two requests waited for each other and PostgreSQL
+  // ended this one. The data API answers it itself, with the same code.
+  if (state === '40P01') {
+    return toResponse({
+      type: 'about:blank',
+      title: statusTitle(409),
+      status: 409,
+      code: 'write_conflict',
+      detail: 'Another request was changing the same records or settings; try again.',
+      instance,
+      traceId,
+    });
+  }
+
   const refused = await badBody(err, c);
   if (refused) {
     return toResponse({

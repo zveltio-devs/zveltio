@@ -87,7 +87,7 @@
       "displayName": "SMS / Push Notifications",
       "description": "Send SMS through Twilio or Vonage, with templates and delivery reports",
       "category": "sms",
-      "version": "2.4.5",
+      "version": "2.4.6",
       "author": "Zveltio",
       "tags": ["sms", "notifications", "twilio", "vonage"],
       "permissions": ["data:system", "data:write"]
@@ -287,7 +287,7 @@
       "displayName": "Billing & Usage",
       "description": "Usage metering and Stripe billing integration",
       "category": "billing",
-      "version": "3.0.8",
+      "version": "3.0.9",
       "author": "Zveltio",
       "tags": ["billing", "stripe", "usage", "metering"],
       "permissions": ["data:system"]
@@ -437,7 +437,7 @@
       "displayName": "API Connector",
       "description": "No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks",
       "category": "integrations",
-      "version": "2.3.6",
+      "version": "2.3.7",
       "author": "Zveltio",
       "tags": ["integrations", "api", "http", "webhooks"],
       "permissions": ["data:system", "data:write"]

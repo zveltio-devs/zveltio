@@ -33,7 +33,7 @@ import { watch as fsWatch } from 'fs';
 import { join, basename, resolve, relative } from 'path';
 import { readdirSync, readFileSync } from 'fs';
 import { DIR_SIGNATURE_FILE } from './extension-sign.js';
-import { bundleSourceFiles } from '../lib/bundle-sources.js';
+import { bundleOutputs, bundleSourceFiles } from '../lib/bundle-sources.js';
 import { engineUrlOf } from '../lib/engine-session.js';
 
 const c = {
@@ -157,11 +157,19 @@ function collectEngineFiles(engineDir: string): string[] {
   return out;
 }
 
-async function postReload(
-  url: string,
-  name: string,
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-): Promise<{ ok: boolean; status: number; body: any }> {
+/** What the reload endpoint answered; `body` is null when the answer was not the endpoint's. */
+export interface ReloadAnswer {
+  ok: boolean;
+  /** 0: the engine could not be reached. */
+  status: number;
+  body: { ok?: unknown; error?: unknown } | null;
+}
+
+/**
+ * Ask the engine to reload `name`. Only the endpoint's own `{ ok: true }` is a
+ * reload: a server in front that answers every path with a page answers 200 too.
+ */
+export async function postReload(url: string, name: string): Promise<ReloadAnswer> {
   const endpoint = `${url.replace(/\/$/, '')}/__zveltio_dev_reload`;
   let res: Response;
   try {
@@ -173,8 +181,9 @@ async function postReload(
   } catch (e) {
     return { ok: false, status: 0, body: { error: (e as Error).message } };
   }
-  const body = await res.json().catch(() => ({}));
-  return { ok: res.ok, status: res.status, body };
+  const body: unknown = await res.json().catch(() => null);
+  const answer = body && typeof body === 'object' && 'ok' in body ? body : null;
+  return { ok: res.ok && answer?.ok === true, status: res.status, body: answer };
 }
 
 export async function extensionDevCommand(opts: ExtensionDevOptions = {}): Promise<void> {
@@ -207,15 +216,15 @@ export async function extensionDevCommand(opts: ExtensionDevOptions = {}): Promi
     );
     process.exit(1);
   }
-  if (probe.status === 404) {
+  // The name is made up, so the endpoint answers `{ ok: false }`; anything else is not the endpoint.
+  if (probe.body === null) {
     console.error(
       c.red(
-        '\n  Engine returned 404 on /__zveltio_dev_reload: the endpoint is mounted only under NODE_ENV=development or test (unset is production). Restart the engine with NODE_ENV=development.',
+        `\n  The engine does not serve /__zveltio_dev_reload (HTTP ${probe.status}): the endpoint is mounted only under NODE_ENV=development or test (unset is production). Restart the engine with NODE_ENV=development.`,
       ),
     );
     process.exit(1);
   }
-  // 400 / 500 for the probe is fine — the endpoint exists and we just sent a fake name.
 
   // Legacy per-extension Studio vite (v1 scaffold only). v2 extensions use
   // compile-time sync into packages/studio — no studio/package.json.
@@ -253,10 +262,10 @@ export async function extensionDevCommand(opts: ExtensionDevOptions = {}): Promi
     let lastTrigger = '';
     const debounceMs = 250;
 
-    // `pack` writes engine/index.js: a change there is our own output, not an edit.
-    const bundleOut = join(engineDir, 'index.js');
+    // On a signed directory the reload packs: a change to a bundle is our own output, not an edit.
+    const outputs = new Set(bundleOutputs(dir));
     const onChange = (filePath: string) => {
-      if (filePath === bundleOut && existsSync(join(dir, DIR_SIGNATURE_FILE))) return;
+      if (outputs.has(filePath) && existsSync(join(dir, DIR_SIGNATURE_FILE))) return;
       lastTrigger = relative(dir, filePath);
       if (timer) clearTimeout(timer);
       timer = setTimeout(async () => {
@@ -277,7 +286,7 @@ export async function extensionDevCommand(opts: ExtensionDevOptions = {}): Promi
           console.log(`  ${c.green('✓')} engine reloaded ${c.dim(`(${result.status})`)}`);
         } else {
           console.log(`  ${c.red('✗')} reload failed ${c.dim(`(HTTP ${result.status})`)}`);
-          if (result.body?.error) console.log(`  ${c.red(result.body.error)}`);
+          if (result.body?.error) console.log(`  ${c.red(String(result.body.error))}`);
         }
       }, debounceMs);
     };

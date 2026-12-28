@@ -65,6 +65,8 @@
   "advisor.public_change.why": "Każdy w internecie może to zrobić bez logowania. Odbierz to prawo roli publicznej, jeśli nie jest to zamierzone.",
   "advisor.public_create": "Odwiedzający mogą tworzyć rekordy",
   "advisor.public_create.why": "Dobre dla formularza kontaktowego, a gdzie indziej otwarte drzwi dla niechcianych rekordów.",
+  "advisor.public_extension_route": "Trasy rozszerzeń, które może wywołać każdy",
+  "advisor.public_extension_route.why": "Rozszerzenie samo sprawdza, kto wywołuje, albo celowo obsługuje wszystkich: sklep, formularz, webhook. Usuń rozszerzenia, których nie używasz.",
   "advisor.public_function": "Funkcje, które może wywołać każdy",
   "advisor.public_function.why": "Ich kod decyduje, co otrzyma odwiedzający. Sprawdź, czy każda ma być publiczna.",
   "advisor.public_read": "Odwiedzający mogą czytać rekordy",

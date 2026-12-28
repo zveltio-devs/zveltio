@@ -51,6 +51,7 @@ import {
   writtenByRefusal,
 } from '../written-by.js';
 import { dropReachedLists } from '../query-cache.js';
+import { linkTargets, ownIds, withoutHeld } from '../link-targets.js';
 import { claimRefusal, releaseRowFiles } from '../owned-files.js';
 import {
   getColumnAccess,
@@ -210,6 +211,12 @@ export async function bulkCreate(
     c,
     async () => {
       await runAtomic(effectiveDb, async (trx: Database) => {
+        const judge = linkTargets(
+          trx,
+          collectionDef,
+          { user, authType: c.get('authType'), canRead },
+          body.records,
+        );
         for (let i = 0; i < body.records.length; i++) {
           const recordId = newRecordId();
           // ADR 0075 d9: each row names its unit, as on the single create.
@@ -269,6 +276,8 @@ export async function bulkCreate(
                 unit ? { tenant_id: unit } : null,
               ),
             ].filter((e) => e !== null);
+          const { refused } = await judge(finalInsert);
+          late.push(...refused);
           if (late.length > 0) {
             errors.push(...underPointer(['records', i], late));
             continue;
@@ -379,6 +388,12 @@ export async function bulkUpdate(
     c,
     async () => {
       await runAtomic(effectiveDb, async (trx: Database) => {
+        const judge = linkTargets(
+          trx,
+          collectionDef,
+          { user, authType: c.get('authType'), canRead },
+          body.records,
+        );
         for (let i = 0; i < body.records.length; i++) {
           const { id, ...fields } = body.records[i];
           const {
@@ -485,6 +500,8 @@ export async function bulkUpdate(
             [
               await claimRefusal(trx, user, getTenantId(c), collectionDef, finalPatch, beforeRow),
             ].filter((e) => e !== null);
+          const { refused, held } = await judge(finalPatch, beforeRow, ownIds([beforeRow.id]));
+          late.push(...refused);
           if (late.length > 0) {
             errors.push(...underPointer(['records', i], late));
             continue;
@@ -498,7 +515,7 @@ export async function bulkUpdate(
           // by unit if a 500-row cross-unit batch measures slow.
           // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
           const { row, links } = splitLinks(collectionDef, finalPatch);
-          const touch = Object.keys(links).length > 0;
+          const touch = Object.keys(links).length > 0 || held.length > 0;
           // Nothing to write: the row as it is, with no revision and no event.
           if (!touch && changesNoColumn(row)) {
             writing = -1;
@@ -512,7 +529,7 @@ export async function bulkUpdate(
             collection,
             () =>
               engineRead(canRead, trx, collection, () =>
-                dynamicUpdate(trx, tableName, id, row, system, touch),
+                dynamicUpdate(trx, tableName, id, withoutHeld(row, held), system, touch),
               ),
           );
           writing = -1;

@@ -49,6 +49,7 @@ import {
 } from '../../lib/tenancy/permissions.js';
 import { describeRuleProblem } from '../../lib/tenancy/row-rule-policy.js';
 import { RULE_OPERATORS } from '../../lib/tenancy/rule-operators.js';
+import { VALIDATION_RULE_TYPES } from '../../lib/validation-engine.js';
 
 registerCoreFieldTypes(fieldTypeRegistry);
 
@@ -96,9 +97,9 @@ const post = (): Obj => ({
   relations: [{ name: 'post_tags', type: 'm2m', field: 'tags', target: 'tag' }],
   rowRules: [{ role: 'editor', field: 'title', op: 'eq', value: 'static:x' }],
   columnPermissions: [{ role: 'editor', column: 'title', read: true, write: false }],
-  validation: [{ field: 'title', rule: 'length', config: { max: 80 }, message: 'Too long' }],
+  validation: [{ field: 'title', rule: 'maxLength', config: { value: 80 }, message: 'Too long' }],
   validationGroups: [
-    { name: 'short', field: 'title', rules: [{ rule: 'length', config: { max: 80 } }] },
+    { name: 'short', field: 'title', rules: [{ rule: 'maxLength', config: { value: 80 } }] },
   ],
 });
 const tag = (): Obj => ({ name: 'tag', fields: [{ name: 'label', type: 'text' }] });
@@ -206,7 +207,7 @@ const fresh: Record<string, [boolean, Edit]> = {
   'a group naming no rule': [
     true,
     ({ post }) => {
-      post.validationGroups[0].rules[0].config.max = 9;
+      post.validationGroups[0].rules[0].config.value = 9;
     },
   ],
   'a group with logic XOR': [
@@ -385,6 +386,38 @@ const fresh: Record<string, [boolean, Edit]> = {
     ({ post }) => {
       post.validation[0].message = 1;
     },
+  ],
+  'a validation rule of a type nobody knows': [
+    true,
+    ({ post }) => void post.validation.push({ field: 'title', rule: 'regex', config: {} }),
+  ],
+  'a pattern rule without its pattern': [
+    true,
+    ({ post }) => void post.validation.push({ field: 'title', rule: 'pattern', config: {} }),
+  ],
+  'a pattern that cannot be read': [
+    true,
+    ({ post }) =>
+      void post.validation.push({ field: 'title', rule: 'pattern', config: { pattern: '(' } }),
+  ],
+  'a min rule whose number is a text': [
+    true,
+    ({ post }) =>
+      void post.validation.push({ field: 'title', rule: 'min', config: { value: '1' } }),
+  ],
+  'a maxLength below zero': [
+    true,
+    ({ post }) =>
+      void post.validation.push({ field: 'title', rule: 'maxLength', config: { value: -1 } }),
+  ],
+  'a range upside down': [
+    true,
+    ({ post }) =>
+      void post.validation.push({ field: 'title', rule: 'range', config: { min: 2, max: 1 } }),
+  ],
+  'a transition without an expression': [
+    true,
+    ({ post }) => void post.validation.push({ field: 'title', rule: 'transition', config: {} }),
   ],
   // Created bare; its relation adds the field (an m2o closing a cycle, say).
   'a collection whose only field a relation creates': [
@@ -679,6 +712,7 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
 
   it('copies the engine constants', () => {
     const R = SCHEMA_FILE_RULES;
+    expect(R.ruleTypes).toEqual(VALIDATION_RULE_TYPES);
     expect(R.format).toBe(SCHEMA_FORMAT);
     expect([...R.collectionKeys].sort()).toEqual([...COLLECTION_KEYS].sort());
     expect(R.migrationOps).toEqual(MIGRATION_OPS);

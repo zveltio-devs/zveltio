@@ -7,6 +7,10 @@ import type { Database } from '../../db/index.js';
 import type { AdvisorFinding, AdvisorReport } from '../../lib/advisor.js';
 import { DDLManager } from '../../lib/data/index.js';
 import {
+  registerExtensionPublicRoutes,
+  unregisterExtensionPublicRoutes,
+} from '../../middleware/extension-auth-gate.js';
+import {
   asDefaultTenant,
   createGodSession,
   createMemberSession,
@@ -154,6 +158,25 @@ d('advisor', () => {
     expect(found?.label).toBe(`${child}.parent`);
     await sql.raw(String(found?.detail?.sql).replace(' CONCURRENTLY', '')).execute(db);
     expect(await find()).toBeUndefined();
+  });
+
+  it('names the routes an extension serves without a session, and no other of its routes', async () => {
+    const name = `adv-${tag}`;
+    registerExtensionPublicRoutes(
+      name,
+      ['/hooks/*'],
+      [],
+      [],
+      [
+        { method: 'POST', path: '/orders', access: 'public' },
+        { method: 'GET', path: '/orders', access: 'caller' },
+      ],
+    );
+    const mine = async () =>
+      labels(await report(), 'public_extension_route').filter((l) => l.includes(`/ext/${name}/`));
+    expect(await mine()).toEqual([`* /ext/${name}/hooks/*`, `POST /ext/${name}/orders`]);
+    unregisterExtensionPublicRoutes(name);
+    expect(await mine()).toEqual([]);
   });
 
   it('names a key that passes row rules, an old one and an unused one, and no revoked key', async () => {

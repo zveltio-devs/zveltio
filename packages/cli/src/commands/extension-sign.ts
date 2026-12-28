@@ -13,7 +13,13 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { _bytes, type ExtensionSignature, signBundle, verifyBundle } from '@zveltio/sdk/publish';
+import {
+  _bytes,
+  type ExtensionSignature,
+  signBundle,
+  verifyBundle,
+  type ZveltioKeypair,
+} from '@zveltio/sdk/publish';
 import { readKeyFile, resolveKeyId } from './keys.js';
 
 export const DIR_SIGNATURE_FILE = 'signature.json';
@@ -89,14 +95,24 @@ function manifestName(dir: string): string {
   return name;
 }
 
+/** Write `signature.json` for `dir`; answers what was signed. */
+export async function signExtensionDir(
+  dir: string,
+  name: string,
+  keypair: ZveltioKeypair,
+): Promise<Uint8Array> {
+  const listing = operatorListing(dir, name);
+  const signed: DirSignature = { ...(await signBundle(listing, keypair)), tier: 'private' };
+  writeFileSync(join(dir, DIR_SIGNATURE_FILE), `${JSON.stringify(signed, null, 2)}\n`);
+  return listing;
+}
+
 export async function extensionSignCommand(opts: { dir?: string; keyId?: string }): Promise<void> {
   try {
     const dir = resolve(opts.dir ?? process.cwd());
     const name = manifestName(dir);
     const keypair = readKeyFile(resolveKeyId(opts.keyId));
-    const envelope = await signBundle(operatorListing(dir, name), keypair);
-    const signed: DirSignature = { ...envelope, tier: 'private' };
-    writeFileSync(join(dir, DIR_SIGNATURE_FILE), `${JSON.stringify(signed, null, 2)}\n`);
+    await signExtensionDir(dir, name, keypair);
     console.log(
       `✓ Signed "${name}" with key "${keypair.keyId}" → ${join(dir, DIR_SIGNATURE_FILE)}`,
     );

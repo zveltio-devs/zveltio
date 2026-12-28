@@ -51,7 +51,7 @@ crm/
 │   └── crm_activities.json
 ├── engine/
 │   ├── index.ts                  # default-exports the extension
-│   └── actions.ts                # business logic
+│   └── actions.ts                # business logic (an extension with jobs adds jobs.ts)
 └── studio/
     ├── schemas/crm.json          # the page, a zveltio.view/2 document; deal.json, contact.json
     └── messages/en.json          # the keys the page owns
@@ -154,25 +154,105 @@ It enqueues a **job**, which runs after the transaction commits and retries:
 ```
 
 ```ts
-actions: {
-  async completeActivity(input, host) {
-    // ... the write, as in recipe 4 ...
-    await host.enqueue('sendSummary', { id });
-  },
-},
-jobs: {
-  async sendSummary(input, host) {
-    const a = await host.collections.read('crm_activities', (input as { id: string }).id);
-    // network I/O is fine here
-  },
+// engine/actions.ts
+async completeActivity(input, host) {
+  // ... the write, as in recipe 4 ...
+  await host.enqueue('sendSummary', { id });
 },
 ```
+
+```ts
+// engine/jobs.ts: the jobs, default-exported by name. Never in engine/index.ts.
+import type { ExtensionJob } from '@zveltio/sdk/extension';
+
+const sendSummary: ExtensionJob = async (input, host) => {
+  const a = await host.collections.read('crm_activities', (input as { id: string }).id);
+  // ...
+};
+
+export default { sendSummary };
+```
+
+`zveltio extension pack` builds `engine/jobs.js` from it. The engine runs each
+job in a process of its own, which opens no socket and reads no file: a job
+reaches what `host` gives it, and `host` gives it the network only when the
+manifest asks for it.
 
 The enqueue joins the action's transaction: a refused action leaves no job.
 A job needs `data:system` and acts as the extension, over the collections its
 `reads`/`writes` name. Modelled on
 [`communications/mail`](https://github.com/zveltio-devs/zveltio-extensions/blob/master/communications/mail)
 (the `send` job).
+
+### Call an external service
+
+List the hosts in the job's `egress`, as `host` or `host:port`, without a
+scheme, a path or a wildcard:
+
+```json
+"jobs": [{ "name": "pushOrder", "input": { "type": "object", "required": ["id"],
+             "properties": { "id": { "type": "string" } } },
+           "reads": ["orders"], "writes": ["orders"],
+           "egress": ["api.example.com"],
+           "retry": { "limit": 5 }, "timeoutSeconds": 120 }]
+```
+
+```ts
+// engine/jobs.ts
+import type { ExtensionJob } from '@zveltio/sdk/extension';
+
+const pushOrder: ExtensionJob = async (input, host) => {
+  const { id } = input as { id: string };
+  const order = await host.collections.read('orders', id);
+  if (!order || order.remote_id) return; // a retry finds it done
+  const res = await host.fetch!('https://api.example.com/orders', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'idempotency-key': id },
+    body: JSON.stringify({ total: order.total }),
+  });
+  if (!res.ok) throw new Error(`api.example.com answered ${res.status}`); // retried
+  const { id: remote } = (await res.json()) as { id: string };
+  await host.collections.update('orders', id, { remote_id: remote }, { expect: { remote_id: [null] } });
+};
+
+export default { pushOrder };
+```
+
+- `host.fetch` takes what `fetch` takes. A run makes at most 50 requests, six
+  at a time, each with at most 1 MiB up, 5 MiB down and 30 seconds. A redirect
+  may go only to a host that is allowed too, and a private address is refused.
+- What was sent cannot be rolled back, so such a job has **no transaction of its
+  own**: each `host.collections` call commits by itself. Write the job so that a
+  second run is harmless: read first, `expect` on the update, an idempotency
+  key toward the service.
+- An administrator approves each host, never the install. Until then the
+  request fails with `api.example.com waits for approval`. In Studio it is on the
+  extension's card in the Marketplace; by API, with the whole set you approve:
+
+```bash
+POST /api/marketplace/<name>/approve-capabilities
+{ "capabilities": ["data:system", "egress:api.example.com"] }
+```
+
+**When the operator chooses the host** (a bank, a mail provider, a server of
+their own), declare a slot instead of a host:
+
+```json
+"jobs": [{ "name": "pushOrder", "...": "...", "egressSlots": ["provider"] }]
+```
+
+```ts
+const [authority] = await host.egress!.slot('provider');
+if (!authority) return; // nobody bound it yet: the feature is off
+const res = await host.fetch!(`https://${authority}/orders`);
+```
+
+The operator approves the extension's capabilities first and then binds the
+slot, in Studio or with
+`POST /api/marketplace/<name>/bind-egress-slot`
+`{ "slot": "provider", "authorities": ["api.example.com"], "private": false }`.
+Both calls are the administrator's, confirmed with a second factor. In a test,
+`testHost({ fetch, slots: { provider: ["api.example.com"] } })` stands for the outside.
 
 ---
 
@@ -282,7 +362,7 @@ job; see [authoring.md](authoring.md#inbound-webhooks-a-public-route-enqueues-a-
 import { expect, it } from 'bun:test';
 import { testHost } from '@zveltio/sdk/testing';
 import { invoicingActions } from './actions.js';
-import jobs from './jobs.js';
+import jobs from './jobs.ts'; // the source: './jobs.js' is the packed file
 
 const invoicing = (rows = {}) =>
   testHost({ dir: new URL('..', import.meta.url), actions: invoicingActions, jobs, rows });

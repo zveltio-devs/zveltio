@@ -30,6 +30,28 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 /** The bundle entries `extension pack` builds. */
 const ENTRIES = ['index.ts', 'jobs.ts'];
 
+/** The files `extension pack` writes for them. */
+export const bundleOutputs = (dir: string): string[] =>
+  ENTRIES.map((e) => join(resolve(dir), 'engine', e.replace(/\.ts$/, '.js')));
+
+/**
+ * Why the engine would refuse this extension's jobs at load, or null: a manifest
+ * that declares jobs and no `engine/jobs.ts` to run them from. Both `pack` and
+ * `validate` ask, so it is said before the enable that would fail.
+ */
+export function jobsEntryMissing(dir: string, manifest: unknown): string | null {
+  const jobs = (manifest as { jobs?: { name?: unknown }[] } | null)?.jobs;
+  if (!Array.isArray(jobs) || jobs.length === 0) return null;
+  const engineDir = join(resolve(dir), 'engine');
+  if (['jobs.ts', 'jobs.js'].some((f) => existsSync(join(engineDir, f)))) return null;
+  const names = jobs.map((j) => String(j?.name)).join(', ');
+  return (
+    `the manifest declares jobs (${names}) and there is no engine/jobs.ts. Jobs run in the ` +
+    "engine's job runner, never from engine/index.ts: write engine/jobs.ts with " +
+    `\`export default { ${names} }\``
+  );
+}
+
 const loaderFor = (file: string): 'ts' | 'tsx' | 'js' | 'jsx' | null => {
   const ext = file.slice(file.lastIndexOf('.') + 1);
   if (ext === 'ts' || ext === 'mts' || ext === 'cts') return 'ts';
