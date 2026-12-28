@@ -27,7 +27,7 @@
 
 import type { Database } from '../../db/index.js';
 import { parseEgress } from '../edge-functions/egress.js';
-import { EGRESS_PREFIX } from '../manifest-capabilities.js';
+import { declaredCapabilities, EGRESS_PREFIX } from '../manifest-capabilities.js';
 import { toJsonb } from '../jsonb.js';
 import { EXTENSION_FORWARD_CHANGED_EVENT, realtimeBus } from '../runtime/index.js';
 import { onAfterCommit } from '../tenancy/index.js';
@@ -115,7 +115,8 @@ export interface EffectiveCapabilities {
  * `granted === null` means the install predates consent tracking. Those are
  * grandfathered to their declared set rather than crippled: nobody was ever
  * asked, so treating silence as refusal would break working installs on an
- * engine upgrade. Consent is recorded from the next install/enable onwards.
+ * engine upgrade. Consent is recorded from the next install or enable onwards
+ * (`recordFirstConsent`).
  *
  * Egress (`egress:<authority>`, ADR 0022) is the exception: never
  * grandfathered. Silence grants no network; an administrator approves each one.
@@ -203,6 +204,27 @@ export async function rewriteConsent<R>(
     await recordConsent(trx, name, out);
     return { written: [...new Set(out)].sort() };
   });
+}
+
+/**
+ * What switching an extension on agrees to: all its manifest declares, never
+ * egress, which an administrator approves host by host (ADR 0022).
+ */
+export const consentByInstall = (manifest: unknown): string[] =>
+  declaredCapabilities(manifest).filter((cap) => !cap.startsWith(EGRESS_PREFIX));
+
+/**
+ * Enabling is the consent when none was recorded: an extension of the operator's
+ * own is enabled with no install before it, and it ran as one from before consent
+ * was kept, so its next version got whatever it declared. A recorded one stays.
+ */
+export async function recordFirstConsent(
+  db: Database,
+  name: string,
+  manifest: unknown,
+): Promise<string[]> {
+  const out = await rewriteConsent(db, name, (now) => now ?? consentByInstall(manifest));
+  return (out as { written: string[] }).written;
 }
 
 // ── Credential forwarding ────────────────────────────────────────────

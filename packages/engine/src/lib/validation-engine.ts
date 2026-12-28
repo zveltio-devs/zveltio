@@ -235,6 +235,22 @@ export function checkValidationExpression(
   return compiled.ok ? { ok: true } : compiled;
 }
 
+/** The rule types this engine evaluates: any other refuses every write of its collection. */
+export const VALIDATION_RULE_TYPES = [
+  'required',
+  'min',
+  'max',
+  'range',
+  'minLength',
+  'maxLength',
+  'pattern',
+  'email',
+  'url',
+  'custom',
+  'nlp',
+  'transition',
+];
+
 /**
  * Why a rule must not be stored, or null when it may: one whose config lacks
  * what its type reads never refuses anything, while it is listed as active.
@@ -276,7 +292,9 @@ export function ruleConfigRefusal(ruleType: string, config: unknown): string | n
       return verdict.ok ? null : `The expression ${verdict.reason}.`;
     }
     default:
-      return null;
+      return VALIDATION_RULE_TYPES.includes(ruleType)
+        ? null
+        : `There is no rule "${ruleType}"; it is one of ${VALIDATION_RULE_TYPES.join(', ')}.`;
   }
 }
 

@@ -338,6 +338,21 @@ export const SCHEMA_FILE_RULES = {
     dropCollection: ['collection'],
     dropRole: ['role'],
   } as Record<string, string[]>,
+  /** validation-engine.ts `VALIDATION_RULE_TYPES`. */
+  ruleTypes: [
+    'required',
+    'min',
+    'max',
+    'range',
+    'minLength',
+    'maxLength',
+    'pattern',
+    'email',
+    'url',
+    'custom',
+    'nlp',
+    'transition',
+  ],
   /** data/ddl-manager.ts `RESERVED_FIELD_NAMES`. */
   systemColumns: [
     'id',
@@ -418,6 +433,43 @@ function entryProblem(list: keyof typeof ENTRY_KEYS, e: Record<string, unknown>)
   }
   for (const [key, type] of Object.entries(may)) {
     if (!optional(e[key], type)) return `${key} must be a ${type}`;
+  }
+  return null;
+}
+
+/** validation-engine.ts `ruleConfigRefusal`, without compiling the expression. */
+function ruleProblem(rule: string, config: unknown): string | null {
+  const cfg = (config ?? {}) as Obj;
+  const needs = (what: string) => `A ${rule} rule needs ${what}.`;
+  if (!R.ruleTypes.includes(rule)) {
+    return `There is no rule "${rule}"; it is one of ${R.ruleTypes.join(', ')}.`;
+  }
+  if (rule === 'min' || rule === 'max') {
+    return Number.isFinite(cfg.value) ? null : needs('a number in `value`');
+  }
+  if (rule === 'minLength' || rule === 'maxLength') {
+    return Number.isInteger(cfg.value) && (cfg.value as number) >= 0
+      ? null
+      : needs('a whole number, 0 or more, in `value`');
+  }
+  if (rule === 'range') {
+    if (!Number.isFinite(cfg.min) || !Number.isFinite(cfg.max)) {
+      return needs('a number in `min` and in `max`');
+    }
+    return (cfg.min as number) <= (cfg.max as number)
+      ? null
+      : needs('a `min` that is not above its `max`');
+  }
+  if (rule === 'pattern') {
+    if (!str(cfg.pattern)) return needs('a `pattern`');
+    try {
+      new RegExp(cfg.pattern as string);
+    } catch (err) {
+      return `The pattern cannot be read: ${(err as Error).message}.`;
+    }
+  }
+  if (['custom', 'nlp', 'transition'].includes(rule) && !str(cfg.expression)) {
+    return needs('an `expression`');
   }
   return null;
 }
@@ -820,6 +872,12 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
             'collection file; an operator neither adds nor removes it.',
         );
       }
+      for (const f of fields) {
+        const unknown = Object.keys(f).filter((k) => !(k in fieldShape.shape));
+        if (unknown.length) {
+          warn(file, `${name}.${f.name}: the engine does not read ${unknown.join(', ')}`);
+        }
+      }
       if (c.defaultGrants !== undefined) {
         fail(
           file,
@@ -890,7 +948,7 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
         if (problem) fail(file, `${name} column permission: ${problem}`);
       }
       for (const v of (c.validation as Obj[] | undefined) ?? []) {
-        const problem = entryProblem('validation', v);
+        const problem = entryProblem('validation', v) ?? ruleProblem(String(v.rule), v.config);
         if (problem) {
           fail(file, `${name} validation: ${problem}`);
         } else if (v.rule === 'nlp' || v.rule === 'custom' || v.rule === 'transition') {

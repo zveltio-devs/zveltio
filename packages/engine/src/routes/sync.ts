@@ -62,7 +62,12 @@ import {
   normalizeFields,
   splitLinks,
   writeLinks,
+  linkTargets,
+  missingTargetProblem,
+  ownIds,
+  withoutHeld,
   writtenByProblem,
+  type RequestUser,
   releaseRowFiles,
   unitNotWritable,
 } from '../lib/data/index.js';
@@ -329,7 +334,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       true,
       operation === 'create' ? null : undefined,
       undefined,
-      false,
+      'links',
       seal,
     );
     if (errors.length > 0) {
@@ -620,6 +625,19 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         console.warn(`[sync] afterWrite(${action}, ${table}/${recordId}) failed:`, err.message);
       });
 
+    /** ADR 0102: whether the caller may read what `rows` of `table` link to. */
+    const linksOfPush = async (table: string, rows: Record<string, unknown>[]) =>
+      linkTargets(
+        effectiveDb,
+        await DDLManager.getCollection(db, table.slice(4)),
+        {
+          user: c.get('user') as RequestUser,
+          authType: c.get('authType') ?? 'session',
+          canRead: readable.get(table) === true,
+        },
+        rows,
+      );
+
     // Batch insert per collection — single INSERT with ON CONFLICT DO NOTHING.
     // One row the database refuses (a duplicate, a row rule) refuses the whole
     // statement, so a refused group is run again row by row: only the row at
@@ -666,6 +684,15 @@ export function syncRoutes(db: Database, _auth: any): Hono {
           effectiveDb,
           'sync_push_create',
           async () => {
+            const judge = await linksOfPush(collection, records);
+            /** Refuses a link to a row neither readable nor in `own`, the push's rows. */
+            const askLinks = async (own: ReturnType<typeof ownIds>) => {
+              for (const r of records) {
+                const { refused } = await judge(r, null, own);
+                if (refused.length > 0) throw missingTargetProblem(refused);
+              }
+            };
+            await askLinks(ownIds(creates.map((cr) => cr.recordId)));
             const landed = await inWriteUnit(
               effectiveDb,
               here,
@@ -687,6 +714,10 @@ export function syncRoutes(db: Database, _auth: any): Hono {
                       return rows;
                     }),
             );
+            // An id already taken is another row, which the caller may not read.
+            if (landed.length < records.length) {
+              await askLinks(ownIds((landed as Array<{ id: unknown }>).map((r) => r.id)));
+            }
             // Only the rows this push inserted: an id already taken is a conflict.
             await writeLinks(effectiveDb, {
               collection: collection.slice(4),
@@ -852,6 +883,21 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         ? inWriteUnit(effectiveDb, here, (await seen(coll, id))?.tenant_id, coll.slice(4), write)
         : write();
 
+    // Asked once per collection for all the updates of the push.
+    const updateJudges = new Map<string, Awaited<ReturnType<typeof linksOfPush>>>();
+    const updateJudge = async (table: string) => {
+      const judge =
+        updateJudges.get(table) ??
+        (await linksOfPush(
+          table,
+          nonCreateOps
+            .filter((op) => op.collection === table && op.operation === 'update')
+            .map((op) => op.payload),
+        ));
+      updateJudges.set(table, judge);
+      return judge;
+    };
+
     // Update and delete remain sequential
     for (const op of nonCreateOps) {
       const { collection, recordId, operation, payload, index } = op;
@@ -883,12 +929,20 @@ export function syncRoutes(db: Database, _auth: any): Hono {
               effectiveDb,
               'sync_push_update',
               async () => {
+                const judge = await updateJudge(collection);
+                const own = ownIds([recordId]);
+                let asked = await judge(row, null, own);
+                // The stored row is read only for a link refused: it may hold it already.
+                if (asked.refused.length > 0) {
+                  asked = await judge(row, (await seen(collection, recordId)) ?? null, own);
+                }
+                if (asked.refused.length > 0) throw missingTargetProblem(asked.refused);
                 const q = applyRlsFilters(
                   effectiveDb
                     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
                     .updateTable(collection as any)
                     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-                    .set({ ...row, updated_by: syncUser().id } as any)
+                    .set({ ...withoutHeld(row, asked.held), updated_by: syncUser().id } as any)
                     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
                     .where('id' as any, '=', recordId),
                   updateFilters,

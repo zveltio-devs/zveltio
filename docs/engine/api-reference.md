@@ -39,6 +39,9 @@ A request the engine refuses for something in it lists each failure in
   unique_violation`, `422 foreign_key_violation`) and, when the database names
   the field, one entry pointing at it:
   `{ "pointer": "/code", "detail": "A record with the same code already exists.", "code": "unique_violation" }`.
+- `foreign_key_violation` at an `m2o` or `reference` field means that the record does not exist or that you may not
+  read it; the answer does not say which ([why](./authorization.md#a-link-needs-a-target-its-writer-can-read)). In a
+  bulk write it is an entry at `/records/<i>/<field>` of the `422 bulk_refused`, beside those of the other rows.
 - A write refused for what it sets points at that field: `409
   written_by_actions` (a field only an extension's actions write) and `403
   file_not_claimable` (a file an `ownsFile` field may not take) carry one entry

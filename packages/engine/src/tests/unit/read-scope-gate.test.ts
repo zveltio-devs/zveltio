@@ -23,6 +23,9 @@ const ALLOWED: Record<string, number> = {
   'lib/data/handlers/single.ts': 18,
   'lib/data/expand.ts': 1,
   'lib/data/handlers/bulk.ts': 10,
+  // A write: whether its writer may be told that a link is the one the before-row
+  // holds. Row rules and alters already chose that row; the targets go through the gate.
+  'lib/data/link-targets.ts': 1,
   // Handed to extensions as `ctx.internals`, which make their own reads.
   'lib/extensions/internals.ts': 2,
   // Push: writes, with REST's before-row checks for update/delete (query

@@ -31,6 +31,7 @@ export const REPAIR: Record<string, string> = {
   public_create: 'permissions',
   public_read: 'permissions',
   public_function: 'developer/edge-functions',
+  public_extension_route: 'marketplace',
   registration_open: 'settings',
   backup_missing: 'backup',
   backup_failed: 'backup',

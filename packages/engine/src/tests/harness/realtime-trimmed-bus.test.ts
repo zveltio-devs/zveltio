@@ -176,7 +176,7 @@ d('ADR 0036 decision 4: a trimmed bus message is gated on what it keeps', () => 
   async function deliverToB(): Promise<RealtimeBusMessage> {
     const wire: string[] = [];
     const a = new PgNotifyRealtimeBus('postgres://unused');
-    a.setPublisher({ notify: async (_ch, payload) => wire.push(payload) });
+    a.setPublisher({ notify: async (_ch, payloads) => wire.push(...payloads) });
     expect(captured.length).toBe(1);
     await a.publish(captured[0]!);
     expect(wire.length).toBe(1);

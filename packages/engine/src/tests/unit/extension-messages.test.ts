@@ -64,6 +64,30 @@ describe('loadExtensionMessages', () => {
     expect(await loadExtensionMessages(dir, 'en')).toEqual({ 'crm.title': 'CRM' });
   });
 
+  it('serves only the keys the extension owns', async () => {
+    const dir = tmpExt({
+      'studio/messages/en.json': JSON.stringify({
+        crm: 'CRM',
+        'crm.title': 'CRM',
+        'crmx.title': 'not under crm',
+        'shop.title': 'of another extension',
+        'common.save': 'Keep',
+        'ext.empty': 'Nothing',
+      }),
+    });
+    expect(await loadExtensionMessages(dir, 'en', ['crm'])).toEqual({
+      crm: 'CRM',
+      'crm.title': 'CRM',
+    });
+    // None declared: an older pack keeps its own words, never the shared ones.
+    expect(Object.keys((await loadExtensionMessages(dir, 'en'))!)).toEqual([
+      'crm',
+      'crm.title',
+      'crmx.title',
+      'shop.title',
+    ]);
+  });
+
   it('returns undefined for a locale the extension does not translate', async () => {
     const dir = tmpExt({ 'studio/messages/en.json': JSON.stringify({ a: 'b' }) });
     expect(await loadExtensionMessages(dir, 'hu')).toBeUndefined();
