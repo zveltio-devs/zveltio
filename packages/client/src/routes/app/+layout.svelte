@@ -2,6 +2,7 @@
 import Toaster from '@zveltio/ui/Toaster.svelte';
 import type { Snippet } from 'svelte';
 import { Bell, Database, LayoutDashboard, LogOut, Menu, UserRound } from '@lucide/svelte';
+import { invalidateAll } from '$app/navigation';
 import { page } from '$app/state';
 import StepUpDialog from '@zveltio/ui/StepUpDialog.svelte';
 import { localized } from '@zveltio/ui/fields';
@@ -60,7 +61,7 @@ async function moveTo(slug: string) {
   window.location.assign('/app');
 }
 $effect(() => inbox.watch());
-$effect(keepWorkspace);
+$effect(() => keepWorkspace(invalidateAll));
 $effect(() => {
   page.url.pathname;
   void inbox.refresh();

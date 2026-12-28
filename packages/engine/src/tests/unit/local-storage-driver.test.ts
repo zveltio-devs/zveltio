@@ -20,6 +20,8 @@ const TMP = mkdtempSync(join(tmpdir(), 'zv-storage-'));
 describe('LocalDriver', () => {
   let driver: LocalDriver;
 
+  const env = { ...process.env };
+
   beforeAll(() => {
     process.env.STORAGE_LOCAL_DIR = TMP;
     process.env.BETTER_AUTH_SECRET ||= 'test-secret-000000000000000000000000';
@@ -28,6 +30,8 @@ describe('LocalDriver', () => {
   });
 
   afterAll(() => {
+    // `BASE_URL` left set decides the address of the S3 tests, when they come next.
+    process.env = env;
     rmSync(TMP, { recursive: true, force: true });
   });
 

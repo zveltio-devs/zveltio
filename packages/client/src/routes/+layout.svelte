@@ -105,7 +105,7 @@ function isActive(href: string) {
             <a href="/auth/login" class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium hover:bg-primary-content/20 transition-colors">
               <LogIn size={14}/>{m['auth.sign_in']()}</a>
             <!-- Mobile hamburger -->
-            <button class="md:hidden btn btn-ghost btn-sm text-primary-content" aria-label={m['app.menu']()} aria-expanded={mobileMenuOpen} onclick={() => mobileMenuOpen = !mobileMenuOpen}>
+            <button class="md:hidden btn btn-ghost btn-sm text-primary-content" onclick={() => mobileMenuOpen = !mobileMenuOpen}>
               {#if mobileMenuOpen}<X size={18}/>{:else}<Menu size={18}/>{/if}
             </button>
           </div>
@@ -133,7 +133,7 @@ function isActive(href: string) {
 
   <!-- Main content and footer: one column, beside the bar when it is a sidebar. -->
   <div class="flex min-w-0 flex-1 flex-col">
-  <!-- The workspace and a published page's frame have a main part of their own. -->
+  <!-- A page with a frame of its own has its `main` in there, and a page has one. -->
   <svelte:element this={ownFrame ? 'div' : 'main'} class="flex-1 min-w-0">
     {@render children()}
   </svelte:element>
@@ -144,7 +144,7 @@ function isActive(href: string) {
     footer renders only once there is one.
   -->
   {#if theme?.app_name && !ownFrame}
-    <footer class="shrink-0 border-t border-base-300 py-4 px-6 text-center text-sm opacity-75">
+    <footer class="shrink-0 border-t border-base-300 py-4 px-6 text-center text-sm opacity-50">
       © {new Date().getFullYear()} {theme.app_name}
     </footer>
   {/if}

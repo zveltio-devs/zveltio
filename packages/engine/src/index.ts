@@ -1069,13 +1069,12 @@ rm studio.tar.gz</pre>
     ];
     const meta = extensionLoader.getExtensionMeta();
 
-    // `?messages=<locale>` — opt-in, because the Studio never needs it.
+    // `?messages=<locale>` — opt-in: a caller that draws no page needs none.
     //
-    // The Studio compiles its strings at build time (Paraglide), so for the
-    // host we ship, these bytes would be pure waste on every page load. A host
-    // built on another framework cannot do that: it receives an SDUI page
-    // schema whose labels are keys (`crm.col.organization`) and, without this,
-    // has nowhere to resolve them — the screen renders the keys themselves.
+    // A page schema's labels are keys (`crm.col.organization`). Extensions are
+    // published apart from the engine, so no front end can have compiled the
+    // words of the version installed here; without this the screen renders the
+    // keys themselves.
     //
     // Each extension's catalogue is attached to ITS OWN entry and never merged
     // here. The engine carries an extension's catalogue the way it carries its

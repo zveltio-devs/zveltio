@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const { $fetch, goto } = vi.hoisted(() => ({ $fetch: vi.fn(), goto: vi.fn() }));
-vi.mock('$app/navigation', () => ({ goto }));
+const { $fetch, openWorkspace } = vi.hoisted(() => ({ $fetch: vi.fn(), openWorkspace: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('#lib/offline.js', () => ({ openWorkspace, forgetWorkspace: async () => {} }));
 vi.mock('#lib/zveltio.js', () => ({ sync: {} }));
 vi.mock('#lib/auth-client.js', () => ({ authClient: { $fetch }, useSession: () => ({}) }));
 
@@ -37,10 +38,10 @@ it('sends the code, says why one is refused, and opens the App with a good one',
   await fireEvent.input(code, { target: { value: ' 123456 ' } });
   await press('Sign In');
   expect((await screen.findByRole('alert')).textContent).toContain('wrong or has expired');
-  expect(goto).not.toHaveBeenCalled();
+  expect(openWorkspace).not.toHaveBeenCalled();
 
   await press('Sign In');
-  await waitFor(() => expect(goto).toHaveBeenCalledWith('/app'));
+  await waitFor(() => expect(openWorkspace).toHaveBeenCalledWith('/app'));
   expect($fetch).toHaveBeenLastCalledWith('/sign-in/email-otp', {
     method: 'POST',
     body: { email: 'ana@acme.test', otp: '123456' },

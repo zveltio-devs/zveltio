@@ -148,3 +148,29 @@ test('a sign-in that returns straight to the workspace starts it afresh', async 
   await expect(page.locator('body')).toContainText(E2E.admin.email);
   await context.setOffline(false);
 });
+
+test('one sign-in is enough: the workspace opens without a connection right after it', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/app/account', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL(/\/auth\/login/);
+  await page.locator('input[type=email]').fill(E2E.admin.email);
+  await page.locator('input[type=password]').fill(E2E.admin.password);
+  await page.locator('form button[type=submit]').click();
+  await page.waitForURL(/\/app\/account$/);
+  // No second load here: that is what made the other tests pass while this did not.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const keys = await (await caches.open('zveltio-answers')).keys();
+        return keys.map((k) => new URL(k.url).pathname);
+      }),
+    )
+    .toEqual(expect.arrayContaining(['/api/me', '/api/tenants/me', '/api/data']));
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('body')).toContainText(E2E.admin.email);
+  await context.setOffline(false);
+});
