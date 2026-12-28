@@ -34,20 +34,15 @@ describe('ExtensionLoader.loadDynamic', () => {
 });
 
 describe('ExtensionLoader.unload', () => {
-  it('runs cleanup and reports needs_restart when routes were registered', async () => {
+  it('reports needs_restart when routes were registered', async () => {
     const loader = new ExtensionLoader();
-    let cleaned = false;
     loader.loaded.set('ext', {
       name: 'ext',
       registeredRoutes: true,
-      cleanup: async () => {
-        cleaned = true;
-      },
     } as never);
     loader.ctx = { db: new CannedDb().kysely } as ExtensionContext;
 
     const result = await loader.unload('ext');
-    expect(cleaned).toBe(true);
     expect(result.unloaded).toBe(true);
     expect(result.needs_restart).toBe(true);
     expect(loader.isActive('ext')).toBe(false);

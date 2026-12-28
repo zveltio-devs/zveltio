@@ -5,6 +5,7 @@ import { type Insertable, sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import type { DbSchema } from '../db/schema.js';
 import { clientIpForAudit, loggablePath, loggableUrl } from '../lib/security/index.js';
+import { nodeEnv } from '../lib/operational-modes.js';
 import { requestId } from '../lib/request-id.js';
 import { tuning } from '../lib/tuning.js';
 
@@ -155,11 +156,34 @@ export function requestLogMiddleware(poolDb: Database): MiddlewareHandler {
   };
 }
 
-/** Hono's request lines on the console, without the credentials an address may carry. */
-export function consoleLog(print: (line: string) => void = console.log): MiddlewareHandler {
-  return (c, next) => {
-    const address = (url: string) => url.slice(url.indexOf('/', 8));
-    const sent = address(c.req.url);
-    return logger((line) => print(line.replace(sent, () => address(loggableUrl(c)))))(c, next);
+/** Every request on the console: by choice, and in development and tests. */
+function logsEveryRequest(): boolean {
+  const env = nodeEnv();
+  return process.env.ZVELTIO_LOG_REQUESTS === '1' || env === 'development' || env === 'test';
+}
+
+/**
+ * Hono's request lines on the console, without the credentials an address may carry.
+ *
+ * In production only the answers of 400 and up: two lines per request cost about a
+ * tenth of the requests a second, and `zv_request_logs` has the same facts.
+ */
+export function consoleLog(
+  print: (line: string) => void = console.log,
+  all = logsEveryRequest(),
+): MiddlewareHandler {
+  const address = (url: string) => url.slice(url.indexOf('/', 8));
+  if (all) {
+    return (c, next) => {
+      const sent = address(c.req.url);
+      return logger((line) => print(line.replace(sent, () => address(loggableUrl(c)))))(c, next);
+    };
+  }
+  return async (c, next) => {
+    const start = performance.now();
+    await next();
+    if (c.res.status < 400) return;
+    const ms = Math.round(performance.now() - start);
+    print(`--> ${c.req.method} ${address(loggableUrl(c))} ${c.res.status} ${ms}ms`);
   };
 }
