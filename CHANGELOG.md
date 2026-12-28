@@ -9,6 +9,10 @@ replaced, and stops answering when the record is withdrawn. It works for visitor
 file with a permanent public address. It is off until an administrator turns it on for a field, in Studio (the collection's Schema tab) or with `opens_file`, so an upgrade
 opens nothing; an API key also needs `$storage` `read`. In the SDK: `client.collection(name).fileUrl(id, field)`. An extension's action shares a file it was handed with `host.files.share(id)`.
 
+**Payroll covers what declaration 112 still lacked** (`hr/payroll` 4.1.0): a payslip for each contract of a person in the month (until now only the
+newest contract was paid), particular and special working conditions with the employer's 4% or 8% CAS, the income tax of secondary offices, and work
+accidents confirmed by the pension house. ANAF's own validator accepts the file.
+
 **D406 for fixed assets and for stocks** (`compliance/ro/saft` 3.6.0, `operations/assets` 3.3.0): the yearly file of assets, and the file of stocks that ANAF asks for by
 letter, are made from the registers of Assets and Inventory. ANAF's own validator accepts both.
 
