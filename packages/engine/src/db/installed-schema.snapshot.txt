@@ -9980,6 +9980,7 @@ table zvd_posting_settings
   col expenses                       boolean DEFAULT false
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col month_end                      date
+  col payroll                        boolean DEFAULT false
   col post_from                      date
   col search_text                    text
   col search_vector                  tsvector
@@ -17778,6 +17779,7 @@ table zvv_posting_settings
   col expenses                       boolean
   col id                             uuid
   col month_end                      date
+  col payroll                        boolean
   col post_from                      date
   col search_text                    text
   col search_vector                  tsvector
