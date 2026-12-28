@@ -1,8 +1,9 @@
 /**
  * `zveltio local` — an instance of your own on this machine, in one command:
  * Postgres, Valkey and the engine in Docker, an administrator, the schema of
- * `./schema`, the functions of `./functions` and the records of `./seed`. Run again, it brings the instance to
- * what the files say now. It is for building against, never for real data: its
+ * `./schema`, your extensions in `./extensions`, the functions of `./functions`
+ * and the records of `./seed`. Run again, it brings the instance to what the
+ * files say now. It is for building against, never for real data: its
  * secrets and its administrator's sit in `.zveltio/`, which git ignores.
  */
 import { createHash } from 'node:crypto';
@@ -21,6 +22,7 @@ import {
 import { promptLine } from '../lib/prompt.js';
 import { totpCode } from '../lib/totp.js';
 import { deployFunctions } from './functions.js';
+import { type OwnExtension, ownExtensions, signedCopy, trustedKeys } from './local-extensions.js';
 import { schemaApplyCommand } from './schema.js';
 
 const IMAGE = 'ghcr.io/zveltio-devs/zveltio-engine';
@@ -32,6 +34,7 @@ export interface LocalOptions {
   release?: string;
   image?: string;
   schema: string;
+  extensions: string;
   functions: string;
   seed: string;
   yes?: boolean;
@@ -124,6 +127,7 @@ class Local {
   readonly env = join(this.dir, '.env');
   private readonly admins = join(this.dir, 'admin.json');
   private readonly seeded = join(this.dir, 'seed.json');
+  private readonly deployed = join(this.dir, 'extensions.json');
   /** Its own volumes and network: two projects of one name do not share a database. */
   readonly project = `zveltio-${basename(this.root)
     .toLowerCase()
@@ -153,6 +157,24 @@ class Local {
   }
   set names(n: SeedNames) {
     writeFileSync(this.seeded, `${JSON.stringify(n)}\n`);
+  }
+
+  /** What this instance runs of `./extensions`: name to digest. */
+  get extensions(): Record<string, string> {
+    return existsSync(this.deployed) ? JSON.parse(readFileSync(this.deployed, 'utf8')) : {};
+  }
+  set extensions(x: Record<string, string>) {
+    writeFileSync(this.deployed, `${JSON.stringify(x)}\n`);
+  }
+
+  /** The engine loads an extension of your own only when it trusts its key. */
+  async trustOwnKey() {
+    const text = readFileSync(this.env, 'utf8');
+    const line = /^OPERATOR_PUBLIC_KEYS_JSON=(.*)$/m;
+    const keys = await trustedKeys(this.dir, text.match(line)?.[1]?.replace(/^'(.*)'$/, '$1'));
+    const setting = `OPERATOR_PUBLIC_KEYS_JSON='${keys}'`;
+    const next = line.test(text) ? text.replace(line, () => setting) : `${text}${setting}\n`;
+    if (next !== text) writeFileSync(this.env, next, { mode: 0o600 });
   }
 
   /** The files `docker compose` reads; an `.env` that exists keeps its secrets. */
@@ -401,12 +423,59 @@ async function seed(local: Local, dir: string): Promise<void> {
   }
 }
 
+/** Brings the instance the extensions whose files changed since it got them. */
+async function deployExtensions(local: Local, own: OwnExtension[]): Promise<void> {
+  const before = local.extensions;
+  const changed: { name: string; digest: string }[] = [];
+  const inside = async (name: string, args: string[]) => {
+    const r = await local.compose(args, '');
+    if (r.code !== 0) fail(`${name} was not copied into the instance:\n${r.out.trim()}`);
+  };
+  for (const x of own) {
+    const { copy, digest } = await signedCopy(local.dir, x).catch((e: Error) =>
+      fail(`${x.dir}: ${e.message}`),
+    );
+    if (before[x.name] === digest) {
+      console.log(`  extension ${x.name}: no changes`);
+      continue;
+    }
+    const path = `/data/extensions/${x.name}`;
+    // `cp` into a directory that exists would nest the copy in it.
+    const fresh = `rm -rf '${path}' && mkdir -p "$(dirname '${path}')"`;
+    await inside(x.name, ['exec', '-T', 'engine', 'sh', '-c', fresh]);
+    await inside(x.name, ['cp', copy, `engine:${path}`]);
+    const owner = `chown -R "$(stat -c %u:%g /data/extensions)" '/data/extensions/${x.name.split('/')[0]}'`;
+    await inside(x.name, ['exec', '-T', 'engine', 'sh', '-c', owner]);
+    changed.push({ name: x.name, digest });
+  }
+  // A running engine keeps the code it loaded.
+  if (changed.some((x) => before[x.name])) {
+    await inside('The change', ['restart', 'engine']);
+    await inside('The change', ['up', '-d', '--wait']);
+  }
+  const target = { url: local.url, totp: () => takeCode(local) };
+  for (const { name, digest } of changed) {
+    const path = `/api/marketplace/${encodeURIComponent(name)}/enable`;
+    const res = await engineFetch(target, path, { method: 'POST' }, `extension.enable:${name}`);
+    if (!res.ok) fail(`${name} was not enabled: ${await errorOf(res)}`);
+    local.extensions = { ...local.extensions, [name]: digest };
+    console.log(`  extension ${name}: ${before[name] ? 'updated' : 'enabled'}`);
+  }
+}
+
 export async function localStartCommand(opts: LocalOptions) {
   const port = opts.port === undefined ? 3000 : Number(opts.port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) fail('--port must be 1 to 65535.');
   requireDocker();
   const local = new Local();
   local.write(opts);
+  let own: OwnExtension[] = [];
+  try {
+    own = ownExtensions(resolve(opts.extensions));
+    if (own.length > 0) await local.trustOwnKey();
+  } catch (e) {
+    fail((e as Error).message);
+  }
   const up = await local.compose(['up', '-d', '--wait', '--quiet-pull']);
   if (up.code !== 0) {
     fail(
@@ -424,6 +493,8 @@ export async function localStartCommand(opts: LocalOptions) {
       totp: () => takeCode(local),
     });
   }
+  // After the schema: an extension may link to your collections.
+  await deployExtensions(local, own);
   if (existsSync(opts.functions)) {
     const env = join(opts.functions, '.env');
     await deployFunctions([], {
@@ -473,6 +544,7 @@ export async function localResetCommand(opts: LocalOptions) {
   if (down.code !== 0) fail('Docker did not remove the instance.');
   local.admin = null;
   local.names = {};
+  local.extensions = {};
   forgetSession(local.url);
   await localStartCommand(opts);
 }

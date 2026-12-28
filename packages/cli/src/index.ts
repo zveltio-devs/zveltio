@@ -80,6 +80,7 @@ const localOptions = (c: Command) =>
     .option('--release <version>', "Zveltio release to run (default: the CLI's own)")
     .option('--image <image>', 'Engine image to run instead of a release')
     .option('--schema <dir>', 'Schema files to apply (zveltio schema pull)', './schema')
+    .option('--extensions <dir>', 'Your own extensions to run', './extensions')
     .option(
       '--functions <dir>',
       'Edge functions to deploy, with the values of <dir>/.env',
@@ -90,7 +91,9 @@ const localOptions = (c: Command) =>
 localOptions(
   local
     .command('start', { isDefault: true })
-    .description('Start it, or bring it to what ./schema, ./functions and ./seed say now'),
+    .description(
+      'Start it, or bring it to what ./schema, ./extensions, ./functions and ./seed say now',
+    ),
 ).action(localStartCommand);
 local.command('stop').description('Stop it; its data stays').action(localStopCommand);
 localOptions(local.command('reset').description('Delete its data and start over'))

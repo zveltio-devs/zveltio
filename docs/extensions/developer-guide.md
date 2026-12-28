@@ -123,6 +123,16 @@ that folder or the workflow changes.
 
 ### Run in development
 
+With Docker and nothing else, from the folder that holds `extensions/`:
+
+```bash
+zveltio local   # starts Zveltio with your extension packed, signed and enabled
+```
+
+Run it again after a change; it takes a few seconds and keeps the records
+([cli.md](../engine/cli.md#zveltio-local)). In a checkout of the engine you can
+have each save reloaded instead:
+
 ```bash
 # Terminal 1: keep the engine running. The dev command attaches to it; it
 # does not start the engine itself.
