@@ -7526,6 +7526,8 @@ table zvd_journal_lines
   col entry_id                       uuid NOT NULL
   col exchange_rate                  numeric NOT NULL DEFAULT 1
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col partner                        text
+  col partner_id                     uuid
   col search_text                    text
   col search_vector                  tsvector
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
@@ -10675,6 +10677,8 @@ table zvd_recurring_journal_lines
   col debit                          numeric NOT NULL DEFAULT 0
   col description                    text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col partner                        text
+  col partner_id                     uuid
   col recurring_id                   uuid NOT NULL
   col search_text                    text
   col search_vector                  tsvector
@@ -16185,6 +16189,8 @@ table zvv_journal_lines
   col entry_id                       uuid
   col exchange_rate                  numeric
   col id                             uuid
+  col partner                        text
+  col partner_id                     uuid
   col search_text                    text
   col search_vector                  tsvector
   col tenant_id                      uuid
@@ -17990,6 +17996,8 @@ table zvv_recurring_journal_lines
   col debit                          numeric
   col description                    text
   col id                             uuid
+  col partner                        text
+  col partner_id                     uuid
   col recurring_id                   uuid
   col search_text                    text
   col search_vector                  tsvector
