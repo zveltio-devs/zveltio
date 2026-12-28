@@ -4,12 +4,12 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
-**Breaking: a relation can point only at a record its writer may read** (ADR 0102). A write that sets an `m2o` or `reference` field to a record
-that the writer may not read is refused as if the record did not exist, 422 `foreign_key_violation`. Until now it passed, and the answer told whether an id
-exists. So a write that used to pass may be refused: an API key that may only create has to hold `read` on the collection its relation
-points at, and so does a person who creates records in it. A link sent back unchanged, or removed, is not asked about; flows and scheduled jobs are
-not affected. A bulk write that names a missing record now answers `bulk_refused`, with an entry for each such row, where it stopped at the first with
-`foreign_key_violation`.
+**A line of an accounting entry names its partner** (`finance/accounting` 4.5.0, `compliance/ro/saft` 3.2.0), by tax code, name or id, so D406 has what was booked by hand on
+customers and suppliers, opening balances included, in their balances.
+
+**Accounting splits supplier invoices** (`finance/accounting` 4.4.0, `compliance/ro/saft` 3.1.0): each line, or part of a line, has an account of its own and says how much
+of its VAT is taken back: all, half (cars) or none, and a supplier's next invoices can follow. D300 row 31 and the D406 tax codes follow from it. An invoice that is mostly
+for assets is owed on 404.
 
 **Advances have an invoice of their own** (`finance/invoicing` 4.1.0, `finance/accounting` 4.3.0, `compliance/ro/saft` 3.0.3): **Invoice an advance** on a proforma makes
 an invoice for a percentage or an amount of it, with its VAT, and **Convert to invoice** takes the advances off. They are posted to 419, and D406 reports them there with the
@@ -33,10 +33,25 @@ approve, and `host.collections.read` with an empty id finds nothing instead of f
 go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
 another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.
 
+**Breaking: a `date` field reads as a day, `2026-12-28`** (extension API v2, entry 21). The data API, events, webhooks, flows and extensions got it back as
+`2026-12-28T00:00:00.000Z`, though it was written as a day. It now reads as it is written. `datetime` fields do not change. Code that
+takes the first ten characters of the value, or passes it to `new Date()`, goes on working.
+
+**Breaking: a relation can point only at a record its writer may read** (ADR 0102). A write that sets an `m2o` or `reference` field to a record
+that the writer may not read is refused as if the record did not exist, 422 `foreign_key_violation`. Until now it passed, and the answer told whether an id
+exists. So a write that used to pass may be refused: an API key that may only create has to hold `read` on the collection its relation
+points at, and so does a person who creates records in it. A link sent back unchanged, or removed, is not asked about; flows and scheduled jobs are
+not affected. A bulk write that names a missing record now answers `bulk_refused`, with an entry for each such row, where it stopped at the first with
+`foreign_key_violation`.
+
 **Fixed: `zveltio adopt plan` dropped a column's default and its rules without a word**, so an insert that worked in the old database was refused
 in the new one. Constant defaults, now, today and random keys are carried; a PostgreSQL text column checked against a list becomes a choice of those
 values; every other default and CHECK is in the report by name. A row's own `created_at` and `updated_at`, lost until now, are kept as
 `source_created_at` and `source_updated_at`.
+
+**Fixed: an extension of your own, enabled without an install, had no approval on record**, so its next version got every capability it added,
+without being asked. The enable records what the extension declares, and answers it; `zveltio extensions enable` prints it, with what still waits
+for you. An extension enabled before this keeps what it has until it is disabled and enabled again, or approved in the Marketplace.
 
 **`zveltio local` runs your own extensions.** It packs, signs, copies in and enables each directory of `./extensions`, and a second run brings what
 changed, code and collections, with the records kept. Until now an extension of your own had to be copied into the Docker volume by hand.
@@ -61,6 +76,11 @@ routes stood only in its manifest; Advisor now shows each one, with its method a
 left the stock at its average cost, less what customers returned. Tick it when you choose the day documents are posted from. Until now a
 sale showed its income and never its cost, so profit was overstated. In Inventory, goods a customer returned are a movement of their own, and
 an order in another currency asks for the day's exchange rate when it is received: its price entered the stock as if it were in lei.
+
+**Fixed: a validation rule the engine does not know is refused when the schema is applied.** A schema file with a rule such as `regex`, or a
+`pattern` rule without its pattern, was applied without a word. An unknown rule then refused every save in that collection. `zveltio schema validate`,
+`plan` and `apply` now name the rule and the ones that exist. `zveltio extension validate` reads the collection files of an extension the same way.
+Both warn about a field key the engine does not read, such as `requierd`.
 
 ## [3.0.0-beta.155] - 2026-12-28
 

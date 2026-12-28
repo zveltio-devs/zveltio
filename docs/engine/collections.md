@@ -153,8 +153,8 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 | `decimal` | `NUMERIC` | Exact decimal, any precision | — |
 | `money` | `NUMERIC` | Exact amount without a currency, read, written and totalled as a `decimal`. Keep the currency in a field of its own, such as an `enum` | — |
 | `boolean` | `BOOLEAN` | true / false | — |
-| `date` | `DATE` | Date without time | — |
-| `datetime` | `TIMESTAMPTZ` | Date with timezone | — |
+| `date` | `DATE` | A day without a time, written and read as `YYYY-MM-DD` | — |
+| `datetime` | `TIMESTAMPTZ` | An instant, read as ISO 8601 in UTC (`2026-12-28T10:30:00.000Z`) | — |
 | `email` | `TEXT` | Validated email address | — |
 | `url` | `TEXT` | Validated URL | — |
 | `uuid` | `UUID` | UUID v4 | — |

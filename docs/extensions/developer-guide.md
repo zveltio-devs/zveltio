@@ -328,7 +328,8 @@ changes them at runtime, each organization has its own, and a key or a password
 is a field of type `secret` (ADR 0024), which the engine encrypts.
 
 **Consent.** The manifest *asks*; an administrator *decides*. What was approved
-is recorded at install, and a later version that declares more runs **without**
+is recorded at install, or at the first enable when there was no install (an
+extension of your own, copied to the server), and a later version that declares more runs **without**
 the additions until an admin approves them
 (`POST /api/marketplace/<name>/approve-capabilities` with
 `{ "capabilities": ["data:write", "egress:api.example.com"] }`). The approval names the
@@ -336,7 +337,8 @@ exact set, so it can narrow as well as widen, and it applies at once: a running
 extension whose effective set changed is reloaded, on every replica, under the
 set on record. Widening your manifest is
 not a way to widen your access. Installs predating consent tracking keep running
-with what they declare. Besides `permissions`, consent covers what the manifest
+with what they declare until they are enabled again, which records it.
+`zveltio local` approves what your own new version adds, except its `egress`. Besides `permissions`, consent covers what the manifest
 implies: a job's `egress` authorities (each approved on its own, never at
 install) and an action listing `"*"` in `reads` / `writes`
 (`collections:any:read` / `collections:any:write`, "any collection the person
@@ -1593,7 +1595,7 @@ the first time.
 | `check-bundle-build-paths` | a bundle carrying the packing machine's filesystem layout (see §5, *Reading files at runtime*) |
 | `check-embedded-deps-fresh` | a bundle whose inlined `hono`/`zod`/`kysely`/`@hono/zod-validator` is not the engine's locked version |
 | `check-dep-lockstep` | a pin in `package.json` that does not match the engine's lockfile exactly |
-| `extension validate` | a `peerDependency` that is not on the platform allow-list |
+| `extension validate` | a `peerDependency` that is not on the platform allow-list; a collection file the engine would refuse at load, such as a validation rule it does not know. A field key it does not read is a warning |
 | `check-extension-authorization` | a route with no authorization decision |
 | `check-harness-stubs` | a guard whose test exercises a stub instead of the guard |
 

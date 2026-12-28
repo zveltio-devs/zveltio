@@ -13,7 +13,7 @@
  */
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
-import { cpSync, existsSync, mkdirSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
@@ -154,6 +154,40 @@ d('capability approval + revocation (in-process)', () => {
         SELECT granted_capabilities FROM zv_extension_registry WHERE name = ${HELLO_EXT}
       `.execute(db);
       expect(row.rows[0]!.granted_capabilities).not.toBeNull();
+    });
+
+    it('an enable with no install before it records the consent, and the next version asks', async () => {
+      stubRegistry([]);
+      const file = join(resolveExtensionsBase(), HELLO_EXT, 'manifest.json');
+      const original = readFileSync(file, 'utf8');
+      const enableWith = async (permissions: string[]) => {
+        writeFileSync(file, JSON.stringify({ ...JSON.parse(original), permissions }));
+        // The consent is recorded before the load, which this harness has no loader for.
+        await app.request(`/api/marketplace/${HELLO_EXT}/enable`, post(''));
+        const list = (await (
+          await app.request('/api/marketplace', { headers: { cookie } })
+        ).json()) as {
+          extensions: Array<Record<string, unknown>>;
+        };
+        const e = list.extensions.find((x) => x.name === HELLO_EXT)!;
+        return {
+          granted: e.granted_capabilities,
+          pending: e.pending_capabilities,
+          grandfathered: e.capabilities_grandfathered,
+        };
+      };
+      try {
+        await sql`DELETE FROM zv_extension_registry WHERE name = ${HELLO_EXT}`.execute(db);
+        const first = { granted: ['mail:send'], pending: [], grandfathered: false };
+        expect(await enableWith(['mail:send'])).toEqual(first);
+        expect(await enableWith(['mail:send', 'data:write'])).toEqual({
+          ...first,
+          pending: ['data:write'],
+        });
+      } finally {
+        writeFileSync(file, original);
+        await app.request(`/api/marketplace/${HELLO_EXT}/disable`, post(''));
+      }
     });
 
     it('404s for an extension with no manifest on disk', async () => {

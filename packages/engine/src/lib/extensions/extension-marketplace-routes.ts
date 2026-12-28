@@ -66,13 +66,14 @@ import {
   forwardPairsOutside,
   parseForwardMap,
   parseGranted,
+  consentByInstall,
   declaredCapabilities,
   declaredSlots,
   declaredTcpSlots,
-  EGRESS_PREFIX,
   formatSlotBinding,
   parseSlotBinding,
   recordConsent,
+  recordFirstConsent,
   rewriteConsent,
   slotBindings,
   recordForwardApproval,
@@ -694,10 +695,9 @@ export function registerMarketplaceRoutes(
       // asks for more has to come back and ask again. Its `permissions` and an
       // action's reach to any collection as its caller (ADR 0047); never egress,
       // which an administrator approves host by host (ADR 0022).
-      const declaredAtInstall = declaredCapabilities(manifest).filter(
-        (cap) => !cap.startsWith(EGRESS_PREFIX),
-      );
-      await recordConsent(db, entry.name, declaredAtInstall).catch(() => undefined);
+      // Not caught: with none recorded it would run with all it ever declares.
+      const declaredAtInstall = consentByInstall(manifest);
+      await recordConsent(db, entry.name, declaredAtInstall);
       // An install records the approval it carries, and none when it carries none.
       await recordForwardApproval(db, entry.name, forwardApproval);
       await announceForwardApproval(db, entry.name);
@@ -1023,6 +1023,10 @@ export function registerMarketplaceRoutes(
         .execute();
       // Recorded before the load, which may fail: the claim is known either way.
       await recordManifest(db, name, extDir);
+      const { effective, pending } = resolveCapabilities(
+        declaredCapabilities(recorded),
+        recorded ? await recordFirstConsent(db, name, recorded) : [],
+      );
 
       const { hotLoaded, loadError } = await loadRecorded(name);
 
@@ -1047,6 +1051,8 @@ export function registerMarketplaceRoutes(
           studio_rebuild: 'skipped',
           studio_rebuild_ms: 0,
           studio_pages_prebuilt: true,
+          granted_capabilities: effective,
+          pending_capabilities: pending,
           message: nowActive
             ? `Extension ${name} is now active. Refresh to see its pages.`
             : `Extension ${name} could not be loaded: ${loadError || 'check server logs'}.`,
@@ -1104,6 +1110,7 @@ export function registerMarketplaceRoutes(
         )
         .execute()
         .catch(() => {});
+      if (recorded) await recordFirstConsent(db, name, recorded);
 
       if (loadedVersionStale(self, name)) await self.unload(name);
       if (self.isActive(name)) {

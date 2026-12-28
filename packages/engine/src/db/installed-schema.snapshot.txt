@@ -7680,6 +7680,8 @@ table zvd_journal_lines
   col entry_id                       uuid NOT NULL
   col exchange_rate                  numeric NOT NULL DEFAULT 1
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col partner                        text
+  col partner_id                     uuid
   col search_text                    text
   col search_vector                  tsvector
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
@@ -9838,6 +9840,7 @@ table zvd_posted_documents
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col currency                       text NOT NULL DEFAULT 'RON'::text
+  col deduct                         text
   col document_date                  date NOT NULL
   col document_number                text
   col entry_id                       uuid
@@ -10553,6 +10556,36 @@ table zvd_purchase_orders
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('purchase_orders'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('purchase_orders'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('purchase_orders'::text, 'update'::text) AS zveltio_collection_allows)
 
+table zvd_purchase_parts
+  col account_id                     uuid NOT NULL
+  col amount                         numeric NOT NULL
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col deduct                         text
+  col description                    text
+  col document_id                    uuid NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col line_id                        uuid
+  col search_vector                  tsvector
+  col sort_order                     bigint
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  col vat_rate                       numeric
+  fk  zvd_purchase_parts_account_id_fkey FOREIGN KEY (account_id) REFERENCES zvd_accounts(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  fk  zvd_purchase_parts_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_purchase_parts_document_id_fkey FOREIGN KEY (document_id) REFERENCES zvd_posted_documents(id) ON UPDATE CASCADE ON DELETE CASCADE
+  pk  zvd_purchase_parts_pkey PRIMARY KEY (id)
+  fk  zvd_purchase_parts_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('purchase_parts'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('purchase_parts'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('purchase_parts'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('purchase_parts'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('purchase_parts'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_purchase_payments
   col amount                         numeric NOT NULL
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -10798,6 +10831,8 @@ table zvd_recurring_journal_lines
   col debit                          numeric NOT NULL DEFAULT 0
   col description                    text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col partner                        text
+  col partner_id                     uuid
   col recurring_id                   uuid NOT NULL
   col search_text                    text
   col search_vector                  tsvector
@@ -11545,6 +11580,7 @@ table zvd_supplier_accounts
   col account_id                     uuid NOT NULL
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
+  col deduct                         text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col search_text                    text
   col search_vector                  tsvector
@@ -16359,6 +16395,8 @@ table zvv_journal_lines
   col entry_id                       uuid
   col exchange_rate                  numeric
   col id                             uuid
+  col partner                        text
+  col partner_id                     uuid
   col search_text                    text
   col search_vector                  tsvector
   col tenant_id                      uuid
@@ -17578,6 +17616,7 @@ table zvv_posted_documents
   col created_at                     timestamp with time zone
   col created_by                     text
   col currency                       text
+  col deduct                         text
   col document_date                  date
   col document_number                text
   col entry_id                       uuid
@@ -18008,6 +18047,23 @@ table zvv_purchase_orders
   col updated_by                     text
   col warehouse_id                   uuid
 
+table zvv_purchase_parts
+  col account_id                     uuid
+  col amount                         numeric
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col deduct                         text
+  col description                    text
+  col document_id                    uuid
+  col id                             uuid
+  col line_id                        uuid
+  col search_vector                  tsvector
+  col sort_order                     bigint
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+  col vat_rate                       numeric
+
 table zvv_purchase_payments
   col amount                         numeric
   col created_at                     timestamp with time zone
@@ -18146,6 +18202,8 @@ table zvv_recurring_journal_lines
   col debit                          numeric
   col description                    text
   col id                             uuid
+  col partner                        text
+  col partner_id                     uuid
   col recurring_id                   uuid
   col search_text                    text
   col search_vector                  tsvector
@@ -18544,6 +18602,7 @@ table zvv_supplier_accounts
   col account_id                     uuid
   col created_at                     timestamp with time zone
   col created_by                     text
+  col deduct                         text
   col id                             uuid
   col search_text                    text
   col search_vector                  tsvector

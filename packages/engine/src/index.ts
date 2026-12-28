@@ -44,6 +44,7 @@ import { initRls } from './lib/tenancy/index.js';
 import { createRequestScopedDb } from './lib/tenancy/index.js';
 import { fieldTypeRegistry } from './lib/data/index.js';
 import {
+  consentByInstall,
   extensionLoader,
   buildExtensionInternals,
   installExtensionsBase,
@@ -704,6 +705,7 @@ async function ensureDefaultExtensions(db: any): Promise<void> {
         installed_at: new Date(),
         enabled_at: new Date(),
         manifest: toJsonb(manifest),
+        granted_capabilities: toJsonb(consentByInstall(manifest)),
       })
       .execute()
       .catch((err: Error) => {
