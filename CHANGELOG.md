@@ -14,9 +14,9 @@ leaves the version and every other setting as they are.
 **Fixed: the App opens without a connection after the first sign-in.** It kept nothing until a page of it was loaded a second time, so
 a phone that signed in and then lost its connection was shown the sign-in page.
 
-**Changed: a native install needs Ubuntu 24.04 or Debian 12, or newer.** On Ubuntu 22.04 and Debian 11 no extension could start, because their
-polkit cannot let the engine start only the extensions' own services. The installer now refuses them and says what to use instead. `update.sh`
-still updates an installation made there before, with a warning. Docker is not affected.
+**Fixed: a read that names fields of a collection that is not there answers 404.** `GET /api/data/<collection>?fields=…` said the fields were
+unknown (400), so an extension could not tell that another one is not installed: **Accounting** without **Purchases** or **Invoicing** posted
+no document at all.
 
 **Fixed: one bad document no longer holds back the rest.** When the database itself refused something a background job of an extension
 stored, everything the job had done was undone, and the same document stopped it again at the next run: one supplier invoice with an
