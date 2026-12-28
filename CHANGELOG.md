@@ -43,6 +43,9 @@ delivered, and its cash-on-delivery order for paid. The order is now paid only o
 Cargus, or money in cash, a person presses **The money came**. After an AWB whose answer was lost, another courier is not asked for a
 second one, and Stripe is asked about its payments however many NETOPIA payments are open.
 
+**The engine answers more requests a second in production.** It no longer prints two lines on the console for each one, only one for an
+answer of 400 and up. Studio, **Request Logs** is as before; `ZVELTIO_LOG_REQUESTS=1` brings the lines back.
+
 **Removed: the old screen format of extensions** (`"sduiSchema": 1`). Every page of an extension is now a `zveltio.view/2` view, drawn by one
 renderer in Studio, in the App and in React (ADR 0042). A page in the old format is refused by `extension validate` and `extension pack`,
 and the engine does not serve it; its log says why. An extension of your own that still has one: `docs/extensions/ui-model.md`.
