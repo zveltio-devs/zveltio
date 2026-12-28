@@ -137,8 +137,7 @@ console.log(
 mkdirSync(CORE_DIR, { recursive: true });
 mkdirSync(OUT_DIR, { recursive: true });
 
-// A key the regen drops but Studio's own source still names (a core SDUI
-// `schema.ts`, `nav-model.ts`) lived only in the committed bundle: the
+// A key the regen drops but Studio's own source still names (`nav-model.ts`) lived only in the committed bundle: the
 // extension that owned it left. Refuse, so it moves to messages/core instead of
 // shipping as a raw key (#1531 left 26 such keys; `i18n-core` sees `m['…']` only).
 const nextEn = loadBundle('en');

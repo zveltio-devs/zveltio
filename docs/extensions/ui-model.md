@@ -124,7 +124,7 @@ validator and a builder, all derived from one source,
 ends and anything that generates views.
 
 A view file sets `"spec": "zveltio.view/2"` at its top and is named by a
-manifest page, as a `view/1` schema is:
+manifest page:
 
 ```json
 {
@@ -278,7 +278,7 @@ Validation runs in three places, against the same schema:
 | `zveltio extension pack` | when the bundle is built | the same checks, and a page file that is missing or is not JSON; the pack stops |
 | the engine | when it loads the extension | the schema only; the page is not served and the log says why. The references and the cross-key checks above are the CLI's, and the engine's permission rules decide every call at run time |
 
-A schema without `spec` is a `view/1` schema and is treated as before.
+A page in any other format is an error in the first two, and is not served by the engine.
 
 ## How a front end draws a view
 
@@ -334,8 +334,7 @@ A page whose schema has `"spec": "zveltio.view/2"` is drawn by the kit,
 `packages/ui/src/view/` (ADR 0042 slice 2), in Studio at the manifest's path and
 in the App at the same path under `/app` (ADR 0006): `/admin/crm` is `/app/crm`.
 The table below holds for both. Each gives the renderer its own words, client and
-links through `setViewHost` (`@zveltio/ui/view/host`). Any other schema is `view/1`,
-drawn by Studio alone.
+links through `setViewHost` (`@zveltio/ui/view/host`).
 
 In Studio and in the App the menu has one entry per extension: its first page without a `:name`
 segment that the person can use, that is, a page that draws a collection they may
@@ -506,14 +505,10 @@ adopted:
 
 | Topic | Today | Target (ADR 0042) |
 |---|---|---|
-| Schema format | `sduiSchema: 1` ([sdui.md](../ui/sdui.md)), types in Studio; `view/2` specified and validated (`@zveltio/sdk/view`) and drawn by Studio, every kind | `view/2` only, a shared specification package with JSON Schema, validated by the engine and the CLI |
-| Data binding | URLs (`dataSource`, `endpoint`) | names of collections and actions |
-| Styling | daisyUI class names, icon names | semantic tones |
-| Computed values | arithmetic tokens, templates, `computed` | server fields or actions |
+| Schema format | `view/2` only, validated by the engine and the CLI (`@zveltio/sdk/view`) | the same |
 | Code pages (`studio/pages/+page.svelte`, "Tier-3") | synced into Studio at release (ai, storage/cloud); the page builder is a Studio front-end package over the `pages.builder` view | views; screens that need code are front-end packages |
 | Slot widgets (`studio/src/contribute.ts`) | Svelte components | data only |
 | Renderers | Studio and `@zveltio/react` (the shared runtime is in `@zveltio/sdk/view`) | Studio, `sdk-react`, `sdk-vue` |
 
-Studio draws `view/2` pages (below) and keeps drawing `sduiSchema: 1` schemas
-until the codemod (ADR 0042 slice 3). Do not add new code pages: a screen you
+Do not add new code pages: a screen you
 cannot express is a request for a view kind or a field type.

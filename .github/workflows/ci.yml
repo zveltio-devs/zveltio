@@ -102,14 +102,6 @@ jobs:
         # every panel on those pages 404'd on load for as long as the code shows.
         # Runnable locally: `bun run scripts/check-studio-api-prefix.ts`
         run: bun run scripts/check-studio-api-prefix.ts
-      - name: SDUI contract
-        # A declarative page is a promise about an API. Nothing checked it, and
-        # crm's deals tab posted title/stage/value to a handler accepting
-        # type/status/amount — every create 400'd for as long as the schema
-        # existed. Twelve more resources are on the baseline in the script.
-        # Runnable locally: `bun run scripts/check-sdui-contract.ts <extDir>`
-        run: bun run scripts/check-sdui-contract.ts ../zveltio-extensions
-
       - name: React draws every extension view (ADR 0042 acceptance)
         # A front end without Svelte, importing only the SDK, lists the
         # extensions' pages and draws their views, fallbacks included.
@@ -123,9 +115,10 @@ jobs:
         # contrast fix and an i18n'd page title.
         run: bun run check:ext-snapshot
 
-      - name: SDUI schema headers
-        # Every manifest-referenced studio/schemas/*.json must declare sduiSchema + title.
-        run: bun run check:sdui-schemas
+      - name: Extension views
+        # Every page an extension's manifest names is a valid view/2 document
+        # that names only what the extension declares.
+        run: bun run check:extension-views
 
       - name: One table, one creator
         # Two migrations that both `CREATE TABLE IF NOT EXISTS t`: whichever runs
@@ -495,7 +488,7 @@ jobs:
         run: bun run check:messages
       - name: Shared message vocabulary in sync
         # The SDK ships a generated copy of `common.*` + `ext.*` so
-        # `zveltio extension validate` can check SDUI schema keys in the
+        # `zveltio extension validate` can check the views' message keys in the
         # author's repo, where the Studio catalogue does not exist. Left
         # unguarded the copy rots silently: a newly added common key would be
         # rejected as unknown, a removed one would keep passing.

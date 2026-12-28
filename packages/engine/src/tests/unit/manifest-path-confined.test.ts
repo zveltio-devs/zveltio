@@ -11,13 +11,15 @@ import { join } from 'node:path';
 import { describe, expect, it, spyOn } from 'bun:test';
 import { embedPageSchemas } from '../../lib/extensions/manifest-schema.js';
 
+const OK = { spec: 'zveltio.view/2', type: 'list', collection: 'things' };
+
 function layout(): { extDir: string; outside: string } {
   const root = mkdtempSync(join(tmpdir(), 'zv-mpath-'));
   const extDir = join(root, 'ext');
   mkdirSync(join(extDir, 'studio'), { recursive: true });
   mkdirSync(join(extDir, 'engine'), { recursive: true });
   writeFileSync(join(extDir, 'engine', 'index.js'), 'export default {};');
-  writeFileSync(join(extDir, 'studio', 'ok.json'), JSON.stringify({ title: 'ok' }));
+  writeFileSync(join(extDir, 'studio', 'ok.json'), JSON.stringify(OK));
   const outside = join(root, 'secret.json');
   writeFileSync(outside, JSON.stringify({ secret: 'not signed' }));
   writeFileSync(join(root, 'evil.js'), 'export default {};');
@@ -38,7 +40,7 @@ describe('manifest-named paths are confined to the extension directory', () => {
       });
       expect(out?.pages?.[0]?.schema).toBeUndefined();
       expect(out?.pages?.[1]?.schema).toBeUndefined();
-      expect(out?.pages?.[2]?.schema).toEqual({ title: 'ok' });
+      expect(out?.pages?.[2]?.schema).toEqual(OK);
       expect(JSON.stringify(out)).not.toContain('not signed');
     } finally {
       warn.mockRestore();

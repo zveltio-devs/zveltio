@@ -43,7 +43,7 @@ export interface ViewIssue {
 
 export type ViewValidation = { ok: true; view: ViewDocument } | { ok: false; issues: ViewIssue[] };
 
-/** A `view/2` file declares itself; anything else (a `view/1` schema) is not one. */
+/** A `view/2` file declares itself; anything else is not one. */
 export function isViewDocument(input: unknown): boolean {
   return isObj(input) && input.spec === VIEW_SPEC;
 }

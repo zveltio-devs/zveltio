@@ -11,7 +11,7 @@
  * installed. Extensions are independently installable: install the borrower
  * without the owner and the label renders as a raw key.
  *
- * `extension-validate` already performs this check for SDUI schemas, using the
+ * `extension-validate` already performs this check for views, using the
  * same three sources. It does not look at `.svelte` pages, which is where all
  * ten of these live.
  *

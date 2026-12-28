@@ -18,6 +18,8 @@ function tmpExt(files: Record<string, string>): string {
   return dir;
 }
 
+const contacts = { spec: 'zveltio.view/2', type: 'list', collection: 'contacts' };
+
 describe('embedPageSchemas', () => {
   it('returns studio unchanged when pages are absent', async () => {
     expect(await embedPageSchemas('/any', undefined)).toBeUndefined();
@@ -26,28 +28,18 @@ describe('embedPageSchemas', () => {
 
   it('inlines a JSON schema file and sets render=schema', async () => {
     const dir = tmpExt({
-      'studio/form.json': JSON.stringify({
-        type: 'object',
-        properties: { name: { type: 'string' } },
-      }),
+      'studio/form.json': JSON.stringify(contacts),
     });
     const studio = {
       pages: [{ path: '/form', label: 'Form', schema: 'form.json' as const }],
     };
     const out = await embedPageSchemas(dir, studio);
     expect(out?.pages?.[0]?.render).toBe('schema');
-    expect(out?.pages?.[0]?.schema).toEqual({
-      type: 'object',
-      properties: { name: { type: 'string' } },
-    });
+    expect(out?.pages?.[0]?.schema).toEqual(contacts);
   });
 
   it('sets render=schema for inline schema objects', async () => {
-    const inline = {
-      title: 'Inline',
-      sduiSchema: 1,
-      resources: [{ id: 'r', dataSource: '/x', columns: [] }],
-    };
+    const inline = { ...contacts, title: 'Inline' };
     const studio = { pages: [{ path: '/x', label: 'X', schema: inline }] };
     const out = await embedPageSchemas(tmpExt({}), studio);
     expect(out?.pages?.[0]?.schema).toBe(inline);
@@ -68,9 +60,9 @@ describe('embedPageSchemas', () => {
   });
 });
 
-// ADR 0042: a page that declares `zveltio.view/2` is checked against the JSON
+// ADR 0042: a page is checked against the JSON
 // Schema the SDK publishes, the same one `zveltio extension validate` and
-// `pack` run; a view/1 schema (no `spec`) is served as before.
+// `pack` run; a page in any other format is not served.
 describe('embedPageSchemas — view/2', () => {
   const valid = {
     spec: 'zveltio.view/2',
@@ -79,7 +71,7 @@ describe('embedPageSchemas — view/2', () => {
     fields: ['number', { field: 'status', display: 'badge', tones: { overdue: 'danger' } }],
     rowActions: [{ action: 'pay', input: { invoice_id: { $record: 'id' } } }],
   };
-  // The broken fixture: a view/1 habit (an endpoint) inside a view/2.
+  // The broken fixture: an endpoint inside a view.
   const broken = {
     spec: 'zveltio.view/2',
     type: 'list',
@@ -169,7 +161,7 @@ describe('embedPageSchemas — view/2', () => {
     expect(viewRefusal(valid)).toBeNull(); // the real schema is not poisoned
   });
 
-  it('leaves a view/1 schema alone', () => {
-    expect(viewRefusal({ sduiSchema: 1, title: 't', resources: [] })).toBeNull();
+  it('refuses a page in another format', () => {
+    expect(viewRefusal({ sduiSchema: 1, title: 't', resources: [] })).toContain('/spec');
   });
 });

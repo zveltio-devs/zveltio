@@ -1,7 +1,7 @@
 /**
  * Fail-closed `/ext/*` auth-gate contract probe (live engine).
  *
- * Companion to probe-sdui-endpoints.ts. Boots nothing itself — it runs against
+ * Companion to probe-extension-views.ts. Boots nothing itself — it runs against
  * an already-serving engine (the runtime-probe CI job) with EXTENSIONS_DIR
  * pointing at a checkout of zveltio-extensions.
  *
@@ -115,7 +115,7 @@ for (const m of manifests) {
   // Enable so the extension's routes + gate registration are live. An enable
   // failure (e.g. 422 for an unmet dependency or a missing PG extension) is a
   // SOFT condition — the extension simply isn't active in this environment, so
-  // we skip its checks rather than fail the build. Mirrors the SDUI probe's
+  // we skip its checks rather than fail the build. Mirrors the views probe's
   // soft/hard model.
   const enableRes = await godFetch(`/api/marketplace/${enc}/enable`, {
     method: 'POST',
