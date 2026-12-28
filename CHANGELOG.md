@@ -14,12 +14,6 @@ could not be stocked, and once in the shop. Tick **Supplies the shop** on a ware
 the goods leave the warehouse when the order is sent and return when it is cancelled or refunded as fit to sell. A shop with variants made
 before is removed with its data and installed again.
 
-**Removed: the old screen format of extensions** (`"sduiSchema": 1`). Every page of an extension is now a `zveltio.view/2` view, drawn by one
-renderer in Studio, in the App and in React (ADR 0042). A page in the old format is refused by `extension validate` and `extension pack`,
-and the engine does not serve it; its log says why. An extension of your own that still has one: `docs/extensions/ui-model.md`.
-`@zveltio/sdk/validate` no longer has `validateSduiSchema`, `extractEngineRoutes`, `SDUI_I18N_SLOTS` and `SDUI_SHARED_READ_ALLOWLIST`.
-After this upgrade, update the extensions too: `forms` 3 and `content/pages` 2.17 have no screens until they are updated.
-
 **Accounting posts the cost of the goods sold** (`finance/accounting` 4.1.0, `operations/inventory` 5.1.0): 607 = 371, one entry a day from what
 left the stock at its average cost, less what customers returned. Tick it when you choose the day documents are posted from. Until now a
 sale showed its income and never its cost, so profit was overstated. In Inventory, goods a customer returned are a movement of their own, and
