@@ -7468,6 +7468,7 @@ table zvd_inv_suppliers
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('inv_suppliers'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('inv_suppliers'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_invoice_lines
+  col advance                        boolean DEFAULT false
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col description                    text NOT NULL
@@ -7531,6 +7532,7 @@ table zvd_invoice_payments
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('invoice_payments'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('invoice_payments'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_invoices
+  col advance_for_id                 uuid
   col amount_paid                    numeric NOT NULL DEFAULT 0
   col automatic                      text DEFAULT 'by_hand'::text
   col client_address                 text
@@ -7594,6 +7596,7 @@ table zvd_invoices
   col vat_breakdown                  jsonb NOT NULL DEFAULT '[]'::jsonb
   col vat_exemption_reason           text
   col vat_regime                     text NOT NULL DEFAULT 'standard'::text
+  fk  zvd_invoices_advance_for_id_fkey FOREIGN KEY (advance_for_id) REFERENCES zvd_invoices(id) ON UPDATE CASCADE ON DELETE SET NULL
   fk  zvd_invoices_client_id_fkey FOREIGN KEY (client_id) REFERENCES zvd_partners(id) ON UPDATE CASCADE ON DELETE RESTRICT
   fk  zvd_invoices_converted_from_id_fkey FOREIGN KEY (converted_from_id) REFERENCES zvd_invoices(id) ON UPDATE CASCADE ON DELETE SET NULL
   fk  zvd_invoices_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
@@ -16209,6 +16212,7 @@ table zvv_inv_suppliers
   col updated_by                     text
 
 table zvv_invoice_lines
+  col advance                        boolean
   col created_at                     timestamp with time zone
   col created_by                     text
   col description                    text
@@ -16247,6 +16251,7 @@ table zvv_invoice_payments
   col updated_by                     text
 
 table zvv_invoices
+  col advance_for_id                 uuid
   col amount_paid                    numeric
   col automatic                      text
   col client_address                 text
