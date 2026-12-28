@@ -4,6 +4,19 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.155] - 2026-12-28
+
+### Breaking
+
+- **Operators who have `forms` or `content/pages`:** update them right after the upgrade, from Studio or with `zveltio extensions update forms`
+  and `zveltio extensions update content/pages`. The versions you have now draw their screens in the old format, so they show none until then.
+- **`forms`:** the fields of the forms you have are not carried over to 4.0.0. Note them before you upgrade the engine, and add them again as lines under
+  the form.
+- **`crm`:** there is no upgrade from 3.x to 4.0.0. Remove the extension with its data and install it again; export the contacts and
+  `transactions` you want to keep first. `GET /api/briefing`, which only said where it had moved, is gone.
+- **Extension authors:** a page in the old screen format (`"sduiSchema": 1`) is no longer served. See "Removed" below.
+- **Operators:** a new native install needs Ubuntu 24.04 or Debian 12, or newer. See "Changed" below.
+
 **Fixed: "Sign in with passkey" in Studio.** The button always ended in "Failed to start passkey sign-in: HTTP 404". Confirming a change
 with a passkey, and adding one, worked.
 
@@ -21,6 +34,10 @@ no document at all.
 **Fixed: one bad document no longer holds back the rest.** When the database itself refused something a background job of an extension
 stored, everything the job had done was undone, and the same document stopped it again at the next run: one supplier invoice with an
 impossible date kept every later one out. The job now lists that one and goes on.
+
+**Changed: a native install needs Ubuntu 24.04 or Debian 12, or newer.** On Ubuntu 22.04 and Debian 11 no extension could start, because their
+polkit cannot let the engine start only the extensions' own services. The installer now refuses them and says what to use instead. `update.sh`
+still updates an installation made there before, with a warning. Docker is not affected.
 
 **Fixed: files open when they are kept in the object store that comes with Zveltio** (`STORAGE_DRIVER=s3` with SeaweedFS, native or Docker). Their
 links led to `http://127.0.0.1:8333` or `http://storage:8333`, which no browser reaches. The engine now serves them itself, under the same
