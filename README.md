@@ -204,7 +204,7 @@ No hidden dependencies. No surprises.
 | Job queue | [pg-boss](https://github.com/timgit/pg-boss) 12 | Postgres-native, no separate Redis queue |
 | Migration safety | [squawk](https://squawkhq.com) lint | CI-time DDL safety analysis |
 | Observability | [OpenTelemetry](https://opentelemetry.io) | Industry-standard tracing |
-| i18n | [Paraglide JS](https://inlang.com) 2.18+ | Type-safe translations, tree-shakeable |
+| i18n | one JSON file per language, `packages/ui/src/messages.svelte.ts` | 9 languages; a person's browser loads only theirs |
 | Charts | [Layerchart](https://layerchart.com) | Svelte 5 first, D3-powered |
 
 ---

@@ -35,6 +35,10 @@
       "types": "./src/scrollable.ts",
       "default": "./src/scrollable.ts"
     },
+    "./messages": {
+      "types": "./src/messages.svelte.ts",
+      "default": "./src/messages.svelte.ts"
+    },
     "./languages": {
       "types": "./src/languages.ts",
       "default": "./src/languages.ts"

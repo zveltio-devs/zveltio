@@ -22,6 +22,10 @@ answered with a 502, and one named inside a cluster (`*.svc.cluster.local`) is s
 **Studio and the App load faster on a native install.** Caddy now compresses their files: the first visit to Studio takes 691 KB instead
 of 2,479. An existing installation gets it with two lines in its Caddyfile (`docs/platform/installation.md`).
 
+**Studio and the App load one language, not nine.** Every text of every extension in nine languages came with the first page: the scripts of
+Studio's sign-in page were 2,535 KB before compression and are 458 KB. Another language is loaded when a person chooses it. A hint in the
+page builder that read "Write undefined} anywhere on this page" says `{{field}}` again.
+
 **Fixed: `ecommerce/store` 4.3.0 reads a returned parcel as returned.** One that came back, or was not delivered, could be taken for
 delivered, and its cash-on-delivery order for paid. The order is now paid only on Sameday's own flag or FAN Courier's own code; for
 Cargus, or money in cash, a person presses **The money came**. After an AWB whose answer was lost, another courier is not asked for a

@@ -12,14 +12,17 @@ let problem = $state(false);
 
 async function choose(e: Event & { currentTarget: HTMLSelectElement }) {
   const language = e.currentTarget.value;
-  i18n.setLocale(language);
+  const shown = await i18n.setLocale(language).then(
+    () => true,
+    () => false,
+  );
   const res = await workspaceFetch(fetch)(`${engineUrl}/api/auth/update-user`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ language }),
   }).catch(() => null);
-  problem = !res?.ok;
+  problem = !shown || !res?.ok;
 }
 </script>
 
