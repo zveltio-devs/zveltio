@@ -140,7 +140,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `hr/payroll` | Payroll RO | 4.0.2 | preview | Romanian payroll: CAS, CASS and income tax, medical certificates, meal vouchers and declaration 112 as an XML file |
+| `hr/payroll` | Payroll RO | 4.1.0 | preview | Romanian payroll: CAS, CASS and income tax, medical certificates, meal vouchers and declaration 112 as an XML file |
 | `hr/employees` | HR | 5.0.0 | preview | Employee records, departments, job positions, contracts and onboarding checklists |
 | `hr/leave` | Leave Management | 3.0.1 | preview | Vacation and leave requests with balance tracking and an approval workflow |
 | `hr/time-tracking` | Time Tracking | 3.0.1 | preview | Timesheets, project-based time logging and billable hours |

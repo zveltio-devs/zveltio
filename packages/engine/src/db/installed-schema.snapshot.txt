@@ -8953,6 +8953,7 @@ table zvd_payroll_entries
   col cass_employee                  numeric NOT NULL DEFAULT 0
   col cass_employee_rate             numeric NOT NULL DEFAULT 0
   col child_deduction                numeric NOT NULL DEFAULT 0
+  col contract_id                    uuid
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col day_hours                      bigint NOT NULL DEFAULT 8
@@ -8979,6 +8980,7 @@ table zvd_payroll_entries
   col net_salary                     numeric NOT NULL DEFAULT 0
   col night_shift_bonus              numeric NOT NULL DEFAULT 0
   col notes                          text
+  col office_tax_id                  text
   col overtime_amount                numeric NOT NULL DEFAULT 0
   col paid_at                        timestamp with time zone
   col pensioner                      boolean NOT NULL DEFAULT false
@@ -8999,10 +9001,11 @@ table zvd_payroll_entries
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
   col worked_days                    bigint NOT NULL DEFAULT 0
+  col working_conditions             text
   fk  zvd_payroll_entries_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
   fk  zvd_payroll_entries_period_id_fkey FOREIGN KEY (period_id) REFERENCES zvd_payroll_periods(id) ON UPDATE CASCADE ON DELETE CASCADE
   pk  zvd_payroll_entries_pkey PRIMARY KEY (id)
-  uq  zvd_payroll_entries_tenant_id_period_id_employee_id_key UNIQUE (tenant_id, period_id, employee_id)
+  uq  zvd_payroll_entries_tenant_id_period_id_employee_id_co_29wg42ft UNIQUE (tenant_id, period_id, employee_id, contract_id)
   fk  zvd_payroll_entries_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
   rls enabled forced
   pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
@@ -9065,6 +9068,30 @@ table zvd_payroll_meal_vouchers
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('payroll_meal_vouchers'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('payroll_meal_vouchers'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('payroll_meal_vouchers'::text, 'update'::text) AS zveltio_collection_allows)
 
+table zvd_payroll_offices
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col name                           text NOT NULL
+  col search_text                    text
+  col search_vector                  tsvector
+  col tax_id                         text NOT NULL
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_payroll_offices_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zvd_payroll_offices_pkey PRIMARY KEY (id)
+  uq  zvd_payroll_offices_tenant_id_tax_id_key UNIQUE (tenant_id, tax_id)
+  fk  zvd_payroll_offices_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('payroll_offices'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('payroll_offices'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('payroll_offices'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('payroll_offices'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('payroll_offices'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_payroll_overtime
   col amount                         numeric NOT NULL DEFAULT 0
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -9103,13 +9130,16 @@ table zvd_payroll_people
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col minimum_base_exemption         text
   col notes                          text
+  col office_id                      uuid
   col pensioner                      boolean NOT NULL DEFAULT false
   col search_vector                  tsvector
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
+  col working_conditions             text DEFAULT 'normal'::text
   fk  zvd_payroll_people_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
   fk  zvd_payroll_people_employee_id_fkey FOREIGN KEY (employee_id) REFERENCES zvd_employees(id) ON UPDATE CASCADE ON DELETE CASCADE
+  fk  zvd_payroll_people_office_id_fkey FOREIGN KEY (office_id) REFERENCES zvd_payroll_offices(id) ON UPDATE CASCADE ON DELETE SET NULL
   pk  zvd_payroll_people_pkey PRIMARY KEY (id)
   uq  zvd_payroll_people_tenant_id_employee_id_key UNIQUE (tenant_id, employee_id)
   fk  zvd_payroll_people_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
@@ -9153,6 +9183,8 @@ table zvd_payroll_rates
   col cam_employer                   numeric NOT NULL DEFAULT 2.25
   col cas_employee                   numeric NOT NULL DEFAULT 25
   col cas_employer                   numeric NOT NULL DEFAULT 0
+  col cas_particular                 numeric NOT NULL DEFAULT 4
+  col cas_special                    numeric NOT NULL DEFAULT 8
   col cass_employee                  numeric NOT NULL DEFAULT 10
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
@@ -17126,6 +17158,7 @@ table zvv_payroll_entries
   col cass_employee                  numeric
   col cass_employee_rate             numeric
   col child_deduction                numeric
+  col contract_id                    uuid
   col created_at                     timestamp with time zone
   col created_by                     text
   col day_hours                      bigint
@@ -17152,6 +17185,7 @@ table zvv_payroll_entries
   col net_salary                     numeric
   col night_shift_bonus              numeric
   col notes                          text
+  col office_tax_id                  text
   col overtime_amount                numeric
   col paid_at                        timestamp with time zone
   col pensioner                      boolean
@@ -17172,6 +17206,7 @@ table zvv_payroll_entries
   col updated_at                     timestamp with time zone
   col updated_by                     text
   col worked_days                    bigint
+  col working_conditions             text
 
 table zvv_payroll_exports
   col created_at                     timestamp with time zone
@@ -17196,6 +17231,18 @@ table zvv_payroll_meal_vouchers
   col quantity                       bigint
   col search_text                    text
   col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
+table zvv_payroll_offices
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col id                             uuid
+  col name                           text
+  col search_text                    text
+  col search_vector                  tsvector
+  col tax_id                         text
   col tenant_id                      uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text
@@ -17226,11 +17273,13 @@ table zvv_payroll_people
   col id                             uuid
   col minimum_base_exemption         text
   col notes                          text
+  col office_id                      uuid
   col pensioner                      boolean
   col search_vector                  tsvector
   col tenant_id                      uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text
+  col working_conditions             text
 
 table zvv_payroll_periods
   col approved_at                    timestamp with time zone
@@ -17251,6 +17300,8 @@ table zvv_payroll_rates
   col cam_employer                   numeric
   col cas_employee                   numeric
   col cas_employer                   numeric
+  col cas_particular                 numeric
+  col cas_special                    numeric
   col cass_employee                  numeric
   col created_at                     timestamp with time zone
   col created_by                     text

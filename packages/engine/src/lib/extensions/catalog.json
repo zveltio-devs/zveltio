@@ -407,7 +407,7 @@
       "displayName": "Payroll RO",
       "description": "Romanian payroll: CAS, CASS and income tax, medical certificates, meal vouchers and declaration 112 as an XML file",
       "category": "hr",
-      "version": "4.0.2",
+      "version": "4.1.0",
       "author": "Zveltio",
       "tags": ["payroll", "hr", "romania", "revisal"],
       "permissions": ["data:write", "files"]
