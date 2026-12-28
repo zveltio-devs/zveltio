@@ -28,6 +28,10 @@ left the stock at its average cost, less what customers returned. Tick it when y
 sale showed its income and never its cost, so profit was overstated. In Inventory, goods a customer returned are a movement of their own, and
 an order in another currency asks for the day's exchange rate when it is received: its price entered the stock as if it were in lei.
 
+**Accounting revalues other currencies at each month end** (`finance/accounting` 4.2.0, `compliance/ro/saft` 3.0.2): what customers and suppliers
+owe and what the bank and cash hold in another currency, at the rate of the month's last day, as income or expense of that month. The
+difference used to appear only when the invoice was paid.
+
 **The shop sells from the warehouse, and a variant is a product** (`masterdata` 1.1.0, `operations/inventory` 5.0.0, `ecommerce/store` 5.0.0).
 A size or a colour has its own code, barcode, price and stock everywhere a product is named; it was kept twice, once in Inventory, where it
 could not be stocked, and once in the shop. Tick **Supplies the shop** on a warehouse, and the shop offers what is there, less what is ordered:
