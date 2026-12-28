@@ -27,6 +27,10 @@ change; each chapter opens with its own index.
 | 4 | [**UI**](ui/) | Design system, component library, interaction patterns | [ui/README.md](ui/README.md) |
 | 5 | [**Extensions**](extensions/) | The extension system and the 54 official extensions | [extensions/README.md](extensions/README.md) |
 
+For the people who use an installation, not those who change it:
+[**user guides**](guides/README.md), one for a [member](guides/member.md) and one for
+an [organization administrator](guides/organization-administrator.md).
+
 Supporting material:
 
 - [`legal/`](legal/) — terms of service and privacy policy (published to the website).

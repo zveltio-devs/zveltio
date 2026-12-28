@@ -11,6 +11,6 @@ const src = $derived(safeFrameSrc(url));
     <div class="aspect-video">
       <iframe {src} {title} class="rounded-box h-full w-full" allowfullscreen></iframe>
     </div>
-    {#if caption}<figcaption class="mt-1 text-sm opacity-60">{caption}</figcaption>{/if}
+    {#if caption}<figcaption class="mt-1 text-sm opacity-75">{caption}</figcaption>{/if}
   </figure>
 {/if}

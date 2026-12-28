@@ -202,6 +202,8 @@ const labelOf = (id: string) =>
 const has = (id: string) => !!dash?.widgets.includes(id);
 </script>
 
+<svelte:head><title>{data.theme?.app_name || import.meta.env.PUBLIC_APP_NAME || 'Zveltio'}</title></svelte:head>
+
 <div class="max-w-5xl mx-auto space-y-6">
   <div class="flex items-start justify-between gap-4">
     <div>

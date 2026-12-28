@@ -1,7 +1,8 @@
 <script lang="ts">
 import { Languages } from '@lucide/svelte';
 import { api } from '#lib/api.js';
-import { CHECKED_LOCALES, i18n, m } from '#lib/i18n.svelte.js';
+import { CHECKED_LANGUAGES } from '@zveltio/ui/languages';
+import { i18n, m } from '#lib/i18n.svelte.js';
 
 interface Props {
   collapsed?: boolean;
@@ -20,8 +21,8 @@ const labels: Record<string, () => string> = {
   hu: () => m['shell.localeHu'](),
 };
 
-const checked = i18n.availableLocales.filter((l) => CHECKED_LOCALES.includes(l));
-const unchecked = i18n.availableLocales.filter((l) => !CHECKED_LOCALES.includes(l));
+const checked = i18n.availableLocales.filter((l) => CHECKED_LANGUAGES.includes(l));
+const unchecked = i18n.availableLocales.filter((l) => !CHECKED_LANGUAGES.includes(l));
 
 function choose(e: Event) {
   const language = (e.currentTarget as HTMLSelectElement).value;

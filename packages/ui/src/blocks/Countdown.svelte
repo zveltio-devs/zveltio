@@ -78,7 +78,7 @@ const cells = $derived(
       {#each cells as cell (cell.unit)}
         <div class="bg-base-200 rounded-box min-w-20 px-3 py-4">
           <p class="text-3xl font-bold tabular-nums">{cell.value}</p>
-          <p class="mt-1 min-h-4 text-xs opacity-60">{cell.name}</p>
+          <p class="mt-1 min-h-4 text-xs opacity-75">{cell.name}</p>
         </div>
       {/each}
     </div>

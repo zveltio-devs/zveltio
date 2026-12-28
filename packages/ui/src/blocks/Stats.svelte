@@ -10,7 +10,7 @@ let { items, columns = 4 }: { items: Array<{ value: string; label: string }>; co
   {#each items as s, i (i)}
     <div class="border-base-300 rounded-box border px-4 py-5 text-center">
       <p class="text-3xl font-bold">{s.value}</p>
-      <p class="mt-1 text-sm opacity-60">{s.label}</p>
+      <p class="mt-1 text-sm opacity-75">{s.label}</p>
     </div>
   {/each}
 </div>

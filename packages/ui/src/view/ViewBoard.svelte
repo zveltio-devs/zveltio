@@ -1,4 +1,5 @@
 <script lang="ts">
+import { scrollable } from '../scrollable.js';
 /**
  * `board`: the records of a collection in columns, one per value of `groupBy`
  * (its declared choices first, in order). With `move`, a card dragged to a
@@ -80,7 +81,7 @@ function pick(row: Row) {
 
 <div data-testid="view-board">
   <ViewRows rows={data} always>
-    <div class="flex gap-3 overflow-x-auto pb-2">
+    <div class="flex gap-3 overflow-x-auto pb-2" {@attach scrollable}>
       {#each columns as col (col.key)}
         <section
           class={['w-72 shrink-0 rounded-box bg-base-200 p-2', { 'ring-2': over === col.key }]}

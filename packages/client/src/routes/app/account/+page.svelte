@@ -2,6 +2,7 @@
 import type { MemberApiKey } from '@zveltio/sdk';
 import { authClient } from '#lib/auth-client.js';
 import DeleteSection from '#lib/components/account/DeleteSection.svelte';
+import LanguageSection from '#lib/components/account/LanguageSection.svelte';
 import PasswordSection from '#lib/components/account/PasswordSection.svelte';
 import SecondFactorSection from '#lib/components/account/SecondFactorSection.svelte';
 import { dateText, dateTimeText } from '@zveltio/ui/dates';
@@ -184,6 +185,8 @@ async function revoke(token: string) {
       </div>
     </div>
   </form>
+
+  <LanguageSection engineUrl={data.engineUrl} />
 
   {#if hasPassword}<PasswordSection onchanged={loadSessions} />{/if}
   {#if hasPassword !== null}

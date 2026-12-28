@@ -30,6 +30,15 @@
       "types": "./src/step-up.svelte.ts",
       "default": "./src/step-up.svelte.ts"
     },
+    "./accessible.css": "./src/accessible.css",
+    "./scrollable": {
+      "types": "./src/scrollable.ts",
+      "default": "./src/scrollable.ts"
+    },
+    "./languages": {
+      "types": "./src/languages.ts",
+      "default": "./src/languages.ts"
+    },
     "./theme": {
       "types": "./src/theme.ts",
       "default": "./src/theme.ts"

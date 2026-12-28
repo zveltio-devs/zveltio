@@ -146,7 +146,9 @@ async function signInWithPasskey() {
 }
 </script>
 
-<div class="min-h-screen flex items-center justify-center bg-base-200 p-4">
+<svelte:head><title>{m['auth.studioTitle']()}</title></svelte:head>
+
+<main class="min-h-screen flex items-center justify-center bg-base-200 p-4">
  <div class="w-full max-w-sm">
   <!-- Logo centered -->
   <div class="text-center mb-8">
@@ -255,4 +257,4 @@ async function signInWithPasskey() {
    </form>
   </div>
  </div>
-</div>
+</main>

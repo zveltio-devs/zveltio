@@ -1,4 +1,5 @@
 <script lang="ts">
+import { scrollable } from '../scrollable.js';
 /**
  * `matrix`: the records of a relation as a grid, one row per value of `row`,
  * one column per value of `column` (declared choices first), each cell the
@@ -87,7 +88,7 @@ function write(row: unknown, col: unknown, record: Row | undefined, value: unkno
 const axisField = (name: string) => (relatedOf(byName.get(name)) ? undefined : byName.get(name));
 </script>
 
-<div class="overflow-x-auto" data-testid="view-matrix">
+<div class="overflow-x-auto" data-testid="view-matrix" {@attach scrollable}>
   <ViewRows rows={data} always>
     <table class="table table-sm">
       <thead>

@@ -430,7 +430,7 @@ function updateStep(patch: Partial<Pick<Step, 'name' | 'on_error' | 'config'>>) 
       </aside>
 
       <!-- Center: step list canvas -->
-      <main class="flex-1 overflow-y-auto p-6 bg-base-50">
+      <div class="flex-1 overflow-y-auto p-6 bg-base-50">
         <div class="max-w-md mx-auto space-y-2">
 
           <!-- Trigger node -->
@@ -590,7 +590,7 @@ function updateStep(patch: Partial<Pick<Step, 'name' | 'on_error' | 'config'>>) 
             {/if}
           </section>
         </div>
-      </main>
+      </div>
 
       <!-- Right panel: step config -->
       {#if selectedStep}
