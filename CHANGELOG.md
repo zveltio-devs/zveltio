@@ -42,6 +42,10 @@ in the new one. Constant defaults, now, today and random keys are carried; a Pos
 values; every other default and CHECK is in the report by name. A row's own `created_at` and `updated_at`, lost until now, are kept as
 `source_created_at` and `source_updated_at`.
 
+**Fixed: an extension of your own, enabled without an install, had no approval on record**, so its next version got every capability it added,
+without being asked. The enable records what the extension declares, and answers it; `zveltio extensions enable` prints it, with what still waits
+for you. An extension enabled before this keeps what it has until it is disabled and enabled again, or approved in the Marketplace.
+
 **`zveltio local` runs your own extensions.** It packs, signs, copies in and enables each directory of `./extensions`, and a second run brings what
 changed, code and collections, with the records kept. Until now an extension of your own had to be copied into the Docker volume by hand.
 

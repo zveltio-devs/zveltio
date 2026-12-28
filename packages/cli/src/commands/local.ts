@@ -21,6 +21,7 @@ import {
 } from '../lib/engine-session.js';
 import { promptLine } from '../lib/prompt.js';
 import { totpCode } from '../lib/totp.js';
+import { consentOf, waiting } from './extensions-manage.js';
 import { deployFunctions } from './functions.js';
 import { type OwnExtension, ownExtensions, signedCopy, trustedKeys } from './local-extensions.js';
 import { schemaApplyCommand } from './schema.js';
@@ -458,8 +459,25 @@ async function deployExtensions(local: Local, own: OwnExtension[]): Promise<void
     const path = `/api/marketplace/${encodeURIComponent(name)}/enable`;
     const res = await engineFetch(target, path, { method: 'POST' }, `extension.enable:${name}`);
     if (!res.ok) fail(`${name} was not enabled: ${await errorOf(res)}`);
+    const { granted, asked, egress } = consentOf(await res.json());
+    // Your own code on your own instance: what a new version asks for is approved
+    // as the first one's was, except the hosts it calls.
+    if (asked.length > 0) {
+      const approve = await engineFetch(
+        target,
+        `/api/marketplace/${encodeURIComponent(name)}/approve-capabilities`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ capabilities: [...granted, ...asked] }),
+        },
+        `extension.approve-capabilities:${name}`,
+      );
+      if (!approve.ok) fail(`${name}: ${asked.join(', ')} not approved: ${await errorOf(approve)}`);
+    }
     local.extensions = { ...local.extensions, [name]: digest };
     console.log(`  extension ${name}: ${before[name] ? 'updated' : 'enabled'}`);
+    if (egress.length > 0) console.log(`    ${waiting(egress)}`);
   }
 }
 
