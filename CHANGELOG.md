@@ -23,6 +23,12 @@ answered with a 502, and one named inside a cluster (`*.svc.cluster.local`) is s
 visit to Studio takes 597 KB instead of 2,847, and on a 10 Mbit/s line its sign-in page shows in 1.4 s instead of 2.9. Nothing to set, and a
 proxy in front needs no compression of its own for them. API answers are not compressed.
 
+**The shop sells from the warehouse, and a variant is a product** (`masterdata` 1.1.0, `operations/inventory` 5.0.0, `ecommerce/store` 5.0.0).
+A size or a colour has its own code, barcode, price and stock everywhere a product is named; it was kept twice, once in Inventory, where it
+could not be stocked, and once in the shop. Tick **Supplies the shop** on a warehouse, and the shop offers what is there, less what is ordered:
+the goods leave the warehouse when the order is sent and return when it is cancelled or refunded as fit to sell. A shop with variants made
+before is removed with its data and installed again.
+
 **Fixed: `ecommerce/store` 4.3.0 reads a returned parcel as returned.** One that came back, or was not delivered, could be taken for
 delivered, and its cash-on-delivery order for paid. The order is now paid only on Sameday's own flag or FAN Courier's own code; for
 Cargus, or money in cash, a person presses **The money came**. After an AWB whose answer was lost, another courier is not asked for a

@@ -277,7 +277,7 @@
       "displayName": "Billing & Usage",
       "description": "Usage metering and Stripe billing integration",
       "category": "billing",
-      "version": "3.0.7",
+      "version": "3.0.8",
       "author": "Zveltio",
       "tags": ["billing", "stripe", "usage", "metering"],
       "permissions": ["data:system"]
@@ -287,7 +287,7 @@
       "displayName": "eCommerce",
       "description": "Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions",
       "category": "ecommerce",
-      "version": "4.3.0",
+      "version": "5.0.0",
       "author": "Zveltio",
       "tags": ["ecommerce", "store", "orders", "products"],
       "permissions": ["data:write", "data:system", "files"]
@@ -447,7 +447,7 @@
       "displayName": "Partners and products",
       "description": "The one record of each customer and supplier, and of each product and service, that the other extensions point at",
       "category": "business",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "author": "Zveltio",
       "tags": ["partners", "customers", "suppliers", "products"],
       "permissions": []
@@ -467,7 +467,7 @@
       "displayName": "Inventory",
       "description": "Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products",
       "category": "operations",
-      "version": "4.0.1",
+      "version": "5.0.0",
       "author": "Zveltio",
       "tags": ["inventory", "warehouse", "stock", "barcode"],
       "permissions": ["data:write"]
