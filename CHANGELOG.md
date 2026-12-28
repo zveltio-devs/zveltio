@@ -4,6 +4,13 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Breaking: a relation can point only at a record its writer may read** (ADR 0102). A write that sets an `m2o` or `reference` field to a record
+that the writer may not read is refused as if the record did not exist, 422 `foreign_key_violation`. Until now it passed, and the answer told whether an id
+exists. So a write that used to pass may be refused: an API key that may only create has to hold `read` on the collection its relation
+points at, and so does a person who creates records in it. A link sent back unchanged, or removed, is not asked about; flows and scheduled jobs are
+not affected. A bulk write that names a missing record now answers `bulk_refused`, with an entry for each such row, where it stopped at the first with
+`foreign_key_violation`.
+
 **Advances have an invoice of their own** (`finance/invoicing` 4.1.0, `finance/accounting` 4.3.0, `compliance/ro/saft` 3.0.3): **Invoice an advance** on a proforma makes
 an invoice for a percentage or an amount of it, with its VAT, and **Convert to invoice** takes the advances off. They are posted to 419, and D406 reports them there with the
 tax code of their rate. Until now an advance went to 419 without VAT.

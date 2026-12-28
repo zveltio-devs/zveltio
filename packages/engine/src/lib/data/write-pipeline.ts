@@ -42,6 +42,7 @@ import { broadcastDataEvent } from '../../routes/realtime.js';
 import { engineEvents } from '../runtime/index.js';
 import { invalidateQueryCache } from './query-cache.js';
 import { DEFAULT_TENANT_ID } from '../route-db.js';
+import { linkFields } from './link-targets.js';
 import { missingLinks, parseAnyLinks } from './m2a.js';
 import { engineLinks, linkErrors, parseLinks, requiredRefusal } from './m2m-write.js';
 import { normalizeFields, servedValues, withBytesAsBase64, withheldColumns } from './shape.js';
@@ -315,11 +316,13 @@ export async function processInput(
    */
   writer?: string,
   /**
-   * The caller asks `claimRefusal` of the write's final values itself (the data
-   * API handlers). Any other path refuses a value for an `ownsFile` field: it
-   * would hand the row a file nobody checked was the writer's (ADR 0061).
+   * What the caller asks of the write's final values itself: `'links'`, that
+   * the writer may read each new target (`linkTargets`, ADR 0102); `true` (the
+   * data API handlers), also `claimRefusal`. Any other path refuses a value for
+   * such a field: it would link a record, or hand the row a file (ADR 0061),
+   * that nobody checked was the writer's to use.
    */
-  claimsChecked = false,
+  asks: boolean | 'links' = false,
   /**
    * The row an `encrypted` or `secret` value is sealed to. Without it such a
    * value is refused: a path that names no record cannot bind one.
@@ -391,10 +394,19 @@ export async function processInput(
     Object.keys(data ?? {}).filter((k) => data[k] !== undefined),
   );
   if (refused) return { errors: refused.errors, processed, writtenBy: refused.error };
-  if (!claimsChecked) {
+  if (asks !== true) {
     for (const f of ownedFileFields(collectionDef)) {
       if (data?.[f] !== undefined) {
         errors.push(fieldError([f], 'owns its file, so it is written only through the data API'));
+      }
+    }
+    if (asks !== 'links') {
+      for (const { name } of linkFields(collectionDef)) {
+        if (data?.[name] != null) {
+          errors.push(
+            fieldError([name], 'links a record, so it is written only through the data API'),
+          );
+        }
       }
     }
     if (errors.length > 0) return { errors, processed };
@@ -712,7 +724,7 @@ export async function processInput(
  * only its own members): it is the `code` a refusal thrown through
  * `host.collections` keeps under extension-api v1 (v2-candidates entry 17).
  */
-function dbRefusal(
+export function dbRefusal(
   code: string,
   detail: string,
   field: string | null | undefined,
@@ -721,6 +733,17 @@ function dbRefusal(
   const body = { code, detail, sqlstate };
   return field ? { ...body, errors: [fieldError([field], detail, code)] } : body;
 }
+
+/**
+ * A link whose target does not exist, or is one its writer may not read (ADR
+ * 0102): one text for both.
+ */
+export const missingTarget = (field: string): FieldError =>
+  fieldError(
+    [field],
+    `Field "${field}" references a record that does not exist.`,
+    'foreign_key_violation',
+  );
 
 /** The fields the caller's role may not write, one `FieldError` per field. */
 export function readOnlyBody(fields: string[]) {
@@ -835,7 +858,7 @@ export function mapPgError(
           : matchKey
             ? `Field "${matchKey[1]}" references "${(matchKey[3] ?? '').replace(/^zvd_/, '') || 'another collection'}" but no record with id "${matchKey[2]}" exists.`
             : field
-              ? `Field "${field}" references a record that does not exist.`
+              ? missingTarget(field).detail
               : 'Referenced record does not exist.',
         field,
         code || '23503',
