@@ -493,10 +493,6 @@ export async function registerCoreRoutes(app: Hono, ctx: RoutesContext): Promise
     'Insights was removed (ADR 0051): it ran SQL written by the caller, which can rewrite the tenant settings row-level security reads (ADR 0058). Its tables are kept for one release; draw charts with a view/2 `chart` over /api/data/:collection/aggregate.';
   app.route('/api/insights', removedRoutes(insightsGone));
 
-  // Briefing (receivables) — owned by extensions/crm (`GET /ext/crm/briefing`).
-  // Transactions are no longer a core invariant; bare BaaS has nothing to chase.
-  app.route('/api/briefing', goneRoutes('/ext/crm/briefing', 'Briefing'));
-
   // Database backups + PITR — promoted to core (was extensions/operations/backup)
   app.route('/api/backup', backupRoutes(poolDb, auth));
 
