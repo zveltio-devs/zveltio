@@ -55,7 +55,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `crm` | CRM | 3.0.1 | preview | Contacts and transactions of the shared partners |
+| `crm` | CRM | 4.0.0 | preview | Deals through their stages on a board, the calls, meetings and tasks around them, and the contacts of the shared partners |
 | `masterdata` | Partners and products | 1.0.1 | preview | The one record of each customer and supplier, and of each product and service, that the other extensions point at |
 
 ## communications
@@ -122,7 +122,7 @@ accurate counts.
 | `finance/banking` | Banking Sync | 2.7.0 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 3.0.1 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 3.2.1 | preview | Employee expense reports with receipt management, categorization and approval flow |
-| `finance/quotes` | Quotes & Proposals | 3.0.1 | preview | Quotes and proposals for the shared partners, converted into invoices |
+| `finance/quotes` | Quotes & Proposals | 3.1.0 | preview | Quotes and proposals for the shared partners, converted into invoices |
 
 ## forms
 

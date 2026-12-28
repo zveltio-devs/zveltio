@@ -141,6 +141,11 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     query.fields === undefined
       ? null
       : ((await DDLManager.getCollection(getDb(c, db), collection)) as CollectionDef | null);
+  // No collection has no fields to be wrong about: a caller that names some is
+  // told what one that names none is.
+  if (query.fields !== undefined && !fieldsDef) {
+    return c.json({ error: 'Collection not found' }, 404);
+  }
   const projection = await parseProjection(
     getDb(c, db),
     query.fields,
