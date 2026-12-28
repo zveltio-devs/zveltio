@@ -1,7 +1,7 @@
 {
   "name": "@zveltio/sdk",
   "license": "MIT",
-  "version": "3.0.0-beta.154",
+  "version": "3.0.0-beta.155",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -55,6 +55,10 @@
     "./upload": {
       "types": "./dist/upload/index.d.ts",
       "import": "./dist/upload/index.js"
+    },
+    "./xlsx": {
+      "types": "./dist/xlsx/index.d.ts",
+      "import": "./dist/xlsx/index.js"
     },
     "./theme": {
       "types": "./dist/theme/index.d.ts",
