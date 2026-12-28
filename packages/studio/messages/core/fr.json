@@ -53,6 +53,8 @@
   "advisor.public_change.why": "N'importe qui sur internet peut le faire sans se connecter. Retirez ce droit au rôle public si ce n'est pas voulu.",
   "advisor.public_create": "Les visiteurs peuvent créer des enregistrements",
   "advisor.public_create.why": "Normal pour un formulaire de contact, une porte ouverte aux enregistrements indésirables partout ailleurs.",
+  "advisor.public_extension_route": "Routes d’extensions que tout le monde peut appeler",
+  "advisor.public_extension_route.why": "L’extension vérifie elle-même qui appelle, ou sert tout le monde à dessein : une boutique, un formulaire, un webhook. Retirez les extensions que vous n’utilisez pas.",
   "advisor.public_function": "Fonctions que n'importe qui peut appeler",
   "advisor.public_function.why": "Leur code décide de ce que reçoit un visiteur. Vérifiez que chacune doit être publique.",
   "advisor.public_read": "Les visiteurs peuvent lire des enregistrements",

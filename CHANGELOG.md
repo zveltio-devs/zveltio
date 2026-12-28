@@ -7,6 +7,9 @@ All notable changes to Zveltio will be documented in this file.
 **Fixed: "Sign in with passkey" in Studio.** The button always ended in "Failed to start passkey sign-in: HTTP 404". Confirming a change
 with a passkey, and adding one, worked.
 
+**Added: the Advisor lists the extension routes anyone can call.** An extension may serve a shop, a form or a webhook without a sign-in. Those
+routes stood only in its manifest; Advisor now shows each one, with its method and address, for information.
+
 **Fixed: a running native install takes a new site name.** Running the installer again with another `ZVELTIO_DOMAIN` said the name
 changes, then ended without changing anything. It now rewrites the Caddyfile and the addresses in `.env`, restarts the engine, and
 leaves the version and every other setting as they are.

@@ -53,6 +53,8 @@
   "advisor.public_change.why": "Chiunque su internet può farlo senza accedere. Togliete il diritto al ruolo pubblico se non è voluto.",
   "advisor.public_create": "I visitatori possono creare record",
   "advisor.public_create.why": "Giusto per un modulo di contatto, una porta aperta a record indesiderati altrove.",
+  "advisor.public_extension_route": "Route delle estensioni che chiunque può chiamare",
+  "advisor.public_extension_route.why": "L’estensione controlla da sé chi chiama, o serve tutti di proposito: un negozio, un modulo, un webhook. Rimuovete le estensioni che non usate.",
   "advisor.public_function": "Funzioni che chiunque può chiamare",
   "advisor.public_function.why": "Il loro codice decide che cosa riceve un visitatore. Verificate che ognuna debba essere pubblica.",
   "advisor.public_read": "I visitatori possono leggere record",
