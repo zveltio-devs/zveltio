@@ -65,6 +65,8 @@
   "advisor.public_change.why": "Jeder im Internet kann das ohne Anmeldung. Entziehen Sie der öffentlichen Rolle das Recht, wenn es nicht beabsichtigt ist.",
   "advisor.public_create": "Besucher können Datensätze anlegen",
   "advisor.public_create.why": "Richtig für ein Kontaktformular, sonst eine offene Tür für unerwünschte Datensätze.",
+  "advisor.public_extension_route": "Routen von Erweiterungen, die jeder aufrufen kann",
+  "advisor.public_extension_route.why": "Die Erweiterung prüft selbst, wer aufruft, oder bedient absichtlich alle: ein Shop, ein Formular, ein Webhook. Entfernen Sie Erweiterungen, die Sie nicht nutzen.",
   "advisor.public_function": "Funktionen, die jeder aufrufen kann",
   "advisor.public_function.why": "Ihr Code entscheidet, was ein Besucher erhält. Prüfen Sie, ob jede davon öffentlich sein soll.",
   "advisor.public_read": "Besucher können Datensätze lesen",

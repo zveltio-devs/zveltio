@@ -31,6 +31,9 @@ could not be stocked, and once in the shop. Tick **Supplies the shop** on a ware
 the goods leave the warehouse when the order is sent and return when it is cancelled or refunded as fit to sell. A shop with variants made
 before is removed with its data and installed again.
 
+**Added: the Advisor lists the extension routes anyone can call.** An extension may serve a shop, a form or a webhook without a sign-in. Those
+routes stood only in its manifest; Advisor now shows each one, with its method and address, for information.
+
 **Accounting posts the cost of the goods sold** (`finance/accounting` 4.1.0, `operations/inventory` 5.1.0): 607 = 371, one entry a day from what
 left the stock at its average cost, less what customers returned. Tick it when you choose the day documents are posted from. Until now a
 sale showed its income and never its cost, so profit was overstated. In Inventory, goods a customer returned are a movement of their own, and
