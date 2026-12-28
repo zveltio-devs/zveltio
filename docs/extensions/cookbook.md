@@ -63,11 +63,7 @@ import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import { crmActions } from './actions.js';
 
 const extension: ZveltioExtension = {
-  name: 'crm',              // must match the manifest name
-  category: 'business',
-  mountStrategy: 'subapp',
-  actions: crmActions,
-  async register() {},      // nothing to mount: the engine serves the collections
+  actions: crmActions, // the engine serves the collections
 };
 
 export default extension;
