@@ -7687,6 +7687,8 @@ table zvd_journal_lines
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
+  col vat_base                       numeric
+  col vat_kind                       text
   fk  zvd_journal_lines_account_id_fkey FOREIGN KEY (account_id) REFERENCES zvd_accounts(id) ON UPDATE CASCADE ON DELETE RESTRICT
   fk  zvd_journal_lines_cost_center_id_fkey FOREIGN KEY (cost_center_id) REFERENCES zvd_cost_centers(id) ON UPDATE CASCADE ON DELETE RESTRICT
   fk  zvd_journal_lines_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
@@ -16402,6 +16404,8 @@ table zvv_journal_lines
   col tenant_id                      uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text
+  col vat_base                       numeric
+  col vat_kind                       text
 
 table zvv_leave_absences
   col created_at                     timestamp with time zone
