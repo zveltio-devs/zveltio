@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Changed: creating, editing or deleting a record makes fewer trips to the database.** The history entry and the search for webhooks and flows
+go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
+another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.
+
 **Excel files in and out.** Data Export 3.1.0 saves a collection as an `.xlsx` whose numbers add up and whose dates sort, and Data Import
 3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
 brought back. The reader and the writer are in the SDK, `@zveltio/sdk/xlsx`, for any extension (`docs/engine/sdk.md`).
