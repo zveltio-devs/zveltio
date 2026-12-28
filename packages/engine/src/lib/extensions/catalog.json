@@ -143,6 +143,16 @@
       "permissions": ["data:write", "data:system", "documents", "files"]
     },
     {
+      "name": "compliance/ro/handover",
+      "displayName": "Accountant hand-over RO",
+      "description": "The month for an outside accountant, as one file: registers of invoices, receipts and payments, files for SAGA C., and the e-Factura documents, with a list of what to check first",
+      "category": "compliance/ro",
+      "version": "1.0.0",
+      "author": "Zveltio",
+      "tags": ["accountant", "saga", "e-factura", "romania"],
+      "permissions": ["data:write", "files"]
+    },
+    {
       "name": "compliance/ro/saft",
       "displayName": "SAF-T RO",
       "description": "Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed",

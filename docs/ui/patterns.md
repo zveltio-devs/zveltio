@@ -123,6 +123,6 @@ explaining which permission is missing is better than a mystery gap.
   callbacks when data changes", not "Configure webhook entities".
 - Errors name the fix where one exists. "Slug must be lowercase" beats "Invalid
   slug".
-- All user-visible strings go through Paraglide. See
+- All user-visible strings go through the message files. See
   [../studio/i18n.md](../studio/i18n.md) — a hardcoded string is caught by the
   i18n gates.
