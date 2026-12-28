@@ -8,6 +8,9 @@ All notable changes to Zveltio will be documented in this file.
 go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
 another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.
 
+**`zveltio install` from a script:** `--totp` takes a code for each confirmation, `--totp 123456,654321`. It took one, and the enable that
+follows the install asked for the second at a terminal.
+
 **Excel files in and out.** Data Export 3.1.0 saves a collection as an `.xlsx` whose numbers add up and whose dates sort, and Data Import
 3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
 brought back. The reader and the writer are in the SDK, `@zveltio/sdk/xlsx`, for any extension (`docs/engine/sdk.md`).
