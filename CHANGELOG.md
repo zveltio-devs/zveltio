@@ -4,6 +4,9 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**D406 for fixed assets and for stocks** (`compliance/ro/saft` 3.6.0, `operations/assets` 3.3.0): the yearly file of assets, and the file of stocks that ANAF asks for by
+letter, are made from the registers of Assets and Inventory. ANAF's own validator accepts both.
+
 **Expense reports are posted by themselves** (`finance/accounting` 4.8.0, `compliance/ro/saft` 3.5.0): an approved report of Expenses and what is paid back on it are
 entries, with the VAT of its receipts in D300 and D406. It is off until it is chosen in **Post documents from a day on**.
 
