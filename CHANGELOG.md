@@ -24,6 +24,10 @@ delivered, and its cash-on-delivery order for paid. The order is now paid only o
 Cargus, or money in cash, a person presses **The money came**. After an AWB whose answer was lost, another courier is not asked for a
 second one, and Stripe is asked about its payments however many NETOPIA payments are open.
 
+**Fixed: Studio shows the texts of an extension newer than the engine.** An extension published after the engine's release had tabs and
+buttons named by their keys (`ecommerce.store.tab.payments`). Studio now takes an extension's texts from the installed extension, as the
+App does.
+
 ## [3.0.0-beta.154] - 2026-12-27
 
 **Fixed: what the App keeps in the browser belongs to one person.** The records it keeps for when there is no connection, and the
