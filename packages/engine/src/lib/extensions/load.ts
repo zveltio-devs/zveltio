@@ -237,8 +237,7 @@ export async function loadExtensionFromDir(
       }
       return;
     }
-    const { manifest, extCategory, manifestMeta, absentOptional, absentWarning } =
-      manifestPhase.value;
+    const { manifest, manifestMeta, absentOptional, absentWarning } = manifestPhase.value;
     if (absentWarning !== null) console.warn(absentWarning);
     // The manifest this code runs with is the claim on record (resource-grants.ts).
     await recordManifest(ctx.db, extName, extDir).catch((err: Error) => {
@@ -310,15 +309,8 @@ export async function loadExtensionFromDir(
       return;
     }
 
-    const extension: ZveltioExtension = {
-      name: extName,
-      category: extCategory,
-      mountStrategy: 'global',
-      // Never called: registerExtensionRoutes takes the worker branch for
-      // this extension and hands routing to the host. Present because
-      // ZveltioExtension requires it.
-      async register() {},
-    };
+    // Its code runs in its worker; what the engine keeps is that it is loaded.
+    const extension: ZveltioExtension = {};
 
     // Cache module for re-registration during hot-reload (avoids re-importing)
     loader.modules.set(extName, extension);

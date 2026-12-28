@@ -463,8 +463,6 @@ export async function finalizeExtensionLoad(
   loader.loaded.set(extName, {
     name: extName,
     version: manifest?.version,
-    cleanup:
-      typeof extension.cleanup === 'function' ? extension.cleanup.bind(extension) : undefined,
     registeredRoutes: true,
     // The EFFECTIVE set, so a hot-reload re-asserts consent rather than
     // quietly re-reading the manifest and granting what it asks for.
@@ -492,7 +490,7 @@ export async function finalizeExtensionLoad(
     tenantId: null,
     resourceId: extName,
     resourceType: 'extension',
-    metadata: { version: extension.name, actor: 'system' },
+    metadata: { version: manifest.version, actor: 'system' },
   }).catch((err: Error) => {
     console.error('[extension-loader] audit log failed:', err.message);
   });

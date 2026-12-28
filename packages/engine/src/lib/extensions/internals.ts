@@ -12,10 +12,10 @@
 
 import type { Context } from 'hono';
 import { problem } from '../problem.js';
-import type { ExtensionConfig, ServiceRegistry } from '@zveltio/sdk/extension';
+import type { DataApiAnswer, ExtensionConfig, RlsFilter, ServiceRegistry } from './host-types.js';
 import type { Database } from '../../db/index.js';
 import { getDb } from '../../db/index.js';
-import type { DataApiAnswer, RlsFilter, RouteHost, UpdateExpect } from '@zveltio/sdk/extension';
+import type { RouteHost, UpdateExpect } from '@zveltio/sdk/extension';
 import { dynamicInsert } from '../../db/dynamic.js';
 import type { EventBus } from '../runtime/index.js';
 import type { FieldTypeRegistry } from '../data/index.js';

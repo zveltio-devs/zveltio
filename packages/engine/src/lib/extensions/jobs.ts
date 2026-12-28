@@ -26,7 +26,6 @@ import { join } from 'node:path';
 import { CompiledQuery, sql } from 'kysely';
 import type { z } from 'zod';
 import type {
-  DataApiAnswer,
   ExpireRule,
   HostCollections,
   HostFiles,
@@ -39,6 +38,7 @@ import type { Database } from '../../db/index.js';
 import { publishFlowChain, readFlowChain } from '../flow-chain.js';
 import { auditLog } from '../audit.js';
 import { isExtensionActiveAnywhere, tenantsWithExtension } from './activation.js';
+import type { DataApiAnswer } from './host-types.js';
 import {
   dataApiRead,
   DDLManager,
