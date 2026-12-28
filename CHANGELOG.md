@@ -12,12 +12,17 @@ difference used to appear only when the invoice was paid.
 go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
 another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.
 
-**`zveltio install` from a script:** `--totp` takes a code for each confirmation, `--totp 123456,654321`. It took one, and the enable that
-follows the install asked for the second at a terminal.
+**Fixed: `zveltio adopt plan` dropped a column's default and its rules without a word**, so an insert that worked in the old database was refused
+in the new one. Constant defaults, now, today and random keys are carried; a PostgreSQL text column checked against a list becomes a choice of those
+values; every other default and CHECK is in the report by name. A row's own `created_at` and `updated_at`, lost until now, are kept as
+`source_created_at` and `source_updated_at`.
 
 **Excel files in and out.** Data Export 3.1.0 saves a collection as an `.xlsx` whose numbers add up and whose dates sort, and Data Import
 3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
 brought back. The reader and the writer are in the SDK, `@zveltio/sdk/xlsx`, for any extension (`docs/engine/sdk.md`).
+
+**`zveltio install` from a script:** `--totp` takes a code for each confirmation, `--totp 123456,654321`. It took one, and the enable that
+follows the install asked for the second at a terminal.
 
 **The shop sells from the warehouse, and a variant is a product** (`masterdata` 1.1.0, `operations/inventory` 5.0.0, `ecommerce/store` 5.0.0).
 A size or a colour has its own code, barcode, price and stock everywhere a product is named; it was kept twice, once in Inventory, where it
