@@ -1871,6 +1871,8 @@ async function shutdown() {
   // the next statement, so without the await the drain this comment promises
   // does not happen.
   await _server?.stop();
+  // What those requests wrote and the other instances have not been told yet.
+  await realtimeBus().flush?.();
   // Last, so the spans of those requests are sent too. A collector that does not
   // answer may hold the exit for three seconds, no longer.
   await Promise.race([stopTelemetry(), Bun.sleep(3_000)]).catch((err: Error) =>
