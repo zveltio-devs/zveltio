@@ -83,7 +83,7 @@ Where the extensions are going. Look at an extension's level before you move rea
 
 | What you might be paying for | Zveltio extension |
 |---|---|
-| Hosted CRM | `crm` — contacts and deals pipeline, on the partners of `masterdata` |
+| Hosted CRM | `crm` — deals on a board of stages, activities with a calendar, contacts, on the partners of `masterdata` |
 | Hosted mail client | `communications/mail` — IMAP/SMTP client with AI compose |
 | Hosted automation / integration platform | engine `/api/flows` — visual automation with DLQ + retry (built-in) |
 | Cloud point of sale | `operations/pos` — point of sale + inventory + procurement |

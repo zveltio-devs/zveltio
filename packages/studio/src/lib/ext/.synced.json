@@ -7,14 +7,12 @@
     "ai",
     "content/pages",
     "content/pdf-viewer",
-    "crm",
     "finance/invoicing",
     "geospatial/postgis",
     "storage/cloud"
   ],
   "contributions": [
     "ai",
-    "crm",
     "finance/invoicing"
   ]
 }

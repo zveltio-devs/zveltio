@@ -47,8 +47,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Clone zveltio-extensions
-        # Studio prebuild syncs slot widgets (ReceivablesCard) from the sibling
-        # repo. Without it, vite build alone ships no CRM dashboard contribution.
+        # The engine loads `crm` from the sibling repo, and the Studio prebuild
+        # syncs the slot widgets and texts of the extensions from it.
         env:
           REF: ${{ github.head_ref || github.ref_name }}
           GH_TOKEN: ${{ secrets.EXTENSIONS_REPO_TOKEN }}
