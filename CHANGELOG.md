@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Payroll covers what declaration 112 still lacked** (`hr/payroll` 4.1.0): a payslip for each contract of a person in the month (until now only the
+newest contract was paid), particular and special working conditions with the employer's 4% or 8% CAS, the income tax of secondary offices, and work
+accidents confirmed by the pension house. ANAF's own validator accepts the file.
+
 **D406 for fixed assets and for stocks** (`compliance/ro/saft` 3.6.0, `operations/assets` 3.3.0): the yearly file of assets, and the file of stocks that ANAF asks for by
 letter, are made from the registers of Assets and Inventory. ANAF's own validator accepts both.
 
