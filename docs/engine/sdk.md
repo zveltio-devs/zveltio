@@ -404,6 +404,41 @@ The engine applies the same rule when a theme is written: `checkTheme` errors
 are refused with 422 `theme.contrast_too_low`, its warnings come back in the
 answer (see the [API reference](./api-reference.md#theme-put-apitenantscurrenttheme-put-apisettingstheme-patch-apisettingsbulk)).
 
+### Excel and ZIP files (`@zveltio/sdk/xlsx`)
+
+For an extension's action, or any program, that hands out or takes in a file. It
+has no dependency and needs only the web platform.
+
+```typescript
+import { fromXlsxDateTime, readXlsx, toXlsxDateTime, writeXlsx, zip } from '@zveltio/sdk/xlsx';
+
+const book = await writeXlsx(
+  [
+    {
+      name: 'Orders', // at most 31 characters
+      columns: [['Number', 14], ['Date', 12], ['Total', 14, 'amount']], // title, width, two decimals
+      rows: [['F-1', { date: '2026-12-28' }, 119.5]],
+    },
+  ],
+  '2026-12-28', // the date the file carries
+);
+
+const rows = await readXlsx(book, { maxBytes: 50_000_000 });
+// [['Number', 'Date', 'Total'], ['F-1', { date: '2026-12-28' }, 119.5]]
+
+const archive = await zip([{ name: 'orders.xlsx', bytes: book }], '2026-12-28');
+```
+
+A cell is a string, a number, a boolean, `{ date }`, `{ time }`, `{ dateTime }` or
+`null`. Text is written as text, never as a formula. A workbook has no time zone:
+`toXlsxDateTime(instant, timeZone)` and `fromXlsxDateTime(dateTime, timeZone)` turn
+an instant into the clock of a zone and back.
+
+`readXlsx` gives the first sheet that is not hidden, a formula as its last value.
+`maxBytes` is what the file may unpack to, since a small archive can hold a huge
+one; past it, and for a file that is damaged or not a workbook, it throws a
+`ZipError`. `unzip(bytes, maxBytes)` reads an archive the same way.
+
 ### Pages (`@zveltio/sdk/page`)
 
 A page of the `content/pages` extension is a list of blocks. The

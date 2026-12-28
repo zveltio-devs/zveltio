@@ -270,7 +270,7 @@ extension; the engine refuses an extension whose two lists differ.
 import { ActionRefusal, defineExtension, todayIn } from '@zveltio/sdk/extension';
 
 export default defineExtension(['data:write', 'data:system'], {
-  name: 'crm', category: 'business', mountStrategy: 'subapp', register: async () => {},
+  name: 'my-ledger', category: 'business', mountStrategy: 'subapp', register: async () => {},
   actions: {
     async markPaid(input, host) {
       const { id } = input as { id: string };
@@ -397,6 +397,9 @@ export default defineExtension(['data:write', 'data:system'], {
   writes count as the called extension's, so a `writtenBy: "actions"` field of
   that extension accepts them. A refusal it throws reaches the caller. An action
   run this way cannot run another. Optional member: absent before 3.0.0-beta.94.
+- A job may catch a refused write and go on: what it wrote before stays, also
+  when PostgreSQL itself refused (a date that is none, a unique key). Catch it
+  where one bad document must not hold back the others, and store what was wrong.
 - `host.timezone` is the tenant's IANA zone. Use `todayIn(host.timezone)` for
   "today", never `new Date().toISOString().slice(0, 10)`.
 - A route has `host.collections` too (ADR 0025): `ctx.host(c).collections`,
@@ -598,7 +601,9 @@ export default defineExtension(['data:write', 'data:system'], {
 ```
 
 1. Import from `@zveltio/sdk/extension` only (types and `ActionRefusal`,
-   `todayIn`, `defineExtension`). Never import engine source or another
+   `todayIn`, `defineExtension`) and, for a file, from
+   [`@zveltio/sdk/xlsx`](../engine/sdk.md#excel-and-zip-files-zveltiosdkxlsx).
+   Never import engine source or another
    extension: run its action (`host.actions.run`) instead.
 2. `name` must equal `manifest.json` `name` exactly.
 3. The capability list must equal the manifest's `permissions`

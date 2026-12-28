@@ -26,8 +26,7 @@ export const reader = $state<{
 export function labelText(text?: string): string {
   if (!text) return '';
   if (Object.hasOwn(extensions.messages, text)) return extensions.messages[text];
-  void i18n.locale;
-  return Object.hasOwn(m, text) ? m[text]() : text;
+  return m[text]?.() ?? text;
 }
 
 /** A refusal in words to show: the engine's text with each field's reason. */

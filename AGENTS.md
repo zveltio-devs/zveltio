@@ -97,7 +97,7 @@ Other top-level directories:
   instances heartbeat in `zv_instances` and only the newest serves
   (`lib/runtime/single-instance.ts`).
 - **Frontend:** SvelteKit 2 + Svelte 5 runes, Tailwind 4 + daisyUI,
-  Paraglide JS (inlang) for i18n, Layerchart/D3, TipTap.
+  Layerchart/D3, TipTap.
 - **Tooling:** Biome 2 (lint+format), Turborepo, Vitest (studio/client),
   `bun test` (engine), Playwright (e2e), Stryker (mutation), OpenTelemetry.
 

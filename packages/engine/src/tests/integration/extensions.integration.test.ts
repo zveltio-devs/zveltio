@@ -74,7 +74,6 @@ const GONE_DOORS = [
   { path: '/api/import/jobs', method: 'GET', replacement: '/ext/data/import' },
   { path: '/api/media/folders', method: 'GET', replacement: '/api/storage' },
   { path: '/api/approvals', method: 'GET', replacement: '/ext/workflow/approvals' },
-  { path: '/api/briefing', method: 'GET', replacement: '/ext/crm/briefing' },
 ];
 
 describe.skipIf(skipAll)('Extensions — closed doors', () => {
