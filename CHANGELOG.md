@@ -4,12 +4,63 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
-**Fixed: "Sign in with passkey" in Studio.** The button always ended in "Failed to start passkey sign-in: HTTP 404". Confirming a change
-with a passkey, and adding one, worked.
-
 **Excel files in and out.** Data Export 3.1.0 saves a collection as an `.xlsx` whose numbers add up and whose dates sort, and Data Import
 3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
 brought back. The reader and the writer are in the SDK, `@zveltio/sdk/xlsx`, for any extension (`docs/engine/sdk.md`).
+
+**The shop sells from the warehouse, and a variant is a product** (`masterdata` 1.1.0, `operations/inventory` 5.0.0, `ecommerce/store` 5.0.0).
+A size or a colour has its own code, barcode, price and stock everywhere a product is named; it was kept twice, once in Inventory, where it
+could not be stocked, and once in the shop. Tick **Supplies the shop** on a warehouse, and the shop offers what is there, less what is ordered:
+the goods leave the warehouse when the order is sent and return when it is cancelled or refunded as fit to sell. A shop with variants made
+before is removed with its data and installed again.
+
+**Accounting posts the cost of the goods sold** (`finance/accounting` 4.1.0, `operations/inventory` 5.1.0): 607 = 371, one entry a day from what
+left the stock at its average cost, less what customers returned. Tick it when you choose the day documents are posted from. Until now a
+sale showed its income and never its cost, so profit was overstated. In Inventory, goods a customer returned are a movement of their own, and
+an order in another currency asks for the day's exchange rate when it is received: its price entered the stock as if it were in lei.
+
+**Accounting revalues other currencies at each month end** (`finance/accounting` 4.2.0, `compliance/ro/saft` 3.0.2): what customers and suppliers
+owe and what the bank and cash hold in another currency, at the rate of the month's last day, as income or expense of that month. The
+difference used to appear only when the invoice was paid.
+
+**Advances have an invoice of their own** (`finance/invoicing` 4.1.0, `finance/accounting` 4.3.0, `compliance/ro/saft` 3.0.3): **Invoice an advance** on a proforma makes
+an invoice for a percentage or an amount of it, with its VAT, and **Convert to invoice** takes the advances off. They are posted to 419, and D406 reports them there with the
+tax code of their rate. Until now an advance went to 419 without VAT.
+
+**Accounting splits supplier invoices** (`finance/accounting` 4.4.0, `compliance/ro/saft` 3.1.0): each line, or part of a line, has an account of its own and says how much
+of its VAT is taken back: all, half (cars) or none, and a supplier's next invoices can follow. D300 row 31 and the D406 tax codes follow from it. An invoice that is mostly
+for assets is owed on 404.
+
+**A line of an accounting entry names its partner** (`finance/accounting` 4.5.0, `compliance/ro/saft` 3.2.0), by tax code, name or id, so D406 has what was booked by hand on
+customers and suppliers, opening balances included, in their balances.
+
+**VAT booked by hand is in the returns** (`finance/accounting` 4.6.0, `compliance/ro/saft` 3.3.0): the line of 4426 or 4427 says whether it is for something sold, bought or
+imported, and D300 and D406 hold it. This covers customs declarations, the till and expenses until they post by themselves.
+
+**What a till sells is posted by itself** (`finance/accounting` 4.7.0, `compliance/ro/saft` 3.4.0): when a session of Point of Sale is closed, its money, its income
+and its VAT by rate are one entry, and D300 and D406 hold it. It is off until it is chosen in **Post documents from a day on**.
+
+**Expense reports are posted by themselves** (`finance/accounting` 4.8.0, `compliance/ro/saft` 3.5.0): an approved report of Expenses and what is paid back on it are
+entries, with the VAT of its receipts in D300 and D406. It is off until it is chosen in **Post documents from a day on**.
+
+## [3.0.0-beta.155] - 2026-12-28
+
+### Breaking
+
+- **Operators who have `content/pages`:** update it right after the upgrade, from Studio or with `zveltio extensions update content/pages`. The
+  version you have now draws its screens in the old format, so it shows none until then.
+- **`forms`:** there is no upgrade from 3.x to 4.0.0, and 3.x shows no screens on this engine. Before you upgrade the engine, note the fields of
+  your forms and export the responses you want to keep. Then remove the extension with its data and install it again.
+- **`crm`:** there is no upgrade from 3.x to 4.0.0. Remove the extension with its data and install it again; export the contacts and
+  `transactions` you want to keep first. `GET /api/briefing`, which only said where it had moved, is gone.
+- **Extension authors:** a page in the old screen format (`"sduiSchema": 1`) is no longer served. See "Removed" below.
+- **Extension authors:** the SDK no longer has the `ctx` of `register`, `defineExtension`, `permissionGate`, `@zveltio/sdk/ddl` and more, and `extension validate`
+  refuses SQL migrations. Extensions already built keep loading. The list is below, under "extension API v2".
+- **Operators:** `EXTENSION_RBAC` is not read any more. Remove it from `.env`.
+- **Operators:** a new native install needs Ubuntu 24.04 or Debian 12, or newer. See "Changed" below.
+
+**Fixed: "Sign in with passkey" in Studio.** The button always ended in "Failed to start passkey sign-in: HTTP 404". Confirming a change
+with a passkey, and adding one, worked.
 
 **Fixed: a running native install takes a new site name.** Running the installer again with another `ZVELTIO_DOMAIN` said the name
 changes, then ended without changing anything. It now rewrites the Caddyfile and the addresses in `.env`, restarts the engine, and
@@ -26,6 +77,10 @@ no document at all.
 stored, everything the job had done was undone, and the same document stopped it again at the next run: one supplier invoice with an
 impossible date kept every later one out. The job now lists that one and goes on.
 
+**Changed: a native install needs Ubuntu 24.04 or Debian 12, or newer.** On Ubuntu 22.04 and Debian 11 no extension could start, because their
+polkit cannot let the engine start only the extensions' own services. The installer now refuses them and says what to use instead. `update.sh`
+still updates an installation made there before, with a warning. Docker is not affected.
+
 **Fixed: files open when they are kept in the object store that comes with Zveltio** (`STORAGE_DRIVER=s3` with SeaweedFS, native or Docker). Their
 links led to `http://127.0.0.1:8333` or `http://storage:8333`, which no browser reaches. The engine now serves them itself, under the same
 time-limited signature as files on disk. A bucket with an address of its own is used as before. A store that is down is asked once and
@@ -34,44 +89,13 @@ answered with a 502, and one named inside a cluster (`*.svc.cluster.local`) is s
 **Fixed: "deadlock detected" when a field was added, changed or removed while people were working in the collection.** The change failed with 400, or a
 person's save with 409, because the two took the collection's locks in opposite order.
 
+**Lists stay fast when each person sees only their own records.** A row rule that names the caller now gets an index on its field, made
+in the background; before, a person's list slowed down with every record the others added (24 to 73 ms at 320,000 records, now about 5 for most people). Rules that
+already exist get theirs at the next start.
+
 **Studio and the App load faster on every install.** The engine sends their files compressed, from copies made when they are built: the first
 visit to Studio takes 597 KB instead of 2,847, and on a 10 Mbit/s line its sign-in page shows in 1.4 s instead of 2.9. Nothing to set, and a
 proxy in front needs no compression of its own for them. API answers are not compressed.
-
-**Accounting posts the cost of the goods sold** (`finance/accounting` 4.1.0, `operations/inventory` 5.1.0): 607 = 371, one entry a day from what
-left the stock at its average cost, less what customers returned. Tick it when you choose the day documents are posted from. Until now a
-sale showed its income and never its cost, so profit was overstated. In Inventory, goods a customer returned are a movement of their own, and
-an order in another currency asks for the day's exchange rate when it is received: its price entered the stock as if it were in lei.
-
-**Expense reports are posted by themselves** (`finance/accounting` 4.8.0, `compliance/ro/saft` 3.5.0): an approved report of Expenses and what is paid back on it are
-entries, with the VAT of its receipts in D300 and D406. It is off until it is chosen in **Post documents from a day on**.
-
-**What a till sells is posted by itself** (`finance/accounting` 4.7.0, `compliance/ro/saft` 3.4.0): when a session of Point of Sale is closed, its money, its income
-and its VAT by rate are one entry, and D300 and D406 hold it. It is off until it is chosen in **Post documents from a day on**.
-
-**VAT booked by hand is in the returns** (`finance/accounting` 4.6.0, `compliance/ro/saft` 3.3.0): the line of 4426 or 4427 says whether it is for something sold, bought or
-imported, and D300 and D406 hold it. This covers customs declarations, the till and expenses until they post by themselves.
-
-**A line of an accounting entry names its partner** (`finance/accounting` 4.5.0, `compliance/ro/saft` 3.2.0), by tax code, name or id, so D406 has what was booked by hand on
-customers and suppliers, opening balances included, in their balances.
-
-**Accounting splits supplier invoices** (`finance/accounting` 4.4.0, `compliance/ro/saft` 3.1.0): each line, or part of a line, has an account of its own and says how much
-of its VAT is taken back: all, half (cars) or none, and a supplier's next invoices can follow. D300 row 31 and the D406 tax codes follow from it. An invoice that is mostly
-for assets is owed on 404.
-
-**Advances have an invoice of their own** (`finance/invoicing` 4.1.0, `finance/accounting` 4.3.0, `compliance/ro/saft` 3.0.3): **Invoice an advance** on a proforma makes
-an invoice for a percentage or an amount of it, with its VAT, and **Convert to invoice** takes the advances off. They are posted to 419, and D406 reports them there with the
-tax code of their rate. Until now an advance went to 419 without VAT.
-
-**Accounting revalues other currencies at each month end** (`finance/accounting` 4.2.0, `compliance/ro/saft` 3.0.2): what customers and suppliers
-owe and what the bank and cash hold in another currency, at the rate of the month's last day, as income or expense of that month. The
-difference used to appear only when the invoice was paid.
-
-**The shop sells from the warehouse, and a variant is a product** (`masterdata` 1.1.0, `operations/inventory` 5.0.0, `ecommerce/store` 5.0.0).
-A size or a colour has its own code, barcode, price and stock everywhere a product is named; it was kept twice, once in Inventory, where it
-could not be stocked, and once in the shop. Tick **Supplies the shop** on a warehouse, and the shop offers what is there, less what is ordered:
-the goods leave the warehouse when the order is sent and return when it is cancelled or refunded as fit to sell. A shop with variants made
-before is removed with its data and installed again.
 
 **Studio and the App load one language, not nine.** Every text of every extension in nine languages came with the first page: the scripts of
 Studio's sign-in page were 2,535 KB before compression and are 458 KB. Another language is loaded when a person chooses it. A hint in the
@@ -82,11 +106,18 @@ delivered, and its cash-on-delivery order for paid. The order is now paid only o
 Cargus, or money in cash, a person presses **The money came**. After an AWB whose answer was lost, another courier is not asked for a
 second one, and Stripe is asked about its payments however many NETOPIA payments are open.
 
+**The engine answers more requests a second in production.** It no longer prints two lines on the console for each one, only one for an
+answer of 400 and up. Studio, **Request Logs** is as before; `ZVELTIO_LOG_REQUESTS=1` brings the lines back.
+
 **Removed: the old screen format of extensions** (`"sduiSchema": 1`). Every page of an extension is now a `zveltio.view/2` view, drawn by one
 renderer in Studio, in the App and in React (ADR 0042). A page in the old format is refused by `extension validate` and `extension pack`,
 and the engine does not serve it; its log says why. An extension of your own that still has one: `docs/extensions/ui-model.md`.
 `@zveltio/sdk/validate` no longer has `validateSduiSchema`, `extractEngineRoutes`, `SDUI_I18N_SLOTS` and `SDUI_SHARED_READ_ALLOWLIST`.
-After this upgrade, update the extensions too: `forms` 3 and `content/pages` 2.17 have no screens until they are updated.
+
+**Extension API v2: an extension module is its actions, jobs and routes** (entries 13, 18, 19 and 20 of
+`docs/extensions/v2-candidates.md`). The `ctx` of `register(app, ctx)` has reached nothing since every extension runs as a worker, and it is now gone from the
+SDK, with `defineExtension`, `permissionGate`, `readMultipart`, `toJsonb`, `@zveltio/sdk/ddl`, the mock `ctx` of `@zveltio/sdk/testing`
+(`testHost` stays) and `zveltio extension types`. The engine loads a module without `register`; extensions already built keep loading.
 
 **The App and Studio are checked against WCAG 2.1 AA** in every pull request: the sign-in screens, the App and 31 screens of Studio, wide, at
 320 pixels, Studio in dark too, and by the keyboard (`e2e/tests/zz-accessibility.spec.ts`). What it found is fixed:
@@ -104,8 +135,8 @@ screen says whose it is; and **Settings** opens on their time zone, colours and 
 **New: a person chooses the App's language** under Account. Until now it was the browser's. Seven of the nine are marked as not checked by a
 person yet, as in Studio; Romanian and English are.
 
-**`forms` 4.0.0: a form's fields are records**, added as lines under the form, and a response is answered on its own page. The fields of the
-forms you have are not carried over. **`content/pages` 2.18.0**: the lists of sites and pages are searched and paged, and a page is taken off
+**`forms` 4.0.0: a form's fields are records**, added as lines under the form, and a response is answered on its own page. There is no
+upgrade from 3.x: see Breaking. **`content/pages` 2.18.0**: the lists of sites and pages are searched and paged, and a page is taken off
 the site by an action, `unpublish`.
 
 **New: `compliance/ro/handover`, the month for an outside accountant**, as one ZIP: a workbook with the invoices issued and received, receipts,

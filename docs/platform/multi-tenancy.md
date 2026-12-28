@@ -408,8 +408,7 @@ outside the set refuses that operation with `unit_not_writable`, the rest of
 the push is written). A pushed update or delete of a row the person reads but
 may not write (a sibling, or any other unit for a `self` writer) is refused for
 that operation (`row_level_security_violation`), one it cannot read is a
-`conflict`; the row is unchanged. An extension has no SQL of its own (ADR 0062 d4);
-the retired `ctx.db` wrote the own unit only.
+`conflict`; the row is unchanged. An extension has no SQL of its own (ADR 0062 d4).
 
 The write half still carries the reach's verdict (migration 060): a member whose
 assignments have all lapsed reads nothing, and since 060 cannot INSERT either —
@@ -700,11 +699,7 @@ What follows the setting:
   tree set); a reader who only reads it gets 403 — reading is not writing. Its
   author deletes a comment wherever it lives, a tenant administrator any
   comment of the own unit; anything else is refused with 403 (it used to answer
-  success and delete nothing). The retired `ctx.db` (ADR 0062 d4) update that names no row
-  on a tree collection, while a unit other than its own holds a validation rule
-  there, is held to the rules of every unit its WHERE matches and written only
-  in those units; a chain with more than `where` / `whereRef` clauses (a join,
-  a `limit`) cannot be replayed to find them and is refused. A validation rule written on one instance is dropped
+  success and delete nothing). A validation rule written on one instance is dropped
   from every instance's cache (`validation.rules` on the realtime bus).
   Migration 144 (decision 7) moved the satellites written before 143: a
   revision tagged with another unit than `data->>'tenant_id'` is re-tagged to
@@ -941,6 +936,16 @@ engine's own work (tenant purge) produces. `SELECT … FOR UPDATE` meets the
 `RESTRICTIVE` combines with AND over the permissive tenant policy — so it cannot
 widen anything, only narrow.
 
+### The index a rule reads by
+
+A rule that compares a field with the caller (`eq` with `user_id` or `user_email`) filters every read of its collection. The engine gives
+that field an index, `(<field>, tenant_id, created_at DESC, id DESC)`, or `lower(<field>)` first for an email. Without it a person's list walked
+everyone's records: on 320 000 records of 500 people, 24 ms for one of them and 73 ms for a newcomer with five records, and 5 ms for both
+with it. It is built by the DDL queue, `CONCURRENTLY`, when the rule is
+written, when a collection a `*` rule covers is made or changed, and at boot for rules that were there before. A field already marked
+`indexed` is not indexed twice. A rule on a role or a fixed value gets none: it matches too much of the table for an index to help. The
+index stays when the rule is deleted.
+
 ### The same rule is rendered in FOUR places
 
 ```
@@ -1044,11 +1049,8 @@ handler's `host.collections` calls carry the request's tenant.
 
 A declared extension (2.x, ADR 0002) runs no SQL: its collections are created
 by the engine and reached through the data API under the caller's grants, row
-rules and the tenant, like any other collection. No extension runs SQL (ADR 0062 d4). `ctx.db`, `ctx.adminDb` and `ctx.reqDb(c)`
-are retired: each throws on first use, and an extension reaches data through
-`host.collections`, under the caller's grants, row rules and the tenant. The
-extension SQL analyzer, the per-extension database roles and the role windows
-that switched into them are deleted.
+rules and the tenant, like any other collection. No extension runs SQL (ADR 0062 d4): it
+reaches data through `host.collections`.
 
 No SQL crosses from extension code running in a worker (RFC
 extension-model-v3 decision 2, phase D slice 4): the host refuses every

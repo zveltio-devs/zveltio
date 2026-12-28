@@ -105,8 +105,7 @@ pre-empts all three by auto-injecting `worker` at pack time. Verified
 status is granted manually by an admin via `enroll-publisher --tier verified`.
 
 **Since RFC extension-model-v3 phase A, `verified` runs in a worker too.**
-Inline code receives `ctx.db`, raw SQL with no boundary, and the RFC allows
-third-party code no SQL. A reviewed version becomes level 1 (certified) once
+The RFC allows third-party code no SQL. A reviewed version becomes level 1 (certified) once
 `host.collections` is its only data path (phase B), and still runs isolated:
 no extension runs inline any more (ADR 0062 step 6). The
 engine enforces this; the registry no longer checks isolation at submit.

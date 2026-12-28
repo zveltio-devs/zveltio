@@ -58,18 +58,11 @@ describe('unloadExtension', () => {
     });
   });
 
-  it('runs cleanup, drops the extension, and needs no restart without routes', async () => {
+  it('drops the extension, and needs no restart without routes', async () => {
     const loader = fakeLoader();
-    let cleaned = false;
-    loader.loaded.set('e1', {
-      cleanup: async () => {
-        cleaned = true;
-      },
-      registeredRoutes: false,
-    });
+    loader.loaded.set('e1', { registeredRoutes: false });
 
     const r = await unloadExtension(loader, 'e1');
-    expect(cleaned).toBe(true);
     expect(r.unloaded).toBe(true);
     expect(r.needs_restart).toBe(false);
     expect(loader.loaded.has('e1')).toBe(false);
@@ -81,19 +74,6 @@ describe('unloadExtension', () => {
     const r = await unloadExtension(loader, 'e1');
     expect(r.needs_restart).toBe(true);
     expect(r.message).toMatch(/restart/i);
-  });
-
-  it('still unloads when the extension cleanup() throws', async () => {
-    const loader = fakeLoader();
-    loader.loaded.set('e1', {
-      cleanup: async () => {
-        throw new Error('cleanup boom');
-      },
-      registeredRoutes: false,
-    });
-    const r = await unloadExtension(loader, 'e1');
-    expect(r.unloaded).toBe(true);
-    expect(loader.loaded.has('e1')).toBe(false);
   });
 
   it('unregisters the extension services from the registry', async () => {
