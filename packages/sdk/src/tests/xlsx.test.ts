@@ -71,7 +71,7 @@ describe('writeXlsx and readXlsx', () => {
 
 describe('readXlsx on workbooks of other programs', () => {
   it('reads the first visible sheet: shared texts, dates, times, a blank row, a formula', async () => {
-    const file = await Bun.file(join(import.meta.dir, 'fixtures/clients.xlsx')).bytes();
+    const file = await Bun.file(join(import.meta.dir, '../../src/tests/fixtures/clients.xlsx')).bytes();
     expect(await readXlsx(file, MAX)).toEqual([
       ['nume', 'sold', 'de la', 'la ora', 'activ', 'când', 'ore'],
       [
