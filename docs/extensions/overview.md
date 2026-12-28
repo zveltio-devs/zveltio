@@ -97,9 +97,9 @@ your own. See [multi-tenancy](/multi-tenancy).
 
 ## Configuration
 
-An extension reads configuration from environment variables named
-`ZVELTIO_EXT_<NAME>__<KEY>`, surfaced to it as `ctx.config.vars`. Secrets an
-extension stores are encrypted at rest.
+An extension keeps its settings in a collection it declares, so an
+administrator changes them at runtime and each organization has its own. A
+field of type `secret` is encrypted at rest.
 
 ---
 

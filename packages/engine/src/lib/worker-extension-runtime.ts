@@ -9,8 +9,9 @@
  *   1. Imports the bundle's default-exported `ZveltioExtension`.
  *   2. Pairs the manifest's routes and actions with the module's `routes` and
  *      `actions`, and mounts the routes on the router it serves the host from.
- *   3. Calls `register()` with an app and a ctx that refuse every use, so one
- *      that registers anything fails the load, with the reason.
+ *   3. Calls `register()`, where a bundle built for extension API v1 has one, with
+ *      an app and a ctx that refuse every use: one that registers anything fails
+ *      the load, with the reason.
  *
  * After init, a `route:invoke` runs a declared route and an `action:invoke` a
  * declared action; their `host` calls are `host:call` frames the host answers.
@@ -226,11 +227,11 @@ async function handleInit(msg: Extract<HostToWorkerMessage, { type: 'init' }>): 
     refuseFetch();
     const module = await import(verifiedBundle(msg.bundle, msg.bundleSha256));
     const extension = module.default;
-    if (!extension || typeof extension.register !== 'function') {
+    if (!extension || typeof extension !== 'object') {
       send({
         type: 'init:err',
         id: msg.id,
-        error: 'bundle has no default export with a register() function',
+        error: 'bundle has no default export with its actions, jobs or routes',
       });
       return;
     }
@@ -287,7 +288,8 @@ async function handleInit(msg: Extract<HostToWorkerMessage, { type: 'init' }>): 
         throw new Error(`action "${name}" is implemented but not declared in the manifest`);
       }
     }
-    await extension.register(refusing('app'), refusing('ctx'));
+    // An extension written for v1 has a `register`, which must do nothing.
+    await extension.register?.(refusing('app'), refusing('ctx'));
     router = app;
     send({ type: 'init:ok', id: msg.id });
   } catch (err) {
