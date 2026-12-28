@@ -9899,10 +9899,13 @@ table zvd_posting_settings
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col month_end                      date
   col post_from                      date
   col search_text                    text
   col search_vector                  tsvector
   col singleton                      text NOT NULL
+  col stock_cost                     boolean DEFAULT false
+  col stock_day                      date
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
@@ -17607,10 +17610,13 @@ table zvv_posting_settings
   col created_at                     timestamp with time zone
   col created_by                     text
   col id                             uuid
+  col month_end                      date
   col post_from                      date
   col search_text                    text
   col search_vector                  tsvector
   col singleton                      text
+  col stock_cost                     boolean
+  col stock_day                      date
   col tenant_id                      uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text

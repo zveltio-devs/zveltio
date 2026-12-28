@@ -8,6 +8,10 @@ All notable changes to Zveltio will be documented in this file.
 `2026-12-28T00:00:00.000Z`, though it was written as a day. It now reads as it is written. `datetime` fields do not change. Code that
 takes the first ten characters of the value, or passes it to `new Date()`, goes on working.
 
+**Accounting revalues other currencies at each month end** (`finance/accounting` 4.2.0, `compliance/ro/saft` 3.0.2): what customers and suppliers
+owe and what the bank and cash hold in another currency, at the rate of the month's last day, as income or expense of that month. The
+difference used to appear only when the invoice was paid.
+
 **Changed: creating, editing or deleting a record makes fewer trips to the database.** The history entry and the search for webhooks and flows
 go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
 another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.
@@ -21,6 +25,11 @@ A size or a colour has its own code, barcode, price and stock everywhere a produ
 could not be stocked, and once in the shop. Tick **Supplies the shop** on a warehouse, and the shop offers what is there, less what is ordered:
 the goods leave the warehouse when the order is sent and return when it is cancelled or refunded as fit to sell. A shop with variants made
 before is removed with its data and installed again.
+
+**Accounting posts the cost of the goods sold** (`finance/accounting` 4.1.0, `operations/inventory` 5.1.0): 607 = 371, one entry a day from what
+left the stock at its average cost, less what customers returned. Tick it when you choose the day documents are posted from. Until now a
+sale showed its income and never its cost, so profit was overstated. In Inventory, goods a customer returned are a movement of their own, and
+an order in another currency asks for the day's exchange rate when it is received: its price entered the stock as if it were in lei.
 
 ## [3.0.0-beta.155] - 2026-12-28
 
