@@ -28,6 +28,10 @@ left the stock at its average cost, less what customers returned. Tick it when y
 sale showed its income and never its cost, so profit was overstated. In Inventory, goods a customer returned are a movement of their own, and
 an order in another currency asks for the day's exchange rate when it is received: its price entered the stock as if it were in lei.
 
+**Advances have an invoice of their own** (`finance/invoicing` 4.1.0, `finance/accounting` 4.3.0, `compliance/ro/saft` 3.0.3): **Invoice an advance** on a proforma makes
+an invoice for a percentage or an amount of it, with its VAT, and **Convert to invoice** takes the advances off. They are posted to 419, and D406 reports them there with the
+tax code of their rate. Until now an advance went to 419 without VAT.
+
 **Accounting revalues other currencies at each month end** (`finance/accounting` 4.2.0, `compliance/ro/saft` 3.0.2): what customers and suppliers
 owe and what the bank and cash hold in another currency, at the rate of the month's last day, as income or expense of that month. The
 difference used to appear only when the invoice was paid.
