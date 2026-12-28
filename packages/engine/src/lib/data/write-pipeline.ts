@@ -35,13 +35,14 @@ import {
   isEncryptedValue,
   maybeEncrypt,
 } from './field-crypto.js';
-import { type ChangeEvent, enqueueChangeEvent } from '../webhooks.js';
+import { type ChangeEvent, enqueueChangeEvent, withSubscriberLookup } from '../webhooks.js';
 import { broadcastEvent } from '../../routes/ws.js';
 import { realtimeBus } from '../runtime/index.js';
 import { broadcastDataEvent } from '../../routes/realtime.js';
 import { engineEvents } from '../runtime/index.js';
 import { invalidateQueryCache } from './query-cache.js';
 import { DEFAULT_TENANT_ID } from '../route-db.js';
+import { linkFields } from './link-targets.js';
 import { missingLinks, parseAnyLinks } from './m2a.js';
 import { engineLinks, linkErrors, parseLinks, requiredRefusal } from './m2m-write.js';
 import { normalizeFields, servedValues, withBytesAsBase64, withheldColumns } from './shape.js';
@@ -315,11 +316,13 @@ export async function processInput(
    */
   writer?: string,
   /**
-   * The caller asks `claimRefusal` of the write's final values itself (the data
-   * API handlers). Any other path refuses a value for an `ownsFile` field: it
-   * would hand the row a file nobody checked was the writer's (ADR 0061).
+   * What the caller asks of the write's final values itself: `'links'`, that
+   * the writer may read each new target (`linkTargets`, ADR 0102); `true` (the
+   * data API handlers), also `claimRefusal`. Any other path refuses a value for
+   * such a field: it would link a record, or hand the row a file (ADR 0061),
+   * that nobody checked was the writer's to use.
    */
-  claimsChecked = false,
+  asks: boolean | 'links' = false,
   /**
    * The row an `encrypted` or `secret` value is sealed to. Without it such a
    * value is refused: a path that names no record cannot bind one.
@@ -391,10 +394,19 @@ export async function processInput(
     Object.keys(data ?? {}).filter((k) => data[k] !== undefined),
   );
   if (refused) return { errors: refused.errors, processed, writtenBy: refused.error };
-  if (!claimsChecked) {
+  if (asks !== true) {
     for (const f of ownedFileFields(collectionDef)) {
       if (data?.[f] !== undefined) {
         errors.push(fieldError([f], 'owns its file, so it is written only through the data API'));
+      }
+    }
+    if (asks !== 'links') {
+      for (const { name } of linkFields(collectionDef)) {
+        if (data?.[name] != null) {
+          errors.push(
+            fieldError([name], 'links a record, so it is written only through the data API'),
+          );
+        }
       }
     }
     if (errors.length > 0) return { errors, processed };
@@ -712,7 +724,7 @@ export async function processInput(
  * only its own members) nor an extension: a job reads it, to tell a write the
  * database refused, and aborted, from one the rules did (`extensions/jobs.ts`).
  */
-function dbRefusal(
+export function dbRefusal(
   code: string,
   detail: string,
   field: string | null | undefined,
@@ -721,6 +733,17 @@ function dbRefusal(
   const body = { code, detail, sqlstate };
   return field ? { ...body, errors: [fieldError([field], detail, code)] } : body;
 }
+
+/**
+ * A link whose target does not exist, or is one its writer may not read (ADR
+ * 0102): one text for both.
+ */
+export const missingTarget = (field: string): FieldError =>
+  fieldError(
+    [field],
+    `Field "${field}" references a record that does not exist.`,
+    'foreign_key_violation',
+  );
 
 /** The fields the caller's role may not write, one `FieldError` per field. */
 export function readOnlyBody(fields: string[]) {
@@ -835,7 +858,7 @@ export function mapPgError(
           : matchKey
             ? `Field "${matchKey[1]}" references "${(matchKey[3] ?? '').replace(/^zvd_/, '') || 'another collection'}" but no record with id "${matchKey[2]}" exists.`
             : field
-              ? `Field "${field}" references a record that does not exist.`
+              ? missingTarget(field).detail
               : 'Referenced record does not exist.',
         field,
         code || '23503',
@@ -1020,6 +1043,10 @@ export async function handlePgErrors<T>(
   }
 }
 
+/** A write's name in its change event: what a webhook and a flow trigger subscribe to. */
+const changeEventName = (action: 'create' | 'update' | 'delete') =>
+  action === 'create' ? 'insert' : action;
+
 /** Post-write side-effects: revision log, webhook, realtime broadcast, embeddings, events. */
 export async function afterWrite(
   db: Database,
@@ -1110,18 +1137,25 @@ export async function afterWrite(
   //
   // The row's unit, so the audit trail and time travel (`?as_of=`) are not read across
   // tenants; the table's WITH CHECK takes no other, hence the window.
-  const failed = await inRowUnit(db, requestUnit, tenantId, async () => {
-    const { rows } = await sql<{ failed: string | null }>`
-      SELECT zveltio_log_revision(
+  const revision = sql<string | null>`zveltio_log_revision(
         ${collection}::text, ${recordId}::text, ${action}::text,
         ${jsonText(withoutUnserved(data))}::text,
         ${changed ? jsonText(withoutUnserved(changed)) : null}::text,
         ${author}::text,
         ${tenantId ?? DEFAULT_TENANT_ID}::uuid,
         ${crossUnit ? requestUnit : null}::uuid
-      ) AS failed`.execute(db);
-    return rows[0]?.failed;
-  });
+      )`;
+  // A write that announces itself below finds its subscribers in the same trip. Not
+  // a bulk write's row (one lookup serves the batch), nor one of another unit, whose
+  // lookup has a window of its own.
+  const failed =
+    db.isTransaction && !events && !crossUnit
+      ? await withSubscriberLookup(db, requestUnit, changeEventName(action), collection, revision)
+      : await inRowUnit(db, requestUnit, tenantId, async () => {
+          const { rows } = await sql<{ failed: string | null }>`
+            SELECT ${revision} AS failed`.execute(db);
+          return rows[0]?.failed;
+        });
   if (failed) console.error('[afterWrite] revision log failed:', failed);
 
   await announceWrite(db, {
@@ -1166,7 +1200,7 @@ export async function announceWrite(
   const crossUnit = rowUnit !== null;
   const tenantId = rowUnit ?? requestUnit;
   const { unserved, sealed } = withheldColumns(def);
-  const eventName = action === 'create' ? 'insert' : action === 'update' ? 'update' : 'delete';
+  const eventName = changeEventName(action);
 
   // Everything below leaves the write path — a webhook (POSTed and kept in
   // `zvd_webhook_deliveries`), WS/SSE, the cross-instance bus, data flows (a
@@ -1217,7 +1251,8 @@ export async function announceWrite(
   //
   // After the commit: pg_notify runs on the pool, and from inside the request
   // transaction that was a second connection on every write (and a remote
-  // event for a write a later rollback undid).
+  // event for a write a later rollback undid). Nor on that transaction: Postgres
+  // commits those that notify one at a time (41 % fewer writes with ten writers).
   const busEvent = {
     event: `record.${action === 'create' ? 'created' : action === 'update' ? 'updated' : 'deleted'}`,
     collection,
@@ -1226,11 +1261,14 @@ export async function announceWrite(
     timestamp: new Date().toISOString(),
     tenantId: tenantId ?? null,
   };
-  onAfterCommit(() =>
+  //
+  // Not awaited: the answer does not wait for the other instances to be told. The
+  // bus sends in the order it is called.
+  onAfterCommit(() => {
     realtimeBus()
       .publish(busEvent)
-      .catch((err) => console.error('[afterWrite] realtime publish failed:', err)),
-  );
+      .catch((err) => console.error('[afterWrite] realtime publish failed:', err));
+  });
 
   // Embedding triggered via engineEvents.emit('record.created' | 'record.updated')
   // below — the `ai` extension subscribes to those events. No core call needed.

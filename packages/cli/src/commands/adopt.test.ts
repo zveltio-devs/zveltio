@@ -210,6 +210,11 @@ describe.skipIf(!PG)('adopt plan (PostgreSQL)', () => {
         tx text, vc varchar(12), ch char(3), j jsonb, ba bytea, ip inet, bits bit(4), tsv tsvector,
         rng int4range, tags text[], nums int[], mo ${schema}.mood, pr ${schema}.pair, pi ${schema}.posint,
         pt point, gen int GENERATED ALWAYS AS (i4 * 2) STORED, parent_id int REFERENCES ${schema}.parent(pid));
+      CREATE TABLE ${schema}.d (
+        id serial PRIMARY KEY, status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'it''s')),
+        kind varchar(5) CHECK (kind IN ('a', 'b')), n int DEFAULT -1 CHECK (n > -5), price numeric(10,2) DEFAULT 1.50,
+        ok boolean NOT NULL DEFAULT true, at timestamptz DEFAULT now(), u uuid DEFAULT gen_random_uuid(),
+        code text NOT NULL DEFAULT upper('x'), nothing text DEFAULT NULL, created_at timestamptz DEFAULT now());
       CREATE VIEW ${schema}.v AS SELECT id FROM ${schema}.t;
       CREATE FUNCTION ${schema}.f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
       CREATE TRIGGER trg BEFORE INSERT ON ${schema}.t FOR EACH ROW EXECUTE FUNCTION ${schema}.f();
@@ -268,6 +273,28 @@ describe.skipIf(!PG)('adopt plan (PostgreSQL)', () => {
         .sort(),
     ).toEqual(['ch', 'm', 'nums', 'parent_id', 'pt']);
     expect(ft('pi').note).toContain('CHECK is lost');
+    const d = JSON.parse(files['collections/d.json']);
+    const field = (n: string) => d.fields.find((f: any) => f.name === n);
+    expect(field('status')).toEqual({
+      name: 'status',
+      type: 'enum',
+      required: true,
+      options: { values: ['active', "it's"] },
+      defaultValue: 'active',
+    });
+    expect(field('kind').options).toEqual({ values: ['a', 'b'] });
+    expect(field('n').defaultValue).toBe(-1);
+    expect(field('price').defaultValue).toBe('1.50');
+    expect(field('ok').defaultValue).toBe(true);
+    expect(field('at').defaultValue).toBe('now()');
+    expect(field('u').defaultValue).toBe('gen_random_uuid()');
+    expect(field('nothing').defaultValue).toBeUndefined();
+    expect(field('source_created_at')).toEqual({ name: 'source_created_at', type: 'datetime' });
+    const note = (c: string) => plan.columns.find((x) => x.table === 'd' && x.column === c)!.note;
+    expect(note('code')).toContain('not carried: an insert must send a value');
+    expect(note('nothing')).toBe('');
+    expect(note('status')).toContain('CHECK becomes a choice of 2 values');
+    expect(plan.manual.checks).toEqual(["d.d_n_check: CHECK ((n > '-5'::integer))"]);
     const t = JSON.parse(files['collections/t.json']);
     expect(t.fields.find((f: any) => f.name === 'mo').options.values).toEqual(['sad', 'ok']);
     expect(t.fields.find((f: any) => f.name === 'vc').options).toBeUndefined();
@@ -330,10 +357,13 @@ describe('buildPlan relations and reserved names', () => {
       'search_text',
     ];
     const { files, plan } = run([table('t', [...names.map((n) => col(n)), col('keep')])]);
+    // The source's two moments are kept beside the engine's own.
     expect(JSON.parse(files['collections/t.json']).fields.map((f: any) => f.name)).toEqual([
+      'source_created_at',
+      'source_updated_at',
       'keep',
     ]);
-    for (const n of names) {
+    for (const n of names.filter((n) => !/^(crea|upda)ted_at$/.test(n))) {
       expect(plan.columns.find((x) => x.column === n)).toMatchObject({ field_type: null });
     }
   });

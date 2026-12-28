@@ -18,7 +18,7 @@ describe('afterWrite — swallowed revision failures', () => {
   it('still broadcasts and emits when the revision insert fails', async () => {
     const db = new CannedDb();
     // The function catches the INSERT's failure and answers it (migration 167).
-    db.when(/zveltio_log_revision/i, [{ failed: 'revision table missing' }]);
+    db.when(/zveltio_log_revision/i, [{ value: 'revision table missing' }]);
     const errSpy = spyOn(console, 'error').mockImplementation(() => {});
     const wsSpy = spyOn(wsModule, 'broadcastEvent').mockImplementation(() => {});
     const payloads: unknown[] = [];

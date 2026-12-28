@@ -65,6 +65,8 @@
   "advisor.public_change.why": "Anyone on the internet, without signing in, can do this. Take the right away from the public role unless it is meant.",
   "advisor.public_create": "Visitors can create records",
   "advisor.public_create.why": "Right for a contact form, and an open door for unwanted records anywhere else.",
+  "advisor.public_extension_route": "Extension routes anyone can call",
+  "advisor.public_extension_route.why": "The extension checks who calls, or serves everyone by design: a shop, a form, a webhook. Remove the extensions you do not use.",
   "advisor.public_function": "Functions anyone can call",
   "advisor.public_function.why": "Their code decides what a visitor gets. Check that each one is meant to be public.",
   "advisor.public_read": "Visitors can read records",

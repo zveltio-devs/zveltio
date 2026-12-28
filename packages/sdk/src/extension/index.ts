@@ -87,11 +87,13 @@ export interface RequestUser {
 }
 
 /**
- * The default export of an extension's engine entry: the code behind what its
- * manifest declares.
+ * The default export of an extension's engine entry: the code behind the
+ * actions and routes its manifest declares. Jobs are not here: they run in the
+ * engine's job runner, from `engine/jobs.ts`, which default-exports them by name
+ * (`ExtensionJob`).
  *
  * @example
- *   const extension: ZveltioExtension = { actions: { markPaid }, jobs: { remind } };
+ *   const extension: ZveltioExtension = { actions: { markPaid }, routes: { stripeWebhook } };
  *   export default extension;
  */
 export interface ZveltioExtension {
@@ -104,14 +106,6 @@ export interface ZveltioExtension {
    * fails the request and rolls back everything the action wrote.
    */
   actions?: Record<string, ExtensionAction>;
-  /**
-   * The implementations of the manifest's `jobs`, by name — one each, and no
-   * more, as for `actions`. An action enqueues one (`ActionHost.enqueue`) inside
-   * its request transaction, so a job whose action failed never runs. The engine
-   * runs it after that commits, out of any request, in the enqueuing tenant; a
-   * throw fails the run, which is retried as the manifest's `retry` says.
-   */
-  jobs?: Record<string, ExtensionJob>;
   /**
    * The handlers of the manifest's `routes` (ADR 0039), by the name each route
    * gives as `handler` — every one named, and no more: the engine refuses to

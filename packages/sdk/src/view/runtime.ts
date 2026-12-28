@@ -89,9 +89,8 @@ export function resolveInput(
  * What a button's `prompt` starts from (`prefill`). A reference with no value,
  * or an empty one, leaves its input empty: it never stops the button.
  *
- * `inputs` are the asked inputs as fields. The data API answers a `date` field
- * with a time (`2026-12-20T00:00:00.000Z`), which an input of `format` `date`
- * refuses: such an input starts from the day.
+ * `inputs` are the asked inputs as fields. One of `format` `date` starts from the
+ * day, also where the reference is a `datetime` field, whose value it would refuse.
  */
 export function promptStart(
   prefill: Input | undefined,

@@ -85,7 +85,9 @@ export async function runFieldPipeline(
     partial,
     partial ? undefined : null,
     undefined,
-    false,
+    // Extension SQL, which names no writer to ask about a link's target: the
+    // foreign key answers, as on `ctx.db`. extension-api v1 is frozen.
+    'links',
     // ponytail: a bulk update seals nothing to a row; per-row sealing needs the matched ids first.
     sealTo ? { db, record: sealTo } : partial && record === null ? 'unbound' : undefined,
     matchedUnits,

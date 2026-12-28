@@ -1275,6 +1275,7 @@ CADDYFILE
     systemctl reload-or-restart caddy
     success "Caddy serves ${PUBLIC_URL}"
   else
+    _CADDYFILE_IS_THEIRS=1
     warn "${FILE} is your own; it was left as it is. Add this site to it:"
     echo "  ${SITE} {${TLS_LINE:+ tls internal;} reverse_proxy 127.0.0.1:${ZVELTIO_PORT} }"
   fi
@@ -1287,8 +1288,9 @@ _set_env() {
   if grep -q "^$1=" "$FILE"; then sed -i "s#^$1=.*#$1=$2#" "$FILE"; else echo "$1=$2" >> "$FILE"; fi
 }
 change_site_name() {
-  local OLD_URL CORS
+  local OLD_URL CORS RP_ID
   OLD_URL="$(_keep_env BETTER_AUTH_URL)"
+  RP_ID="$(_keep_env PASSKEY_RP_ID)"
   CORS=",$(_keep_env CORS_ORIGINS),"
   # First: it stops, with nothing changed yet, when port 443 is another program's.
   install_caddy
@@ -1304,8 +1306,16 @@ change_site_name() {
   _set_env TRUSTED_PROXY "$TRUSTED_PROXY_VALUE"
   _set_env BETTER_AUTH_URL "$PUBLIC_URL"
   _set_env CORS_ORIGINS "${CORS%,}"
+  # A browser makes a passkey only for the site's own name or a parent of it.
+  if [[ -n "$RP_ID" && ".${ZVELTIO_DOMAIN,,}" != *".${RP_ID,,}" ]]; then
+    _set_env PASSKEY_RP_ID "${ZVELTIO_DOMAIN,,}"
+  fi
   systemctl restart zveltio
-  success "Zveltio answers at ${PUBLIC_URL}/admin"
+  if [[ -n "${_CADDYFILE_IS_THEIRS:-}" ]]; then
+    warn "Zveltio answers at ${PUBLIC_URL}/admin once your Caddyfile has the site above."
+  else
+    success "Zveltio answers at ${PUBLIC_URL}/admin"
+  fi
 }
 
 # =============================================================================

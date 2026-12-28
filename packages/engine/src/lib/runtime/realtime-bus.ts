@@ -210,15 +210,17 @@ export interface RealtimeBus {
    * cross-instance fan-out.
    */
   publish(payload: Omit<RealtimeBusMessage, 'originId'>): Promise<void>;
+  /** Resolves once what was published is sent: a write does not wait for it, an exit does. */
+  flush?(): Promise<void>;
   readonly isRunning: boolean;
   /** True when the backend is ready to fan out cross-instance events. */
   isHealthy(): boolean;
   readonly backend: 'valkey' | 'pg-notify' | 'none';
 }
 
-/** Parametrized pg_notify — no SQL string concatenation. */
+/** Parametrized pg_notify — no SQL string concatenation. One statement, in the order given. */
 export type PgNotifyPublisher = {
-  notify: (channel: string, payload: string) => Promise<unknown>;
+  notify: (channel: string, payloads: string[]) => Promise<unknown>;
 };
 
 // ── Event mapping (shared by both backends) ─────────────────────────────────
@@ -583,15 +585,22 @@ class PgNotifyRealtimeBus implements RealtimeBus {
   private stopping = false;
   /** The engine pool by default: LISTEN's own connection is not for publishing. */
   private publisher: PgNotifyPublisher = {
-    notify: async (channel, payload) => {
+    notify: async (channel, payloads) => {
       const [{ sql }, { getDb }] = await Promise.all([
         import('kysely'),
         import('../../db/index.js'),
       ]);
-      return sql`SELECT pg_notify(${channel}, ${payload})`.execute(getDb());
+      return sql`SELECT pg_notify(${channel}::text, p)
+                   FROM json_array_elements_text(${JSON.stringify(payloads)}::text::json) p`.execute(
+        getDb(),
+      );
     },
   };
   private heartbeat: ReturnType<typeof setInterval> | null = null;
+  /** Published and not yet taken by a send. */
+  private outbox: (string | (() => Promise<string>))[] = [];
+  private sending: Promise<void> = Promise.resolve();
+  private nextSend: Promise<void> | null = null;
 
   constructor(private readonly databaseUrl: string) {}
 
@@ -692,27 +701,57 @@ class PgNotifyRealtimeBus implements RealtimeBus {
     this.stopping = false;
   }
 
+  /**
+   * Resolves once the message is sent. One statement at a time, in the order of the
+   * calls: what is published while one runs goes out together in the next.
+   */
   async publish(payload: Omit<RealtimeBusMessage, 'originId'>): Promise<void> {
-    let msg = trimForPgNotify(payload);
-    // Over the cap: look up which columns the row rules read, only now — rare, and a query.
-    if (msg.trimmed) msg = trimForPgNotify(payload, await ruleColumnsFor(payload.collection));
-    const encoded = JSON.stringify(msg);
-    const bytes = Buffer.byteLength(encoded, 'utf8');
-    if (bytes > PG_NOTIFY_PAYLOAD_MAX) {
-      console.error(
-        `[realtime-bus] pg_notify payload still ${bytes} bytes after trim — dropping cross-instance fan-out`,
-      );
-      return;
-    }
-    // Log only. This does NOT reconnect the subscriber: publishing goes through
-    // the injected executor's pool while LISTEN holds its own connection, so a
-    // failure here says nothing about the subscription's health. Tearing it down on a publish error let one oversized payload —
-    // a data condition, and a repeating one — knock out a working LISTEN and
-    // blank realtime for the length of the backoff. Connection loss on the
-    // subscriber is what the client's `error`/`end` handlers are for.
-    await this.publisher.notify(PG_NOTIFY_CHANNEL, encoded).catch((err: Error) => {
-      console.error('[realtime-bus] pg_notify failed:', err.message);
+    // Encoded now, but for one over the cap: that asks first which columns the row
+    // rules read — rare, and a query.
+    const msg = trimForPgNotify(payload);
+    this.outbox.push(
+      msg.trimmed
+        ? async () =>
+            JSON.stringify(trimForPgNotify(payload, await ruleColumnsFor(payload.collection)))
+        : JSON.stringify(msg),
+    );
+    // One send for everyone who publishes before it starts.
+    this.nextSend ??= this.sending.then(() => {
+      this.nextSend = null;
+      this.sending = this.send(this.outbox.splice(0));
+      return this.sending;
     });
+    return this.nextSend;
+  }
+
+  async flush(): Promise<void> {
+    await (this.nextSend ?? this.sending);
+  }
+
+  /** Never rejects, or nothing would be sent after it: a failure is logged. */
+  private async send(messages: (string | (() => Promise<string>))[]): Promise<void> {
+    try {
+      const payloads: string[] = [];
+      for (const message of messages) {
+        const encoded = typeof message === 'string' ? message : await message();
+        const bytes = Buffer.byteLength(encoded, 'utf8');
+        if (bytes <= PG_NOTIFY_PAYLOAD_MAX) payloads.push(encoded);
+        else {
+          console.error(
+            `[realtime-bus] pg_notify payload still ${bytes} bytes after trim — dropping cross-instance fan-out`,
+          );
+        }
+      }
+      if (payloads.length > 0) await this.publisher.notify(PG_NOTIFY_CHANNEL, payloads);
+    } catch (err) {
+      // Log only. This does NOT reconnect the subscriber: publishing goes through
+      // the injected executor's pool while LISTEN holds its own connection, so a
+      // failure here says nothing about the subscription's health. Tearing it down on a publish error let one oversized payload —
+      // a data condition, and a repeating one — knock out a working LISTEN and
+      // blank realtime for the length of the backoff. Connection loss on the
+      // subscriber is what the client's `error`/`end` handlers are for.
+      console.error('[realtime-bus] pg_notify failed:', (err as Error).message);
+    }
   }
 
   private stopHeartbeat(): void {

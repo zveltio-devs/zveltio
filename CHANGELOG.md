@@ -4,9 +4,102 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Changed for authors of extensions: a refusal of the database has the same `code` everywhere** (extension API v2, entry 17). A write through
+`host.collections` that repeats a unique value threw `code: '23505'`; it now throws `unique_violation`, as `/api/data` answers, and so do the
+others (`foreign_key_violation`, `not_null_violation`, `check_violation`). `testHost` does the same. An extension that catches `'23505'` changes that word.
+
+**Salaries post themselves.** Accounting 4.9.0 books a month of **Payroll** when it is approved: salaries, sick leave with what the health
+fund gives back, meal vouchers, what is withheld and what the employer owes, as one entry of totals; then its payment, when it is marked as
+paid. Choose it with **Post documents from a day on**; it is off until then. D406 holds it. An accountant should look at the first month.
+
+**`ecommerce/store` 5.1.0: the courier's own price at checkout.** A delivery rate of the new type "The courier's price" is asked of Sameday,
+Cargus or FAN Courier for the buyer's cart and town, or locker. When the courier does not answer, the rate's own price stands. The site
+asks with `askDeliveryPrice` and gives the answer to `checkout`; the steps are in the extension's README. Not tried with a real account
+yet.
+
+**Payroll covers what declaration 112 still lacked** (`hr/payroll` 4.1.0): a payslip for each contract of a person in the month (until now only the
+newest contract was paid), particular and special working conditions with the employer's 4% or 8% CAS, the income tax of secondary offices, and work
+accidents confirmed by the pension house. ANAF's own validator accepts the file.
+
+**D406 for fixed assets and for stocks** (`compliance/ro/saft` 3.6.0, `operations/assets` 3.3.0): the yearly file of assets, and the file of stocks that ANAF asks for by
+letter, are made from the registers of Assets and Inventory. ANAF's own validator accepts both.
+
+**Expense reports are posted by themselves** (`finance/accounting` 4.8.0, `compliance/ro/saft` 3.5.0): an approved report of Expenses and what is paid back on it are
+entries, with the VAT of its receipts in D300 and D406. It is off until it is chosen in **Post documents from a day on**.
+
+**What a till sells is posted by itself** (`finance/accounting` 4.7.0, `compliance/ro/saft` 3.4.0): when a session of Point of Sale is closed, its money, its income
+and its VAT by rate are one entry, and D300 and D406 hold it. It is off until it is chosen in **Post documents from a day on**.
+
+**VAT booked by hand is in the returns** (`finance/accounting` 4.6.0, `compliance/ro/saft` 3.3.0): the line of 4426 or 4427 says whether it is for something sold, bought or
+imported, and D300 and D406 hold it. This covers customs declarations, the till and expenses until they post by themselves.
+
+**A line of an accounting entry names its partner** (`finance/accounting` 4.5.0, `compliance/ro/saft` 3.2.0), by tax code, name or id, so D406 has what was booked by hand on
+customers and suppliers, opening balances included, in their balances.
+
+**Accounting splits supplier invoices** (`finance/accounting` 4.4.0, `compliance/ro/saft` 3.1.0): each line, or part of a line, has an account of its own and says how much
+of its VAT is taken back: all, half (cars) or none, and a supplier's next invoices can follow. D300 row 31 and the D406 tax codes follow from it. An invoice that is mostly
+for assets is owed on 404.
+
+**Advances have an invoice of their own** (`finance/invoicing` 4.1.0, `finance/accounting` 4.3.0, `compliance/ro/saft` 3.0.3): **Invoice an advance** on a proforma makes
+an invoice for a percentage or an amount of it, with its VAT, and **Convert to invoice** takes the advances off. They are posted to 419, and D406 reports them there with the
+tax code of their rate. Until now an advance went to 419 without VAT.
+
+**Accounting revalues other currencies at each month end** (`finance/accounting` 4.2.0, `compliance/ro/saft` 3.0.2): what customers and suppliers
+owe and what the bank and cash hold in another currency, at the rate of the month's last day, as income or expense of that month. The
+difference used to appear only when the invoice was paid.
+
+**Breaking, for extension authors: an extension's jobs live in `engine/jobs.ts`, and nowhere else.** `jobs` is gone from the type
+`ZveltioExtension`, where the engine never read it, and `zveltio extension pack` and `validate` refuse a manifest that declares jobs beside no
+`engine/jobs.ts`; only the enable did. The cookbook has a job that calls an external service, from the manifest to the approval, and the
+pages that showed jobs in `engine/index.ts` are right.
+
+**Fixed: `zveltio extension dev` says it reloaded only when the engine did.** On an engine without the reload endpoint it read the app's page as
+a success; it now stops and says why, and a signed extension with jobs no longer reloads without end. The engine answers 404, not a page, to
+a `POST`, `PUT`, `PATCH` or `DELETE` on a path that does not exist. A job whose host waits for an administrator says so, with the capability to
+approve, and `host.collections.read` with an empty id finds nothing instead of failing.
+
+**Changed: creating, editing or deleting a record makes fewer trips to the database.** The history entry and the search for webhooks and flows
+go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
+another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.
+
+**Breaking: a `date` field reads as a day, `2026-12-28`** (extension API v2, entry 21). The data API, events, webhooks, flows and extensions got it back as
+`2026-12-28T00:00:00.000Z`, though it was written as a day. It now reads as it is written. `datetime` fields do not change. Code that
+takes the first ten characters of the value, or passes it to `new Date()`, goes on working.
+
+**Breaking: a relation can point only at a record its writer may read** (ADR 0102). A write that sets an `m2o` or `reference` field to a record
+that the writer may not read is refused as if the record did not exist, 422 `foreign_key_violation`. Until now it passed, and the answer told whether an id
+exists. So a write that used to pass may be refused: an API key that may only create has to hold `read` on the collection its relation
+points at, and so does a person who creates records in it. A link sent back unchanged, or removed, is not asked about; flows and scheduled jobs are
+not affected. A bulk write that names a missing record now answers `bulk_refused`, with an entry for each such row, where it stopped at the first with
+`foreign_key_violation`.
+
+**Fixed: `zveltio adopt plan` dropped a column's default and its rules without a word**, so an insert that worked in the old database was refused
+in the new one. Constant defaults, now, today and random keys are carried; a PostgreSQL text column checked against a list becomes a choice of those
+values; every other default and CHECK is in the report by name. A row's own `created_at` and `updated_at`, lost until now, are kept as
+`source_created_at` and `source_updated_at`.
+
+**Fixed: changing a row or column rule while an index is built on the collection could answer 500** ("deadlock detected"). The change is made
+again by itself. Any other request PostgreSQL ends for the same reason answers `409 write_conflict` and can be sent again.
+
+**Fixed: an extension could change another's words, or Studio's `common.*`, on every extension screen.** The engine now sends only the texts
+under the `i18nPrefixes` an extension declares.
+
+**Fixed: `install.sh` with a new site name kept an old `PASSKEY_RP_ID`** from `.env`, and no passkey could be made on the new name. With a
+Caddyfile of your own it no longer says that Zveltio answers there before the site is in it.
+
+**Fixed: an extension of your own, enabled without an install, had no approval on record**, so its next version got every capability it added,
+without being asked. The enable records what the extension declares, and answers it; `zveltio extensions enable` prints it, with what still waits
+for you. An extension enabled before this keeps what it has until it is disabled and enabled again, or approved in the Marketplace.
+
+**`zveltio local` runs your own extensions.** It packs, signs, copies in and enables each directory of `./extensions`, and a second run brings what
+changed, code and collections, with the records kept. Until now an extension of your own had to be copied into the Docker volume by hand.
+
 **Excel files in and out.** Data Export 3.1.0 saves a collection as an `.xlsx` whose numbers add up and whose dates sort, and Data Import
 3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
 brought back. The reader and the writer are in the SDK, `@zveltio/sdk/xlsx`, for any extension (`docs/engine/sdk.md`).
+
+**`zveltio install` from a script:** `--totp` takes a code for each confirmation, `--totp 123456,654321`. It took one, and the enable that
+follows the install asked for the second at a terminal.
 
 **The shop sells from the warehouse, and a variant is a product** (`masterdata` 1.1.0, `operations/inventory` 5.0.0, `ecommerce/store` 5.0.0).
 A size or a colour has its own code, barcode, price and stock everywhere a product is named; it was kept twice, once in Inventory, where it
@@ -14,54 +107,18 @@ could not be stocked, and once in the shop. Tick **Supplies the shop** on a ware
 the goods leave the warehouse when the order is sent and return when it is cancelled or refunded as fit to sell. A shop with variants made
 before is removed with its data and installed again.
 
+**Added: the Advisor lists the extension routes anyone can call.** An extension may serve a shop, a form or a webhook without a sign-in. Those
+routes stood only in its manifest; Advisor now shows each one, with its method and address, for information.
+
 **Accounting posts the cost of the goods sold** (`finance/accounting` 4.1.0, `operations/inventory` 5.1.0): 607 = 371, one entry a day from what
 left the stock at its average cost, less what customers returned. Tick it when you choose the day documents are posted from. Until now a
 sale showed its income and never its cost, so profit was overstated. In Inventory, goods a customer returned are a movement of their own, and
 an order in another currency asks for the day's exchange rate when it is received: its price entered the stock as if it were in lei.
 
-**Accounting revalues other currencies at each month end** (`finance/accounting` 4.2.0, `compliance/ro/saft` 3.0.2): what customers and suppliers
-owe and what the bank and cash hold in another currency, at the rate of the month's last day, as income or expense of that month. The
-difference used to appear only when the invoice was paid.
-
-**Advances have an invoice of their own** (`finance/invoicing` 4.1.0, `finance/accounting` 4.3.0, `compliance/ro/saft` 3.0.3): **Invoice an advance** on a proforma makes
-an invoice for a percentage or an amount of it, with its VAT, and **Convert to invoice** takes the advances off. They are posted to 419, and D406 reports them there with the
-tax code of their rate. Until now an advance went to 419 without VAT.
-
-**Accounting splits supplier invoices** (`finance/accounting` 4.4.0, `compliance/ro/saft` 3.1.0): each line, or part of a line, has an account of its own and says how much
-of its VAT is taken back: all, half (cars) or none, and a supplier's next invoices can follow. D300 row 31 and the D406 tax codes follow from it. An invoice that is mostly
-for assets is owed on 404.
-
-**A line of an accounting entry names its partner** (`finance/accounting` 4.5.0, `compliance/ro/saft` 3.2.0), by tax code, name or id, so D406 has what was booked by hand on
-customers and suppliers, opening balances included, in their balances.
-
-**VAT booked by hand is in the returns** (`finance/accounting` 4.6.0, `compliance/ro/saft` 3.3.0): the line of 4426 or 4427 says whether it is for something sold, bought or
-imported, and D300 and D406 hold it. This covers customs declarations, the till and expenses until they post by themselves.
-
-**What a till sells is posted by itself** (`finance/accounting` 4.7.0, `compliance/ro/saft` 3.4.0): when a session of Point of Sale is closed, its money, its income
-and its VAT by rate are one entry, and D300 and D406 hold it. It is off until it is chosen in **Post documents from a day on**.
-
-**Expense reports are posted by themselves** (`finance/accounting` 4.8.0, `compliance/ro/saft` 3.5.0): an approved report of Expenses and what is paid back on it are
-entries, with the VAT of its receipts in D300 and D406. It is off until it is chosen in **Post documents from a day on**.
-
-**D406 for fixed assets and for stocks** (`compliance/ro/saft` 3.6.0, `operations/assets` 3.3.0): the yearly file of assets, and the file of stocks that ANAF asks for by
-letter, are made from the registers of Assets and Inventory. ANAF's own validator accepts both.
-
-**Payroll covers what declaration 112 still lacked** (`hr/payroll` 4.1.0): a payslip for each contract of a person in the month (until now only the
-newest contract was paid), particular and special working conditions with the employer's 4% or 8% CAS, the income tax of secondary offices, and work
-accidents confirmed by the pension house. ANAF's own validator accepts the file.
-
-**`ecommerce/store` 5.1.0: the courier's own price at checkout.** A delivery rate of the new type "The courier's price" is asked of Sameday,
-Cargus or FAN Courier for the buyer's cart and town, or locker. When the courier does not answer, the rate's own price stands. The site
-asks with `askDeliveryPrice` and gives the answer to `checkout`; the steps are in the extension's README. Not tried with a real account
-yet.
-
-**Salaries post themselves.** Accounting 4.9.0 books a month of **Payroll** when it is approved: salaries, sick leave with what the health
-fund gives back, meal vouchers, what is withheld and what the employer owes, as one entry of totals; then its payment, when it is marked as
-paid. Choose it with **Post documents from a day on**; it is off until then. D406 holds it. An accountant should look at the first month.
-
-**Changed for authors of extensions: a refusal of the database has the same `code` everywhere** (extension API v2, entry 17). A write through
-`host.collections` that repeats a unique value threw `code: '23505'`; it now throws `unique_violation`, as `/api/data` answers, and so do the
-others (`foreign_key_violation`, `not_null_violation`, `check_violation`). `testHost` does the same. An extension that catches `'23505'` changes that word.
+**Fixed: a validation rule the engine does not know is refused when the schema is applied.** A schema file with a rule such as `regex`, or a
+`pattern` rule without its pattern, was applied without a word. An unknown rule then refused every save in that collection. `zveltio schema validate`,
+`plan` and `apply` now name the rule and the ones that exist. `zveltio extension validate` reads the collection files of an extension the same way.
+Both warn about a field key the engine does not read, such as `requierd`.
 
 ## [3.0.0-beta.155] - 2026-12-28
 

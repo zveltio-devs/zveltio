@@ -13,6 +13,7 @@ const FORWARD = { 'POST /fwd': ['authorization'] };
 let server: ReturnType<typeof Bun.serve>;
 const installBodies: unknown[] = [];
 const stepUps: string[] = [];
+const codes: string[] = [];
 const config = mkdtempSync(join(tmpdir(), 'zv-cli-fwd-'));
 
 beforeAll(() => {
@@ -26,7 +27,8 @@ beforeAll(() => {
         return new Response('', { status: 401 });
       if (path === '/api/auth/step-up/options') return Response.json({ method: 'totp' });
       if (path === '/api/auth/step-up/verify') {
-        const { action } = (await req.json()) as { action: string };
+        const { action, code } = (await req.json()) as { action: string; code: string };
+        codes.push(code);
         return Response.json({ token: `st:${action}` });
       }
       if (path !== '/api/marketplace') stepUps.push(req.headers.get('x-zveltio-step-up') ?? '');
@@ -70,6 +72,22 @@ it('sends the declared map as the approval only when asked to', async () => {
   } finally {
     process.stdin.isTTY = tty;
     ask.mockRestore();
+    log.mockRestore();
+  }
+});
+
+it('takes a code for each confirmation from the command line, so a script can install', async () => {
+  const log = spyOn(console, 'log').mockImplementation(() => {});
+  const tty = process.stdin.isTTY;
+  process.stdin.isTTY = false;
+  codes.length = 0;
+  try {
+    const url = `http://localhost:${server.port}`;
+    saveSession(url, 'tok');
+    await installCommand('fwdext', { url, totp: '111111,222222' });
+    expect(codes).toEqual(['111111', '222222']);
+  } finally {
+    process.stdin.isTTY = tty;
     log.mockRestore();
   }
 });

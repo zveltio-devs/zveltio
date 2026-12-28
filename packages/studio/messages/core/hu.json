@@ -53,6 +53,8 @@
   "advisor.public_change.why": "Az interneten bárki megteheti bejelentkezés nélkül. Vegye el a jogot a nyilvános szerepkörtől, ha ez nem szándékos.",
   "advisor.public_create": "A látogatók rekordokat hozhatnak létre",
   "advisor.public_create.why": "Kapcsolatfelvételi űrlaphoz megfelelő, máshol nyitott ajtó a nem kívánt rekordoknak.",
+  "advisor.public_extension_route": "Bővítmények útvonalai, amelyeket bárki hívhat",
+  "advisor.public_extension_route.why": "A bővítmény maga ellenőrzi, ki hívja, vagy szándékosan mindenkit kiszolgál: bolt, űrlap, webhook. Távolítsa el a nem használt bővítményeket.",
   "advisor.public_function": "Bárki által hívható függvények",
   "advisor.public_function.why": "A kódjuk dönti el, mit kap a látogató. Ellenőrizze, hogy mindegyiknek nyilvánosnak kell-e lennie.",
   "advisor.public_read": "A látogatók rekordokat olvashatnak",
