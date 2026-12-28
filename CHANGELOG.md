@@ -4,6 +4,9 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**VAT booked by hand is in the returns** (`finance/accounting` 4.6.0, `compliance/ro/saft` 3.3.0): the line of 4426 or 4427 says whether it is for something sold, bought or
+imported, and D300 and D406 hold it. This covers customs declarations, the till and expenses until they post by themselves.
+
 **A line of an accounting entry names its partner** (`finance/accounting` 4.5.0, `compliance/ro/saft` 3.2.0), by tax code, name or id, so D406 has what was booked by hand on
 customers and suppliers, opening balances included, in their balances.
 
@@ -48,6 +51,15 @@ not affected. A bulk write that names a missing record now answers `bulk_refused
 in the new one. Constant defaults, now, today and random keys are carried; a PostgreSQL text column checked against a list becomes a choice of those
 values; every other default and CHECK is in the report by name. A row's own `created_at` and `updated_at`, lost until now, are kept as
 `source_created_at` and `source_updated_at`.
+
+**Fixed: changing a row or column rule while an index is built on the collection could answer 500** ("deadlock detected"). The change is made
+again by itself. Any other request PostgreSQL ends for the same reason answers `409 write_conflict` and can be sent again.
+
+**Fixed: an extension could change another's words, or Studio's `common.*`, on every extension screen.** The engine now sends only the texts
+under the `i18nPrefixes` an extension declares.
+
+**Fixed: `install.sh` with a new site name kept an old `PASSKEY_RP_ID`** from `.env`, and no passkey could be made on the new name. With a
+Caddyfile of your own it no longer says that Zveltio answers there before the site is in it.
 
 **Fixed: an extension of your own, enabled without an install, had no approval on record**, so its next version got every capability it added,
 without being asked. The enable records what the extension declares, and answers it; `zveltio extensions enable` prints it, with what still waits

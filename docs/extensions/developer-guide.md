@@ -1050,7 +1050,9 @@ keys. It is a **list** because a top-level prefix is not exclusive either:
 `finance.*` is written by six extensions. Claim your namespace at whatever depth
 you actually use.
 
-Two rules follow, and `check-extension-i18n-namespaces.ts` enforces both:
+Two rules follow. `check-extension-i18n-namespaces.ts` checks both for the first-party
+extensions, and the engine leaves out of its answer any key that breaks one, so
+its label shows as the key itself:
 
 - **Every key you ship falls under a prefix you declared.** A stray key belongs
   to nobody.
@@ -1066,8 +1068,8 @@ in your page schema. Those hosts merge the per-extension catalogues themselves,
 last-one-wins, which is why disjointness stopped being tidiness and became
 correctness.
 
-The engine never merges them. It carries your catalogue the way it carries your
-page schema: as your artefact, unread.
+The engine never merges them. It carries your catalogue as your artefact, without
+the keys that are not yours.
 
 #### Views
 

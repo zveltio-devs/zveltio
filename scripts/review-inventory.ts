@@ -322,6 +322,7 @@ const SECTIONS: Section[] = [
       `${E}db/pool-autosize.ts`,
       `${E}db/connection-trace.ts`,
       `${E}db/advisory-lock.ts`,
+      `${E}db/deadlock.ts`,
       `${E}db/trx-sequencer.ts`,
       `${E}db/auto-migrate.ts`,
       `${E}db/installed-schema.ts`,
