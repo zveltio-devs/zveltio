@@ -49,14 +49,14 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `billing` | Billing & Usage | 3.0.7 | preview | Usage metering and Stripe billing integration |
+| `billing` | Billing & Usage | 3.0.8 | preview | Usage metering and Stripe billing integration |
 
 ## business
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `crm` | CRM | 4.0.0 | preview | Deals through their stages on a board, the calls, meetings and tasks around them, and the contacts of the shared partners |
-| `masterdata` | Partners and products | 1.0.1 | preview | The one record of each customer and supplier, and of each product and service, that the other extensions point at |
+| `masterdata` | Partners and products | 1.1.0 | preview | The one record of each customer and supplier, and of each product and service, that the other extensions point at |
 
 ## communications
 
@@ -74,12 +74,12 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `compliance/ro/documents` | RO Documents | 3.1.1 | preview | Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata |
+| `compliance/ro/documents` | RO Documents | 3.1.2 | preview | Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata |
 | `compliance/ro/efactura` | e-Factura RO | 5.5.2 | preview | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
 | `compliance/ro/etransport` | e-Transport RO | 2.1.3 | preview | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
 | `compliance/ro/procurement` | Achiziții publice RO | 5.0.1 | preview | Romanian public procurement management — purchase orders, supplier evaluations, budget tracking |
-| `compliance/ro/handover` | Accountant hand-over RO | 1.0.0 | preview | The month for an outside accountant, as one file: registers of invoices, receipts and payments, files for SAGA C., and the e-Factura documents, with a list of what to check first |
-| `compliance/ro/saft` | SAF-T RO | 3.0.1 | preview | Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed |
+| `compliance/ro/handover` | Accountant hand-over RO | 1.0.1 | preview | The month for an outside accountant, as one file: registers of invoices, receipts and payments, files for SAGA C., and the e-Factura documents, with a list of what to check first |
+| `compliance/ro/saft` | SAF-T RO | 3.6.1 | preview | Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed |
 
 ## content
 
@@ -89,15 +89,15 @@ accurate counts.
 | `content/media` | Media Library | 3.0.1 | preview | Tags, favorites, curated collections and AI metadata for the engine’s media files |
 | `content/documents` | Document Generator | 3.0.5 | preview | Numbered documents generated from templates as the caller, with signatures by logged-in users |
 | `content/document-templates` | Document Templates | 3.0.4 | preview | HTML templates with {{variable}} interpolation, rendered to PDF as the caller |
-| `content/drafts` | Content Drafts | 3.1.2 | preview | Draft, review and publish workflow for content collections, through the data API as the publishing user |
+| `content/drafts` | Content Drafts | 3.1.3 | preview | Draft, review and publish workflow for content collections, through the data API as the publishing user |
 | `content/pdf-viewer` | PDF Viewer | 1.0.1 | preview | Inline PDF viewer components for client apps and integrator-built pages. Exports PdfViewer and PdfBlock; no page-builder block type is registered. |
 
 ## data
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `data/export` | Data Export | 3.0.5 | preview | Export collection data as JSON, CSV or NDJSON through the data API, as the exporting user |
-| `data/import` | Data Import | 3.0.4 | preview | Import collection data from CSV, JSON or NDJSON files through the data API, as the importing user |
+| `data/export` | Data Export | 3.1.0 | preview | Export collection data as Excel, CSV, JSON or NDJSON through the data API, as the exporting user |
+| `data/import` | Data Import | 3.1.0 | preview | Import collection data from Excel, CSV, JSON or NDJSON files through the data API, as the importing user |
 
 ## developer
 
@@ -110,18 +110,18 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `ecommerce/store` | eCommerce | 4.3.0 | preview | Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions |
+| `ecommerce/store` | eCommerce | 5.1.0 | preview | Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions |
 
 ## finance
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `finance/invoicing` | Invoicing | 4.0.1 | preview | Recurring invoices, payment tracking and overdue management |
+| `finance/invoicing` | Invoicing | 4.1.0 | preview | Recurring invoices, payment tracking and overdue management |
 | `finance/purchases` | Supplier invoices | 1.0.4 | preview | Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid |
-| `finance/accounting` | Accounting | 4.0.2 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes |
+| `finance/accounting` | Accounting | 4.9.0 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes |
 | `finance/banking` | Banking Sync | 2.7.0 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 3.0.1 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |
-| `finance/expenses` | Expenses | 3.2.1 | preview | Employee expense reports with receipt management, categorization and approval flow |
+| `finance/expenses` | Expenses | 3.2.2 | preview | Employee expense reports with receipt management, categorization and approval flow |
 | `finance/quotes` | Quotes & Proposals | 3.1.0 | preview | Quotes and proposals for the shared partners, converted into invoices |
 
 ## forms
@@ -140,7 +140,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `hr/payroll` | Payroll RO | 4.0.2 | preview | Romanian payroll: CAS, CASS and income tax, medical certificates, meal vouchers and declaration 112 as an XML file |
+| `hr/payroll` | Payroll RO | 4.1.1 | preview | Romanian payroll: CAS, CASS and income tax, medical certificates, meal vouchers and declaration 112 as an XML file |
 | `hr/employees` | HR | 5.0.0 | preview | Employee records, departments, job positions, contracts and onboarding checklists |
 | `hr/leave` | Leave Management | 3.0.1 | preview | Vacation and leave requests with balance tracking and an approval workflow |
 | `hr/time-tracking` | Time Tracking | 3.0.1 | preview | Timesheets, project-based time logging and billable hours |
@@ -163,9 +163,9 @@ accurate counts.
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `operations/traceability` | Trasabilitate Alimentară | 4.0.1 | preview | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
-| `operations/inventory` | Inventory | 4.0.1 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
-| `operations/pos` | Point of Sale | 4.0.2 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
-| `operations/assets` | Fixed Assets | 3.2.2 | preview | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
+| `operations/inventory` | Inventory | 5.1.1 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
+| `operations/pos` | Point of Sale | 4.0.4 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
+| `operations/assets` | Fixed Assets | 3.3.0 | preview | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 
 ## projects
 

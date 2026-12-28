@@ -107,7 +107,7 @@
       "displayName": "RO Documents",
       "description": "Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata",
       "category": "compliance/ro",
-      "version": "3.1.1",
+      "version": "3.1.2",
       "author": "Zveltio",
       "tags": ["documents", "contracts", "romania"],
       "permissions": ["data:write"]
@@ -147,7 +147,7 @@
       "displayName": "Accountant hand-over RO",
       "description": "The month for an outside accountant, as one file: registers of invoices, receipts and payments, files for SAGA C., and the e-Factura documents, with a list of what to check first",
       "category": "compliance/ro",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "Zveltio",
       "tags": ["accountant", "saga", "e-factura", "romania"],
       "permissions": ["data:write", "files"]
@@ -157,7 +157,7 @@
       "displayName": "SAF-T RO",
       "description": "Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed",
       "category": "compliance/ro",
-      "version": "3.0.1",
+      "version": "3.6.1",
       "author": "Zveltio",
       "tags": ["saft", "tax", "anaf", "romania"],
       "permissions": ["data:write", "files"]
@@ -187,7 +187,7 @@
       "displayName": "Content Drafts",
       "description": "Draft, review and publish workflow for content collections, through the data API as the publishing user",
       "category": "content",
-      "version": "3.1.2",
+      "version": "3.1.3",
       "author": "Zveltio",
       "tags": ["cms", "drafts", "publishing"],
       "permissions": ["data:write"]
@@ -245,9 +245,9 @@
     {
       "name": "data/export",
       "displayName": "Data Export",
-      "description": "Export collection data as JSON, CSV or NDJSON through the data API, as the exporting user",
+      "description": "Export collection data as Excel, CSV, JSON or NDJSON through the data API, as the exporting user",
       "category": "data",
-      "version": "3.0.5",
+      "version": "3.1.0",
       "author": "Zveltio",
       "tags": ["export", "csv", "json", "data"],
       "permissions": ["files"]
@@ -255,9 +255,9 @@
     {
       "name": "data/import",
       "displayName": "Data Import",
-      "description": "Import collection data from CSV, JSON or NDJSON files through the data API, as the importing user",
+      "description": "Import collection data from Excel, CSV, JSON or NDJSON files through the data API, as the importing user",
       "category": "data",
-      "version": "3.0.4",
+      "version": "3.1.0",
       "author": "Zveltio",
       "tags": ["import", "csv", "json", "data"],
       "permissions": ["data:write", "files"]
@@ -287,7 +287,7 @@
       "displayName": "Billing & Usage",
       "description": "Usage metering and Stripe billing integration",
       "category": "billing",
-      "version": "3.0.7",
+      "version": "3.0.8",
       "author": "Zveltio",
       "tags": ["billing", "stripe", "usage", "metering"],
       "permissions": ["data:system"]
@@ -297,7 +297,7 @@
       "displayName": "eCommerce",
       "description": "Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions",
       "category": "ecommerce",
-      "version": "4.3.0",
+      "version": "5.1.0",
       "author": "Zveltio",
       "tags": ["ecommerce", "store", "orders", "products"],
       "permissions": ["data:write", "data:system", "files"]
@@ -307,7 +307,7 @@
       "displayName": "Accounting",
       "description": "Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes",
       "category": "finance",
-      "version": "4.0.2",
+      "version": "4.9.0",
       "author": "Zveltio",
       "tags": ["accounting", "bookkeeping", "finance"],
       "permissions": ["data:write", "data:system", "files"]
@@ -327,7 +327,7 @@
       "displayName": "Expenses",
       "description": "Employee expense reports with receipt management, categorization and approval flow",
       "category": "finance",
-      "version": "3.2.1",
+      "version": "3.2.2",
       "author": "Zveltio",
       "tags": ["expenses", "receipts", "approvals"],
       "permissions": ["data:write"]
@@ -337,7 +337,7 @@
       "displayName": "Invoicing",
       "description": "Recurring invoices, payment tracking and overdue management",
       "category": "finance",
-      "version": "4.0.1",
+      "version": "4.1.0",
       "author": "Zveltio",
       "tags": ["invoicing", "payments", "billing"],
       "permissions": ["documents", "data:write", "files", "data:system", "mail:send"]
@@ -407,7 +407,7 @@
       "displayName": "Payroll RO",
       "description": "Romanian payroll: CAS, CASS and income tax, medical certificates, meal vouchers and declaration 112 as an XML file",
       "category": "hr",
-      "version": "4.0.2",
+      "version": "4.1.1",
       "author": "Zveltio",
       "tags": ["payroll", "hr", "romania", "revisal"],
       "permissions": ["data:write", "files"]
@@ -457,7 +457,7 @@
       "displayName": "Partners and products",
       "description": "The one record of each customer and supplier, and of each product and service, that the other extensions point at",
       "category": "business",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "author": "Zveltio",
       "tags": ["partners", "customers", "suppliers", "products"],
       "permissions": []
@@ -467,7 +467,7 @@
       "displayName": "Fixed Assets",
       "description": "Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers",
       "category": "operations",
-      "version": "3.2.2",
+      "version": "3.3.0",
       "author": "Zveltio",
       "tags": ["assets", "depreciation", "maintenance"],
       "permissions": ["data:write", "data:system"]
@@ -477,7 +477,7 @@
       "displayName": "Inventory",
       "description": "Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products",
       "category": "operations",
-      "version": "4.0.1",
+      "version": "5.1.1",
       "author": "Zveltio",
       "tags": ["inventory", "warehouse", "stock", "barcode"],
       "permissions": ["data:write"]
@@ -487,7 +487,7 @@
       "displayName": "Point of Sale",
       "description": "Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory",
       "category": "operations",
-      "version": "4.0.2",
+      "version": "4.0.4",
       "author": "Zveltio",
       "tags": ["pos", "retail", "receipts", "inventory"],
       "permissions": ["data:write"]

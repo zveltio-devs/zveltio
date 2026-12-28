@@ -3460,6 +3460,7 @@ table zvd_assets
   col accumulated_dep_account_id     uuid
   col accumulated_depreciation       numeric NOT NULL DEFAULT 0
   col asset_account_id               uuid
+  col catalogue_code                 text
   col category                       text NOT NULL DEFAULT 'equipment'::text
   col code                           text NOT NULL
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -5472,6 +5473,42 @@ table zvd_ec_courier_settings
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('ec_courier_settings'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('ec_courier_settings'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('ec_courier_settings'::text, 'update'::text) AS zveltio_collection_allows)
 
+table zvd_ec_delivery_quotes
+  col cod                            numeric NOT NULL DEFAULT 0
+  col county                         text
+  col courier                        text NOT NULL
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col error                          text
+  col expires_at                     timestamp with time zone NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col locker_id                      uuid
+  col postal_code                    text
+  col price                          numeric
+  col rate_id                        uuid NOT NULL
+  col search_text                    text
+  col search_vector                  tsvector
+  col state                          text NOT NULL DEFAULT 'asking'::text
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col town                           text NOT NULL
+  col town_key                       text NOT NULL
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  col weight                         numeric NOT NULL
+  fk  zvd_ec_delivery_quotes_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_ec_delivery_quotes_locker_id_fkey FOREIGN KEY (locker_id) REFERENCES zvd_ec_lockers(id) ON UPDATE CASCADE ON DELETE CASCADE
+  pk  zvd_ec_delivery_quotes_pkey PRIMARY KEY (id)
+  fk  zvd_ec_delivery_quotes_rate_id_fkey FOREIGN KEY (rate_id) REFERENCES zvd_ec_shipping_rates(id) ON UPDATE CASCADE ON DELETE CASCADE
+  fk  zvd_ec_delivery_quotes_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('ec_delivery_quotes'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('ec_delivery_quotes'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('ec_delivery_quotes'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('ec_delivery_quotes'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('ec_delivery_quotes'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_ec_lockers
   col address                        text
   col courier                        text NOT NULL
@@ -5563,6 +5600,7 @@ table zvd_ec_order_series
 table zvd_ec_orders
   col billing_address                jsonb
   col coupon_code                    text
+  col courier                        text
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col currency                       text NOT NULL DEFAULT 'RON'::text
@@ -5570,6 +5608,7 @@ table zvd_ec_orders
   col customer_id                    uuid
   col customer_name                  text NOT NULL
   col discount                       numeric NOT NULL DEFAULT 0
+  col goods_out_at                   timestamp with time zone
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col locker_id                      uuid
   col notes                          text
@@ -5747,31 +5786,31 @@ table zvd_ec_product_reviews
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('ec_product_reviews'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('ec_product_reviews'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_ec_product_variants
-  col attributes                     jsonb
   col compare_price                  numeric
-  col cost                           numeric
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col image_url                      text
+  col in_warehouse                   boolean NOT NULL DEFAULT false
   col is_active                      boolean NOT NULL DEFAULT true
   col name                           text NOT NULL
   col price                          numeric
   col product_id                     uuid NOT NULL
   col search_text                    text
   col search_vector                  tsvector
-  col sku                            text NOT NULL
   col sort_order                     bigint NOT NULL DEFAULT 0
   col stock_qty                      bigint NOT NULL DEFAULT 0
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
+  col variant_id                     uuid NOT NULL
   col weight                         numeric
   fk  zvd_ec_product_variants_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
   pk  zvd_ec_product_variants_pkey PRIMARY KEY (id)
   fk  zvd_ec_product_variants_product_id_fkey FOREIGN KEY (product_id) REFERENCES zvd_ec_products(id) ON UPDATE CASCADE ON DELETE RESTRICT
-  uq  zvd_ec_product_variants_tenant_id_sku_key UNIQUE (tenant_id, sku)
+  uq  zvd_ec_product_variants_tenant_id_variant_id_key UNIQUE (tenant_id, variant_id)
   fk  zvd_ec_product_variants_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_ec_product_variants_variant_id_fkey FOREIGN KEY (variant_id) REFERENCES zvd_products(id) ON UPDATE CASCADE ON DELETE RESTRICT
   rls enabled forced
   pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
   pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
@@ -5793,6 +5832,7 @@ table zvd_ec_products
   col digital_file_url               text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col images                         jsonb
+  col in_warehouse                   boolean NOT NULL DEFAULT false
   col is_featured                    boolean NOT NULL DEFAULT false
   col name                           text NOT NULL
   col price                          numeric NOT NULL DEFAULT 0
@@ -5827,6 +5867,7 @@ table zvd_ec_products
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('ec_products'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('ec_products'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_ec_shipping_rates
+  col courier                        text
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col estimated_days_max             bigint
@@ -7466,6 +7507,7 @@ table zvd_inv_suppliers
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('inv_suppliers'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('inv_suppliers'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_invoice_lines
+  col advance                        boolean DEFAULT false
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col description                    text NOT NULL
@@ -7529,6 +7571,7 @@ table zvd_invoice_payments
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('invoice_payments'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('invoice_payments'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_invoices
+  col advance_for_id                 uuid
   col amount_paid                    numeric NOT NULL DEFAULT 0
   col automatic                      text DEFAULT 'by_hand'::text
   col client_address                 text
@@ -7592,6 +7635,7 @@ table zvd_invoices
   col vat_breakdown                  jsonb NOT NULL DEFAULT '[]'::jsonb
   col vat_exemption_reason           text
   col vat_regime                     text NOT NULL DEFAULT 'standard'::text
+  fk  zvd_invoices_advance_for_id_fkey FOREIGN KEY (advance_for_id) REFERENCES zvd_invoices(id) ON UPDATE CASCADE ON DELETE SET NULL
   fk  zvd_invoices_client_id_fkey FOREIGN KEY (client_id) REFERENCES zvd_partners(id) ON UPDATE CASCADE ON DELETE RESTRICT
   fk  zvd_invoices_converted_from_id_fkey FOREIGN KEY (converted_from_id) REFERENCES zvd_invoices(id) ON UPDATE CASCADE ON DELETE SET NULL
   fk  zvd_invoices_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
@@ -7675,11 +7719,15 @@ table zvd_journal_lines
   col entry_id                       uuid NOT NULL
   col exchange_rate                  numeric NOT NULL DEFAULT 1
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col partner                        text
+  col partner_id                     uuid
   col search_text                    text
   col search_vector                  tsvector
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
+  col vat_base                       numeric
+  col vat_kind                       text
   fk  zvd_journal_lines_account_id_fkey FOREIGN KEY (account_id) REFERENCES zvd_accounts(id) ON UPDATE CASCADE ON DELETE RESTRICT
   fk  zvd_journal_lines_cost_center_id_fkey FOREIGN KEY (cost_center_id) REFERENCES zvd_cost_centers(id) ON UPDATE CASCADE ON DELETE RESTRICT
   fk  zvd_journal_lines_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
@@ -8943,6 +8991,7 @@ table zvd_payroll_entries
   col cass_employee                  numeric NOT NULL DEFAULT 0
   col cass_employee_rate             numeric NOT NULL DEFAULT 0
   col child_deduction                numeric NOT NULL DEFAULT 0
+  col contract_id                    uuid
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col day_hours                      bigint NOT NULL DEFAULT 8
@@ -8969,6 +9018,7 @@ table zvd_payroll_entries
   col net_salary                     numeric NOT NULL DEFAULT 0
   col night_shift_bonus              numeric NOT NULL DEFAULT 0
   col notes                          text
+  col office_tax_id                  text
   col overtime_amount                numeric NOT NULL DEFAULT 0
   col paid_at                        timestamp with time zone
   col pensioner                      boolean NOT NULL DEFAULT false
@@ -8989,10 +9039,11 @@ table zvd_payroll_entries
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
   col worked_days                    bigint NOT NULL DEFAULT 0
+  col working_conditions             text
   fk  zvd_payroll_entries_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
   fk  zvd_payroll_entries_period_id_fkey FOREIGN KEY (period_id) REFERENCES zvd_payroll_periods(id) ON UPDATE CASCADE ON DELETE CASCADE
   pk  zvd_payroll_entries_pkey PRIMARY KEY (id)
-  uq  zvd_payroll_entries_tenant_id_period_id_employee_id_key UNIQUE (tenant_id, period_id, employee_id)
+  uq  zvd_payroll_entries_tenant_id_period_id_employee_id_co_29wg42ft UNIQUE (tenant_id, period_id, employee_id, contract_id)
   fk  zvd_payroll_entries_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
   rls enabled forced
   pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
@@ -9055,6 +9106,30 @@ table zvd_payroll_meal_vouchers
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('payroll_meal_vouchers'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('payroll_meal_vouchers'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('payroll_meal_vouchers'::text, 'update'::text) AS zveltio_collection_allows)
 
+table zvd_payroll_offices
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col name                           text NOT NULL
+  col search_text                    text
+  col search_vector                  tsvector
+  col tax_id                         text NOT NULL
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_payroll_offices_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zvd_payroll_offices_pkey PRIMARY KEY (id)
+  uq  zvd_payroll_offices_tenant_id_tax_id_key UNIQUE (tenant_id, tax_id)
+  fk  zvd_payroll_offices_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('payroll_offices'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('payroll_offices'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('payroll_offices'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('payroll_offices'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('payroll_offices'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_payroll_overtime
   col amount                         numeric NOT NULL DEFAULT 0
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -9093,13 +9168,16 @@ table zvd_payroll_people
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col minimum_base_exemption         text
   col notes                          text
+  col office_id                      uuid
   col pensioner                      boolean NOT NULL DEFAULT false
   col search_vector                  tsvector
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
+  col working_conditions             text DEFAULT 'normal'::text
   fk  zvd_payroll_people_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
   fk  zvd_payroll_people_employee_id_fkey FOREIGN KEY (employee_id) REFERENCES zvd_employees(id) ON UPDATE CASCADE ON DELETE CASCADE
+  fk  zvd_payroll_people_office_id_fkey FOREIGN KEY (office_id) REFERENCES zvd_payroll_offices(id) ON UPDATE CASCADE ON DELETE SET NULL
   pk  zvd_payroll_people_pkey PRIMARY KEY (id)
   uq  zvd_payroll_people_tenant_id_employee_id_key UNIQUE (tenant_id, employee_id)
   fk  zvd_payroll_people_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
@@ -9143,6 +9221,8 @@ table zvd_payroll_rates
   col cam_employer                   numeric NOT NULL DEFAULT 2.25
   col cas_employee                   numeric NOT NULL DEFAULT 25
   col cas_employer                   numeric NOT NULL DEFAULT 0
+  col cas_particular                 numeric NOT NULL DEFAULT 4
+  col cas_special                    numeric NOT NULL DEFAULT 8
   col cass_employee                  numeric NOT NULL DEFAULT 10
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
@@ -9833,6 +9913,7 @@ table zvd_posted_documents
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col currency                       text NOT NULL DEFAULT 'RON'::text
+  col deduct                         text
   col document_date                  date NOT NULL
   col document_number                text
   col entry_id                       uuid
@@ -9896,12 +9977,18 @@ table zvd_posting_settings
   col checked_on                     date
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
+  col expenses                       boolean DEFAULT false
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col month_end                      date
+  col payroll                        boolean DEFAULT false
   col post_from                      date
   col search_text                    text
   col search_vector                  tsvector
   col singleton                      text NOT NULL
+  col stock_cost                     boolean DEFAULT false
+  col stock_day                      date
   col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col till                           boolean DEFAULT false
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
   fk  zvd_posting_settings_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
@@ -10215,38 +10302,8 @@ table zvd_product_batches
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('product_batches'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('product_batches'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('product_batches'::text, 'update'::text) AS zveltio_collection_allows)
 
-table zvd_product_variants
-  col attributes                     jsonb NOT NULL DEFAULT '{}'::jsonb
-  col barcode                        text
-  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
-  col created_by                     text
-  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
-  col is_active                      boolean NOT NULL DEFAULT true
-  col name                           text NOT NULL
-  col product_id                     uuid NOT NULL
-  col search_text                    text
-  col search_vector                  tsvector
-  col sku                            text
-  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
-  col unit_cost                      numeric
-  col unit_price                     numeric
-  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
-  col updated_by                     text
-  fk  zvd_product_variants_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
-  pk  zvd_product_variants_pkey PRIMARY KEY (id)
-  fk  zvd_product_variants_product_id_fkey FOREIGN KEY (product_id) REFERENCES zvd_products(id) ON UPDATE CASCADE ON DELETE CASCADE
-  uq  zvd_product_variants_tenant_id_sku_key UNIQUE (tenant_id, sku)
-  fk  zvd_product_variants_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
-  rls enabled forced
-  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
-  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
-  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
-  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('product_variants'::text, 'create'::text) AS zveltio_collection_allows)
-  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('product_variants'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
-  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('product_variants'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
-  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('product_variants'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('product_variants'::text, 'update'::text) AS zveltio_collection_allows)
-
 table zvd_products
+  col attributes                     jsonb
   col barcode                        text
   col category                       text
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -10267,10 +10324,12 @@ table zvd_products
   col unit                           text NOT NULL DEFAULT 'buc'::text
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
   col updated_by                     text
+  col variant_of                     uuid
   fk  zvd_products_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
   pk  zvd_products_pkey PRIMARY KEY (id)
   uq  zvd_products_tenant_id_sku_key UNIQUE (tenant_id, sku)
   fk  zvd_products_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_products_variant_of_fkey FOREIGN KEY (variant_of) REFERENCES zvd_products(id) ON UPDATE CASCADE ON DELETE RESTRICT
   rls enabled forced
   pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
   pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
@@ -10573,6 +10632,36 @@ table zvd_purchase_orders
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('purchase_orders'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('purchase_orders'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('purchase_orders'::text, 'update'::text) AS zveltio_collection_allows)
 
+table zvd_purchase_parts
+  col account_id                     uuid NOT NULL
+  col amount                         numeric NOT NULL
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col deduct                         text
+  col description                    text
+  col document_id                    uuid NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col line_id                        uuid
+  col search_vector                  tsvector
+  col sort_order                     bigint
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  col vat_rate                       numeric
+  fk  zvd_purchase_parts_account_id_fkey FOREIGN KEY (account_id) REFERENCES zvd_accounts(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  fk  zvd_purchase_parts_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_purchase_parts_document_id_fkey FOREIGN KEY (document_id) REFERENCES zvd_posted_documents(id) ON UPDATE CASCADE ON DELETE CASCADE
+  pk  zvd_purchase_parts_pkey PRIMARY KEY (id)
+  fk  zvd_purchase_parts_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('purchase_parts'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('purchase_parts'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('purchase_parts'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('purchase_parts'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('purchase_parts'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_purchase_payments
   col amount                         numeric NOT NULL
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -10818,6 +10907,8 @@ table zvd_recurring_journal_lines
   col debit                          numeric NOT NULL DEFAULT 0
   col description                    text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col partner                        text
+  col partner_id                     uuid
   col recurring_id                   uuid NOT NULL
   col search_text                    text
   col search_vector                  tsvector
@@ -11565,6 +11656,7 @@ table zvd_supplier_accounts
   col account_id                     uuid NOT NULL
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
+  col deduct                         text
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col search_text                    text
   col search_vector                  tsvector
@@ -12528,6 +12620,7 @@ table zvd_validation_test_cases
 table zvd_warehouses
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
+  col for_shop                       boolean NOT NULL DEFAULT false
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col is_active                      boolean NOT NULL DEFAULT true
   col location                       text
@@ -13954,6 +14047,7 @@ table zvv_assets
   col accumulated_dep_account_id     uuid
   col accumulated_depreciation       numeric
   col asset_account_id               uuid
+  col catalogue_code                 text
   col category                       text
   col code                           text
   col created_at                     timestamp with time zone
@@ -15050,6 +15144,29 @@ table zvv_ec_courier_settings
   col updated_at                     timestamp with time zone
   col updated_by                     text
 
+table zvv_ec_delivery_quotes
+  col cod                            numeric
+  col county                         text
+  col courier                        text
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col error                          text
+  col expires_at                     timestamp with time zone
+  col id                             uuid
+  col locker_id                      uuid
+  col postal_code                    text
+  col price                          numeric
+  col rate_id                        uuid
+  col search_text                    text
+  col search_vector                  tsvector
+  col state                          text
+  col tenant_id                      uuid
+  col town                           text
+  col town_key                       text
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+  col weight                         numeric
+
 table zvv_ec_lockers
   col address                        text
   col courier                        text
@@ -15103,6 +15220,7 @@ table zvv_ec_order_series
 table zvv_ec_orders
   col billing_address                jsonb
   col coupon_code                    text
+  col courier                        text
   col created_at                     timestamp with time zone
   col created_by                     text
   col currency                       text
@@ -15110,6 +15228,7 @@ table zvv_ec_orders
   col customer_id                    uuid
   col customer_name                  text
   col discount                       numeric
+  col goods_out_at                   timestamp with time zone
   col id                             uuid
   col locker_id                      uuid
   col notes                          text
@@ -15214,25 +15333,24 @@ table zvv_ec_product_reviews
   col updated_by                     text
 
 table zvv_ec_product_variants
-  col attributes                     jsonb
   col compare_price                  numeric
-  col cost                           numeric
   col created_at                     timestamp with time zone
   col created_by                     text
   col id                             uuid
   col image_url                      text
+  col in_warehouse                   boolean
   col is_active                      boolean
   col name                           text
   col price                          numeric
   col product_id                     uuid
   col search_text                    text
   col search_vector                  tsvector
-  col sku                            text
   col sort_order                     bigint
   col stock_qty                      bigint
   col tenant_id                      uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text
+  col variant_id                     uuid
   col weight                         numeric
 
 table zvv_ec_products
@@ -15247,6 +15365,7 @@ table zvv_ec_products
   col digital_file_url               text
   col id                             uuid
   col images                         jsonb
+  col in_warehouse                   boolean
   col is_featured                    boolean
   col name                           text
   col price                          numeric
@@ -15266,6 +15385,7 @@ table zvv_ec_products
   col weight                         numeric
 
 table zvv_ec_shipping_rates
+  col courier                        text
   col created_at                     timestamp with time zone
   col created_by                     text
   col estimated_days_max             bigint
@@ -16230,6 +16350,7 @@ table zvv_inv_suppliers
   col updated_by                     text
 
 table zvv_invoice_lines
+  col advance                        boolean
   col created_at                     timestamp with time zone
   col created_by                     text
   col description                    text
@@ -16268,6 +16389,7 @@ table zvv_invoice_payments
   col updated_by                     text
 
 table zvv_invoices
+  col advance_for_id                 uuid
   col amount_paid                    numeric
   col automatic                      text
   col client_address                 text
@@ -16375,11 +16497,15 @@ table zvv_journal_lines
   col entry_id                       uuid
   col exchange_rate                  numeric
   col id                             uuid
+  col partner                        text
+  col partner_id                     uuid
   col search_text                    text
   col search_vector                  tsvector
   col tenant_id                      uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text
+  col vat_base                       numeric
+  col vat_kind                       text
 
 table zvv_leave_absences
   col created_at                     timestamp with time zone
@@ -17096,6 +17222,7 @@ table zvv_payroll_entries
   col cass_employee                  numeric
   col cass_employee_rate             numeric
   col child_deduction                numeric
+  col contract_id                    uuid
   col created_at                     timestamp with time zone
   col created_by                     text
   col day_hours                      bigint
@@ -17122,6 +17249,7 @@ table zvv_payroll_entries
   col net_salary                     numeric
   col night_shift_bonus              numeric
   col notes                          text
+  col office_tax_id                  text
   col overtime_amount                numeric
   col paid_at                        timestamp with time zone
   col pensioner                      boolean
@@ -17142,6 +17270,7 @@ table zvv_payroll_entries
   col updated_at                     timestamp with time zone
   col updated_by                     text
   col worked_days                    bigint
+  col working_conditions             text
 
 table zvv_payroll_exports
   col created_at                     timestamp with time zone
@@ -17166,6 +17295,18 @@ table zvv_payroll_meal_vouchers
   col quantity                       bigint
   col search_text                    text
   col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
+table zvv_payroll_offices
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col id                             uuid
+  col name                           text
+  col search_text                    text
+  col search_vector                  tsvector
+  col tax_id                         text
   col tenant_id                      uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text
@@ -17196,11 +17337,13 @@ table zvv_payroll_people
   col id                             uuid
   col minimum_base_exemption         text
   col notes                          text
+  col office_id                      uuid
   col pensioner                      boolean
   col search_vector                  tsvector
   col tenant_id                      uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text
+  col working_conditions             text
 
 table zvv_payroll_periods
   col approved_at                    timestamp with time zone
@@ -17221,6 +17364,8 @@ table zvv_payroll_rates
   col cam_employer                   numeric
   col cas_employee                   numeric
   col cas_employer                   numeric
+  col cas_particular                 numeric
+  col cas_special                    numeric
   col cass_employee                  numeric
   col created_at                     timestamp with time zone
   col created_by                     text
@@ -17594,6 +17739,7 @@ table zvv_posted_documents
   col created_at                     timestamp with time zone
   col created_by                     text
   col currency                       text
+  col deduct                         text
   col document_date                  date
   col document_number                text
   col entry_id                       uuid
@@ -17630,12 +17776,18 @@ table zvv_posting_settings
   col checked_on                     date
   col created_at                     timestamp with time zone
   col created_by                     text
+  col expenses                       boolean
   col id                             uuid
+  col month_end                      date
+  col payroll                        boolean
   col post_from                      date
   col search_text                    text
   col search_vector                  tsvector
   col singleton                      text
+  col stock_cost                     boolean
+  col stock_day                      date
   col tenant_id                      uuid
+  col till                           boolean
   col updated_at                     timestamp with time zone
   col updated_by                     text
 
@@ -17819,25 +17971,8 @@ table zvv_product_batches
   col updated_by                     text
   col warehouse_id                   uuid
 
-table zvv_product_variants
-  col attributes                     jsonb
-  col barcode                        text
-  col created_at                     timestamp with time zone
-  col created_by                     text
-  col id                             uuid
-  col is_active                      boolean
-  col name                           text
-  col product_id                     uuid
-  col search_text                    text
-  col search_vector                  tsvector
-  col sku                            text
-  col tenant_id                      uuid
-  col unit_cost                      numeric
-  col unit_price                     numeric
-  col updated_at                     timestamp with time zone
-  col updated_by                     text
-
 table zvv_products
+  col attributes                     jsonb
   col barcode                        text
   col category                       text
   col created_at                     timestamp with time zone
@@ -17858,6 +17993,7 @@ table zvv_products
   col unit                           text
   col updated_at                     timestamp with time zone
   col updated_by                     text
+  col variant_of                     uuid
 
 table zvv_project_custom_fields
   col created_at                     timestamp with time zone
@@ -18037,6 +18173,23 @@ table zvv_purchase_orders
   col updated_by                     text
   col warehouse_id                   uuid
 
+table zvv_purchase_parts
+  col account_id                     uuid
+  col amount                         numeric
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col deduct                         text
+  col description                    text
+  col document_id                    uuid
+  col id                             uuid
+  col line_id                        uuid
+  col search_vector                  tsvector
+  col sort_order                     bigint
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+  col vat_rate                       numeric
+
 table zvv_purchase_payments
   col amount                         numeric
   col created_at                     timestamp with time zone
@@ -18175,6 +18328,8 @@ table zvv_recurring_journal_lines
   col debit                          numeric
   col description                    text
   col id                             uuid
+  col partner                        text
+  col partner_id                     uuid
   col recurring_id                   uuid
   col search_text                    text
   col search_vector                  tsvector
@@ -18573,6 +18728,7 @@ table zvv_supplier_accounts
   col account_id                     uuid
   col created_at                     timestamp with time zone
   col created_by                     text
+  col deduct                         text
   col id                             uuid
   col search_text                    text
   col search_vector                  tsvector
@@ -19109,6 +19265,7 @@ table zvv_trace_recipes
 table zvv_warehouses
   col created_at                     timestamp with time zone
   col created_by                     text
+  col for_shop                       boolean
   col id                             uuid
   col is_active                      boolean
   col location                       text
