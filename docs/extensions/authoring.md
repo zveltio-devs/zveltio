@@ -105,7 +105,7 @@ extension.
 
 - **`name`** must equal the path slug exactly (e.g. `finance/accounting`): its segments are the last folders of the extension's path, whatever the repository folder is called. Mismatches fail `extension validate` and registry sync.
 - **`zveltioMinVersion`** uses naive semver (`major.minor.patch`); pre-release suffixes like `-beta.X` are tolerated. Name the first engine that has every member you use; this document gives the version for each.
-- **`permissions`** lists the capabilities the extension uses (`data:write`, `data:system`, `files`, `auth:session`, …); an administrator approves them at install. `defineExtension([...], …)` takes the same list and types `ctx` by it.
+- **`permissions`** lists the capabilities the extension uses (`data:write`, `data:system`, `files`, `auth:session`, …); an administrator approves them at install.
 - **`peerDependencies`** are **bundled into `engine/index.js`** at pack time, not installed on the target, and must be on the platform allow-list (`PEERDEP_NOT_ALLOWED` otherwise). A dependency that reads its own files at runtime cannot work: `node_modules` does not ship.
 - **`contributes.engine: false`** marks an extension with no code: collections and views only.
 
@@ -189,11 +189,10 @@ List them in `manifest.json` and ship one file per name, in the
 - `"writtenBy": "actions"` on a field, or on the collection (every field, create
   and delete), makes the extension's own actions and jobs the only writers,
   through `host.collections`. Any other write — the data API (single, bulk,
-  `PUT`, delete), sync, `ctx.internals.*Record`,
+  `PUT`, delete), sync,
   another extension's action — answers 409 `written_by_actions`, for god and
   API keys too. `GET /api/data` marks such a field `readonly`, so a generated
-  form does not offer or send it. `ctx.db` may not write such a collection at all, the owner's
-  included (no SQL crosses from a worker at all). On create a flagged field takes its
+  form does not offer or send it. On create a flagged field takes its
   declared default. A delete anywhere whose foreign keys would cascade into a
   flagged collection, or set a flagged field to null, answers the same 409 —
   decided on the key, so such a parent is deleted only by the owner's actions.
@@ -215,7 +214,7 @@ List them in `manifest.json` and ship one file per name, in the
   bulk) or when the field stops holding it, with no further check: the row's
   own rules decided who may delete or change it. The file row goes in the
   write's transaction, its bytes after the commit. This holds for the data API
-  and `host.collections`; `ctx.db` and sync refuse a value for
+  and `host.collections`; sync refuses a value for
   such a field. A delete outside the data API and sync (a foreign
   key's cascade, extension SQL), dropping the field, or a writer who may not
   read the field leaves the file in place: never deleted wrongly, only kept.
@@ -267,10 +266,9 @@ extension; the engine refuses an extension whose two lists differ.
 ```
 
 ```ts
-import { ActionRefusal, defineExtension, todayIn } from '@zveltio/sdk/extension';
+import { ActionRefusal, todayIn, type ZveltioExtension } from '@zveltio/sdk/extension';
 
-export default defineExtension(['data:write', 'data:system'], {
-  name: 'my-ledger', category: 'business', mountStrategy: 'subapp', register: async () => {},
+const extension: ZveltioExtension = {
   actions: {
     async markPaid(input, host) {
       const { id } = input as { id: string };
@@ -292,7 +290,8 @@ export default defineExtension(['data:write', 'data:system'], {
       // network I/O is fine here
     },
   },
-});
+};
+export default extension;
 ```
 
 - `POST /ext/<name>/actions/<action>` runs the action: the caller must hold
@@ -345,7 +344,7 @@ export default defineExtension(['data:write', 'data:system'], {
   4xx. Any other throw answers 500. Both roll back what the action wrote.
 - A worker-isolated extension has actions too
   (ADR 0056): the function runs in its process, and the engine decides
-  everything around it as for an inline one — the permission, the input, the
+  everything around it — the permission, the input, the
   declared collections, the caller, the request transaction its writes land in,
   the audit row. Each `host` member is a call the engine answers with the host
   it built for that run; an `ActionRefusal` answers its status and code.
@@ -374,7 +373,7 @@ export default defineExtension(['data:write', 'data:system'], {
   container; `runner_jobs_wait` is `null` when jobs run). Actions, routes and
   inline jobs are unaffected.
 - A job acts as the extension, beyond its caller: an extension with jobs lists
-  `data:system` in `permissions` (and in `defineExtension`), or `host.enqueue`
+  `data:system` in `permissions`, or `host.enqueue`
   refuses with 500.
 - A job may declare `"schedule": "*/5 * * * *"` (five cron fields, UTC; ADR
   0048 decision 1): at each occurrence the engine enqueues it once in every
@@ -385,9 +384,7 @@ export default defineExtension(['data:write', 'data:system'], {
 - An extension on the extension runner — signed by the registry as community
   (level 2) or with an operator key (level 3, ADR 0056 and its amendment
   2026-11-21) — is declared model only: collections, actions, jobs and declared
-  routes; its `register()` may use neither its app nor its `ctx` (no imperative
-  routes, no `ctx.db`, `ctx.services` or `ctx.events`), and raw SQL migrations
-  are refused ([signatures](signatures.md#your-own-extensions-level-3)).
+  routes, and raw SQL migrations are refused ([signatures](signatures.md#your-own-extensions-level-3)).
 - `host.actions.run(extension, action, input)` runs an action of an extension
   this one depends on (ADR 0014), so its invariant stays in the owner's code
   instead of a copy in another bundle. The calling action lists it in `calls`
@@ -402,14 +399,12 @@ export default defineExtension(['data:write', 'data:system'], {
   where one bad document must not hold back the others, and store what was wrong.
 - `host.timezone` is the tenant's IANA zone. Use `todayIn(host.timezone)` for
   "today", never `new Date().toISOString().slice(0, 10)`.
-- A route has `host.collections` too (ADR 0025): `ctx.host(c).collections`,
-  inline and worker-isolated, over the collections the manifest declares
+- A route has `host.collections` too (ADR 0025), over the collections the manifest declares
   (`collections`) and those its actions and jobs read or write — `"*"` excepted
   (ADR 0047): an action's wildcard does not widen a route. It acts as the
   caller — the signed-in user, or the `public` role on a public route, which
   reads only — and its writes need `data:write` and carry no action mark.
-  A route has no `ctx.internals` (every extension runs as a worker, ADR 0062),
-  so it acts as its caller, except through `host.own` on a declared `public`
+  It acts as its caller, except through `host.own` on a declared `public`
   route: there the collections the extension owns are read (never written) as
   the extension, an actor with no identity, each read audited
   (`extension.route.read`), and `host.enqueue` queues its jobs (ADR 0062,
@@ -419,7 +414,7 @@ export default defineExtension(['data:write', 'data:system'], {
   row, do it in that user's request (an action or a route) or in a job that
   user enqueued. Secrets of a collection the extension owns come back decrypted
   either way.
-- An inline route also has `ctx.host(c).files` (ADR 0034, `files` capability):
+- A route also has `host.files` (ADR 0034, `files` capability):
   `put(name, bytes, { folderId?, tenantId? })` stores a private file of the caller
   (`tenantId`: in that unit, as an action's `host.files.put` takes it, Engines
   from 3.0.0-beta.145) and
@@ -477,7 +472,7 @@ export const stripeWebhook: RouteHandler = async (request, { host }) => {
 ```
 
 - The route must be one the job names in `fromPublicRoutes`: each entry names
-  one declared public route (or a legacy `publicRoutes` entry), without `*`,
+  one declared public route, without `*`,
   so another public handler cannot queue the job. A `caller` route, a request
   kept from another call, or a call left running after the answer throws.
   [`billing`](https://github.com/zveltio-devs/zveltio-extensions/blob/master/billing/engine/routes.ts)
@@ -570,8 +565,7 @@ export const stripeWebhook: RouteHandler = async (request, { params, host }) => 
   exist, and an anonymous request to one answers 401 (ADR 0047).
 - The handler is exported in the extension's `routes` object under the name
   the manifest gives (`routes: { stripeWebhook }`); the two lists must match.
-- It works the same inline and worker-isolated. `publicRoutes` is still read
-  and deprecated. Engines from 3.0.0-beta.110.
+- `publicRoutes` is still read and deprecated. Engines from 3.0.0-beta.110.
 
 ## Pages: views
 
@@ -586,47 +580,22 @@ host and are not repeated.
 ## `engine/index.ts` — the entry point
 
 ```ts
-import { defineExtension } from '@zveltio/sdk/extension';
+import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import { actions, jobs } from './actions.js';
 import { stripeWebhook } from './routes.js';
 
-export default defineExtension(['data:write', 'data:system'], {
-  name: 'business/tasks',          // must match manifest.json
-  category: 'business',
-  actions,
-  jobs,
-  routes: { stripeWebhook },
-  async register() {},             // nothing to mount
-});
+const extension: ZveltioExtension = { actions, jobs, routes: { stripeWebhook } };
+export default extension;
 ```
 
-1. Import from `@zveltio/sdk/extension` only (types and `ActionRefusal`,
-   `todayIn`, `defineExtension`). Never import engine source or another
-   extension: run its action (`host.actions.run`) instead.
-2. `name` must equal `manifest.json` `name` exactly.
-3. The capability list must equal the manifest's `permissions`
-   (`extension validate` compares them).
-
-## Legacy surface (extension-api v1, until v2)
-
-v1 still carries the model this document replaced, so extensions built on it
-keep loading. Do not use it in a new extension or a new version: every
-first-party extension has been ported off it, and v2 removes it
-([v2-candidates.md](v2-candidates.md)).
-
-| Legacy | Use instead |
-|---|---|
-| `getMigrations()` and SQL with hand-written tenant RLS | declared collections (`schema/collections/`) |
-| `register(app, ctx)` mounting Hono routes; `publicRoutes`; `ctx.registerPublicRoute` | the data API, an action, or a declared route |
-| `ctx.db`, `ctx.reqDb(c)`, `ctx.DDLManager` | `host.collections` |
-| `ctx.checkPermission`, `requireAdmin` helpers, `resources`, invented verbs | the action's `permission`; the engine's grants and rules |
-| `ctx.events.on('record.*')` listeners | an action that enqueues a job |
-| `ctx.services` | `host.actions.run` with `calls` and a dependency |
-| `ctx.internals.*` (first-party only) | the members above; what remains is listed in the developer guide |
-| `studio/pages/+page.svelte`, `studio/src/contribute.ts` slot widgets, view/1 (`sduiSchema: 1`) | a `zveltio.view/2` view; code as a front-end package |
-
-The developer guide documents the legacy members for whoever maintains such
-an extension.
+1. Import from `@zveltio/sdk/extension` only (types, `ActionRefusal` and
+   `todayIn`). Never import engine source or another extension: run its action
+   (`host.actions.run`) instead.
+2. The name, the category and the capabilities are the manifest's; the module
+   does not repeat them.
+3. An engine up to 3.0.0-beta.154 refuses a module without `register`. If
+   `zveltioMinVersion` admits one, add `async register() {}` to the object; a
+   newer engine ignores what it does.
 
 ## How the engine resolves extensions at runtime
 

@@ -142,177 +142,11 @@ describe('validatePeerDependencies', () => {
 });
 
 describe('validateMigrations', () => {
-  it('passes a simple UP-only migration', () => {
-    expect(
-      validateMigrations({
-        files: [{ filename: '001.sql', sql: 'CREATE TABLE t (id UUID PRIMARY KEY);' }],
-      }),
-    ).toEqual([]);
-  });
-
-  it('flags empty file', () => {
-    const errors = validateMigrations({
-      files: [{ filename: '002_blank.sql', sql: '   \n' }],
-    });
-    expect(errors[0].code).toBe('MIGRATION_EMPTY');
-  });
-
-  it('flags missing UP section', () => {
-    const errors = validateMigrations({
-      files: [{ filename: '003.sql', sql: '-- DOWN\nDROP TABLE t;' }],
-    });
-    expect(errors[0].code).toBe('MIGRATION_NO_UP');
-  });
-
-  it('flags destructive DDL without DOWN section when requested', () => {
-    const errors = validateMigrations({
-      files: [{ filename: '004_drop.sql', sql: 'DROP TABLE old_data;' }],
-      requireDownForDestructive: true,
-    });
-    expect(errors[0].code).toBe('MIGRATION_DESTRUCTIVE_NO_DOWN');
-  });
-
-  it('accepts destructive DDL with a DOWN section', () => {
-    const errors = validateMigrations({
-      files: [
-        {
-          filename: '005_drop.sql',
-          sql: 'DROP TABLE old_data;\n-- DOWN\nCREATE TABLE old_data (id UUID PRIMARY KEY);',
-        },
-      ],
-      requireDownForDestructive: true,
-    });
-    expect(errors).toEqual([]);
-  });
-
-  it('flags a column-level UNIQUE that leaves out tenant_id', () => {
-    const errors = validateMigrations({
-      files: [
-        {
-          filename: '001.sql',
-          sql: 'CREATE TABLE zvd_products (id UUID, sku TEXT NOT NULL UNIQUE);',
-        },
-      ],
-    });
-    expect(errors.map((e) => e.code)).toEqual(['SCHEMA_UNIQUE_WITHOUT_TENANT']);
-  });
-
-  it('accepts a column-level UNIQUE a later migration widened with tenant_id', () => {
-    const errors = validateMigrations({
-      files: [
-        { filename: '001.sql', sql: 'CREATE TABLE zvd_products (sku TEXT NOT NULL UNIQUE);' },
-        {
-          filename: '006.sql',
-          sql: 'ALTER TABLE zvd_products DROP CONSTRAINT zvd_products_sku_key;\nALTER TABLE zvd_products ADD CONSTRAINT zvd_products_sku_key UNIQUE (tenant_id, sku);',
-        },
-      ],
-    });
-    expect(errors).toEqual([]);
-  });
-
-  it('accepts a key on a table a later migration took out of tenancy, and only then', () => {
-    const files = [
-      { filename: '001.sql', sql: 'CREATE TABLE g (collection TEXT, name TEXT);' },
-      { filename: '002.sql', sql: 'ALTER TABLE g ADD COLUMN IF NOT EXISTS tenant_id UUID;' },
-      {
-        filename: '004.sql',
-        sql: 'DO $$ BEGIN ALTER TABLE g DROP COLUMN tenant_id; END $$;\nCREATE UNIQUE INDEX IF NOT EXISTS g_cn ON g (collection, name);',
-      },
-    ];
-    expect(validateMigrations({ files })).toEqual([]);
-    // Back in tenancy, the same key is a tenant key again.
-    const readded = [
-      ...files,
-      { filename: '005.sql', sql: 'ALTER TABLE g ADD COLUMN tenant_id UUID;' },
-    ];
-    expect(validateMigrations({ files: readded }).map((e) => e.code)).toEqual([
-      'SCHEMA_UNIQUE_WITHOUT_TENANT',
+  it('refuses every SQL file: an extension declares its collections', () => {
+    expect(validateMigrations(['engine/migrations/001_init.sql'])).toMatchObject([
+      { code: 'SQL_MIGRATION', file: 'engine/migrations/001_init.sql' },
     ]);
-    // Another table's key is not excused by it.
-    const other = [...files, { filename: '006.sql', sql: 'CREATE UNIQUE INDEX h_n ON h (name);' }];
-    expect(validateMigrations({ files: other }).map((e) => e.code)).toEqual([
-      'SCHEMA_UNIQUE_WITHOUT_TENANT',
-    ]);
-  });
-
-  it('a drop inside a block comment or a string literal leaves the table tenanted', () => {
-    for (const drop of [
-      '/* ALTER TABLE g DROP COLUMN tenant_id; */',
-      "COMMENT ON TABLE g IS 'ALTER TABLE g DROP COLUMN tenant_id';",
-      "COMMENT ON TABLE g IS E'it\\'s ALTER TABLE g DROP COLUMN tenant_id';",
-      "SELECT '--'; /* nested /* */ ALTER TABLE g DROP COLUMN tenant_id; */",
-    ]) {
-      const files = [
-        { filename: '001.sql', sql: 'CREATE TABLE g (tenant_id UUID, name TEXT);' },
-        { filename: '002.sql', sql: `${drop}\nCREATE UNIQUE INDEX g_n ON g (name);` },
-      ];
-      expect(validateMigrations({ files }).map((e) => e.code)).toEqual([
-        'SCHEMA_UNIQUE_WITHOUT_TENANT',
-      ]);
-    }
-  });
-
-  it('a quote or -- inside a dollar-quoted body does not hide the SQL around it', () => {
-    for (const sql of [
-      'SELECT $$--$$; ALTER TABLE g DROP COLUMN tenant_id;',
-      "SELECT $$'$$; ALTER TABLE g DROP COLUMN tenant_id; SELECT $$'$$;",
-      "SELECT $tăg$'$tăg$; ALTER TABLE g DROP COLUMN tenant_id; SELECT $tăg$'$tăg$;",
-      "SELECT $🙂$'$🙂$; ALTER TABLE g DROP COLUMN tenant_id; SELECT $🙂$'$🙂$;",
-      "SELECT $á$'$á$; ALTER TABLE g DROP COLUMN tenant_id; SELECT $á$'$á$;",
-      "SELECT $tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt$'$tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt$; ALTER TABLE g DROP COLUMN tenant_id; SELECT $tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt$'$tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt$;",
-    ]) {
-      const files = [
-        { filename: '001.sql', sql: 'CREATE TABLE g (tenant_id UUID, name TEXT);' },
-        { filename: '002.sql', sql: `${sql}\nCREATE UNIQUE INDEX g_n ON g (name);` },
-      ];
-      expect(validateMigrations({ files })).toEqual([]);
-    }
-    // And the reverse: a stray quote in a body does not expose a quoted drop.
-    const quoted = [
-      { filename: '001.sql', sql: 'CREATE TABLE g (tenant_id UUID, name TEXT);' },
-      {
-        filename: '002.sql',
-        sql: "SELECT $$'$$; COMMENT ON TABLE g IS ' ALTER TABLE g DROP COLUMN tenant_id ';\nCREATE UNIQUE INDEX g_n ON g (name);",
-      },
-    ];
-    expect(validateMigrations({ files: quoted }).map((e) => e.code)).toEqual([
-      'SCHEMA_UNIQUE_WITHOUT_TENANT',
-    ]);
-  });
-
-  it('accepts a widened key whose columns are in a different order', () => {
-    const errors = validateMigrations({
-      files: [
-        { filename: '001.sql', sql: 'CREATE TABLE t (a TEXT, b TEXT, UNIQUE (a, b));' },
-        { filename: '002.sql', sql: 'CREATE UNIQUE INDEX ix ON t (tenant_id, b, a);' },
-      ],
-    });
-    expect(errors).toEqual([]);
-  });
-
-  it('does not read the word "unique" inside a CHECK literal as a constraint', () => {
-    const errors = validateMigrations({
-      files: [
-        {
-          filename: '001.sql',
-          sql: "CREATE TABLE t (rule_type TEXT NOT NULL CHECK (rule_type IN ('not_null','unique','range')));",
-        },
-      ],
-    });
-    expect(errors).toEqual([]);
-  });
-
-  it('does NOT flag non-destructive migrations', () => {
-    const errors = validateMigrations({
-      files: [
-        {
-          filename: '006_add.sql',
-          sql: 'ALTER TABLE t ADD COLUMN x TEXT;',
-        },
-      ],
-      requireDownForDestructive: true,
-    });
-    expect(errors).toEqual([]);
+    expect(validateMigrations([])).toEqual([]);
   });
 });
 
@@ -374,9 +208,9 @@ describe('validateExtension composite', () => {
         peerDependencies: { evil: '^1.0.0' },
         allowedPackages: ALLOWED,
       },
-      migrations: { files: [] },
+      migrations: [],
       filePresence: { paths: { 'manifest.json': false }, required: ['manifest.json'] },
-      stats: { tables: 0, migrations: 0 },
+      stats: { collections: 0 },
     });
     expect(result.ok).toBe(false);
     const codes = result.errors.map((e) => e.code);
@@ -402,16 +236,13 @@ describe('validateExtension composite', () => {
         peerDependencies: { imapflow: '^1.0.0' },
         allowedPackages: ALLOWED,
       },
-      migrations: {
-        files: [{ filename: '001.sql', sql: 'CREATE TABLE t (id UUID PRIMARY KEY);' }],
-        requireDownForDestructive: true,
-      },
+      migrations: [],
       filePresence: { paths: { 'manifest.json': true }, required: ['manifest.json'] },
       bundleSize: { bundleBytes: 5_000 },
-      stats: { tables: 1, migrations: 1 },
+      stats: { collections: 1 },
     });
     expect(result.ok).toBe(true);
     expect(result.errors).toEqual([]);
-    expect(result.stats).toEqual({ tables: 1, migrations: 1, peerDeps: 1 });
+    expect(result.stats).toEqual({ collections: 1, peerDeps: 1 });
   });
 });
