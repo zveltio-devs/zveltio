@@ -56,7 +56,7 @@ accurate counts.
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `crm` | CRM | 4.0.0 | preview | Deals through their stages on a board, the calls, meetings and tasks around them, and the contacts of the shared partners |
-| `masterdata` | Partners and products | 1.0.1 | preview | The one record of each customer and supplier, and of each product and service, that the other extensions point at |
+| `masterdata` | Partners and products | 1.1.0 | preview | The one record of each customer and supplier, and of each product and service, that the other extensions point at |
 
 ## communications
 
@@ -110,7 +110,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `ecommerce/store` | eCommerce | 4.3.0 | preview | Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions |
+| `ecommerce/store` | eCommerce | 5.0.0 | preview | Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions |
 
 ## finance
 
@@ -163,7 +163,7 @@ accurate counts.
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `operations/traceability` | Trasabilitate Alimentară | 4.0.1 | preview | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
-| `operations/inventory` | Inventory | 4.0.1 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
+| `operations/inventory` | Inventory | 5.0.0 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
 | `operations/pos` | Point of Sale | 4.0.2 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
 | `operations/assets` | Fixed Assets | 3.2.2 | preview | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 

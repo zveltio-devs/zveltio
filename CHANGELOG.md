@@ -8,6 +8,12 @@ All notable changes to Zveltio will be documented in this file.
 3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
 brought back. The reader and the writer are in the SDK, `@zveltio/sdk/xlsx`, for any extension (`docs/engine/sdk.md`).
 
+**The shop sells from the warehouse, and a variant is a product** (`masterdata` 1.1.0, `operations/inventory` 5.0.0, `ecommerce/store` 5.0.0).
+A size or a colour has its own code, barcode, price and stock everywhere a product is named; it was kept twice, once in Inventory, where it
+could not be stocked, and once in the shop. Tick **Supplies the shop** on a warehouse, and the shop offers what is there, less what is ordered:
+the goods leave the warehouse when the order is sent and return when it is cancelled or refunded as fit to sell. A shop with variants made
+before is removed with its data and installed again.
+
 ## [3.0.0-beta.155] - 2026-12-28
 
 ### Breaking
