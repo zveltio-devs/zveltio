@@ -71,7 +71,7 @@ Don't like Svelte? The engine exposes everything via REST + WebSocket — bring 
 
 ### 1. The backend of your app
 
-A site, a mobile app or a product for a trade: legal, property, clinics, farms, schools. Collections, accounts, row rules, files, realtime, functions and an admin panel are configuration; you write what is particular to you. Start with the [quick start](docs/platform/quick-start.md).
+A site, a mobile app or a product for a trade: legal, property, clinics, farms, schools. Collections, accounts, row rules, files, realtime, functions and an admin panel are configuration; you write what is particular to you. Start with the [quick start](docs/platform/quick-start.md). The people who will use it have [guides of their own](docs/guides/README.md).
 
 ### 2. Internal tools
 

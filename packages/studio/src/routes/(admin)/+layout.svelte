@@ -41,6 +41,7 @@ import {
   buildExtensionNavGroups,
   buildPaletteNavItems,
   type ExtensionNavGroupId,
+  instanceScreen,
 } from '#lib/nav-model.js';
 import { navLabel } from '#lib/nav-i18n.js';
 import { m, i18n } from '#lib/i18n.svelte.js';
@@ -48,6 +49,8 @@ import Sidebar from '#lib/components/layout/Sidebar.svelte';
 import MobileSidebar from '#lib/components/layout/MobileSidebar.svelte';
 import DemoBanner from '#lib/components/common/DemoBanner.svelte';
 import MaintenanceNotice from '#lib/components/common/MaintenanceNotice.svelte';
+import EmptyState from '#lib/components/common/EmptyState.svelte';
+import PageHeader from '#lib/components/common/PageHeader.svelte';
 import Slot from '#lib/components/common/Slot.svelte';
 import ToastContainer from '#lib/components/common/ToastContainer.svelte';
 import EnrollDialog from '#lib/components/common/EnrollDialog.svelte';
@@ -167,7 +170,7 @@ $effect(() => {
   return () => window.removeEventListener('keydown', onKeydown);
 });
 
-const nav = $derived(buildNavModel(extensions, data.administers));
+const nav = $derived(buildNavModel(extensions, data.administers, data.instance));
 const extNavGroups = $derived(buildExtensionNavGroups(extensions));
 
 const extGroupLabels: Record<ExtensionNavGroupId, () => string> = {
@@ -191,8 +194,12 @@ const paletteNavItems = $derived.by(() => {
     (id) => extGroupLabels[id](),
     m['palette.group.navigation'](),
     data.administers,
+    data.instance,
   );
 });
+
+/** The screen at this address, when the engine would refuse this person all of it. */
+const beyond = $derived(data.instance ? undefined : instanceScreen(page.url.pathname));
 
 // What the browser's tab, its history and a screen reader call the screen: the
 // thing open, if the address names one, then the navigation's own word for it.
@@ -320,7 +327,18 @@ async function signOut() {
            round. A card on a white page has to draw a border to be seen at all; a
            white card on a tinted ground is simply an object sitting on a surface. -->
       <main id="admin-main" class="relative flex-1 overflow-y-auto bg-base-200 p-4 lg:p-6" tabindex="-1">
-        {@render children()}
+        {#if beyond}
+          <PageHeader title={navLabel(beyond.labelKey)} />
+          <EmptyState
+            icon={beyond.icon}
+            title={m['shell.instanceOnly']()}
+            description={m['shell.instanceOnlyHint']()}
+            actionLabel={m['nav.dashboard']()}
+            actionHref={resolve(``)}
+          />
+        {:else}
+          {@render children()}
+        {/if}
 
         <!-- Floating-assist slot — extensions can inject a fixed-position
              CTA (e.g. AI "Ask anything" floating button) that lives over
@@ -337,5 +355,5 @@ async function signOut() {
 <EnrollDialog />
 <StepUpModal />
 <UpdateBanner />
-<CommandPalette open={cmdOpen} onclose={() => (cmdOpen = false)} navItems={paletteNavItems} />
+<CommandPalette open={cmdOpen} onclose={() => (cmdOpen = false)} navItems={paletteNavItems} instance={data.instance} />
 <KeyboardMap open={keysOpen} onclose={() => (keysOpen = false)} />

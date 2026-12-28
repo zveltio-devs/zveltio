@@ -24,17 +24,18 @@ export const prerender = false;
 export const load: LayoutLoad = async ({ url }) => {
   // Nothing to check while prerendering the shell at build time; auth state
   // lives in cookies/localStorage and exists only in a browser.
-  if (!browser) return { administers: true };
+  if (!browser) return { administers: true, instance: true };
 
   const { auth } = await import('#lib/auth.svelte.js');
   await auth.init();
   if (auth.isAuthenticated) {
     const { administers, elsewhere } = await import('#lib/audience.js');
-    if (await administers()) return { administers: true };
+    const may = await administers();
+    if (may.administers) return may;
     const slug = url.pathname.slice(resolve('').length).replace(/\/$/, '');
     const to = elsewhere(slug);
     if (to) redirect(302, to);
-    return { administers: false };
+    return may;
   }
 
   // Preserve the deep link so the user lands on the page they wanted
