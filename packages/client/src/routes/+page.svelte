@@ -41,7 +41,7 @@ const registrationEnabled = $derived(data?.registrationEnabled === true);
     {/if}
 
     <h1 class="text-4xl font-bold mb-3">{appName}</h1>
-    <p class="text-base opacity-60 mb-8">{m['home.welcome']()}</p>
+    <p class="text-base opacity-75 mb-8">{m['home.welcome']()}</p>
 
     <!-- Until the session is known, the way in: this is what the server draws, and
          what a reader without JavaScript is left with. -->
@@ -59,7 +59,7 @@ const registrationEnabled = $derived(data?.registrationEnabled === true);
     {/if}
 
     {#if nav.length > 0}
-      <nav class="mt-8 flex gap-3 justify-center flex-wrap text-sm opacity-60">
+      <nav class="mt-8 flex gap-3 justify-center flex-wrap text-sm opacity-75">
         {#each nav as item}
           <a href="/{item.slug === '/' ? '' : item.slug}"
             class="link link-primary hover:opacity-100 transition-opacity">

@@ -15,18 +15,18 @@ let { data } = $props();
 {#if data.status === 401}
   <div class="mx-auto max-w-lg px-6 py-20 text-center">
     <h1 class="text-2xl font-semibold mb-2">{m['portal.sign_in_title']()}</h1>
-    <p class="opacity-70 mb-6">{m['portal.sign_in_body']()}</p>
+    <p class="opacity-75 mb-6">{m['portal.sign_in_body']()}</p>
     <a href="/auth/login" class="btn btn-primary">{m['portal.sign_in_action']()}</a>
   </div>
 {:else if data.status === 403}
   <div class="mx-auto max-w-lg px-6 py-20 text-center">
     <h1 class="text-2xl font-semibold mb-2">{m['portal.forbidden_title']()}</h1>
-    <p class="opacity-70">{m['portal.forbidden_body']()}</p>
+    <p class="opacity-75">{m['portal.forbidden_body']()}</p>
   </div>
 {:else if !data.page}
   <div class="mx-auto max-w-lg px-6 py-20 text-center">
     <h1 class="text-2xl font-semibold mb-2">{m['portal.missing_title']()}</h1>
-    <p class="opacity-70">{m['portal.missing_body']()}</p>
+    <p class="opacity-75">{m['portal.missing_body']()}</p>
   </div>
 {:else}
   {#if data.site?.custom_css}

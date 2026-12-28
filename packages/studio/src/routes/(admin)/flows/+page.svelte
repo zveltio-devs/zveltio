@@ -220,7 +220,7 @@ function triggerLabel(flow: Flow): string {
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
  {#each flows as flow}
  {const TriggerIcon = $derived(triggerIcon(flow.trigger_type))}
- <div class="card bg-base-100 {!flow.is_active ? 'opacity-60' : ''}">
+ <div class="card {flow.is_active ? 'bg-base-100' : ''}">
  <div class="card-body p-4 space-y-3">
  <div class="flex items-start justify-between gap-2">
  <div class="flex items-center gap-2 flex-1 min-w-0">

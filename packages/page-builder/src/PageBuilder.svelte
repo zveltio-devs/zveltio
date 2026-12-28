@@ -574,9 +574,9 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
     <div class="min-w-0 flex-1">
       {#if meta}
         <div class="font-medium text-sm truncate">{meta.title}</div>
-        <div class="text-xs opacity-50 font-mono truncate">/{meta.slug}</div>
+        <div class="text-xs opacity-75 font-mono truncate">/{meta.slug}</div>
       {:else}
-        <div class="text-sm opacity-50">…</div>
+        <div class="text-sm opacity-75">…</div>
       {/if}
     </div>
 
@@ -622,7 +622,7 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
       <span class="loading loading-spinner loading-lg opacity-40"></span>
     </div>
   {:else if !meta}
-    <div class="flex-1 flex items-center justify-center text-sm opacity-60">{m['pageBuilder.pageNotFound']!()}</div>
+    <div class="flex-1 flex items-center justify-center text-sm opacity-75">{m['pageBuilder.pageNotFound']!()}</div>
   {:else}
     <div class="flex-1 flex min-h-0">
       <aside class="w-56 shrink-0 border-r border-base-300 overflow-y-auto bg-base-200/30">
@@ -702,10 +702,10 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
               />
             {/key}
           {:else}
-            <div class="p-4 text-sm opacity-50">{m['pageBuilder.frameHint']!()}</div>
+            <div class="p-4 text-sm opacity-75">{m['pageBuilder.frameHint']!()}</div>
           {/if}
         {:else}
-          <div class="p-4 text-sm opacity-50">{m['pageBuilder.selectBlock']!()}</div>
+          <div class="p-4 text-sm opacity-75">{m['pageBuilder.selectBlock']!()}</div>
         {/if}
       </aside>
     </div>

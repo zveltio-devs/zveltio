@@ -665,7 +665,7 @@ onMount(loadCatalog);
         {#if loading}
           <PageSpinner py={20} />
         {:else if filtered.length === 0}
-          <div class="text-center py-20 opacity-50">
+          <div class="text-center py-20 opacity-75">
             <Puzzle size={48} class="mx-auto mb-3" />
             <p>{m['mkt.noneFound']()}</p>
           </div>
@@ -696,7 +696,7 @@ onMount(loadCatalog);
                       <Icon size={22} class="shrink-0 {iconColor}" />
                       <div class="min-w-0">
                         <h3 class="text-base font-bold">{ext.displayName}</h3>
-                        <p class="text-xs opacity-40">v{ext.installed_version ?? ext.version} · {ext.author}</p>
+                        <p class="text-xs opacity-75">v{ext.installed_version ?? ext.version} · {ext.author}</p>
                       </div>
                     </div>
 
@@ -720,14 +720,14 @@ onMount(loadCatalog);
                     {:else if ext.is_installed}
                       <span class="badge badge-ghost badge-sm shrink-0">{m['mkt.installed']()}</span>
                     {:else}
-                      <span class="badge badge-ghost badge-sm shrink-0 opacity-50">
+                      <span class="badge badge-ghost badge-sm shrink-0">
                         <Circle size={10} /> {m['mkt.available']()}
                       </span>
                     {/if}
                   </div>
 
                   <!-- Description -->
-                  <p class="text-sm opacity-60 line-clamp-2 grow-0 mb-3">{ext.description}</p>
+                  <p class="text-sm opacity-75 line-clamp-2 grow-0 mb-3">{ext.description}</p>
 
                   <!--
                     The reason, in full and not truncated. It is the engine's own
@@ -775,7 +775,7 @@ onMount(loadCatalog);
                   <!-- Dependencies -->
                   {#if ext.dependencies && ext.dependencies.length > 0}
                     <div class="flex flex-wrap items-center gap-1 mb-4 text-xs">
-                      <span class="opacity-50">{m['mkt.dependsOn']()}</span>
+                      <span class="opacity-75">{m['mkt.dependsOn']()}</span>
                       {#each ext.dependencies as dep}
                         {const unmet = $derived(missingDeps.includes(dep))}
                         <span
@@ -847,7 +847,7 @@ onMount(loadCatalog);
                   {#if ext.is_installed && (ext.egress_slots ?? []).length > 0}
                     <div class="border border-base-300 rounded-box py-2 px-3 mb-3 text-xs">
                       <p class="font-semibold mb-1">{m['mkt.egressSlots']()}</p>
-                      <p class="opacity-70 mb-2">{m['mkt.egressSlotHint']()}</p>
+                      <p class="opacity-75 mb-2">{m['mkt.egressSlotHint']()}</p>
                       {#each ext.egress_slots ?? [] as s (s.slot)}
                         <form
                           class="flex flex-wrap items-center gap-2 mb-1"
@@ -954,7 +954,7 @@ onMount(loadCatalog);
   <div class="modal modal-open">
     <div class="modal-box max-w-lg">
       <h3 class="font-bold text-lg mb-1">{m['mkt.configureName']({ name: configuringExt.displayName })}</h3>
-      <p class="text-sm opacity-60 mb-3">
+      <p class="text-sm opacity-75 mb-3">
         {m['mkt.configDesc']()}
       </p>
 
@@ -971,7 +971,7 @@ onMount(loadCatalog);
       {#if configuringExt.worker_status}
         <div class="divider my-2"></div>
         <h4 class="font-semibold text-sm mb-1">{m['mkt.runtimeTitle']()}</h4>
-        <p class="text-xs opacity-60 mb-2">{m['mkt.runtimeDesc']()}</p>
+        <p class="text-xs opacity-75 mb-2">{m['mkt.runtimeDesc']()}</p>
         <label class="label cursor-pointer justify-start gap-3">
           <input type="checkbox" class="toggle toggle-sm" bind:checked={runtimeAlwaysOn} />
           <span class="label-text">{m['mkt.alwaysOn']()}</span>
@@ -1006,7 +1006,7 @@ onMount(loadCatalog);
       <h3 id="changelog-title" class="font-bold text-lg mb-1">
         {m['mkt.whatsNewTitle']({ name: changelogExt.displayName })}
       </h3>
-      <p class="text-sm opacity-60 mb-3">
+      <p class="text-sm opacity-75 mb-3">
         {changelogExt.installed_version ?? '—'} → {changelogExt.catalog_version ?? changelogExt.version}
       </p>
       {#if changelogError}
@@ -1021,7 +1021,7 @@ onMount(loadCatalog);
         <div class="max-h-96 overflow-y-auto space-y-4">
           {#each changelog.entries as entry (entry.version)}
             <section>
-              <h4 class="font-semibold text-sm">{entry.version} <span class="opacity-60 font-normal">{entry.title}</span></h4>
+              <h4 class="font-semibold text-sm">{entry.version} <span class="opacity-75 font-normal">{entry.title}</span></h4>
               <!-- Markdown shown as text: release notes need no renderer, and text cannot inject. -->
               <p class="text-sm whitespace-pre-wrap mt-1">{entry.body}</p>
             </section>

@@ -92,14 +92,15 @@ async function remove() {
   await send('DELETE', `${api}/${encodeURIComponent(data.record.id)}`);
   await goto(base);
 }
+const title = $derived(data.record ? recordLabel(data.record) : m['data.new']());
 </script>
 
+<svelte:head><title>{title} · {collection.display_name}</title></svelte:head>
+
 <div class="max-w-2xl space-y-4">
-  <div class="breadcrumbs text-sm">
-    <ul>
-      <li><a href={base}>{collection.display_name}</a></li>
-      <li>{data.record ? recordLabel(data.record) : m['data.new']()}</li>
-    </ul>
+  <div>
+    <a href={base} class="link link-hover text-sm">{collection.display_name}</a>
+    <h1 class="text-2xl font-bold wrap-anywhere">{title}</h1>
   </div>
 
   <CollectionForm

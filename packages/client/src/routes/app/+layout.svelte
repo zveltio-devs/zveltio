@@ -79,13 +79,18 @@ $effect(() => {
   <span class="badge badge-primary badge-sm {place}">{inbox.unread > 99 ? '99+' : inbox.unread}</span>
 {/snippet}
 
+<!-- Seen once it has the focus: past the navigation, for whoever comes by the keyboard. -->
+<a
+  href="#content"
+  class="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:btn focus:btn-primary"
+>{m['app.skip']()}</a>
 <div class="drawer lg:drawer-open">
-  <input id="sidebar" type="checkbox" class="drawer-toggle" bind:checked={drawerOpen} />
+  <input id="sidebar" type="checkbox" aria-label={m['app.menu']()} class="drawer-toggle" bind:checked={drawerOpen} />
 
   <div class="drawer-content">
     <!-- Navbar -->
     <div class="navbar bg-base-100 shadow-sm lg:hidden">
-      <label for="sidebar" class="btn btn-ghost btn-square">
+      <label for="sidebar" class="btn btn-ghost btn-square" title={m['app.menu']()}>
         <Menu size={20} />
       </label>
       <span class="flex-1 text-lg font-semibold px-2">
@@ -102,7 +107,7 @@ $effect(() => {
     </div>
 
     <!-- Page content -->
-    <main class="p-4 lg:p-8">
+    <main id="content" tabindex="-1" class="p-4 lg:p-8 outline-none">
       {@render children()}
       <Toaster dismissLabel={m['common.close']()} />
     </main>
