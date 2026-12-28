@@ -9906,6 +9906,7 @@ table zvd_posting_settings
   col checked_on                     date
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
+  col expenses                       boolean DEFAULT false
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col month_end                      date
   col post_from                      date
@@ -17658,6 +17659,7 @@ table zvv_posting_settings
   col checked_on                     date
   col created_at                     timestamp with time zone
   col created_by                     text
+  col expenses                       boolean
   col id                             uuid
   col month_end                      date
   col post_from                      date
