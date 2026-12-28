@@ -38,6 +38,9 @@ changed, code and collections, with the records kept. Until now an extension of 
 3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
 brought back. The reader and the writer are in the SDK, `@zveltio/sdk/xlsx`, for any extension (`docs/engine/sdk.md`).
 
+**`zveltio install` from a script:** `--totp` takes a code for each confirmation, `--totp 123456,654321`. It took one, and the enable that
+follows the install asked for the second at a terminal.
+
 **The shop sells from the warehouse, and a variant is a product** (`masterdata` 1.1.0, `operations/inventory` 5.0.0, `ecommerce/store` 5.0.0).
 A size or a colour has its own code, barcode, price and stock everywhere a product is named; it was kept twice, once in Inventory, where it
 could not be stocked, and once in the shop. Tick **Supplies the shop** on a warehouse, and the shop offers what is there, less what is ordered:

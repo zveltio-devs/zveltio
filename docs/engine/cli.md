@@ -522,7 +522,7 @@ zveltio logout --url https://console.example.com
 
 `login` asks for your email, password and, when the account has one, the code from your authenticator app. Without a terminal, pipe the answers one per line: email (unless `--email`), password, then the code. The CLI keeps the session the engine issues, never the password, in `$XDG_CONFIG_HOME/zveltio/credentials.json` (default `~/.config`, mode 0600), one per engine. The CLI sends a session over `http://` only to `localhost`; any other engine must be `https://`. Signing in again ends the previous session. `logout` ends the session on the engine and removes it from the file, and exits non-zero if the engine did not confirm.
 
-Every marketplace change (install, enable, disable, update) then asks for a fresh authenticator code, the same confirmation the Console asks for. One code confirms one change, so `install`, which installs and then enables, asks twice. Pass `--totp <code>` to give the first code on the command line. A terminal cannot use a passkey, so an account that confirms with a passkey only confirms each change in the browser instead: the CLI prints a short code and a link to the Console (`/admin/cli-sign-in`), opens it, and waits. Check that the code matches, then approve with your passkey or authenticator app. Each request expires after ten minutes and is used once.
+Every marketplace change (install, enable, disable, update) then asks for a fresh authenticator code, the same confirmation the Console asks for. One code confirms one change, so `install`, which installs and then enables, asks twice. Pass the codes on the command line with `--totp 123456,654321`: this half minute's and the next one's. A terminal cannot use a passkey, so an account that confirms with a passkey only confirms each change in the browser instead: the CLI prints a short code and a link to the Console (`/admin/cli-sign-in`), opens it, and waits. Check that the code matches, then approve with your passkey or authenticator app. Each request expires after ten minutes and is used once.
 
 `zveltio login --web` signs in the same way, through the Console, instead of asking for a password. When `ZVELTIO_CONSOLE_HOST` is set, give the console host as `--url`: the marketplace and the browser confirmation answer only there. Set `ZVELTIO_NO_BROWSER=1` to only print the link (on a server without a browser, open it on another machine).
 
@@ -594,7 +594,7 @@ list` shows it installed, not active).
 | `--path <path>` | — | Install a signed directory of your own (offline) |
 | `--url <url>` | env `ENGINE_URL`, else `ZVELTIO_URL`, else `http://localhost:3000` | Engine URL |
 | `--force` | — | Overwrite existing extension |
-| `--totp <code>` | — | Authenticator code for the first confirmation (asked for otherwise) |
+| `--totp <code>` | — | Authenticator codes, one for each confirmation, with commas between (asked for otherwise) |
 
 ---
 
