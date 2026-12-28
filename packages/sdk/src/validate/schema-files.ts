@@ -183,11 +183,16 @@ const fieldShape = z
     encrypted: z.boolean().default(false).optional(),
     writtenBy: z.literal('actions').optional(),
     ownsFile: z.literal(true).optional(),
+    opensFile: z.literal(true).optional(),
     translations: fieldTranslations.optional(),
   })
   .refine((f) => f.ownsFile === undefined || f.type === 'file', {
     message: 'ownsFile is a setting of a field of type "file"',
     path: ['ownsFile'],
+  })
+  .refine((f) => f.opensFile === undefined || f.ownsFile === true, {
+    message: 'opensFile is a setting of a field with ownsFile',
+    path: ['opensFile'],
   })
   .superRefine(refineChoiceLabels)
   .superRefine((f, ctx) => {

@@ -472,7 +472,7 @@ return { file: out.id };
 
 `await host.files.share(fileId)` lets everyone in the tenant read a handed file, for an action such as "Publish": only its
 uploader or a tenant administrator may, else 403 `file_refused`. A record that owns the file then opens it to whoever may read
-the record, a visitor included ([API](../engine/api-reference.md#get-apidatacollectionidfilesfield)). Engines after 3.0.0-beta.155.
+the record, a visitor included, where an administrator opened that field ([API](../engine/api-reference.md#get-apidatacollectionidfilesfield)). Engines after 3.0.0-beta.155.
 
 `read` takes only an id of `read` (any other throws 403 `file_not_granted`, even
 your caller's own file). The engine holds the bytes whole: one action reads at most

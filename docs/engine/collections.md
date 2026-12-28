@@ -269,6 +269,20 @@ Its value is a list of links, in order, written whole; `null` or `[]` empties it
 `PATCH /api/collections/:name/fields/:field` with `related_collections` changes what may be linked (`null`: any); the
 links already held stay. The field is not a relation: `POST /api/relations` makes `m2o`, `o2m` and `m2m` only.
 
+### Files a record opens
+
+A `file` field declared `"ownsFile": true` owns the files it holds. An administrator may also let its records open them, one
+field at a time: `GET /api/data/:collection/:id/files/:field` then answers with the file to whoever may read the record, a
+visitor too where the `public` role may read the collection ([API](api-reference.md#get-apidatacollectionidfilesfield)).
+
+- Off by default. In Studio it is a button beside the field, in the collection's Schema tab;
+  `PATCH /api/collections/:name/fields/:field` with `{"opens_file": true}` or `false` does the same, and is audited. A schema
+  file carries it as `"opensFile": true` on the field.
+- It is refused (422) on a field that does not own its files: anyone could name a stranger's file there.
+- On a collection an extension owns, the administrator turns it on too. The extension's files cannot carry it, and its
+  updates leave it as it was set.
+- A file kept private (`visibility: "personal"`) stays its uploader's, and an API key needs `$storage` `read`.
+
 ## API Endpoints
 
 Once a collection is created, all CRUD endpoints are available automatically:

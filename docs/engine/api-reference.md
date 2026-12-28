@@ -788,7 +788,8 @@ restricts which rows of the collection you can read.
 
 ### GET /api/data/:collection/:id/files/:field
 
-The file a record holds in `field`, for whoever may read the record: a 302 to a link that works for 15 minutes. Without a
+The file a record holds in `field`, for whoever may read the record, once an administrator has opened that field
+([how](collections.md#files-a-record-opens)): a 302 to a link that works for 15 minutes. Without a
 credential it asks the `public` role, as every read here does, so this is the address to put on a public page. It stays the same
 when the file is replaced, and answers 404 once a row rule no longer admits the record to its reader. A link already given works
 until its 15 minutes are over.
@@ -796,9 +797,12 @@ until its 15 minutes are over.
 `?file=<id>` names one of several files; without it, the first. 404 for:
 
 - a record or a field the caller may not read, or a file the record does not hold;
-- a field that is not declared `ownsFile` ([authoring](../extensions/authoring.md));
+- a field no administrator opened. It is off by default, whoever asks, and can be on only where the field is declared
+  `ownsFile` ([authoring](../extensions/authoring.md));
 - a private file (`visibility: "personal"`) of someone else. An upload starts private: share it with
   `PATCH /api/storage/:id`, or from an extension's action with `host.files.share(id)`.
+
+An API key also needs `read` on `$storage`, as on `/api/storage`: 403 without it.
 
 A file uploaded with `public=true` also has an address of its own, which keeps working while the file exists, whatever becomes
 of the record. Leave `public` out for a document that may be withdrawn.

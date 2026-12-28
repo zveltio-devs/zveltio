@@ -1,7 +1,8 @@
 /**
  * ADR 0106: `GET /api/data/:collection/:id/files/:field` opens the file a record
  * owns to whoever may read the record, a visitor included, at an address that
- * stays the same while the file behind it changes.
+ * stays the same while the file behind it changes. Only from a field an
+ * administrator opened, and to an API key only with `$storage` `read`.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { createZveltioClient } from '@zveltio/sdk';
@@ -9,6 +10,7 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
+import { applySchema, planExtensionSchema } from '../../lib/schema-artifact/apply.js';
 import { getStorage } from '../../lib/storage/index.js';
 import { storeFile } from '../../lib/stored-files.js';
 import {
@@ -20,6 +22,7 @@ import {
 import {
   asEveryTenant,
   asTenant,
+  createGodSession,
   createMemberSession,
   dropTestCollection,
   getTestApp,
@@ -34,7 +37,9 @@ d('the file of a record, for whoever reads the record (ADR 0106)', () => {
   let db: Database;
   let writer: { cookie: string; userId: string };
   let stranger: { cookie: string; userId: string };
+  let god = '';
   let ruleId = '';
+  const keys: string[] = [];
   const made: string[] = [];
 
   /** A file of `writer`, shared with the tenant unless `personal`. */
@@ -82,6 +87,15 @@ d('the file of a record, for whoever reads the record (ADR 0106)', () => {
     expect(file.status).toBe(200);
     return file.text();
   };
+  const asGod = (method: string, path: string, body: unknown) =>
+    app.request(path, {
+      method,
+      headers: { 'content-type': 'application/json', cookie: god },
+      body: JSON.stringify(body),
+    });
+  /** The administrator's switch on one field. */
+  const opens = (field: string, on: boolean, collection = C) =>
+    asGod('PATCH', `/api/collections/${collection}/fields/${field}`, { opens_file: on });
   const visitors = async (on: boolean) => {
     const e = await getEnforcer();
     if (on) await e.addPolicy('public', DEFAULT_TENANT_ID, C, 'read');
@@ -104,6 +118,11 @@ d('the file of a record, for whoever reads the record (ADR 0106)', () => {
       grants: [{ collection: C, actions: ['create', 'read', 'update', 'delete'] }],
     });
     stranger = await createMemberSession(app, db, { grants: [] });
+    god = await createGodSession(app, db);
+    for (const field of ['doc', 'annexes']) {
+      const res = await opens(field, true);
+      expect(res.status, await res.clone().text()).toBe(200);
+    }
     const rule = await sql<{ id: string }>`
       INSERT INTO zvd_rls_policies (collection, role, filter_field, filter_op, filter_value_source)
       VALUES (${C}, 'public', 'status', 'eq', 'static:published') RETURNING id`.execute(db);
@@ -119,6 +138,7 @@ d('the file of a record, for whoever reads the record (ADR 0106)', () => {
     await sql`DELETE FROM zvd_column_permissions WHERE collection_name = ${C}`.execute(db);
     await invalidateRlsCache(C);
     await dropTestCollection(db, C);
+    if (keys.length) await db.deleteFrom('zv_api_keys').where('id', 'in', keys).execute();
     if (made.length === 0) return;
     const left = await asEveryTenant(db, (trx) =>
       trx.deleteFrom('zv_media_files').where('id', 'in', made).returning('storage_path').execute(),
@@ -145,6 +165,86 @@ d('the file of a record, for whoever reads the record (ADR 0106)', () => {
     await send('PATCH', `/${id}`, { status: 'published' });
     expect(await follow(await open(id))).toBe('second');
   });
+
+  it('opens nothing until an administrator opens the field, and nothing once they close it', async () => {
+    const id = await send('POST', '', { status: 'published', doc: await make('closed') });
+    const catalog = async () => {
+      const res = await app.request('/api/data', { headers: { cookie: writer.cookie } });
+      const { collections } = (await res.json()) as {
+        collections: { name: string; fields: { name: string; opensFile?: true }[] }[];
+      };
+      const mine = collections.find((c) => c.name === C)!;
+      return mine.fields.filter((f) => f.opensFile).map((f) => f.name);
+    };
+    expect(await catalog()).toEqual(['doc', 'annexes']);
+    expect((await opens('doc', false)).status).toBe(200);
+    // For everyone: the field is closed, not the reader refused.
+    for (const cookie of ['', writer.cookie, god])
+      expect((await open(id, 'doc', cookie ? { cookie } : {})).status).toBe(404);
+    expect(await catalog()).toEqual(['annexes']);
+    expect((await opens('doc', true)).status).toBe(200);
+    expect(await follow(await open(id))).toBe('closed');
+
+    // Not by a member, and only on a field that owns its files.
+    const member = await app.request(`/api/collections/${C}/fields/annexes`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', cookie: writer.cookie },
+      body: JSON.stringify({ opens_file: false }),
+    });
+    expect(member.status).toBe(403);
+    expect((await opens('attachment', true)).status).toBe(422);
+    expect((await opens('nothing', true)).status).toBe(404);
+  });
+
+  it('asks an API key for the storage scope as well', async () => {
+    const id = await send('POST', '', { status: 'published', doc: await make('for a key') });
+    const makeKey = async (...more: { collection: string; actions: string[] }[]) => {
+      const res = await asGod('POST', '/api/api-keys', {
+        name: `record file ${more.length}`,
+        scopes: [{ collection: C, actions: ['read'] }, ...more],
+      });
+      expect(res.status, await res.clone().text()).toBe(200);
+      const made = (await res.json()) as { id: string; key: string };
+      keys.push(made.id);
+      return { 'x-api-key': made.key };
+    };
+    const reader = await makeKey();
+    expect((await app.request(`/api/data/${C}/${id}`, { headers: reader })).status).toBe(200);
+    expect((await open(id, 'doc', reader)).status).toBe(403);
+    const files = await makeKey({ collection: '$storage', actions: ['read'] });
+    expect(await follow(await open(id, 'doc', files))).toBe('for a key');
+  });
+
+  it('on an extension’s collection: the administrator’s alone, and kept by its updates', async () => {
+    const EXT = 'test/record-file';
+    const name = `${C}_ext`;
+    const files = (doc: Record<string, unknown> = {}, more: unknown[] = []) => ({
+      [`collections/${name}.json`]: JSON.stringify({
+        name,
+        fields: [{ name: 'doc', type: 'file', ownsFile: true, ...doc }, ...more],
+      }),
+    });
+    const load = (f: Record<string, string>) => applySchema(db, f, undefined, { owner: EXT });
+    const isOpen = async () =>
+      (
+        (await DDLManager.getCollection(db, name))!.fields as { name: string; opensFile?: true }[]
+      ).find((f) => f.name === 'doc')!.opensFile === true;
+    try {
+      await expect(load(files({ opensFile: true }))).rejects.toThrow('opensFile');
+      await load(files());
+      expect(await isOpen()).toBe(false);
+      const on = await opens('doc', true, name);
+      expect(on.status, await on.clone().text()).toBe(200);
+      expect(await isOpen()).toBe(true);
+
+      expect(await planExtensionSchema(db, EXT, files())).toEqual([]);
+      await load(files({ label: 'Document' }, [{ name: 'title', type: 'text' }]));
+      expect(await isOpen()).toBe(true);
+      await expect(load(files({ opensFile: true, label: 'Document' }))).rejects.toThrow();
+    } finally {
+      await dropTestCollection(db, name);
+    }
+  }, 60_000);
 
   it('opens nothing the record itself does not', async () => {
     const id = await send('POST', '', { status: 'published', doc: await make('x') });

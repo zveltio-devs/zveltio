@@ -11,6 +11,7 @@ import {
   FieldTranslationsSchema,
   refineChoiceLabels,
   hasWrittenBy,
+  ownedFileFields,
   ReachRefusal,
   ReachSchema,
   RESERVED_FIELD_NAMES,
@@ -713,6 +714,7 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
   //                          field-type-conversions.ts
   //   - expression: string → a computed field's new formula (ADR 0089)
   //   - related_collections: string[] | null → what an m2a field links to (ADR 0090)
+  //   - opens_file: boolean → whether readers of the record open its file (ADR 0106)
   //   - required: boolean → ALTER COLUMN SET/DROP NOT NULL
   //   - unique, indexed: boolean, default_value → key, indexes and DEFAULT,
   //                          built CONCURRENTLY after the rest (not relations)
@@ -762,6 +764,8 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
           related_collections: z.array(z.string().max(100)).nullable().optional(),
           // ADR 0073: replaces the field's whole map; `{}` removes every translation.
           translations: FieldTranslationsSchema.optional(),
+          // ADR 0106: whether the record opens the file it owns in this field.
+          opens_file: z.boolean().optional(),
         })
         .refine((d) => Object.values(d).some((v) => v !== undefined), {
           message: 'At least one change must be provided',
@@ -775,31 +779,16 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
       const field = c.req.param('field');
       // Metadata only, written first under the field's current name; a column
       // change in the same body then reads the stored fields as usual.
-      if (body.translations !== undefined) {
-        const owned = await ownedStructureRefusal(db, [collection]);
-        if (owned) return c.json({ error: owned.message }, owned.status);
-        const def = await DDLManager.getCollection(db, collection);
-        const fields = (def?.fields ?? []) as Array<Record<string, unknown>>;
-        const current = fields.find((f) => f.name === field);
-        if (!current)
-          return c.json({ error: `Field '${field}' not found in '${collection}'` }, 404);
-        const checked = z
-          .object({ options: z.unknown(), translations: FieldTranslationsSchema })
-          .superRefine(refineChoiceLabels)
-          .safeParse({ options: current.options, translations: body.translations });
-        if (!checked.success) {
-          return c.json({ error: 'Invalid translations', errors: checked.error.issues }, 400);
-        }
+      const saveSetting = async (key: string, value: unknown, audited: Record<string, unknown>) => {
+        const fields = ((await DDLManager.getCollection(db, collection))?.fields ?? []) as Array<
+          Record<string, unknown>
+        >;
         const next = fields.map((f) => {
-          if (f !== current) return f;
-          const { translations: _, ...rest } = f;
-          return Object.keys(body.translations ?? {}).length
-            ? { ...rest, translations: body.translations }
-            : rest;
+          if (f.name !== field) return f;
+          const { [key]: _, ...rest } = f;
+          return value === undefined ? rest : { ...rest, [key]: value };
         });
-        await DDLManager.updateCollectionMetadata(db, collection, {
-          fields: next as never,
-        });
+        await DDLManager.updateCollectionMetadata(db, collection, { fields: next as never });
         DDLManager.invalidateCache(collection);
         announceSchemaChange(collection, 'alter');
         await auditLog(db, {
@@ -807,9 +796,49 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
           userId: user?.id,
           resourceId: collection,
           resourceType: 'collection_field',
-          metadata: { action: 'translations', field },
+          metadata: { ...audited, field },
         });
-        const rest = { ...body, translations: undefined };
+      };
+      if (body.translations !== undefined || body.opens_file !== undefined) {
+        // Who opens a field's files is the administrator's on every collection
+        // (ADR 0106); the texts of an extension's field are the extension's.
+        if (body.translations !== undefined) {
+          const owned = await ownedStructureRefusal(db, [collection]);
+          if (owned) return c.json({ error: owned.message }, owned.status);
+        }
+        const def = await DDLManager.getCollection(db, collection);
+        const current = ((def?.fields ?? []) as Array<Record<string, unknown>>).find(
+          (f) => f.name === field,
+        );
+        if (!current)
+          return c.json({ error: `Field '${field}' not found in '${collection}'` }, 404);
+        if (body.opens_file && !ownedFileFields(def).includes(field)) {
+          return c.json(
+            { error: `Field '${field}' does not own its files (ownsFile), so it cannot open them` },
+            422,
+          );
+        }
+        if (body.translations !== undefined) {
+          const checked = z
+            .object({ options: z.unknown(), translations: FieldTranslationsSchema })
+            .superRefine(refineChoiceLabels)
+            .safeParse({ options: current.options, translations: body.translations });
+          if (!checked.success) {
+            return c.json({ error: 'Invalid translations', errors: checked.error.issues }, 400);
+          }
+          await saveSetting(
+            'translations',
+            Object.keys(body.translations).length ? body.translations : undefined,
+            { action: 'translations' },
+          );
+        }
+        if (body.opens_file !== undefined) {
+          await saveSetting('opensFile', body.opens_file || undefined, {
+            action: 'opens_file',
+            on: body.opens_file,
+          });
+        }
+        const rest = { ...body, translations: undefined, opens_file: undefined };
         if (Object.values(rest).every((v) => v === undefined)) return c.json({ success: true });
       }
       const change = {

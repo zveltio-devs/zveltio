@@ -274,6 +274,18 @@ const fresh: Record<string, [boolean, Edit]> = {
       tag.fields[0].ownsFile = true;
     },
   ],
+  'opensFile on a file the record does not own': [
+    true,
+    ({ tag }) => {
+      tag.fields.push({ name: 'doc', type: 'file', opensFile: true });
+    },
+  ],
+  'opensFile on a file the record owns': [
+    false,
+    ({ tag }) => {
+      tag.fields.push({ name: 'doc', type: 'file', ownsFile: true, opensFile: true });
+    },
+  ],
   'a vector of 768 dimensions': [
     false,
     ({ tag }) => {

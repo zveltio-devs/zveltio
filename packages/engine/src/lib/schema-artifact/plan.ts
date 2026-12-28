@@ -144,6 +144,8 @@ const ALTERABLE = new Set([
   'defaultValue',
   // Metadata the data API reads; set only by an extension's apply.
   'writtenBy',
+  // Whether the record opens the file it owns (ADR 0106); refused in an extension's files.
+  'opensFile',
   // Not `ownsFile` (ADR 0061): turned on over stored values, a row would own
   // files nobody checked were its writer's. It is set when a field is created.
 ]);
@@ -288,13 +290,16 @@ const LISTS: {
  * rules, column permissions and validation, only the entries `declared` (its
  * file as its last apply wrote it) holds, by natural key. The others are an
  * operator's, which a load neither changes nor removes; so are the fields
- * named with the operator prefix and their relations (amendment 2).
+ * named with the operator prefix and their relations (amendment 2), and whether
+ * a field opens its files (`opensFile`, ADR 0106).
  */
 export function declaredEntriesOnly(current: string, declared: unknown): string {
   const file = JSON.parse(current) as Obj;
   const had = (declared ?? {}) as Obj;
   const theirs = (name: unknown) => !isOperatorField(String(name));
-  file.fields = list(String(file.name), file.fields, 'fields').filter((f) => theirs(f.name));
+  file.fields = list(String(file.name), file.fields, 'fields')
+    .filter((f) => theirs(f.name))
+    .map(({ opensFile: _, ...f }) => f);
   file.relations = list(String(file.name), file.relations, 'relations').filter((r) =>
     theirs(r.field),
   );

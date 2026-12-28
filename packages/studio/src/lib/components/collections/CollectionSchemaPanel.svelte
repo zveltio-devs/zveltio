@@ -10,6 +10,8 @@ import {
   Languages,
   Calculator,
   Link2,
+  FileLock,
+  FileSymlink,
 } from '@lucide/svelte';
 import { api, collectionsApi } from '#lib/api.js';
 import { toast } from '#lib/stores/toast.svelte.js';
@@ -114,6 +116,33 @@ async function saveTargets(chosen: string[]) {
     related_collections: chosen.length > 0 ? chosen : null,
   });
   await onSchemaChanged();
+}
+
+// ADR 0106: whether a record opens the file it owns to whoever may read it. The
+// administrator's on every collection, an extension's included.
+async function setOpensFile(field: CollectionField, on: boolean) {
+  try {
+    await api.patch(`/api/collections/${collectionName}/fields/${field.name}`, { opens_file: on });
+    await onSchemaChanged();
+    toast.success(on ? m['fields.opensFile.on']() : m['fields.opensFile.off']());
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : m['fields.opensFile.failed']());
+  }
+}
+const opensFileLabel = (field: CollectionField) =>
+  field.opensFile ? m['fields.opensFile.close']() : m['fields.opensFile.open']();
+function toggleOpensFile(field: CollectionField) {
+  if (field.opensFile === true) return setOpensFile(field, false);
+  confirmState = {
+    open: true,
+    title: m['fields.opensFile.open'](),
+    message: m['fields.opensFile.warning']({ field: field.name }),
+    confirmLabel: m['fields.opensFile.open'](),
+    onconfirm: async () => {
+      confirmState.open = false;
+      await setOpensFile(field, true);
+    },
+  };
 }
 
 function deleteField(fieldName: string) {
@@ -534,7 +563,18 @@ let confirmState = $state<{
                 {#if field.required}<span class="badge badge-xs badge-warning">{m['common.required']()}</span>{/if}
                 {#if field.unique}<span class="badge badge-xs badge-info">{m['fields.unique']()}</span>{/if}
                 {#if field.indexed}<span class="badge badge-xs badge-ghost">{m['fields.indexed']()}</span>{/if}
+                {#if field.opensFile}<span class="badge badge-xs badge-warning">{m['fields.opensFile.badge']()}</span>{/if}
               </div>
+              {#if field.type === 'file' && field.ownsFile === true}
+                <button
+                  onclick={() => toggleOpensFile(field)}
+                  class="btn btn-ghost btn-xs opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0"
+                  title={opensFileLabel(field)}
+                  aria-label={opensFileLabel(field)}
+                >
+                  {#if field.opensFile}<FileLock size={13} />{:else}<FileSymlink size={13} />{/if}
+                </button>
+              {/if}
               {#if field.type === 'm2a' && !ownerExtension}
                 <button
                   onclick={() => {

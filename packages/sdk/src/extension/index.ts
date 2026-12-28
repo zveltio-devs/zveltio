@@ -406,8 +406,8 @@ export interface ActionHostFiles {
    * Let everyone in the tenant read a file of `ActionFiles.read`, as `PATCH
    * /api/storage/:id` with `visibility: "tenant"` does for the same caller: its
    * uploader or a tenant admin, else 403. A record that owns the file then opens
-   * it to whoever may read the record, a visitor included (`GET
-   * /api/data/:collection/:id/files/:field`). In the request transaction. Engines
+   * it to whoever may read the record, a visitor included, from a field an
+   * administrator opened (`GET /api/data/:collection/:id/files/:field`). In the request transaction. Engines
    * after 3.0.0-beta.155.
    */
   share(id: string): Promise<void>;

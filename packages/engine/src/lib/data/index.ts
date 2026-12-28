@@ -138,7 +138,7 @@ export { definitionRefusal } from './definition-check.js';
 export * from './field-changes.js';
 export * from './relations.js';
 export { linkTargets, missingTargetProblem, ownIds, withoutHeld } from './link-targets.js';
-export { releaseOwnedFiles, releaseRowFiles } from './owned-files.js';
+export { ownedFileFields, releaseOwnedFiles, releaseRowFiles } from './owned-files.js';
 export { DEFAULT_DIMENSIONS, vectorDimensions, vectorRefusal } from './vector-near.js';
 
 export { requireCollections } from './known-collections.js';

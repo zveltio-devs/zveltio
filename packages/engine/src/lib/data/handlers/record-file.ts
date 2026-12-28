@@ -6,7 +6,10 @@
  * answering when the record is no longer readable: a published document needs
  * no file with an address of its own that outlives it.
  *
- * Only a field declared `ownsFile` (ADR 0061): its writer had to be able to
+ * Only a field an administrator opened (`opensFile`), and for an API key only
+ * with `$storage` `read`, which every other way to a file's bytes asks of it.
+ *
+ * Such a field is declared `ownsFile` (ADR 0061): its writer had to be able to
  * delete the file, so naming a stranger's file id in a record opens nothing. And
  * only a file shared with the tenant, or the caller's own (`readableFile`): a
  * private file stays its uploader's, whatever record holds it.
@@ -18,8 +21,9 @@ import { getStorage } from '../../storage/index.js';
 import { fileActorOf, readableFile, servedAs } from '../../stored-files.js';
 import { DEFAULT_TENANT_ID } from '../../route-db.js';
 import { dataApiRead } from '../api-write.js';
+import { apiKeyHoldsScope, isApiKeyPrincipal, STORAGE_SCOPE } from '../auth.js';
 import { DDLManager } from '../ddl-manager.js';
-import { fileIdsOf, ownedFileFields } from '../owned-files.js';
+import { fileIdsOf, opensFile } from '../owned-files.js';
 import { getDb, getTenantId } from '../write-pipeline.js';
 
 /** Long enough for a slow download to start and a viewer to ask for its parts. */
@@ -33,6 +37,10 @@ export async function recordFile(c: Context, db: Database): Promise<Response> {
   const notFound = () => c.json({ error: 'File not found' }, 404);
   // Neither the answer nor its redirect may be kept: the next one may differ.
   c.header('Cache-Control', 'private, no-store');
+
+  if (isApiKeyPrincipal(user) && !apiKeyHoldsScope(user.scopes, STORAGE_SCOPE, 'read')) {
+    return c.json({ error: `API key lacks the ${STORAGE_SCOPE} scope for read` }, 403);
+  }
 
   // The record's own read, with every row, column and extension rule on it. From
   // the table: a cached copy could name the file the record held before.
@@ -49,9 +57,7 @@ export async function recordFile(c: Context, db: Database): Promise<Response> {
     c.req.param('id')!,
   );
   if (!read.ok) return read;
-  if (!ownedFileFields(await DDLManager.getCollection(db, collection)).includes(field)) {
-    return notFound();
-  }
+  if (!opensFile(await DDLManager.getCollection(db, collection), field)) return notFound();
   const held = fileIdsOf(((await read.json()) as Record<string, unknown>)[field]) ?? [];
   const wanted = c.req.query('file')?.toLowerCase();
   const id = wanted === undefined ? held[0] : held.find((h) => h === wanted);

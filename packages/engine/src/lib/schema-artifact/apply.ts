@@ -33,9 +33,9 @@ import {
   DDLManager,
   FieldSchema,
   fieldTypeRegistry,
-  hasWrittenBy,
   isOperatorField,
   OPERATOR_FIELD_PREFIX,
+  opensFileNotExtensions,
   reachNotExtensions,
   ReachRefusal,
   runAddField,
@@ -169,18 +169,21 @@ function parsed<T>(
   throw new SchemaFileError(`${target}: ${issue.path.join('.') || 'value'}: ${issue.message}`);
 }
 
-/** Does `op` add, change or remove a `writtenBy` flag? */
-function setsWrittenBy(op: ApplyOp): boolean {
-  const flagged = (f?: Record<string, unknown>) => f?.writtenBy !== undefined;
+/** Does `op` add, change or remove the setting `key` on a field, or on its collection? */
+function sets(op: ApplyOp, key: 'writtenBy' | 'opensFile'): boolean {
+  const flagged = (f?: Record<string, unknown>) => f?.[key] !== undefined;
   switch (op.kind) {
     case 'createCollection':
-      return hasWrittenBy(op.definition);
+      return (
+        flagged(op.definition) ||
+        ((op.definition.fields as Record<string, unknown>[] | undefined) ?? []).some(flagged)
+      );
     case 'addField':
       return flagged(op.field);
     case 'alterField':
-      return op.keys.includes('writtenBy');
+      return op.keys.includes(key);
     case 'setCollection':
-      return op.key === 'writtenBy';
+      return op.key === key;
     case 'putRelation':
       return flagged(op.fields.source) || flagged(op.fields.target);
     default:
@@ -204,9 +207,11 @@ async function prepare(
 ): Promise<Prepared> {
   const target = `${step.target} ${step.action}`;
   // An extension's setting, from its own collection files only.
-  if (!owner && setsWrittenBy(op)) throw new SchemaFileError(writtenByNeedsOwner(target));
+  if (!owner && sets(op, 'writtenBy')) throw new SchemaFileError(writtenByNeedsOwner(target));
   // ADR 0074 decision 2: the instance's setting, never an extension's files.
   if (owner && setsReach(op)) throw new SchemaFileError(reachNotExtensions(target));
+  // ADR 0106: an administrator opens a field's files, on an extension's collection too.
+  if (owner && sets(op, 'opensFile')) throw new SchemaFileError(opensFileNotExtensions(target));
   switch (op.kind) {
     case 'createCollection': {
       // A file whose every field is a relation's (an m2o closing a cycle,

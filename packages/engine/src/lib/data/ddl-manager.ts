@@ -488,12 +488,21 @@ export const FieldSchema = z
      * with the row or when the field no longer holds it (`data/owned-files.ts`).
      */
     ownsFile: z.literal(true).optional(),
+    /**
+     * Whoever may read the record opens the file it owns here, a visitor included
+     * (ADR 0106). An administrator's to turn on, never an extension's files.
+     */
+    opensFile: z.literal(true).optional(),
     /** ADR 0073: its label, description and choice labels per locale. */
     translations: FieldTranslationsSchema.optional(),
   })
   .refine((f) => f.ownsFile === undefined || f.type === 'file', {
     message: 'ownsFile is a setting of a field of type "file"',
     path: ['ownsFile'],
+  })
+  .refine((f) => f.opensFile === undefined || f.ownsFile === true, {
+    message: 'opensFile is a setting of a field with ownsFile',
+    path: ['opensFile'],
   })
   .superRefine(refineChoiceLabels)
   .superRefine((f, ctx) => {
@@ -504,6 +513,10 @@ export const FieldSchema = z
     const m2a = m2aShapeRefusal(f);
     if (m2a) ctx.addIssue({ code: 'custom', path: m2a[0], message: m2a[1] });
   });
+
+/** ADR 0106: why an extension's file that carries `opensFile` is refused. */
+export const opensFileNotExtensions = (name: string) =>
+  `${name}: opensFile is the administrator's setting (ADR 0106); an extension's collection cannot declare it`;
 
 /** ADR 0074: a collection's `readReach` / `writeReach`. */
 export const ReachSchema = z.enum(['member', 'tree']);

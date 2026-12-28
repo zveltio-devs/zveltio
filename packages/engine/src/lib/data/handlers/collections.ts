@@ -75,6 +75,8 @@ export async function listReadableCollections(c: Context, db: Database): Promise
         ...(mayWrite(f) ? {} : { readonly: true }),
         // The row will own the file (ADR 0061): a form offers no file used elsewhere.
         ...(f.ownsFile === true ? { ownsFile: true } : {}),
+        // `/:id/files/:field` answers for it (ADR 0106).
+        ...(f.opensFile === true ? { opensFile: true } : {}),
       }));
     out.push({
       name: def.name,

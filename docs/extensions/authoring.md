@@ -224,9 +224,12 @@ List them in `manifest.json` and ship one file per name, in the
   row's file, whoever uploaded it (owner, 2026-12-13). The flag is set
   when the field is created; a later version cannot turn it on for an existing
   field.
-  Whoever may read the row opens its file at `GET /api/data/:collection/:id/files/:field`
-  (ADR 0106), a visitor too when the `public` role may read the row: the address
-  stays the same when the file is replaced. An upload starts private and is not
+  An administrator may let whoever reads the row open its file at
+  `GET /api/data/:collection/:id/files/:field` (ADR 0106), a visitor too when the
+  `public` role may read the row: the address stays the same when the file is
+  replaced. It is off until they turn it on for that field, and a collection file
+  that carries `opensFile` is refused; say in your extension's guide which field to
+  open. `GET /api/data` marks an open field `opensFile`. An upload starts private and is not
   opened to others until it is shared (`host.files.share(id)` in an action).
   `GET /api/data` marks such a field `ownsFile`, and a form offers only to
   upload: any other `file` field also takes a file stored before.

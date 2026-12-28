@@ -383,10 +383,11 @@ class CollectionRef<T extends Record<string, any>> {
   }
 
   /**
-   * The address of the file the record owns in `field` (declared `ownsFile`), for a
-   * link or an `<img>`: it stays the same when the file is replaced, and answers
-   * whoever may read the record, a visitor too where `public` may. `fileId` names
-   * one of several; without it, the first.
+   * The address of the file the record owns in `field`, for a link or an `<img>`:
+   * it stays the same when the file is replaced, and answers whoever may read the
+   * record, a visitor too where `public` may. The field is one declared `ownsFile`
+   * that an administrator opened (`opensFile`). `fileId` names one of several;
+   * without it, the first.
    */
   fileUrl(id: string, field: string, fileId?: string): string {
     const one = fileId === undefined ? '' : `?file=${encodeURIComponent(fileId)}`;

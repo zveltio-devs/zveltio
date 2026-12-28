@@ -6,7 +6,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **A record opens the file it owns to whoever may read the record.** `GET /api/data/:collection/:id/files/:field` is an address that stays the same when the file is
 replaced, and stops answering when the record is withdrawn. It works for visitors too, where the `public` role may read the record, so a published document no longer needs a
-file with a permanent public address. In the SDK: `client.collection(name).fileUrl(id, field)`. An extension's action shares a file it was handed with `host.files.share(id)`.
+file with a permanent public address. It is off until an administrator turns it on for a field, in Studio (the collection's Schema tab) or with `opens_file`, so an upgrade
+opens nothing; an API key also needs `$storage` `read`. In the SDK: `client.collection(name).fileUrl(id, field)`. An extension's action shares a file it was handed with `host.files.share(id)`.
 
 **D406 for fixed assets and for stocks** (`compliance/ro/saft` 3.6.0, `operations/assets` 3.3.0): the yearly file of assets, and the file of stocks that ANAF asks for by
 letter, are made from the registers of Assets and Inventory. ANAF's own validator accepts both.
