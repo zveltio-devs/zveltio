@@ -18,7 +18,7 @@ POST /api/collections
     { "name": "title",       "type": "text",     "required": true },
     { "name": "price",       "type": "number",   "required": true },
     { "name": "description", "type": "richtext" },
-    { "name": "in_stock",    "type": "boolean",  "default": true }
+    { "name": "in_stock",    "type": "boolean",  "defaultValue": true }
   ]
 }
 ```
@@ -342,7 +342,7 @@ GET /api/data/products?sort=price&order=asc&limit=20&page=3
 
 ## Relationships
 
-Use `reference` or relation field types to link collections:
+A `m2o` field holds one record of another collection:
 
 ```json
 {
@@ -350,8 +350,8 @@ Use `reference` or relation field types to link collections:
   "fields": [
     {
       "name": "category_id",
-      "type": "reference",
-      "reference": "categories"
+      "type": "m2o",
+      "options": { "related_collection": "categories" }
     }
   ]
 }
@@ -360,7 +360,7 @@ Use `reference` or relation field types to link collections:
 For many-to-many, Zveltio creates a junction table automatically:
 
 ```json
-{ "name": "tags", "type": "m2m", "collection": "tags" }
+{ "name": "tags", "type": "m2m", "options": { "related_collection": "tags" } }
 ```
 
 The junction (`zvd_jnc_<source>_<target>`) holds one row per link: its key is

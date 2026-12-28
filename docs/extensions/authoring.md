@@ -250,8 +250,8 @@ List them in `manifest.json` and ship one file per name, in the
 
 Business logic belongs in **actions** (synchronous, inside the caller's request
 transaction) and **jobs** (asynchronous, run after that transaction commits).
-Declare both in `manifest.json` and export their implementations from the
-extension; the engine refuses an extension whose two lists differ.
+Declare both in `manifest.json`. The actions are exported from `engine/index.ts`,
+the jobs from `engine/jobs.ts`; the engine refuses an extension whose lists differ.
 
 ```json
 "actions": [{
@@ -266,6 +266,7 @@ extension; the engine refuses an extension whose two lists differ.
 ```
 
 ```ts
+// engine/index.ts
 import { ActionRefusal, todayIn, type ZveltioExtension } from '@zveltio/sdk/extension';
 
 const extension: ZveltioExtension = {
@@ -283,15 +284,21 @@ const extension: ZveltioExtension = {
       return { id };
     },
   },
-  jobs: {
-    async sendReceipt(input, host) {
-      // A job reaches only its own `reads`/`writes`, not the action's.
-      const tx = await host.collections.read('transactions', (input as { id: string }).id);
-      // network I/O is fine here
-    },
-  },
 };
 export default extension;
+```
+
+```ts
+// engine/jobs.ts
+import type { ExtensionJob } from '@zveltio/sdk/extension';
+
+const sendReceipt: ExtensionJob = async (input, host) => {
+  // A job reaches only its own `reads`/`writes`, not the action's.
+  const tx = await host.collections.read('transactions', (input as { id: string }).id);
+  // The network only as `host.fetch`, toward the hosts the job's `egress` lists.
+};
+
+export default { sendReceipt };
 ```
 
 - `POST /ext/<name>/actions/<action>` runs the action: the caller must hold
@@ -357,7 +364,8 @@ export default extension;
   `engine/jobs.ts`, which default-exports them by name
   (`export default { sendReceipt }`); `extension pack` bundles it to
   `engine/jobs.js` (no `Bun.*`, no `node:` built-ins) and records
-  `integrity.jobsSha256`. Jobs in the module's own `jobs` refuse the load. A job
+  `integrity.jobsSha256`. A manifest with jobs and no `engine/jobs.ts` is refused by
+  `extension pack` and `extension validate`. A job
   that declares egress runs there too, from the same file, whatever the
   extension's isolation. Each run is a fresh Bun process that the kernel lets
   open no socket, read no file and start no process (ADR 0062 d6): everything
@@ -523,7 +531,7 @@ unless the handler catches it.
 These exports of `@zveltio/sdk/extension` are `extension-api v1`, frozen on
 2026-10-19 (3.0.0-beta.84): `ActionHost`, `JobHost`, `HostCollections`,
 `UpdateExpect`, `DataApiReadQuery`, `ExtensionAction`, `ExtensionJob`,
-`ZveltioExtension.actions`/`jobs`, `ActionRefusal`, `ACTION_REFUSAL`,
+`ZveltioExtension.actions`, `ActionRefusal`, `ACTION_REFUSAL`,
 `RefusalStatus`, `todayIn`, and the manifest's `actions` and `jobs` blocks.
 
 v1 grows additively: a new optional member, a new host method, a wider union, a
@@ -563,6 +571,12 @@ export const stripeWebhook: RouteHandler = async (request, { params, host }) => 
   request as usual). The engine owns mounting, path parameters, body limit,
   rate limit and tenant resolution; a path that is not declared does not
   exist, and an anonymous request to one answers 401 (ADR 0047).
+- **An error's body is rewritten.** A response with status 400 or more leaves as
+  `application/problem+json`: the text of `error` becomes `detail`, and members
+  the engine does not know are dropped. When the caller reads the body (a payment
+  provider that expects `{ "status": "retry" }`), set the content type to
+  `application/problem+json` yourself and it leaves as you wrote it. A body under
+  400 is always yours.
 - The handler is exported in the extension's `routes` object under the name
   the manifest gives (`routes: { stripeWebhook }`); the two lists must match.
 - `publicRoutes` is still read and deprecated. Engines from 3.0.0-beta.110.
@@ -581,12 +595,14 @@ host and are not repeated.
 
 ```ts
 import type { ZveltioExtension } from '@zveltio/sdk/extension';
-import { actions, jobs } from './actions.js';
+import { actions } from './actions.js';
 import { stripeWebhook } from './routes.js';
 
-const extension: ZveltioExtension = { actions, jobs, routes: { stripeWebhook } };
+const extension: ZveltioExtension = { actions, routes: { stripeWebhook } };
 export default extension;
 ```
+
+Jobs are not here: `engine/jobs.ts` default-exports them.
 
 1. Import from `@zveltio/sdk/extension` only (types, `ActionRefusal` and
    `todayIn`) and, for a file, from
@@ -603,8 +619,8 @@ export default extension;
 
 Extensions are downloaded as ZIPs from `registry.zveltio.com` and extracted
 to `<EXTENSIONS_DIR>/<name>/`. `extension pack` bundles everything the engine
-code imports into `engine/index.js` (`engine.bundlePeers: true` is the only
-valid configuration), and the loader imports that artifact directly;
+code imports into `engine/index.js` (a package named in `peerDependencies` only
+with `engine.bundlePeers: true`), and the loader imports that artifact directly;
 `node_modules` is excluded from the published archive. Each load checks
 `integrity.engineSha256` and `integrity.schemaSha256` and refuses an
 extension whose files changed after pack.

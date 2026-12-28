@@ -12,6 +12,16 @@ tax code of their rate. Until now an advance went to 419 without VAT.
 owe and what the bank and cash hold in another currency, at the rate of the month's last day, as income or expense of that month. The
 difference used to appear only when the invoice was paid.
 
+**Breaking, for extension authors: an extension's jobs live in `engine/jobs.ts`, and nowhere else.** `jobs` is gone from the type
+`ZveltioExtension`, where the engine never read it, and `zveltio extension pack` and `validate` refuse a manifest that declares jobs beside no
+`engine/jobs.ts`; only the enable did. The cookbook has a job that calls an external service, from the manifest to the approval, and the
+pages that showed jobs in `engine/index.ts` are right.
+
+**Fixed: `zveltio extension dev` says it reloaded only when the engine did.** On an engine without the reload endpoint it read the app's page as
+a success; it now stops and says why, and a signed extension with jobs no longer reloads without end. The engine answers 404, not a page, to
+a `POST`, `PUT`, `PATCH` or `DELETE` on a path that does not exist. A job whose host waits for an administrator says so, with the capability to
+approve, and `host.collections.read` with an empty id finds nothing instead of failing.
+
 **Changed: creating, editing or deleting a record makes fewer trips to the database.** The history entry and the search for webhooks and flows
 go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
 another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.

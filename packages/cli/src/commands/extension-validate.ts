@@ -14,6 +14,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { isAbsolute, join, relative, resolve } from 'path';
 import { validateExtension, type ValidationError } from '@zveltio/sdk/validate';
 import { OPERATOR_FIELD_PREFIX } from '@zveltio/sdk/extension';
+import { jobsEntryMissing } from '../lib/bundle-sources.js';
 import { checkViews, hashEngineSources } from './extension-pack.js';
 
 // ANSI helpers
@@ -324,6 +325,12 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
     },
     stats: { collections: Array.isArray(declared) ? declared.length : 0 },
   });
+
+  const noJobs = jobsEntryMissing(dir, manifest);
+  if (noJobs) {
+    result.errors.push({ code: 'JOBS_ENTRY_MISSING', message: noJobs, file: 'engine/jobs.ts' });
+    result.ok = false;
+  }
 
   // ── Views ─────────────────────────────────────────────────────────────────
   // Every manifest page's view, against the specification and the names the
