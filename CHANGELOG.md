@@ -14,12 +14,6 @@ could not be stocked, and once in the shop. Tick **Supplies the shop** on a ware
 the goods leave the warehouse when the order is sent and return when it is cancelled or refunded as fit to sell. A shop with variants made
 before is removed with its data and installed again.
 
-**Removed: the old screen format of extensions** (`"sduiSchema": 1`). Every page of an extension is now a `zveltio.view/2` view, drawn by one
-renderer in Studio, in the App and in React (ADR 0042). A page in the old format is refused by `extension validate` and `extension pack`,
-and the engine does not serve it; its log says why. An extension of your own that still has one: `docs/extensions/ui-model.md`.
-`@zveltio/sdk/validate` no longer has `validateSduiSchema`, `extractEngineRoutes`, `SDUI_I18N_SLOTS` and `SDUI_SHARED_READ_ALLOWLIST`.
-After this upgrade, update the extensions too: `forms` 3 and `content/pages` 2.17 have no screens until they are updated.
-
 ## [3.0.0-beta.155] - 2026-12-28
 
 ### Breaking
