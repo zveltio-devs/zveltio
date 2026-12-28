@@ -4,6 +4,14 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Accounting revalues other currencies at each month end** (`finance/accounting` 4.2.0, `compliance/ro/saft` 3.0.2): what customers and suppliers
+owe and what the bank and cash hold in another currency, at the rate of the month's last day, as income or expense of that month. The
+difference used to appear only when the invoice was paid.
+
+**Changed: creating, editing or deleting a record makes fewer trips to the database.** The history entry and the search for webhooks and flows
+go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
+another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.
+
 **Excel files in and out.** Data Export 3.1.0 saves a collection as an `.xlsx` whose numbers add up and whose dates sort, and Data Import
 3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
 brought back. The reader and the writer are in the SDK, `@zveltio/sdk/xlsx`, for any extension (`docs/engine/sdk.md`).
@@ -18,10 +26,6 @@ before is removed with its data and installed again.
 left the stock at its average cost, less what customers returned. Tick it when you choose the day documents are posted from. Until now a
 sale showed its income and never its cost, so profit was overstated. In Inventory, goods a customer returned are a movement of their own, and
 an order in another currency asks for the day's exchange rate when it is received: its price entered the stock as if it were in lei.
-
-**Accounting revalues other currencies at each month end** (`finance/accounting` 4.2.0, `compliance/ro/saft` 3.0.2): what customers and suppliers
-owe and what the bank and cash hold in another currency, at the rate of the month's last day, as income or expense of that month. The
-difference used to appear only when the invoice was paid.
 
 ## [3.0.0-beta.155] - 2026-12-28
 
