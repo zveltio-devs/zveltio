@@ -24,6 +24,7 @@ import {
   createRelation,
   reservedRelationField,
   FieldChangeError,
+  queueRuleIndexes,
   RelationSchema,
   dropField,
   BareCollectionSchema,
@@ -548,6 +549,7 @@ async function putEntry(
         description,
       });
     }
+    await queueRuleIndexes(db, collection);
   } else if (list === 'columnPermissions') {
     await putColumnPermission(db, {
       collection_name: collection,

@@ -10,6 +10,11 @@ export { readSchemaDir, schemaDigest } from './declared-collections.js';
 export { ManifestSchema } from './manifest-schema.js';
 export { finalizeExtensionLoad } from './register.js';
 export { jobsWait } from './job-runner.js';
+export type {
+  ServiceRegistry,
+  ValidationRuleGroupWrite,
+  ValidationRuleWrite,
+} from './host-types.js';
 export * from './extension-context.js';
 export * from './extension-deps.js';
 export * from './extension-download.js';

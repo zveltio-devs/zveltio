@@ -1822,6 +1822,9 @@ async function bootstrap() {
     }
   })();
 
+  // The indexes row rules read by, for rules written before the engine made them.
+  void import('./lib/data/index.js').then(({ queueRuleIndexes }) => queueRuleIndexes(db));
+
   console.log(`\n✨ Zveltio running at http://${host}:${port}`);
   console.log(`   Admin:  http://localhost:${port}/admin`);
   console.log(`   API:    http://localhost:${port}/api`);

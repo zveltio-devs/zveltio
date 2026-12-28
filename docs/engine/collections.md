@@ -411,8 +411,7 @@ unit (a `writeReach: "tree"` sibling, a `write_scope: "subtree"` person) gets
 them written there. A field whose relation joins through a table the engine
 did not make is refused (422 `relation_not_served`), and an update's `expect`
 cannot name an m2m field (400 `expect_unsupported`). A delete's revision keeps
-the links the row held. `ctx.db` (extension-api v1) writes no links: a value
-it sends for an m2m field is left out, as before.
+the links the row held.
 
 Related records can be expanded in queries using the `expand` parameter:
 
@@ -482,7 +481,7 @@ previous == null ? value == 'draft'
 ```
 
 Create, `PATCH`, `PUT` and bulk `PATCH` judge it against the stored row, locked
-for the rest of the write. Sync and `ctx.db` updates read no stored row, so a
+for the rest of the write. Sync reads no stored row, so a
 write through them that sets the field is refused; write it through the data
 API. A transition rule on an `encrypted` field refuses every write to it: both
 values are ciphertext. A transition rule is never part of a rule group: each
