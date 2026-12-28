@@ -135,10 +135,10 @@ zveltio extension dev
 
 `zveltio extension dev` does two things:
 
-- **Engine watch**: per-file `fs.watch` over `engine/**/*.{ts,js,sql}`. On
+- **Engine watch**: per-file `fs.watch` over `engine/**/*.{ts,js}`. On
   change, debounces 250ms and POSTs `{ name }` to
   `http://localhost:3000/__zveltio_dev_reload`. The engine drops the
-  cached module + scoped state (services, queryAlter, entityAccess, cron)
+  cached module
   and re-imports with a cache-buster — your next request hits the new
   code without an engine restart. A directory with an operator
   `signature.json` is first packed and signed again with the key that signed
@@ -181,7 +181,7 @@ Limits (intentional):
 ├── schema/
 │   └── collections/       # one file per declared collection
 ├── engine/
-│   ├── index.ts           # default-exports ZveltioExtension (defineExtension)
+│   ├── index.ts           # default-exports a ZveltioExtension
 │   ├── actions.ts         # actions and jobs
 │   ├── routes.ts          # declared route handlers, if any
 │   └── lib/               # internal helpers
@@ -1122,7 +1122,7 @@ zveltio extension dev
 
 Two concurrent loops:
 
-1. **Engine watch** — per-file `fs.watch` over `engine/**/*.{ts,js,sql}`,
+1. **Engine watch** — per-file `fs.watch` over `engine/**/*.{ts,js}`,
    debounced 250ms. On change, POSTs `{ name }` to
    `<engine>/__zveltio_dev_reload`. The engine clears the cached module +
    scoped state (services, queryAlter, entityAccess, cron schedules) and
