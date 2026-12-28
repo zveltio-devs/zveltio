@@ -43,6 +43,12 @@ and the engine does not serve it; its log says why. An extension of your own tha
 - The menu of the App shows where the keyboard is, and has a link past it.
 - In the diagram of collections, a card opens and a field is renamed from the keyboard.
 
+**Studio shows whoever administers one organization only what they may use.** Their menu had fourteen screens the engine refuses them, some
+drawn as an empty list. Their first screen now has their organization's members, today's events and collections; a link to another
+screen says whose it is; and **Settings** opens on their time zone, colours and limits, which an error had hidden from them.
+
+**New: two user guides,** in `docs/guides/`: for a member, and for the administrator of an organization.
+
 **New: a person chooses the App's language** under Account. Until now it was the browser's. Seven of the nine are marked as not checked by a
 person yet, as in Studio; Romanian and English are.
 
