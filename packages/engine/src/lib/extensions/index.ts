@@ -20,7 +20,7 @@ export * from './extension-deps.js';
 export * from './extension-download.js';
 export * from './extension-errors.js';
 export * from './extension-loader.js';
-export { refreshForwardApproval } from './consent.js';
+export { consentByInstall, refreshForwardApproval } from './consent.js';
 export {
   actionHostCall,
   crossedRefusal,

@@ -28,6 +28,8 @@ const VALUES = {
   serial: '9007199254740993',
   place: { lat: 44.4268, lng: 26.1025 },
   embedding: [1, 2, 3],
+  // The driver reads midnight UTC.
+  day: '2026-12-28',
 };
 
 d('an event carries the values the API answers', () => {
@@ -64,6 +66,7 @@ d('an event carries the values the API answers', () => {
         field('serial', 'integer'),
         field('place', 'location'),
         field('embedding', 'vector', { dimensions: 3 }),
+        field('day', 'date'),
       ],
     } as never);
     globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {

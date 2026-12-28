@@ -44,6 +44,7 @@ import { initRls } from './lib/tenancy/index.js';
 import { createRequestScopedDb } from './lib/tenancy/index.js';
 import { fieldTypeRegistry } from './lib/data/index.js';
 import {
+  consentByInstall,
   extensionLoader,
   buildExtensionInternals,
   installExtensionsBase,
@@ -704,6 +705,7 @@ async function ensureDefaultExtensions(db: any): Promise<void> {
         installed_at: new Date(),
         enabled_at: new Date(),
         manifest: toJsonb(manifest),
+        granted_capabilities: toJsonb(consentByInstall(manifest)),
       })
       .execute()
       .catch((err: Error) => {
@@ -1241,6 +1243,11 @@ rm studio.tar.gz</pre>
 
   // ── Client SPA catch-all ──────────────────────────────────────────────────
   app.use('/*', async (c) => {
+    // A page is read. Any other method here is a call to a path that does not
+    // exist: the app's shell with a 200 would tell the caller that it worked.
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+      return c.json({ error: 'Not found' }, 404);
+    }
     const encodings = c.req.header('accept-encoding');
     // Security headers for the PUBLIC web host, mirroring the /admin studio
     // hardening. The 3.0.0 security review flagged that /admin carried a strict
@@ -1252,13 +1259,9 @@ rm studio.tar.gz</pre>
     crypto.getRandomValues(nonceBytes);
     const nonce = Buffer.from(nonceBytes).toString('base64');
     let res: Response | null = null;
-    // Only reads render; any other method keeps its previous answer. The workspace
-    // and the sign-in pages are drawn in the browser alone: they get the shell.
-    if (
-      clientSsrEnabled() &&
-      (c.req.method === 'GET' || c.req.method === 'HEAD') &&
-      !/^\/(app|auth)(\/|$)/.test(c.req.path)
-    ) {
+    // The workspace and the sign-in pages are drawn in the browser alone: they
+    // get the shell.
+    if (clientSsrEnabled() && !/^\/(app|auth)(\/|$)/.test(c.req.path)) {
       res = await serveStaticFile(CLIENT_DIST, c.req.path, nonce, false, encodings);
       if (!res) {
         const limited = await ssrRateLimit(c, async () => {});
@@ -1871,6 +1874,8 @@ async function shutdown() {
   // the next statement, so without the await the drain this comment promises
   // does not happen.
   await _server?.stop();
+  // What those requests wrote and the other instances have not been told yet.
+  await realtimeBus().flush?.();
   // Last, so the spans of those requests are sent too. A collector that does not
   // answer may hold the exit for three seconds, no longer.
   await Promise.race([stopTelemetry(), Bun.sleep(3_000)]).catch((err: Error) =>
