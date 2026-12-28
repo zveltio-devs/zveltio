@@ -8,10 +8,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Breaking
 
-- **Operators who have `forms` or `content/pages`:** update them right after the upgrade, from Studio or with `zveltio extensions update forms`
-  and `zveltio extensions update content/pages`. The versions you have now draw their screens in the old format, so they show none until then.
-- **`forms`:** the fields of the forms you have are not carried over to 4.0.0. Note them before you upgrade the engine, and add them again as lines under
-  the form.
+- **Operators who have `content/pages`:** update it right after the upgrade, from Studio or with `zveltio extensions update content/pages`. The
+  version you have now draws its screens in the old format, so it shows none until then.
+- **`forms`:** there is no upgrade from 3.x to 4.0.0, and 3.x shows no screens on this engine. Before you upgrade the engine, note the fields of
+  your forms and export the responses you want to keep. Then remove the extension with its data and install it again.
 - **`crm`:** there is no upgrade from 3.x to 4.0.0. Remove the extension with its data and install it again; export the contacts and
   `transactions` you want to keep first. `GET /api/briefing`, which only said where it had moved, is gone.
 - **Extension authors:** a page in the old screen format (`"sduiSchema": 1`) is no longer served. See "Removed" below.
@@ -96,8 +96,8 @@ screen says whose it is; and **Settings** opens on their time zone, colours and 
 **New: a person chooses the App's language** under Account. Until now it was the browser's. Seven of the nine are marked as not checked by a
 person yet, as in Studio; Romanian and English are.
 
-**`forms` 4.0.0: a form's fields are records**, added as lines under the form, and a response is answered on its own page. The fields of the
-forms you have are not carried over. **`content/pages` 2.18.0**: the lists of sites and pages are searched and paged, and a page is taken off
+**`forms` 4.0.0: a form's fields are records**, added as lines under the form, and a response is answered on its own page. There is no
+upgrade from 3.x: see Breaking. **`content/pages` 2.18.0**: the lists of sites and pages are searched and paged, and a page is taken off
 the site by an action, `unpublish`.
 
 **New: `compliance/ro/handover`, the month for an outside accountant**, as one ZIP: a workbook with the invoices issued and received, receipts,
