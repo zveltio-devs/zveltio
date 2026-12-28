@@ -131,7 +131,7 @@ function applyFilters() {
       bind:value={filterId}
       onkeydown={(e) => e.key === 'Enter' && applyFilters()}
     />
-    <select class="select select-bordered select-sm" bind:value={filterMethod} onchange={applyFilters}>
+    <select class="select select-bordered select-sm" aria-label={m['rlog.allMethods']()} bind:value={filterMethod} onchange={applyFilters}>
       <option value="">{m['rlog.allMethods']()}</option>
       <!-- `as method`, not `as m`: `m` is the message catalogue imported at the
            top of this file, and an each-block binding shadows it for the whole
@@ -141,7 +141,7 @@ function applyFilters() {
         <option value={method}>{method}</option>
       {/each}
     </select>
-    <select class="select select-bordered select-sm" bind:value={filterStatus} onchange={applyFilters}>
+    <select class="select select-bordered select-sm" aria-label={m['common.filter.allStatuses']()} bind:value={filterStatus} onchange={applyFilters}>
       <option value="">{m['common.filter.allStatuses']()}</option>
       {#each ['200', '201', '400', '401', '403', '404', '500'] as s}
         <option value={s}>{s}</option>

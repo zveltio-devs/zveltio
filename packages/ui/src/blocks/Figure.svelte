@@ -19,5 +19,5 @@ const w = $derived(/^\d{1,4}(\.\d{1,4})?(px|rem|em|%)$/.test(width ?? '') ? widt
   {:else}
     <img {src} {alt} class="rounded-box h-auto max-w-full" style:width={w} />
   {/if}
-  {#if caption}<figcaption class="mt-1 text-sm opacity-60">{caption}</figcaption>{/if}
+  {#if caption}<figcaption class="mt-1 text-sm opacity-75">{caption}</figcaption>{/if}
 </figure>

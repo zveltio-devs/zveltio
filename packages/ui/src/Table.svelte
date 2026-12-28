@@ -1,4 +1,5 @@
 <script lang="ts" module>
+import { scrollable } from './scrollable.js';
 export interface Column {
   key: string;
   label: string;
@@ -39,7 +40,7 @@ const ariaSort = (key: string) =>
   sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined;
 </script>
 
-<div class="overflow-x-auto bg-base-100 rounded-box shadow">
+<div class="overflow-x-auto bg-base-100 rounded-box shadow" {@attach scrollable}>
   <table class="table table-sm">
     <thead>
       <tr>

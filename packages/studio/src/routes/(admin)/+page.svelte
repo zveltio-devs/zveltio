@@ -1,4 +1,5 @@
 <script lang="ts">
+import { scrollable } from '@zveltio/ui/scrollable';
 /**
  * Dashboard — the admin's landing page.
  *
@@ -469,7 +470,7 @@ const greeting = $derived(firstName ? `${timeOfDayGreeting()}, ${firstName}` : t
             description={m['dashboard.noAuditDesc']()}
           />
         {:else}
-          <div class="overflow-x-auto">
+          <div class="overflow-x-auto" {@attach scrollable}>
             <table class="table table-xs w-full">
               <thead>
                 <tr>
@@ -523,7 +524,7 @@ const greeting = $derived(firstName ? `${timeOfDayGreeting()}, ${firstName}` : t
             actionHref={resolve(`collections`)}
           />
         {:else}
-          <div class="overflow-x-auto">
+          <div class="overflow-x-auto" {@attach scrollable}>
             <table class="table table-sm w-full">
               <thead>
                 <tr>

@@ -206,6 +206,7 @@ function confirmDelete(p: ColumnPermission) {
     <div class="flex flex-wrap items-center gap-3">
       <select
         bind:value={filterCollection}
+        aria-label={m['savedQueries.allCollections']()}
         class="select select-sm select-bordered"
       >
         <option value="">{m['savedQueries.allCollections']()}</option>

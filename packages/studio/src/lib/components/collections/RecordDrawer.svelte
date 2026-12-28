@@ -349,7 +349,7 @@ async function saveRecord() {
                 <label for="ins-{field.name}" class="text-sm font-semibold leading-none">
                   {fieldLabel(field, i18n.locale)}
                 </label>
-                <span class="badge badge-xs badge-outline font-mono opacity-60 {fieldBadgeColor(field.type)}">
+                <span class="badge badge-xs badge-outline font-mono {fieldBadgeColor(field.type)}">
                   {field.type}
                 </span>
                 {#if field.required}

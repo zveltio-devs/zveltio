@@ -194,6 +194,20 @@ const paletteNavItems = $derived.by(() => {
   );
 });
 
+// What the browser's tab, its history and a screen reader call the screen: the
+// thing open, if the address names one, then the navigation's own word for it.
+const screenTitle = $derived.by(() => {
+  const path = page.url.pathname.replace(/\/$/, '');
+  const at = (href: string) => href.replace(/\/$/, '');
+  const item = paletteNavItems
+    .filter((i) => path === at(i.href) || path.startsWith(`${at(i.href)}/`))
+    .toSorted((a, b) => b.href.length - a.href.length)[0];
+  const isHome = path === at(resolve(``));
+  if (!item || (at(item.href) === at(resolve(``)) && !isHome)) return 'Zveltio Studio';
+  const inside = page.params.name;
+  return [inside, item.label, 'Zveltio Studio'].filter(Boolean).join(' · ');
+});
+
 async function signOut() {
   // Close the realtime WS first so the next signed-in user gets a
   // fresh session instead of inheriting subscriptions from the
@@ -204,6 +218,8 @@ async function signOut() {
   goto(resolve(`login?reason=signed_out`));
 }
 </script>
+
+<svelte:head><title>{screenTitle}</title></svelte:head>
 
 {#if auth.loading}
   <div class="flex h-screen items-center justify-center bg-base-100">
@@ -261,7 +277,7 @@ async function signOut() {
           <button onclick={() => (cmdOpen = true)} aria-label={m['shell.search']()} class="btn btn-ghost btn-sm" title={m['shell.search']()}>
             <Search size={16} />
           </button>
-          <button onclick={() => (chrome.dark = !chrome.dark)} aria-label={chrome.dark ? 'Switch to light mode' : 'Switch to dark mode'} class="btn btn-ghost btn-sm">
+          <button onclick={() => (chrome.dark = !chrome.dark)} aria-label={chrome.dark ? m['shell.lightMode']() : m['shell.darkMode']()} class="btn btn-ghost btn-sm">
             {#if chrome.dark}<Sun size={16} />{:else}<Moon size={16} />{/if}
           </button>
         </div>

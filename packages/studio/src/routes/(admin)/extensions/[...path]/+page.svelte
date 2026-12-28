@@ -44,7 +44,7 @@ const isActive = $derived(extMeta ? extensions.isActive(extMeta.name) : false);
   </div>
 {:else}
   <div class="flex items-center justify-center h-64">
-    <div class="text-center opacity-50">
+    <div class="text-center opacity-75">
       <p class="text-lg font-semibold">{m['extPage.notFound']()}</p>
       <p class="text-sm mt-2">
         {m['extPage.notInstalled']({ name: paramPath })}

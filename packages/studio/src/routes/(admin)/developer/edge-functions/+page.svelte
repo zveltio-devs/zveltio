@@ -243,7 +243,6 @@ async function run(): Promise<void> {
 const shown = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 </script>
 
-<svelte:head><title>{m['edgeFn.title']()}</title></svelte:head>
 
 <PageHeader title={m['edgeFn.title']()} count={list.length || undefined}>
   <button type="button" class="btn btn-primary btn-sm gap-1" onclick={() => (creating = true)}>
