@@ -49,7 +49,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `billing` | Billing & Usage | 3.0.7 | preview | Usage metering and Stripe billing integration |
+| `billing` | Billing & Usage | 3.0.8 | preview | Usage metering and Stripe billing integration |
 
 ## business
 
