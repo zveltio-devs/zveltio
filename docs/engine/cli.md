@@ -35,7 +35,7 @@ mkdir shop && cd shop
 bunx @zveltio/cli local
 ```
 
-It starts Postgres, Valkey and the engine, makes an administrator, applies `./schema`, deploys `./functions` and adds the records of `./seed`, then
+It starts Postgres, Valkey and the engine, makes an administrator, applies `./schema`, runs the extensions of `./extensions`, deploys `./functions` and adds the records of `./seed`, then
 prints where Studio is and how to sign in. Run it again after a change to one of them: the schema and the functions are brought to what
 the files say, and a collection that already has records keeps them. With the images already on the machine the first start
 takes about ten seconds.
@@ -53,12 +53,19 @@ takes about ten seconds.
 | `--release <version>` | the CLI's own version | Zveltio release to run |
 | `--image <image>` | the release's | Another engine image, such as one you built |
 | `--schema <dir>` | `./schema` | Schema files to apply |
+| `--extensions <dir>` | `./extensions` | Your own extensions to run |
 | `--functions <dir>` | `./functions` | [Edge functions](#zveltio-functions) to deploy, with the values of `./functions/.env` |
 | `--seed <dir>` | `./seed` | Records to add |
 
 **The schema** is the one `zveltio schema pull` writes. Build collections in Studio, pull, commit the files, and a colleague
 who runs `zveltio local` has the same ones. A step that drops something is refused, as `schema apply` refuses it: run
 `zveltio schema apply --allow-destructive` with its migration, or `zveltio local reset`.
+
+**Your own extensions** are the directories of `./extensions` with a `manifest.json`, as `zveltio extension create` writes them. Each is
+packed, signed with a key made for this instance and trusted by it alone, copied in and enabled. Save a change and run `zveltio local` again:
+the engine restarts with it, and the records stay. A change it refuses, such as a field dropped from a collection that has it, is told as the
+engine tells it. An extension you depend on from the marketplace is installed first, with `zveltio install <name>`. Before a server runs yours, sign it
+with your own key: [`zveltio extension sign`](#zveltio-extension-sign).
 
 **The seed** is one file per collection, `customers.json`, or `10-customers.json` when the order matters. Each is a list of
 records, as the data API takes them. A record may have an `id` of your choosing; it is not stored, but a relation in the same
@@ -568,7 +575,8 @@ zveltio install acme/invoices --path ./acme-invoices
 zveltio install acme/invoices --path ./acme-invoices --force
 ```
 
-`--path` copies the directory to `<EXTENSIONS_DIR>/<name>` (`./extensions` when
+`--path` is for an engine that reads this machine's directory; for the one of `zveltio local`, keep the extension in `./extensions` and run
+`zveltio local`. It copies the directory to `<EXTENSIONS_DIR>/<name>` (`./extensions` when
 `EXTENSIONS_DIR` is unset), where `<name>` is the manifest's, `category/name` or
 a single segment, and must match the one given. The directory must be signed
 (`zveltio extension sign`); the signature is verified before the copy and again

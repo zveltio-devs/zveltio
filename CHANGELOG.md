@@ -31,6 +31,9 @@ in the new one. Constant defaults, now, today and random keys are carried; a Pos
 values; every other default and CHECK is in the report by name. A row's own `created_at` and `updated_at`, lost until now, are kept as
 `source_created_at` and `source_updated_at`.
 
+**`zveltio local` runs your own extensions.** It packs, signs, copies in and enables each directory of `./extensions`, and a second run brings what
+changed, code and collections, with the records kept. Until now an extension of your own had to be copied into the Docker volume by hand.
+
 **Excel files in and out.** Data Export 3.1.0 saves a collection as an `.xlsx` whose numbers add up and whose dates sort, and Data Import
 3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
 brought back. The reader and the writer are in the SDK, `@zveltio/sdk/xlsx`, for any extension (`docs/engine/sdk.md`).
