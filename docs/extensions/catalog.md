@@ -118,7 +118,7 @@ accurate counts.
 |---|---|---|---|---|
 | `finance/invoicing` | Invoicing | 4.1.0 | preview | Recurring invoices, payment tracking and overdue management |
 | `finance/purchases` | Supplier invoices | 1.0.4 | preview | Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid |
-| `finance/accounting` | Accounting | 4.9.1 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes |
+| `finance/accounting` | Accounting | 4.10.0 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes |
 | `finance/banking` | Banking Sync | 2.7.0 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 3.0.1 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 3.2.2 | preview | Employee expense reports with receipt management, categorization and approval flow |
