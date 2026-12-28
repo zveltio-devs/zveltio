@@ -50,7 +50,7 @@ export type ExtensionMeta = {
       path: string;
       label: string;
       icon?: string;
-      /** Declarative page: inlined SDUI schema object + render marker (set by
+      /** Declarative page: inlined view + render marker (set by
        * the engine at load from the manifest's schema file reference). */
       schema?: unknown;
       render?: 'schema';

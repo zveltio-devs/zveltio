@@ -13,6 +13,15 @@ delivered, and its cash-on-delivery order for paid. The order is now paid only o
 Cargus, or money in cash, a person presses **The money came**. After an AWB whose answer was lost, another courier is not asked for a
 second one, and Stripe is asked about its payments however many NETOPIA payments are open.
 
+**Removed: the old screen format of extensions** (`"sduiSchema": 1`). Every page of an extension is now a `zveltio.view/2` view, drawn by one
+renderer in Studio, in the App and in React (ADR 0042). A page in the old format is refused by `extension validate` and `extension pack`,
+and the engine does not serve it; its log says why. An extension of your own that still has one: `docs/extensions/ui-model.md`.
+`@zveltio/sdk/validate` no longer has `validateSduiSchema`, `extractEngineRoutes`, `SDUI_I18N_SLOTS` and `SDUI_SHARED_READ_ALLOWLIST`.
+
+**`forms` 4.0.0: a form's fields are records**, added as lines under the form, and a response is answered on its own page. The fields of the
+forms you have are not carried over. **`content/pages` 2.18.0**: the lists of sites and pages are searched and paged, and a page is taken off
+the site by an action, `unpublish`.
+
 ## [3.0.0-beta.154] - 2026-12-27
 
 **Fixed: what the App keeps in the browser belongs to one person.** The records it keeps for when there is no connection, and the

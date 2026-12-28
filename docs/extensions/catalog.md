@@ -75,7 +75,7 @@ accurate counts.
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `compliance/ro/documents` | RO Documents | 3.1.1 | preview | Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata |
-| `compliance/ro/efactura` | e-Factura RO | 5.5.1 | preview | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
+| `compliance/ro/efactura` | e-Factura RO | 5.5.2 | preview | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
 | `compliance/ro/etransport` | e-Transport RO | 2.1.3 | preview | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
 | `compliance/ro/procurement` | Achiziții publice RO | 5.0.1 | preview | Romanian public procurement management — purchase orders, supplier evaluations, budget tracking |
 | `compliance/ro/saft` | SAF-T RO | 3.0.1 | preview | Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed |
@@ -84,7 +84,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `content/pages` | Pages | 2.17.0 | preview | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
+| `content/pages` | Pages | 2.18.0 | preview | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
 | `content/media` | Media Library | 3.0.1 | preview | Tags, favorites, curated collections and AI metadata for the engine’s media files |
 | `content/documents` | Document Generator | 3.0.5 | preview | Numbered documents generated from templates as the caller, with signatures by logged-in users |
 | `content/document-templates` | Document Templates | 3.0.4 | preview | HTML templates with {{variable}} interpolation, rendered to PDF as the caller |
@@ -116,7 +116,7 @@ accurate counts.
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `finance/invoicing` | Invoicing | 4.0.1 | preview | Recurring invoices, payment tracking and overdue management |
-| `finance/purchases` | Supplier invoices | 1.0.3 | preview | Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid |
+| `finance/purchases` | Supplier invoices | 1.0.4 | preview | Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid |
 | `finance/accounting` | Accounting | 4.0.2 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes |
 | `finance/banking` | Banking Sync | 2.7.0 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 3.0.1 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |
@@ -127,7 +127,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `forms` | Form Builder | 3.1.1 | preview | Forms, checklists and inspections: public one-shot forms and responses attached to records, filled field by field, with completion, scoring and recurrence |
+| `forms` | Form Builder | 4.0.0 | preview | Forms, checklists and inspections: public one-shot forms and responses attached to records, filled field by field, with completion, scoring and recurrence |
 
 ## geospatial
 

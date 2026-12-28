@@ -710,13 +710,10 @@ const SECTIONS: Section[] = [
   {
     id: 'C02',
     track: 'C — Studio & client',
-    title: 'SDUI renderer — SchemaPage and the view/2 renderer',
+    title: 'The renderer of extension views',
     focus:
-      'The files that render every extension page (view/1 SchemaPage, view/2 packages/ui/src/view). A defect here is 55 extensions wide.',
+      'The files that render every extension page (packages/ui/src/view). A defect here is 55 extensions wide.',
     match: [
-      `${S}lib/sdui/SchemaPage.svelte`,
-      `${S}lib/sdui/types.ts`,
-      `${S}lib/sdui/validate.ts`,
       `${S}lib/view/`,
       'packages/ui/src/view/',
       `${S}lib/code-screens.ts`,
@@ -725,13 +722,6 @@ const SECTIONS: Section[] = [
       `${S}lib/traceability-scanner-view.ts`,
       'packages/page-builder/',
     ],
-  },
-  {
-    id: 'C03',
-    track: 'C — Studio & client',
-    title: 'SDUI renderer — layouts',
-    focus: 'Builder, detail and settings layouts; schema fields that silently do nothing.',
-    match: [`${S}lib/sdui/`],
   },
   {
     id: 'C04',
@@ -1008,8 +998,7 @@ const SECTIONS: Section[] = [
       'scripts/check-i18n-core.ts',
       'scripts/check-extension-i18n-ownership.ts',
       'scripts/check-extension-page-ownership.ts',
-      'scripts/check-extension-sdui-schemas.ts',
-      'scripts/check-sdui-contract.ts',
+      'scripts/check-extension-views.ts',
       'scripts/sync-shared-message-keys.ts',
       'scripts/schema-codegen.ts',
       'scripts/schema-drift-check.ts',
@@ -1066,7 +1055,7 @@ const SECTIONS: Section[] = [
       'scripts/generate-versions-json.sh',
       'scripts/install.sh',
       'scripts/probe-ext-auth.ts',
-      'scripts/probe-sdui-endpoints.ts',
+      'scripts/probe-extension-views.ts',
       'scripts/report-slow-in-transaction.ts',
       'scripts/setup-test-db.sh',
       'scripts/sql/',
@@ -1190,7 +1179,6 @@ const ORDER: string[] = [
   // Phase 5 — surfaces.
   'C01',
   'C02',
-  'C03',
   'C04',
   'C05',
   'C06',

@@ -12,17 +12,10 @@
 import { createHash } from 'crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { isAbsolute, join, relative, resolve } from 'path';
-import {
-  validateExtension,
-  validateSduiSchema,
-  extractEngineRoutes,
-  SHARED_MESSAGE_KEYS,
-  type ValidationError,
-} from '@zveltio/sdk/validate';
+import { validateExtension, type ValidationError } from '@zveltio/sdk/validate';
 import { parseSchema } from '@zveltio/sdk/codegen';
 import { OPERATOR_FIELD_PREFIX } from '@zveltio/sdk/extension';
-import { isViewDocument } from '@zveltio/sdk/view';
-import { checkViews, hashEngineSources, readDependencyFiles } from './extension-pack.js';
+import { checkViews, hashEngineSources } from './extension-pack.js';
 
 // ANSI helpers
 const c = {
@@ -116,34 +109,6 @@ function readEngineSources(dir: string): string[] {
   walk(join(dir, 'engine'));
   return out;
 }
-
-/**
- * Infer the folder-path slug from the directory. For
- *   `.../zveltio-extensions/finance/invoicing` → `finance/invoicing`.
- * If the extension is somewhere else, fall back to the basename.
- */
-/**
- * Message keys an SDUI schema in this extension may resolve against: the keys
- * it ships itself, plus the host's shared vocabulary.
- *
- * `en` is the right source — the merge step fills missing locales from it, and
- * per-locale parity is a separate concern from "does this key exist at all".
- * Returns undefined when the extension ships no catalogue, which switches the
- * i18n checks off rather than reporting every string as missing.
- */
-function readOwnMessageKeys(dir: string): Set<string> | undefined {
-  const path = join(dir, 'studio', 'messages', 'en.json');
-  if (!existsSync(path)) return undefined;
-  try {
-    const parsed = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
-    return new Set(Object.keys(parsed));
-  } catch {
-    return undefined;
-  }
-}
-
-const stringsOf = (v: unknown): string[] =>
-  Array.isArray(v) ? v.filter((c): c is string => typeof c === 'string') : [];
 
 /**
  * The name the folder path gives, read the way the manifest name is written:
@@ -447,136 +412,32 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
     stats: { tables: parsedTableCount, migrations: sqlFiles.length },
   });
 
-  // ── SDUI declarative-page contract ────────────────────────────────────────
-  // For every manifest page that ships a `schema`, check its endpoints resolve
-  // to routes this extension actually serves (catches the beta.11 class where a
-  // wrong dataSource/endpoint rendered an empty table) and stay inside the
-  // extension's own /ext/<name>/ namespace.
-  const sduiErrors: ValidationError[] = [];
+  // ── Views ─────────────────────────────────────────────────────────────────
+  // Every manifest page's view, against the specification and the names the
+  // extension declares (ADR 0042): the check `pack` and the engine's gate run.
   {
-    const pages =
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      manifest && typeof manifest === 'object' ? ((manifest as any)?.studio?.pages ?? []) : [];
+    const pages = (manifest as { studio?: { pages?: unknown } } | null)?.studio?.pages;
     const schemaPages = (Array.isArray(pages) ? pages : []).filter(
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      (p: any) => typeof p?.schema === 'string',
-    );
+      (p: { schema?: unknown } | null) => typeof p?.schema === 'string',
+    ) as { schema: string }[];
     if (schemaPages.length > 0) {
-      // The manifest's own `name` is authoritative (handles nested names like
-      // `hr/payroll` regardless of how `--dir` was passed); fall back to the
-      // path only if absent.
-      const manifestRecord =
-        manifest && typeof manifest === 'object'
-          ? (manifest as Record<string, unknown>)
-          : undefined;
-      const extName =
-        typeof manifestRecord?.name === 'string' ? manifestRecord.name : inferExpectedName(dir);
-      // The engine serves each manifest action at `/actions/<name>`, outside the module's own routes.
-      const actionRoutes = Array.isArray(manifestRecord?.actions)
-        ? (manifestRecord.actions as { name?: unknown }[])
-            // The engine's own rule for an action name (manifest-schema.ts).
-            .filter((a) => typeof a?.name === 'string' && /^[a-z][a-zA-Z0-9]*$/.test(a.name))
-            .map((a) => `/actions/${a.name}`)
-        : [];
-      // And each route the manifest declares (ADR 0039), which the engine mounts itself.
-      const declaredRoutes = Array.isArray(manifestRecord?.routes)
-        ? (manifestRecord.routes as { path?: unknown }[])
-            .map((r) => r?.path)
-            .filter((p): p is string => typeof p === 'string' && p.startsWith('/'))
-        : [];
-      const provided = [
-        ...extractEngineRoutes(readEngineSources(dir)),
-        ...actionRoutes,
-        ...declaredRoutes,
-      ];
-      const ownMessageKeys = readOwnMessageKeys(dir);
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      const dependencies: string[] = Array.isArray((manifest as any)?.dependencies)
-        ? // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-          (manifest as any).dependencies
-            // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-            .map((d: any) => (typeof d === 'string' ? d : d?.name))
-            // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-            .filter((x: any): x is string => typeof x === 'string')
-        : [];
-      for (const p of schemaPages) {
-        if (outsideExtDir(p.schema)) {
-          sduiErrors.push({
-            code: 'SDUI_SCHEMA_OUTSIDE',
-            message:
-              'schema path is absolute or has a ".." segment; the engine refuses a file outside the extension\'s directory',
-            file: String(p.schema),
-          });
-          continue;
-        }
-        // manifest `schema` is relative to the extension's `studio/` dir, the
-        // same base the engine uses (embedPageSchemas: join(extDir,'studio',schema)).
-        const rel = join('studio', p.schema as string).replace(/\\/g, '/');
-        const abs = join(dir, 'studio', p.schema as string);
-        let parsed: unknown = null;
-        if (!existsSync(abs)) {
-          sduiErrors.push({
-            code: 'SDUI_SCHEMA_MISSING',
-            message: 'schema file not found',
-            file: rel,
-          });
-          continue;
-        }
-        try {
-          parsed = JSON.parse(readFileSync(abs, 'utf8'));
-        } catch (e) {
-          sduiErrors.push({
-            code: 'SDUI_SCHEMA_BAD_JSON',
-            message: `not valid JSON: ${(e as Error).message}`,
-            file: rel,
-          });
-          continue;
-        }
-        if (isViewDocument(parsed)) continue; // checkViews, below
-        sduiErrors.push(
-          ...validateSduiSchema({
-            schema: parsed,
-            extName,
-            providedRoutes: provided,
-            dependencies,
-            collections: [
-              ...stringsOf(manifestRecord?.collections),
-              ...readDependencyFiles(dir, extName, dependencies, 'manifest.json').flatMap((m) =>
-                stringsOf(m.collections),
-              ),
-            ],
-            messageKeys:
-              ownMessageKeys &&
-              new Set([
-                ...ownMessageKeys,
-                ...SHARED_MESSAGE_KEYS,
-                ...readDependencyFiles(
-                  dir,
-                  extName,
-                  dependencies,
-                  'studio/messages/en.json',
-                ).flatMap(Object.keys),
-              ]),
-            file: rel,
-          }),
-        );
-      }
-      // Missing and unparsable files are reported above, for every page.
-      sduiErrors.push(...checkViews(dir, manifest).filter((e) => e.code.startsWith('VIEW_')));
-      result.errors.push(...sduiErrors);
-      // Only hard errors fail the run. Hardcoded-text findings are warnings:
-      // they are real debt but not a defect the user can see as breakage, and a
-      // gate that fails a working extension on day one gets switched off.
-      const sduiHard = sduiErrors.filter((e) => e.severity !== 'warning');
-      if (sduiHard.length > 0) result.ok = false;
-      const sduiWarn = sduiErrors.length - sduiHard.length;
-      const sduiSummary =
-        sduiHard.length > 0
-          ? c.red(`${sduiHard.length} error(s)`)
-          : sduiWarn > 0
-            ? c.yellow(`${schemaPages.length} OK, ${sduiWarn} warning(s)`)
-            : c.green(`${schemaPages.length} OK`);
-      console.log(`  SDUI schemas:  ${sduiSummary}`);
+      const viewErrors: ValidationError[] = schemaPages
+        .filter((p) => outsideExtDir(p.schema))
+        .map((p) => ({
+          code: 'VIEW_OUTSIDE',
+          message:
+            'schema path is absolute or has a ".." segment; the engine refuses a file outside the extension\'s directory',
+          file: p.schema,
+        }));
+      // A path outside the directory is not read.
+      if (viewErrors.length === 0) viewErrors.push(...checkViews(dir, manifest));
+      result.errors.push(...viewErrors);
+      if (viewErrors.length > 0) result.ok = false;
+      const summary =
+        viewErrors.length > 0
+          ? c.red(`${viewErrors.length} error(s)`)
+          : c.green(`${schemaPages.length} OK`);
+      console.log(`  Views:         ${summary}`);
     }
   }
 

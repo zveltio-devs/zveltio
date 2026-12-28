@@ -9,7 +9,6 @@ server-driven UI renderer.
 | This page | Design system: colour, type, density, motion, accessibility |
 | [components.md](components.md) | The shared component library and when to use each piece |
 | [patterns.md](patterns.md) | Interaction conventions: forms, lists, modals, errors, tabs |
-| [sdui.md](sdui.md) | Server-Driven UI — the JSON schema extensions ship instead of Svelte |
 
 **Stack:** Svelte 5 runes · Tailwind 4 · daisyUI 5 · Lucide icons · Layerchart/D3
 · TipTap. The design system lives in `packages/studio/src/app.css`; the client
@@ -144,16 +143,14 @@ migrate every one of the 362 call sites in a single deliberate change.
 packages/studio/src/
 ├── app.css                       the design system — tokens, layers, overrides
 └── lib/
-    ├── components/
-    │   ├── common/               shared building blocks (see components.md)
-    │   ├── layout/               shell, sidebar, topbar
-    │   ├── navigation/           nav rendering from nav-model.ts
-    │   ├── collections/          collection editor and data grid
-    │   ├── fields/               field-type editors
-    │   ├── admin/                admin-only widgets
-    │   ├── extension/            extension host components
-    │   └── marketplace/          marketplace UI
-    └── sdui/                     the server-driven UI renderer
+    └── components/
+        ├── common/               shared building blocks (see components.md)
+        ├── layout/               shell, sidebar, topbar
+        ├── navigation/           nav rendering from nav-model.ts
+        ├── collections/          collection editor and data grid
+        ├── fields/               field-type editors
+        ├── admin/                admin-only widgets
+        └── marketplace/          marketplace UI
 ```
 
 `packages/client/src/lib/components/` and `blocks/` carry the end-user surface,

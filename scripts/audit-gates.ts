@@ -31,7 +31,7 @@ import { dirname } from 'node:path';
 // Every case plants into `../zveltio-extensions`; the gates read SIBLING_ROOT,
 // which EXTENSIONS_ROOT overrides. Left set, it sends them to a tree the plants
 // never reach, and the audit calls them decoration (2026-10-11,
-// check-extension-sdui-schemas). Make every gate read the tree the plants land in.
+// check-extension-views). Make every gate read the tree the plants land in.
 delete process.env.EXTENSIONS_ROOT;
 // The same fallback check-test-leftovers uses: a run given only DATABASE_URL
 // handed check-insert-schema-match an empty SEAM_DATABASE_URL.
@@ -189,16 +189,6 @@ const CASES: Case[] = [
       "<h1>{m['communications.mail.subject']()}</h1>",
       '',
     ].join('\n'),
-  },
-  {
-    // An SDUI schema is a promise about an API. This one promises a resource
-    // the extension's engine never serves — the contradiction the gate is for.
-    // It reads the schema files and the extension source, so no running API is
-    // needed; the baseline said otherwise and the baseline was wrong.
-    gate: 'check-sdui-contract',
-    cmd: 'bun run scripts/check-sdui-contract.ts',
-    file: '../zveltio-extensions/crm/studio/schemas/plant-contract.json',
-    body: '{\n  "sduiSchema": 1,\n  "title": "crm.plant.title",\n  "resources": [\n    {\n      "id": "plant",\n      "label": "crm.plant.label",\n      "dataSource": "/ext/crm/plant-does-not-exist",\n      "dataPath": "items"\n    }\n  ]\n}',
   },
   {
     // A source file outside every review section. `--sections` lists untracked
@@ -484,14 +474,14 @@ const CASES: Case[] = [
   },
   {
     // An extension declares its Studio pages in its manifest; each page names a
-    // schema file that has to exist and to declare `sduiSchema` + `title`. A
+    // view file that has to exist and to be a valid `view/2`. A
     // manifest promising a page it does not ship is the failure.
-    gate: 'check-extension-sdui-schemas',
-    cmd: 'bun run scripts/check-extension-sdui-schemas.ts',
-    file: '../zveltio-extensions/plant-sdui-ext/manifest.json',
+    gate: 'check-extension-views',
+    cmd: 'bun run scripts/check-extension-views.ts',
+    file: '../zveltio-extensions/plant-view-ext/manifest.json',
     body: JSON.stringify(
       {
-        name: 'plant-sdui-ext',
+        name: 'plant-view-ext',
         version: '1.0.0',
         studio: { pages: [{ path: 'plant', schema: 'plant-missing.json' }] },
       },

@@ -88,7 +88,7 @@ Full rules, including what `zveltio extension validate` enforces:
 |-------|------|---------|
 | `scripts/check-i18n-core.ts` | CI (zveltio) | Hardcoded text on translated core pages, **and any `m['key']` that resolves nowhere** — an unknown key is `undefined`, so calling it throws and blanks the page. |
 | `check:messages` | CI (zveltio) | A counted text without all the forms of its language, or with "(s)"; a word that the glossary rules out. |
-| `zveltio extension validate` | CI (zveltio-extensions) | SDUI schema strings that are not real keys, plus hardcoded schema text (warning). |
+| `zveltio extension validate` | CI (zveltio-extensions) | Message keys a view names that do not exist. |
 | `check:shared-keys` | CI (zveltio) | The SDK's generated copy of `common.*` + `ext.*` drifting from this catalogue. |
 
 Missing keys in a non-`en` locale fall back to English at merge time — so a

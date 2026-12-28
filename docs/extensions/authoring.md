@@ -244,10 +244,8 @@ List them in `manifest.json` and ship one file per name, in the
   packed for this alone.
 - A Studio-only extension (`contributes.engine: false`) declares collections on
   the same terms.
-- A declarative (SDUI) page may name `/api/data/<collection>` and
-  `/api/data/<collection>/<id>` for the collections its extension declares, and
-  no other core endpoint. The data API authorizes the signed-in user as for any
-  other request.
+- A view names the collections its extension declares, never an address. The data
+  API authorizes the signed-in user as for any other request.
 
 ## Actions and jobs — `extension-api v1`
 
