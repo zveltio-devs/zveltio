@@ -1,4 +1,4 @@
-import type { ServiceRegistry } from './extensions/host-types.js';
+import type { ServiceRegistry } from './extensions/index.js';
 
 /**
  * Inter-extension service registry implementation.
