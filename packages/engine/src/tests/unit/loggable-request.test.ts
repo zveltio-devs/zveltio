@@ -136,4 +136,26 @@ describe('credentials in the request address', () => {
     expect(lines.join('\n')).not.toContain(TOKEN);
     expect(lines[0]).toBe('<-- GET /api/auth/reset-password/:token?callbackURL=%2Fx');
   });
+
+  it('in production the console has a line for a refusal, none for a success', async () => {
+    const lines: string[] = [];
+    const app = new Hono();
+    app.use(
+      '*',
+      consoleLog((line) => lines.push(line), false),
+    );
+    app.get('/ok', (c) => c.text('ok'));
+    app.get('/boom', () => {
+      throw new Error('boom');
+    });
+    app.onError((_e, c) => c.text('failed', 500));
+    app.get('/api/invitations/:token', (c) => c.text('gone', 404));
+    await app.request('/ok');
+    await app.request('/boom');
+    await app.request(`/api/invitations/${TOKEN}`);
+    expect(lines.map((l) => l.replace(/\d+ms$/, 'ms'))).toEqual([
+      '--> GET /boom 500 ms',
+      '--> GET /api/invitations/:token 404 ms',
+    ]);
+  });
 });

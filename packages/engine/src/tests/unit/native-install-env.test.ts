@@ -28,6 +28,43 @@ describe('native install through scripts/install.sh', () => {
     expect(new Set(passed?.split(','))).toEqual(settings);
   });
 
+  it('refuses a system whose polkit cannot name a unit, and only warns an installation made there', () => {
+    const script = read('install/install.sh');
+    const from = script.indexOf('OLD_POLKIT=""');
+    const check = script.slice(from, script.indexOf('# ── Native mode needs systemd', from));
+    const dir = mkdtempSync(join(tmpdir(), 'zv-native-os-'));
+    const run = (id: string, version: string) => {
+      const r = Bun.spawnSync([
+        'bash',
+        '-c',
+        `set -euo pipefail; warn() { echo "warn $*"; }; error() { echo "error $*"; }
+OS_ID=${id} OS_VERSION=${version} ZVELTIO_DIR='${dir}'
+${check}
+echo on`,
+      ]);
+      return [r.exitCode, r.stdout.toString().split(' ')[0]!.trim()];
+    };
+    try {
+      for (const [id, v] of [
+        ['ubuntu', '22.04'],
+        ['debian', '11'],
+      ] as const)
+        expect(run(id, v)).toEqual([1, 'error']);
+      for (const [id, v] of [
+        ['ubuntu', '24.04'],
+        ['ubuntu', '26.04'],
+        ['debian', '12'],
+        ['debian', '13'],
+        ['debian', ''],
+      ] as const)
+        expect(run(id, v)).toEqual([0, 'on']);
+      writeFileSync(join(dir, '.version'), 'v3.0.0-beta.154');
+      expect(run('ubuntu', '22.04')).toEqual([0, 'warn']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('installs the Bun the release was tested with', () => {
     const { packageManager } = JSON.parse(read('package.json')) as { packageManager: string };
     expect(read('install/install.sh')).toContain(
