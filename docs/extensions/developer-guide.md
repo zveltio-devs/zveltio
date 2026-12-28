@@ -328,7 +328,8 @@ changes them at runtime, each organization has its own, and a key or a password
 is a field of type `secret` (ADR 0024), which the engine encrypts.
 
 **Consent.** The manifest *asks*; an administrator *decides*. What was approved
-is recorded at install, and a later version that declares more runs **without**
+is recorded at install, or at the first enable when there was no install (an
+extension of your own, copied to the server), and a later version that declares more runs **without**
 the additions until an admin approves them
 (`POST /api/marketplace/<name>/approve-capabilities` with
 `{ "capabilities": ["data:write", "egress:api.example.com"] }`). The approval names the
@@ -336,7 +337,8 @@ exact set, so it can narrow as well as widen, and it applies at once: a running
 extension whose effective set changed is reloaded, on every replica, under the
 set on record. Widening your manifest is
 not a way to widen your access. Installs predating consent tracking keep running
-with what they declare. Besides `permissions`, consent covers what the manifest
+with what they declare until they are enabled again, which records it.
+`zveltio local` approves what your own new version adds, except its `egress`. Besides `permissions`, consent covers what the manifest
 implies: a job's `egress` authorities (each approved on its own, never at
 install) and an action listing `"*"` in `reads` / `writes`
 (`collections:any:read` / `collections:any:write`, "any collection the person
