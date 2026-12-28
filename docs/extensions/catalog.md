@@ -49,14 +49,14 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `billing` | Billing & Usage | 3.0.7 | preview | Usage metering and Stripe billing integration |
+| `billing` | Billing & Usage | 3.0.8 | preview | Usage metering and Stripe billing integration |
 
 ## business
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `crm` | CRM | 4.0.0 | preview | Deals through their stages on a board, the calls, meetings and tasks around them, and the contacts of the shared partners |
-| `masterdata` | Partners and products | 1.0.1 | preview | The one record of each customer and supplier, and of each product and service, that the other extensions point at |
+| `masterdata` | Partners and products | 1.1.0 | preview | The one record of each customer and supplier, and of each product and service, that the other extensions point at |
 
 ## communications
 
@@ -78,8 +78,8 @@ accurate counts.
 | `compliance/ro/efactura` | e-Factura RO | 5.5.2 | preview | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
 | `compliance/ro/etransport` | e-Transport RO | 2.1.3 | preview | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
 | `compliance/ro/procurement` | Achiziții publice RO | 5.0.1 | preview | Romanian public procurement management — purchase orders, supplier evaluations, budget tracking |
-| `compliance/ro/handover` | Accountant hand-over RO | 1.0.0 | preview | The month for an outside accountant, as one file: registers of invoices, receipts and payments, files for SAGA C., and the e-Factura documents, with a list of what to check first |
-| `compliance/ro/saft` | SAF-T RO | 3.0.1 | preview | Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed |
+| `compliance/ro/handover` | Accountant hand-over RO | 1.0.1 | preview | The month for an outside accountant, as one file: registers of invoices, receipts and payments, files for SAGA C., and the e-Factura documents, with a list of what to check first |
+| `compliance/ro/saft` | SAF-T RO | 3.0.2 | preview | Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed |
 
 ## content
 
@@ -96,8 +96,8 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `data/export` | Data Export | 3.0.5 | preview | Export collection data as JSON, CSV or NDJSON through the data API, as the exporting user |
-| `data/import` | Data Import | 3.0.4 | preview | Import collection data from CSV, JSON or NDJSON files through the data API, as the importing user |
+| `data/export` | Data Export | 3.1.0 | preview | Export collection data as Excel, CSV, JSON or NDJSON through the data API, as the exporting user |
+| `data/import` | Data Import | 3.1.0 | preview | Import collection data from Excel, CSV, JSON or NDJSON files through the data API, as the importing user |
 
 ## developer
 
@@ -110,7 +110,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `ecommerce/store` | eCommerce | 4.3.0 | preview | Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions |
+| `ecommerce/store` | eCommerce | 5.0.0 | preview | Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions |
 
 ## finance
 
@@ -118,7 +118,7 @@ accurate counts.
 |---|---|---|---|---|
 | `finance/invoicing` | Invoicing | 4.0.1 | preview | Recurring invoices, payment tracking and overdue management |
 | `finance/purchases` | Supplier invoices | 1.0.4 | preview | Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid |
-| `finance/accounting` | Accounting | 4.0.2 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes |
+| `finance/accounting` | Accounting | 4.2.0 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes |
 | `finance/banking` | Banking Sync | 2.7.0 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 3.0.1 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 3.2.1 | preview | Employee expense reports with receipt management, categorization and approval flow |
@@ -163,7 +163,7 @@ accurate counts.
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `operations/traceability` | Trasabilitate Alimentară | 4.0.1 | preview | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
-| `operations/inventory` | Inventory | 4.0.1 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
+| `operations/inventory` | Inventory | 5.1.0 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
 | `operations/pos` | Point of Sale | 4.0.2 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
 | `operations/assets` | Fixed Assets | 3.2.2 | preview | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 
