@@ -289,8 +289,8 @@ describe('PgNotifyRealtimeBus.publish', () => {
     const bus = new PgNotifyRealtimeBus('postgres://localhost/x');
     const payloads: string[] = [];
     bus.setPublisher({
-      notify: async (_channel, payload) => {
-        payloads.push(payload);
+      notify: async (_channel, sent) => {
+        payloads.push(...sent);
         return null;
       },
     });
@@ -307,6 +307,48 @@ describe('PgNotifyRealtimeBus.publish', () => {
     const parsed = JSON.parse(payloads[0]!) as RealtimeBusMessage;
     expect(parsed.originId).toBe(_ORIGIN_ID);
     expect((parsed.data as { note: string }).note).toBe("O'Brien");
+  });
+
+  it('sends one statement at a time, in order, and together what came meanwhile', async () => {
+    const bus = new PgNotifyRealtimeBus('postgres://localhost/x');
+    const statements: string[][] = [];
+    const first = Promise.withResolvers<void>();
+    bus.setPublisher({
+      notify: async (_channel, sent) => {
+        statements.push(sent.map((p) => (JSON.parse(p) as RealtimeBusMessage).record_id!));
+        if (statements.length === 1) await first.promise;
+        if (statements.length === 2) throw new Error('conn lost');
+      },
+    });
+    const publish = (id: string) =>
+      bus.publish({
+        event: 'record.created',
+        collection: 'contacts',
+        record_id: id,
+        timestamp: '2026-08-22T00:00:00Z',
+      });
+    const errSpy = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const one = publish('r1');
+      await Bun.sleep(0);
+      const rest = [publish('r2'), publish('r3')];
+      await Bun.sleep(0);
+      expect(statements).toEqual([['r1']]);
+      let flushed = false;
+      const flush = bus.flush().then(() => {
+        flushed = true;
+      });
+      await Bun.sleep(0);
+      expect(flushed).toBe(false);
+      first.resolve();
+      await Promise.all([one, ...rest, flush]);
+      expect(statements).toEqual([['r1'], ['r2', 'r3']]);
+      // The failed one held nothing back.
+      await publish('r4');
+      expect(statements[2]).toEqual(['r4']);
+    } finally {
+      errSpy.mockRestore();
+    }
   });
 
   it('swallows a publisher notify failure without throwing', async () => {

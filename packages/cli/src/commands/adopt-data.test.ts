@@ -192,6 +192,28 @@ describe('adopt data: run', () => {
     expect(f.calls.filter((c) => c.path.endsWith('/org/bulk')).length).toBe(2); // 3 rows, batch 2
   });
 
+  it('keeps when the source made a row, beside the moment the engine writes', async () => {
+    const t = table('note');
+    const plain = { nullable: true, generated: false, sourceType: 'timestamp with time zone' };
+    const mapped = { type: 'datetime', changes: false, note: '' };
+    t.columns = [
+      { name: 'id', ...plain, mapped },
+      { name: 'created_at', ...plain, mapped },
+    ];
+    const file = { name: 'note', fields: [{ name: 'source_created_at', type: 'datetime' }] };
+    const intro = {
+      kind: 'postgres' as const,
+      tables: [t],
+      manual: { policies: [], triggers: [], functions: [], views: [] },
+    };
+    const { jobs } = buildJobs(intro, new Map([['note', file]]));
+    expect(jobs[0]!.cols).toMatchObject([{ name: 'created_at', field: 'source_created_at' }]);
+    const f = fake();
+    await run(f, jobs, { note: [['1', ['2019-05-04 03:02:01+00']]] });
+    const sent = f.calls.find((c) => c.path.endsWith('/note/bulk'))!;
+    expect(sent.body.records).toEqual([{ source_created_at: '2019-05-04 03:02:01+00' }]);
+  });
+
   it('removes the batch again when the key map write fails, and says so when it cannot', async () => {
     const jobs = [{ table: table('t'), cols: [col('a')] }];
     let f = fake({ failKeyMap: true });
