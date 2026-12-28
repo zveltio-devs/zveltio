@@ -202,16 +202,7 @@ The engine knows nothing of Caddy, so every other setup keeps working:
 `/etc/caddy/Caddyfile` is yours. The installer writes it only while it is
 missing, is the package's welcome page, or still starts with the installer's
 first line; any other Caddyfile is left alone and the block to add is printed.
-`update.sh` never touches Caddy. An installation made before the installer
-compressed the interfaces' files sends Studio in about a third of the bytes with
-these two lines in its site block, then `systemctl reload caddy`:
-
-```
-	@built path */_app/*
-	encode @built zstd gzip
-```
-
-If something else already holds port 443, the
+`update.sh` never touches Caddy. If something else already holds port 443, the
 installer stops and tells you to use `ZVELTIO_TLS=none`.
 
 ---

@@ -126,6 +126,7 @@ async function generateEmbed() {
   const glob = new Bun.Glob('**/*');
 
   for await (const file of glob.scan({ cwd: STUDIO_DIST })) {
+    if (/\.(br|gz)$/.test(file)) continue; // the copies served from disk (lib/precompressed.ts)
     const fullPath = join(STUDIO_DIST, file);
     const bunFile = Bun.file(fullPath);
     const stat = await bunFile.stat();
