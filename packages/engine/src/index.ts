@@ -21,6 +21,7 @@ import { startTuningRefresh, TUNING, tuning } from './lib/tuning.js';
 import { REQUEST_ID_HEADER, requestIdHeader } from './lib/request-id.js';
 import { TUS_REQUEST_HEADERS, TUS_RESPONSE_HEADERS } from './routes/uploads.js';
 import { join, resolve } from 'path';
+import { precompressed } from './lib/precompressed.js';
 import { getStudioFile, studioEmbedActive } from './studio-embed/index.js';
 import { clientSsrEnabled, isServerBundlePath, renderClient } from './lib/client-ssr.js';
 import { isRecoverableDbError } from './db/bun-sql-quirks.js';
@@ -247,6 +248,7 @@ async function serveStaticFile(
   urlPath: string,
   cspNonce?: string,
   spaFallback = true,
+  acceptEncoding?: string,
 ): Promise<Response | null> {
   // Prevent directory traversal — resolve the full path and verify it stays within distRoot.
   // URL-decode first to catch %2e%2e encoded traversals.
@@ -278,11 +280,16 @@ async function serveStaticFile(
       const immutable = safe.includes('/_app/immutable/');
       // For HTML responses, rewrite inline <script> tags to carry the
       // per-request CSP nonce so we can drop 'unsafe-inline' from CSP.
+      const copy = await precompressed(candidate, acceptEncoding);
       const body =
-        ct.startsWith('text/html') && cspNonce ? injectCspNonce(await file.text(), cspNonce) : file;
+        ct.startsWith('text/html') && cspNonce
+          ? injectCspNonce(await file.text(), cspNonce)
+          : (copy?.file ?? file);
       return new Response(body, {
         headers: {
           'Content-Type': ct,
+          ...(copy ? { 'Content-Encoding': copy.encoding } : {}),
+          ...(immutable ? { Vary: 'Accept-Encoding' } : {}),
           'Cache-Control': immutable
             ? 'public, max-age=31536000, immutable'
             : ct.startsWith('text/html')
@@ -987,7 +994,13 @@ async function buildHonoApp(): Promise<Hono> {
   app.use('/admin/*', async (c, next) => {
     const path = c.req.path.replace(/^\/admin/, '') || '/';
     const nonce = c.get('cspNonce' as never) as string | undefined;
-    const res = await serveStaticFile(STUDIO_DIST, path, nonce);
+    const res = await serveStaticFile(
+      STUDIO_DIST,
+      path,
+      nonce,
+      true,
+      c.req.header('accept-encoding'),
+    );
     if (res) return res;
     const embedded = serveEmbeddedStudio(path, nonce);
     if (embedded) return embedded;
@@ -1228,6 +1241,7 @@ rm studio.tar.gz</pre>
 
   // ── Client SPA catch-all ──────────────────────────────────────────────────
   app.use('/*', async (c) => {
+    const encodings = c.req.header('accept-encoding');
     // Security headers for the PUBLIC web host, mirroring the /admin studio
     // hardening. The 3.0.0 security review flagged that /admin carried a strict
     // CSP + anti-clickjacking headers while the public client at / carried
@@ -1245,7 +1259,7 @@ rm studio.tar.gz</pre>
       (c.req.method === 'GET' || c.req.method === 'HEAD') &&
       !/^\/(app|auth)(\/|$)/.test(c.req.path)
     ) {
-      res = await serveStaticFile(CLIENT_DIST, c.req.path, nonce, false);
+      res = await serveStaticFile(CLIENT_DIST, c.req.path, nonce, false, encodings);
       if (!res) {
         const limited = await ssrRateLimit(c, async () => {});
         if (limited) return limited;
@@ -1259,7 +1273,7 @@ rm studio.tar.gz</pre>
         }
       }
     }
-    res ??= await serveStaticFile(CLIENT_DIST, c.req.path, nonce);
+    res ??= await serveStaticFile(CLIENT_DIST, c.req.path, nonce, true, encodings);
     if (res) {
       res.headers.set(
         'Content-Security-Policy',

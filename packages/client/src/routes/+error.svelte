@@ -4,18 +4,21 @@ import { page } from '$app/state';
 import { m } from '#lib/i18n.svelte.js';
 
 const maintenance = $derived(page.status === 503 && page.error?.message === 'maintenance');
+const title = $derived(
+  maintenance
+    ? m['error.maintenance']()
+    : page.status === 404
+      ? m['error.not_found']()
+      : m['error.title'](),
+);
 </script>
+
+<svelte:head><title>{title}</title></svelte:head>
 
 <div class="flex min-h-[70vh] items-center justify-center p-6">
   <div class="max-w-md text-center space-y-4">
     <h1 class="text-2xl font-bold">
-      {#if maintenance}
-        {m['error.maintenance']()}
-      {:else if page.status === 404}
-        {m['error.not_found']()}
-      {:else}
-        {m['error.title']()}
-      {/if}
+      {title}
     </h1>
     {#if maintenance}
       <p class="text-base-content/70">{m['error.maintenance_hint']()}</p>

@@ -19,8 +19,9 @@ links led to `http://127.0.0.1:8333` or `http://storage:8333`, which no browser 
 time-limited signature as files on disk. A bucket with an address of its own is used as before. A store that is down is asked once and
 answered with a 502, and one named inside a cluster (`*.svc.cluster.local`) is served by the engine too.
 
-**Studio and the App load faster on a native install.** Caddy now compresses their files: the first visit to Studio takes 691 KB instead
-of 2,479. An existing installation gets it with two lines in its Caddyfile (`docs/platform/installation.md`).
+**Studio and the App load faster on every install.** The engine sends their files compressed, from copies made when they are built: the first
+visit to Studio takes 597 KB instead of 2,847, and on a 10 Mbit/s line its sign-in page shows in 1.4 s instead of 2.9. Nothing to set, and a
+proxy in front needs no compression of its own for them. API answers are not compressed.
 
 **Lists stay fast when each person sees only their own records.** A row rule that names the caller now gets an index on its field, made
 in the background; before, a person's list slowed down with every record the others added (24 to 73 ms at 320,000 records, now about 5 for most people). Rules that
@@ -35,6 +36,16 @@ second one, and Stripe is asked about its payments however many NETOPIA payments
 renderer in Studio, in the App and in React (ADR 0042). A page in the old format is refused by `extension validate` and `extension pack`,
 and the engine does not serve it; its log says why. An extension of your own that still has one: `docs/extensions/ui-model.md`.
 `@zveltio/sdk/validate` no longer has `validateSduiSchema`, `extractEngineRoutes`, `SDUI_I18N_SLOTS` and `SDUI_SHARED_READ_ALLOWLIST`.
+
+**The App and Studio are checked against WCAG 2.1 AA** in every pull request: the sign-in screens, the App and 31 screens of Studio, wide, at
+320 pixels, Studio in dark too, and by the keyboard (`e2e/tests/zz-accessibility.spec.ts`). What it found is fixed:
+- Studio's tab said nothing: every screen now has a title, with the name of the collection when it is of one.
+- Pale status texts, notes and menu headings are darker, in every theme; a badge on the fields screen was invisible in dark.
+- The menu of the App shows where the keyboard is, and has a link past it.
+- In the diagram of collections, a card opens and a field is renamed from the keyboard.
+
+**New: a person chooses the App's language** under Account. Until now it was the browser's. Seven of the nine are marked as not checked by a
+person yet, as in Studio; Romanian and English are.
 
 **`forms` 4.0.0: a form's fields are records**, added as lines under the form, and a response is answered on its own page. The fields of the
 forms you have are not carried over. **`content/pages` 2.18.0**: the lists of sites and pages are searched and paged, and a page is taken off

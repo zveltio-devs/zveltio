@@ -1,0 +1,42 @@
+/*
+ * What WCAG 2.1 AA asks and daisyUI leaves out, for both front ends:
+ * `e2e/tests/zz-accessibility.spec.ts` checks the result.
+ *
+ * Contrast (1.4.3).
+ * A status colour is made to be a fill: as text on a light ground it is too
+ * pale, whatever the theme. Mixed with the ground's own text colour it gets
+ * darker in a light theme and lighter in a dark one.
+ *
+ * In `utilities`, where daisyUI puts its own rules, and with one class more
+ * than theirs, so the order of the two does not matter.
+ */
+@layer utilities {
+  :root .text-error,
+  :root .badge-error:is(.badge-outline, .badge-soft) {
+    color: color-mix(in oklab, var(--color-error) 65%, var(--color-base-content));
+  }
+  :root .text-success,
+  :root .badge-success:is(.badge-outline, .badge-soft) {
+    color: color-mix(in oklab, var(--color-success) 55%, var(--color-base-content));
+  }
+  :root .text-warning,
+  :root .badge-warning:is(.badge-outline, .badge-soft) {
+    color: color-mix(in oklab, var(--color-warning) 50%, var(--color-base-content));
+  }
+  :root .text-info,
+  :root .badge-info:is(.badge-outline, .badge-soft) {
+    color: color-mix(in oklab, var(--color-info) 60%, var(--color-base-content));
+  }
+  /* `neutral` is dark in a dark theme too. */
+  :root .badge-neutral:is(.badge-outline, .badge-soft) {
+    color: var(--color-base-content);
+  }
+  :root .menu-title {
+    color: color-mix(in oklab, var(--color-base-content) 72%, transparent);
+  }
+  /* 2.4.7: daisyUI answers the focus with a tint of one tenth, which nobody sees. */
+  :root .menu :is(a, button, summary, label):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+}

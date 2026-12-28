@@ -488,7 +488,7 @@ let confirmState = $state<{
  </label>
  <input id="setting-site-url" class="input font-mono" bind:value={s.site_url} placeholder="https://app.example.com" />
  </div>
- <div class="divider text-xs opacity-50">{m['settings.regional']()}</div>
+ <div class="divider text-xs opacity-75">{m['settings.regional']()}</div>
  <p class="text-xs text-base-content/65 -mt-2 mb-1">{m['settings.dateFormatHint']()}</p>
  <div class="form-control">
  <label class="label" for="setting-language">

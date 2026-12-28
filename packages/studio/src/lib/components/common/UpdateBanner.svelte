@@ -62,7 +62,7 @@ onMount(async () => {
       >
         {m['update.releaseNotes']()}
       </a>
-      <span class="opacity-50">→</span>
+      <span class="opacity-75">→</span>
       <code class="bg-base-200 px-1 rounded text-xs">zveltio update</code>
     </div>
     <button

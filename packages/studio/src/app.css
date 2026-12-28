@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '@zveltio/ui/accessible.css';
 @plugin 'daisyui';
 /* The kit's rich text is a `prose` element; without the plugin its headings and lists draw as plain text. */
 @plugin '@tailwindcss/typography';
@@ -59,7 +60,7 @@
   --color-base-300:          oklch(0.912 0.010 250); /* rules, wells    */
   --color-base-content:      oklch(0.24 0.02 255);   /* #192029         */
 
-  --color-success:           oklch(0.56 0.13 155);
+  --color-success:           oklch(0.52 0.13 155);
   --color-success-content:   oklch(0.99 0 0);
   --color-warning:           oklch(0.70 0.14 72);
   --color-warning-content:   oklch(0.22 0.02 72);
@@ -218,10 +219,6 @@ body {
   border: 1px solid color-mix(in oklch, currentColor 22%, transparent);
   color: currentColor;
 }
-.badge-success.badge-soft { color: var(--color-success); }
-.badge-warning.badge-soft { color: var(--color-warning); }
-.badge-error.badge-soft   { color: var(--color-error); }
-.badge-info.badge-soft    { color: var(--color-info); }
 .badge-primary.badge-soft { color: var(--color-primary); }
 .badge-secondary.badge-soft { color: var(--color-secondary); }
 .badge-accent.badge-soft  { color: var(--color-accent); }
@@ -365,7 +362,7 @@ body {
      lands under the line at badge sizes — 3.99:1 and 4.14:1 measured. A badge is
      a label a person reads, not decoration, and 10px of it needs MORE contrast
      than body text rather than less. */
-  .badge.badge-info {
+  .badge.badge-info:not(.badge-outline, .badge-soft) {
     color: var(--color-info-content);
     background-color: var(--color-info);
   }

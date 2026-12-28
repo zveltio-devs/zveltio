@@ -82,6 +82,8 @@ async function signOut(): Promise<void> {
 }
 </script>
 
+<svelte:head><title>{m['secondFactor.title']()}</title></svelte:head>
+
 <div class="min-h-screen bg-base-200 p-4 flex justify-center items-start sm:items-center">
   <main class="w-full max-w-2xl space-y-4">
     <div>
