@@ -1,6 +1,6 @@
 # Official Extension Catalog
 
-The 56 first-party extensions, maintained in the sibling repository
+The 57 first-party extensions, maintained in the sibling repository
 `zveltio-extensions`. 52 ship engine code; the others are collections and views.
 25 categories.
 
@@ -55,7 +55,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `crm` | CRM | 3.0.1 | preview | Contacts and transactions of the shared partners |
+| `crm` | CRM | 4.0.0 | preview | Deals through their stages on a board, the calls, meetings and tasks around them, and the contacts of the shared partners |
 | `masterdata` | Partners and products | 1.1.0 | preview | The one record of each customer and supplier, and of each product and service, that the other extensions point at |
 
 ## communications
@@ -78,6 +78,7 @@ accurate counts.
 | `compliance/ro/efactura` | e-Factura RO | 5.5.2 | preview | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
 | `compliance/ro/etransport` | e-Transport RO | 2.1.3 | preview | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
 | `compliance/ro/procurement` | Achiziții publice RO | 5.0.1 | preview | Romanian public procurement management — purchase orders, supplier evaluations, budget tracking |
+| `compliance/ro/handover` | Accountant hand-over RO | 1.0.1 | preview | The month for an outside accountant, as one file: registers of invoices, receipts and payments, files for SAGA C., and the e-Factura documents, with a list of what to check first |
 | `compliance/ro/saft` | SAF-T RO | 3.2.0 | preview | Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed |
 
 ## content
@@ -95,8 +96,8 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `data/export` | Data Export | 3.0.5 | preview | Export collection data as JSON, CSV or NDJSON through the data API, as the exporting user |
-| `data/import` | Data Import | 3.0.4 | preview | Import collection data from CSV, JSON or NDJSON files through the data API, as the importing user |
+| `data/export` | Data Export | 3.1.0 | preview | Export collection data as Excel, CSV, JSON or NDJSON through the data API, as the exporting user |
+| `data/import` | Data Import | 3.1.0 | preview | Import collection data from Excel, CSV, JSON or NDJSON files through the data API, as the importing user |
 
 ## developer
 
@@ -121,7 +122,7 @@ accurate counts.
 | `finance/banking` | Banking Sync | 2.7.0 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 3.0.1 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 3.2.1 | preview | Employee expense reports with receipt management, categorization and approval flow |
-| `finance/quotes` | Quotes & Proposals | 3.0.1 | preview | Quotes and proposals for the shared partners, converted into invoices |
+| `finance/quotes` | Quotes & Proposals | 3.1.0 | preview | Quotes and proposals for the shared partners, converted into invoices |
 
 ## forms
 

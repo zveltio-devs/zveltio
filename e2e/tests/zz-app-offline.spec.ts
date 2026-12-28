@@ -130,6 +130,10 @@ test('a sign-in that returns straight to the workspace starts it afresh', async 
 
   // As single sign-on and an e-mailed link do: a full load, no sign-in form.
   await page.goto('/app/account');
+  // Asked until it is gone, and first: the sign-in above kept the same two answers.
+  await expect
+    .poll(() => page.evaluate(async () => !!(await caches.match('/api/data/left_behind'))))
+    .toBe(false);
   await expect
     .poll(() =>
       page.evaluate(async () => {
@@ -138,9 +142,6 @@ test('a sign-in that returns straight to the workspace starts it afresh', async 
       }),
     )
     .toEqual(expect.arrayContaining(['/api/me', '/api/tenants/me']));
-  expect(await page.evaluate(async () => !!(await caches.match('/api/data/left_behind')))).toBe(
-    false,
-  );
 
   // And the workspace still opens for the person now here.
   await context.setOffline(true);

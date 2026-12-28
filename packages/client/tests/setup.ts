@@ -11,3 +11,7 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 };
+
+// The words, as the hooks await them before the first screen.
+const { i18n } = await import('#lib/i18n.svelte.js');
+await i18n.ready;

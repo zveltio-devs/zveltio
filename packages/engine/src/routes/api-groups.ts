@@ -53,5 +53,4 @@ export const API_GROUPS: Readonly<Record<string, 'v1' | 'none'>> = {
   export: 'none',
   import: 'none',
   media: 'none',
-  briefing: 'none',
 };

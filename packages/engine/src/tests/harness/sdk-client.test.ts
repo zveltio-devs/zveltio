@@ -92,7 +92,6 @@ const OTHER_GROUPS: Record<string, string> = {
   validation: ADMIN,
   webhooks: ADMIN,
   approvals: GONE,
-  briefing: GONE,
   export: GONE,
   import: GONE,
   insights: GONE,
