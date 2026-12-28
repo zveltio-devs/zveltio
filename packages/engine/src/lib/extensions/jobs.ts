@@ -1326,6 +1326,7 @@ function txEffects() {
  * `writtenBy` (a job's: its extension's mark; a route's: none). `forPublic`: a
  * public route queued the job, so a new link needs a target `public` may read
  * (ADR 0102): the route writes nothing itself, and the ids may be a stranger's.
+ * Or one this run created, such as the order its lines belong to.
  */
 export function jobData(
   user: RequestUser,
@@ -1336,6 +1337,7 @@ export function jobData(
 ): DataIo {
   const db = createRequestScopedDb(getDb());
   const who = { user, authType: 'api_key' as const, trx, tenantId, fresh: true };
+  const created = forPublic ? new Set<string>() : undefined;
   const write = async (
     op: 'create' | 'update' | 'delete',
     collection: string,
@@ -1353,7 +1355,7 @@ export function jobData(
         body: async () => data,
         expect,
         writtenBy,
-        forPublic,
+        forPublic: created,
       }),
     );
   };
@@ -1364,7 +1366,11 @@ export function jobData(
   return {
     read: (collection, id) => read(collection, id),
     list: (collection, query) => read(collection, null, query),
-    create: (collection, data) => write('create', collection, '', data),
+    create: async (collection, data) => {
+      const made = await write('create', collection, '', data);
+      if (made.status === 201) created?.add(`${collection}:${made.body.id}`);
+      return made;
+    },
     update: (collection, id, data, expect) => write('update', collection, id, data, expect),
     delete: (collection, id) => write('delete', collection, id, {}),
   };

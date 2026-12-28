@@ -536,11 +536,11 @@ d('a field permitted to link unreadable records (ADR 0102)', () => {
       throw new Error('the job did not run');
     };
     /** Through the public route. */
-    const hook = async (row: Body) => {
+    const hook = async (row: Body, first?: Body) => {
       const res = await door.request(`/ext/${EXT}/hook`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ row }),
+        body: JSON.stringify({ row, first }),
       });
       expect(res.status, await res.clone().text()).toBe(200);
       return ran(((await res.json()) as { id: string }).id);
@@ -583,9 +583,13 @@ d('a field permitted to link unreadable records (ADR 0102)', () => {
           jobs: [
             {
               name: 'take',
-              input: { type: 'object', properties: { row: { type: 'object' } }, required: ['row'] },
+              input: {
+                type: 'object',
+                properties: { row: { type: 'object' }, first: { type: 'object' } },
+                required: ['row'],
+              },
               reads: [BOX],
-              writes: [ITEM],
+              writes: [ITEM, BOX],
               fromPublicRoutes: ['/hook'],
               retry: { limit: 0 },
             },
@@ -594,7 +598,10 @@ d('a field permitted to link unreadable records (ADR 0102)', () => {
         {
           files: {
             'engine/jobs.js': `export default {
-              take: async ({ row }, host) => { await host.collections.insert('${ITEM}', row); },
+              take: async ({ row, first }, host) => {
+                if (first) row.box = (await host.collections.insert('${BOX}', first)).id;
+                await host.collections.insert('${ITEM}', row);
+              },
             };`,
           },
         },
@@ -634,6 +641,11 @@ d('a field permitted to link unreadable records (ADR 0102)', () => {
         });
       }
     }, 120_000);
+
+    it('and to what its own run created, which `public` may not read either', async () => {
+      const mine = await hook({}, { label: 'ghost' });
+      expect(mine).toMatchObject([{ outcome: 'success' }]);
+    }, 30_000);
 
     it('a job already in the queue when the engine was updated is judged alike', async () => {
       // What `sendJob` stored before ADR 0102 is what it stores now.

@@ -78,7 +78,7 @@ An action that catches the refusal and goes on no longer keeps the record withou
 field in the collection's **Schema** tab, `POST /api/admin/field-permits`, or `fieldPermits` in the schema file. Then only that the record exists is asked, so who
 writes the field can learn whether an id exists. The page that makes an API key says when the key needs it.
 
-**Breaking: a job that an extension's public route queued links only to records the `public` role can read** (ADR 0102), jobs in the queue at the update included. Right after
+**Breaking: a job that an extension's public route queued links only to records the `public` role can read, or that its own run created** (ADR 0102), jobs in the queue at the update included. Right after
 the update, permit `plan_id` of `billing_subscriptions` if you use Billing and `webhook_id` of `connector_webhook_events` if you use the API
 connector, or the jobs of their webhooks fail.
 

@@ -43,8 +43,11 @@ export interface LinkWriter {
   user: RequestUser;
   authType: Parameters<typeof readableRows>[4];
   canRead: boolean;
-  /** A stranger's request queued the job that writes: its targets are `public`'s to read. */
-  forPublic?: boolean;
+  /**
+   * A stranger's request queued the job that writes: its targets are `public`'s
+   * to read, or in here, the records its run created (`<collection>:<id>`).
+   */
+  forPublic?: ReadonlySet<string>;
 }
 
 /** A function: this module can load before `ANONYMOUS_SUBJECT` does. */
@@ -190,6 +193,7 @@ export function linkTargets(
         ? (await readable(target, [...asked], person))?.rows
         : await existing(db, target, [...asked]);
       for (const row of found ?? []) known.set(String(row.id), true);
+      for (const id of asked) if (writer?.forPublic?.has(`${target}:${id}`)) known.set(id, true);
     }
     return ids.filter((id) => !known.get(id));
   };

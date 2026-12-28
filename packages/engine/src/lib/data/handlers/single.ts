@@ -114,9 +114,10 @@ export interface WriteRequest {
   writtenBy?: string;
   /**
    * A stranger's request to a public route queued the job that writes: its new
-   * links are judged as `public` (ADR 0102). Set by the engine (`jobs.ts`).
+   * links are judged as `public` (ADR 0102). Set by the engine (`jobs.ts`). It
+   * holds what the run itself created, as `<collection>:<id>`, which it may link.
    */
-  forPublic?: boolean;
+  forPublic?: ReadonlySet<string>;
 }
 
 /**
