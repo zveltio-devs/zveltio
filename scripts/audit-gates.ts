@@ -183,7 +183,7 @@ const CASES: Case[] = [
     file: '../zveltio-extensions/crm/studio/pages/plant-borrow.svelte',
     body: [
       '<script lang="ts">',
-      "  import { m } from '$lib/paraglide/messages';",
+      "  import { m } from '#lib/i18n.svelte.js';",
       '</script>',
       '',
       "<h1>{m['communications.mail.subject']()}</h1>",

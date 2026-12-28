@@ -89,7 +89,7 @@ import { configStepUp } from '../middleware/config-step-up.js';
 // engine served fifteen translation routes here while `i18n/translations`
 // served the same fifteen under `/ext/i18n/translations` — two live
 // implementations over one set of tables, and the Studio called neither, since
-// its own text is compiled in by paraglide.
+// its own text is in its own files.
 //
 // The comparison that settled it: not one route existed only in the engine.
 // Deleting them loses nothing. And every other name in this list already
@@ -492,10 +492,6 @@ export async function registerCoreRoutes(app: Hono, ctx: RoutesContext): Promise
   const insightsGone =
     'Insights was removed (ADR 0051): it ran SQL written by the caller, which can rewrite the tenant settings row-level security reads (ADR 0058). Its tables are kept for one release; draw charts with a view/2 `chart` over /api/data/:collection/aggregate.';
   app.route('/api/insights', removedRoutes(insightsGone));
-
-  // Briefing (receivables) — owned by extensions/crm (`GET /ext/crm/briefing`).
-  // Transactions are no longer a core invariant; bare BaaS has nothing to chase.
-  app.route('/api/briefing', goneRoutes('/ext/crm/briefing', 'Briefing'));
 
   // Database backups + PITR — promoted to core (was extensions/operations/backup)
   app.route('/api/backup', backupRoutes(poolDb, auth));
