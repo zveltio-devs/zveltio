@@ -19,6 +19,9 @@ links led to `http://127.0.0.1:8333` or `http://storage:8333`, which no browser 
 time-limited signature as files on disk. A bucket with an address of its own is used as before. A store that is down is asked once and
 answered with a 502, and one named inside a cluster (`*.svc.cluster.local`) is served by the engine too.
 
+**Studio and the App load faster on a native install.** Caddy now compresses their files: the first visit to Studio takes 691 KB instead
+of 2,479. An existing installation gets it with two lines in its Caddyfile (`docs/platform/installation.md`).
+
 **Fixed: `ecommerce/store` 4.3.0 reads a returned parcel as returned.** One that came back, or was not delivered, could be taken for
 delivered, and its cash-on-delivery order for paid. The order is now paid only on Sameday's own flag or FAN Courier's own code; for
 Cargus, or money in cash, a person presses **The money came**. After an AWB whose answer was lost, another courier is not asked for a
