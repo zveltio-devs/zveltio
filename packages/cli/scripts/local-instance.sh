@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# `zveltio local` from nothing: an instance of the given image with a schema, a
-# function and a seed, brought up twice (the second run changes nothing), then removed.
+# `zveltio local` from nothing: an instance of the given image with a schema, an
+# extension, a function and a seed, brought up twice (the second run changes nothing) and
+# once more with a changed extension, then removed.
 #   packages/cli/scripts/local-instance.sh zveltio-engine:ci
 set -euo pipefail
 IMAGE="${1:?the engine image to run}"
@@ -35,6 +36,10 @@ orders=$(curl -sf "http://localhost:$PORT/api/data/orders?expand=customer" -H "A
 grep -q '"name":"Ion"' <<<"$orders" || { echo "The order does not name its customer: $orders" >&2; exit 1; }
 curl -sf "http://localhost:$PORT/admin" -o /dev/null
 
+made=$(curl -sf "http://localhost:$PORT/api/data/notes_items" -H "Authorization: Bearer $token" \
+  -H 'Content-Type: application/json' -d '{"title":"kept"}')
+grep -q '"title":"kept"' <<<"$made" || { echo "The extension's collection took no record: $made" >&2; exit 1; }
+
 total=$(curl -sf "http://localhost:$PORT/api/fn/order-total" -H "Authorization: Bearer $token" \
   -H 'Content-Type: application/json' -d '{"lines":[{"price":2},{"price":3}]}')
 grep -q '"total":5' <<<"$total" || { echo "The function did not add: $total" >&2; exit 1; }
@@ -42,5 +47,14 @@ grep -q '"total":5' <<<"$total" || { echo "The function did not add: $total" >&2
 again=$(zv local 2>/dev/null)
 grep -q 'No changes' <<<"$again"
 grep -q 'customers: kept' <<<"$again"
+grep -q 'extension notes: no changes' <<<"$again"
+
+# A changed file reaches the instance, at the same version, and the records stay.
+sed -i 's/"required": true }]/"required": true }, { "name": "pinned", "type": "boolean" }]/' \
+  extensions/notes/schema/collections/notes_items.json
+zv local 2>/dev/null | grep -q 'extension notes: updated'
+notes=$(curl -sf "http://localhost:$PORT/api/data/notes_items" -H "Authorization: Bearer $token")
+grep -q '"title":"kept"' <<<"$notes" && grep -q '"pinned"' <<<"$notes" ||
+  { echo "The changed extension did not reach the instance: $notes" >&2; exit 1; }
 zv local code | grep -Eq '^[0-9]{6} '
-echo "✓ zveltio local: schema, seed, administrator, and a second run that changes nothing"
+echo "✓ zveltio local: schema, extension, seed, administrator, and a second run that changes nothing"

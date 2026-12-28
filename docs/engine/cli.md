@@ -35,7 +35,7 @@ mkdir shop && cd shop
 bunx @zveltio/cli local
 ```
 
-It starts Postgres, Valkey and the engine, makes an administrator, applies `./schema`, deploys `./functions` and adds the records of `./seed`, then
+It starts Postgres, Valkey and the engine, makes an administrator, applies `./schema`, runs the extensions of `./extensions`, deploys `./functions` and adds the records of `./seed`, then
 prints where Studio is and how to sign in. Run it again after a change to one of them: the schema and the functions are brought to what
 the files say, and a collection that already has records keeps them. With the images already on the machine the first start
 takes about ten seconds.
@@ -53,12 +53,19 @@ takes about ten seconds.
 | `--release <version>` | the CLI's own version | Zveltio release to run |
 | `--image <image>` | the release's | Another engine image, such as one you built |
 | `--schema <dir>` | `./schema` | Schema files to apply |
+| `--extensions <dir>` | `./extensions` | Your own extensions to run |
 | `--functions <dir>` | `./functions` | [Edge functions](#zveltio-functions) to deploy, with the values of `./functions/.env` |
 | `--seed <dir>` | `./seed` | Records to add |
 
 **The schema** is the one `zveltio schema pull` writes. Build collections in Studio, pull, commit the files, and a colleague
 who runs `zveltio local` has the same ones. A step that drops something is refused, as `schema apply` refuses it: run
 `zveltio schema apply --allow-destructive` with its migration, or `zveltio local reset`.
+
+**Your own extensions** are the directories of `./extensions` with a `manifest.json`, as `zveltio extension create` writes them. Each is
+packed, signed with a key made for this instance and trusted by it alone, copied in and enabled. Save a change and run `zveltio local` again:
+the engine restarts with it, and the records stay. A change it refuses, such as a field dropped from a collection that has it, is told as the
+engine tells it. An extension you depend on from the marketplace is installed first, with `zveltio install <name>`. Before a server runs yours, sign it
+with your own key: [`zveltio extension sign`](#zveltio-extension-sign).
 
 **The seed** is one file per collection, `customers.json`, or `10-customers.json` when the order matters. Each is a list of
 records, as the data API takes them. A record may have an `id` of your choosing; it is not stored, but a relation in the same
@@ -406,9 +413,19 @@ zveltio adopt sync     # copies what is new, changed or deleted since the last r
 | `--tenant <slug>` | | Write into this tenant (`users`, `data`, `sync`, `files`); give the same one to each |
 | `--batch <n>` | `100` | Records in one request |
 
+`plan` carries keys, required and unique columns, relations and enums; a default that is a constant, the moment of the insert, today or a
+random uuid; and, from PostgreSQL, a text column's `CHECK (status IN ('a', 'b'))`, which becomes a choice of those values. `created_at` and
+`updated_at` are the engine's: the source's are kept as `source_created_at` and `source_updated_at`. What the collection does not have is in the
+report by name: any other default (an insert must then send a value, when the column is required) and any other CHECK, to write as a
+validation rule.
+
 `schema` stops while `plan.json` holds a column whose type would change and that you have not accepted. Policies, triggers, functions and
 views are listed in the report, not translated. `users`, `data`, `files` and `sync` need the `developer/byod` extension, which keeps the
-map from old keys to new ones, so each may be run again. `users` needs a `zveltio login` session of an instance administrator; `files`
+map from old keys to new ones, so each may be run again. `data`, `files` and `sync` read an administrator's API key from `ZVELTIO_API_KEY`.
+
+Until the last `sync` the source is the one that decides: `sync` writes the whole row again when any of its columns changed, over what was
+edited in Zveltio since. The collections are yours, not an extension's. An extension may link to one with an `m2o`, and read and write it once its
+actions or jobs list it in `reads` and `writes`; it cannot declare it or show it in a view. `users` needs a `zveltio login` session of an instance administrator; `files`
 also an API key of one, with `rls_bypass`, in `ZVELTIO_API_KEY`. For Supabase see
 [coming from Supabase](../platform/coming-from-supabase.md).
 
@@ -505,7 +522,7 @@ zveltio logout --url https://console.example.com
 
 `login` asks for your email, password and, when the account has one, the code from your authenticator app. Without a terminal, pipe the answers one per line: email (unless `--email`), password, then the code. The CLI keeps the session the engine issues, never the password, in `$XDG_CONFIG_HOME/zveltio/credentials.json` (default `~/.config`, mode 0600), one per engine. The CLI sends a session over `http://` only to `localhost`; any other engine must be `https://`. Signing in again ends the previous session. `logout` ends the session on the engine and removes it from the file, and exits non-zero if the engine did not confirm.
 
-Every marketplace change (install, enable, disable, update) then asks for a fresh authenticator code, the same confirmation the Console asks for. One code confirms one change, so `install`, which installs and then enables, asks twice. Pass `--totp <code>` to give the first code on the command line. A terminal cannot use a passkey, so an account that confirms with a passkey only confirms each change in the browser instead: the CLI prints a short code and a link to the Console (`/admin/cli-sign-in`), opens it, and waits. Check that the code matches, then approve with your passkey or authenticator app. Each request expires after ten minutes and is used once.
+Every marketplace change (install, enable, disable, update) then asks for a fresh authenticator code, the same confirmation the Console asks for. One code confirms one change, so `install`, which installs and then enables, asks twice. Pass the codes on the command line with `--totp 123456,654321`: this half minute's and the next one's. A terminal cannot use a passkey, so an account that confirms with a passkey only confirms each change in the browser instead: the CLI prints a short code and a link to the Console (`/admin/cli-sign-in`), opens it, and waits. Check that the code matches, then approve with your passkey or authenticator app. Each request expires after ten minutes and is used once.
 
 `zveltio login --web` signs in the same way, through the Console, instead of asking for a password. When `ZVELTIO_CONSOLE_HOST` is set, give the console host as `--url`: the marketplace and the browser confirmation answer only there. Set `ZVELTIO_NO_BROWSER=1` to only print the link (on a server without a browser, open it on another machine).
 
@@ -558,7 +575,8 @@ zveltio install acme/invoices --path ./acme-invoices
 zveltio install acme/invoices --path ./acme-invoices --force
 ```
 
-`--path` copies the directory to `<EXTENSIONS_DIR>/<name>` (`./extensions` when
+`--path` is for an engine that reads this machine's directory; for the one of `zveltio local`, keep the extension in `./extensions` and run
+`zveltio local`. It copies the directory to `<EXTENSIONS_DIR>/<name>` (`./extensions` when
 `EXTENSIONS_DIR` is unset), where `<name>` is the manifest's, `category/name` or
 a single segment, and must match the one given. The directory must be signed
 (`zveltio extension sign`); the signature is verified before the copy and again
@@ -576,7 +594,7 @@ list` shows it installed, not active).
 | `--path <path>` | — | Install a signed directory of your own (offline) |
 | `--url <url>` | env `ENGINE_URL`, else `ZVELTIO_URL`, else `http://localhost:3000` | Engine URL |
 | `--force` | — | Overwrite existing extension |
-| `--totp <code>` | — | Authenticator code for the first confirmation (asked for otherwise) |
+| `--totp <code>` | — | Authenticator codes, one for each confirmation, with commas between (asked for otherwise) |
 
 ---
 
@@ -661,7 +679,7 @@ extensions/custom/my-feature/
 ├── studio/messages/en.json
 ├── package.json                           only outside a Zveltio checkout: pins @zveltio/sdk
 ├── .gitattributes
-└── .github/workflows/ci.yml
+└── .github/workflows/ext-<category>-<name>.yml
 ```
 
 Outside a checkout the scaffold pins `@zveltio/sdk` to the CLI's own version. A

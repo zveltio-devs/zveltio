@@ -77,11 +77,11 @@
   "validation": [
     {
       "config": {
-        "max": 80
+        "value": 80
       },
       "field": "title",
       "message": "Too long",
-      "rule": "length"
+      "rule": "maxLength"
     }
   ],
   "validationGroups": []

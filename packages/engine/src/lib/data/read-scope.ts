@@ -17,10 +17,12 @@
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { asEngineRole } from '../role-window.js';
+import { checkAccess } from './auth.js';
 import { DDLManager } from './ddl-manager.js';
 import { queryAlterRegistry } from './query-alter.js';
 import { dynamicDb, isUuid, selectReadable } from './write-pipeline.js';
 import { servedValues, withheldColumns } from './shape.js';
+import type { DynamicRow, RequestUser } from './types.js';
 import {
   accessGeneration,
   applyColumnAccess,
@@ -315,6 +317,29 @@ async function scopeOf(
     readable: (column) => !columns.hidden.has('*') && !columns.hidden.has(column),
     unserved: granted.hidden.has('*') ? [] : unserved.filter((f) => !granted.hidden.has(f)),
   };
+}
+
+/**
+ * The rows of `collection` with these ids that the caller may read, exactly as
+ * a direct read of it answers: null without read on the collection. What a
+ * relation shows of its target (`?expand=`) and what a new link needs of it
+ * (ADR 0102) are this one question. `idsOnly`: the ids alone, when no
+ * extension rule has to see the whole row.
+ */
+export async function readableRows(
+  db: Database,
+  collection: string,
+  ids: string[],
+  user: RequestUser,
+  authType: Parameters<typeof readScope>[3],
+  idsOnly = false,
+): Promise<{ rows: DynamicRow[]; columns: ColumnAccess } | null> {
+  if (!(await checkAccess(db, user, collection, 'read'))) return null;
+  const scope = await readScope(db, collection, user, authType);
+  let query = (await selectReadable(db, scope.table)).where('id', 'in', ids);
+  if (idsOnly && !scope.entityChecks) query = query.clearSelect().select('id');
+  const rows: DynamicRow[] = await scope.query(query).execute();
+  return { rows: await scope.keep(rows), columns: scope.columns };
 }
 
 /**

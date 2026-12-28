@@ -353,7 +353,11 @@ export class ExtensionLoader {
     if (hit !== undefined) return hit ?? undefined;
     const extDir = this.extDirs.get(name);
     if (extDir === undefined) return undefined;
-    const messages = await loadExtensionMessages(extDir, locale);
+    const messages = await loadExtensionMessages(
+      extDir,
+      locale,
+      this.manifestMeta.get(name)?.i18nPrefixes,
+    );
     this.messageCache.set(key, messages ?? null);
     return messages;
   }
