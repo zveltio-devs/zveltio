@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Changed for authors of extensions: a refusal of the database has the same `code` everywhere** (extension API v2, entry 17). A write through
+`host.collections` that repeats a unique value threw `code: '23505'`; it now throws `unique_violation`, as `/api/data` answers, and so do the
+others (`foreign_key_violation`, `not_null_violation`, `check_violation`). `testHost` does the same. An extension that catches `'23505'` changes that word.
+
 **Salaries post themselves.** Accounting 4.9.0 books a month of **Payroll** when it is approved: salaries, sick leave with what the health
 fund gives back, meal vouchers, what is withheld and what the employer owes, as one entry of totals; then its payment, when it is marked as
 paid. Choose it with **Post documents from a day on**; it is off until then. D406 holds it. An accountant should look at the first month.

@@ -314,7 +314,8 @@ export default { sendReceipt };
 - `host.collections` is the only data path. It is the data API as the caller
   (a job: as the extension, scoped to its `reads`/`writes`), with permissions,
   RLS, column rules, hooks and audit. No SQL. A refused write throws with the
-  data API's status and `code`, and the request fails with it.
+  data API's status and `code`, and the request fails with it. What the
+  database refuses has its slug too: catch `err.code === 'unique_violation'`.
 - An action whose `writes` is not empty asks for `data:write` by that fact
   (ADR 0081): the engine derives it, shows it at install like any capability,
   and the action writes once an administrator has approved it. You need not

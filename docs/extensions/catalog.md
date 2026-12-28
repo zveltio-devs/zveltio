@@ -74,7 +74,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `compliance/ro/documents` | RO Documents | 3.1.1 | preview | Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata |
+| `compliance/ro/documents` | RO Documents | 3.1.2 | preview | Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata |
 | `compliance/ro/efactura` | e-Factura RO | 5.5.2 | preview | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
 | `compliance/ro/etransport` | e-Transport RO | 2.1.3 | preview | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
 | `compliance/ro/procurement` | Achiziții publice RO | 5.0.1 | preview | Romanian public procurement management — purchase orders, supplier evaluations, budget tracking |
@@ -89,7 +89,7 @@ accurate counts.
 | `content/media` | Media Library | 3.0.1 | preview | Tags, favorites, curated collections and AI metadata for the engine’s media files |
 | `content/documents` | Document Generator | 3.0.5 | preview | Numbered documents generated from templates as the caller, with signatures by logged-in users |
 | `content/document-templates` | Document Templates | 3.0.4 | preview | HTML templates with {{variable}} interpolation, rendered to PDF as the caller |
-| `content/drafts` | Content Drafts | 3.1.2 | preview | Draft, review and publish workflow for content collections, through the data API as the publishing user |
+| `content/drafts` | Content Drafts | 3.1.3 | preview | Draft, review and publish workflow for content collections, through the data API as the publishing user |
 | `content/pdf-viewer` | PDF Viewer | 1.0.1 | preview | Inline PDF viewer components for client apps and integrator-built pages. Exports PdfViewer and PdfBlock; no page-builder block type is registered. |
 
 ## data
@@ -163,8 +163,8 @@ accurate counts.
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `operations/traceability` | Trasabilitate Alimentară | 4.0.1 | preview | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
-| `operations/inventory` | Inventory | 5.1.0 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
-| `operations/pos` | Point of Sale | 4.0.3 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
+| `operations/inventory` | Inventory | 5.1.1 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
+| `operations/pos` | Point of Sale | 4.0.4 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
 | `operations/assets` | Fixed Assets | 3.3.0 | preview | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 
 ## projects

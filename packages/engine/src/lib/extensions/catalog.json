@@ -107,7 +107,7 @@
       "displayName": "RO Documents",
       "description": "Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata",
       "category": "compliance/ro",
-      "version": "3.1.1",
+      "version": "3.1.2",
       "author": "Zveltio",
       "tags": ["documents", "contracts", "romania"],
       "permissions": ["data:write"]
@@ -187,7 +187,7 @@
       "displayName": "Content Drafts",
       "description": "Draft, review and publish workflow for content collections, through the data API as the publishing user",
       "category": "content",
-      "version": "3.1.2",
+      "version": "3.1.3",
       "author": "Zveltio",
       "tags": ["cms", "drafts", "publishing"],
       "permissions": ["data:write"]
@@ -477,7 +477,7 @@
       "displayName": "Inventory",
       "description": "Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products",
       "category": "operations",
-      "version": "5.1.0",
+      "version": "5.1.1",
       "author": "Zveltio",
       "tags": ["inventory", "warehouse", "stock", "barcode"],
       "permissions": ["data:write"]
@@ -487,7 +487,7 @@
       "displayName": "Point of Sale",
       "description": "Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory",
       "category": "operations",
-      "version": "4.0.3",
+      "version": "4.0.4",
       "author": "Zveltio",
       "tags": ["pos", "retail", "receipts", "inventory"],
       "permissions": ["data:write"]
