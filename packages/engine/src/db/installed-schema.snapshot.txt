@@ -1078,6 +1078,37 @@ table zv_virtual_sources
   rls enabled forced
   pol zv_virtual_sources_own_tenant FOR * USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT zveltio_engine_outside_tenant('zv_virtual_sources'::regclass) AS zveltio_engine_outside_tenant)) CHECK (zveltio_tenant_write_ok(tenant_id) OR ( SELECT zveltio_engine_outside_tenant('zv_virtual_sources'::regclass) AS zveltio_engine_outside_tenant))
 
+table zvd_accountant_handovers
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col file_name                      text
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col issued_count                   bigint
+  col notes_count                    bigint
+  col payments_count                 bigint
+  col period_end                     date NOT NULL
+  col period_start                   date NOT NULL
+  col prepared_at                    timestamp with time zone
+  col receipts_count                 bigint
+  col received_count                 bigint
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_accountant_handovers_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zvd_accountant_handovers_pkey PRIMARY KEY (id)
+  uq  zvd_accountant_handovers_tenant_id_period_start_key UNIQUE (tenant_id, period_start)
+  fk  zvd_accountant_handovers_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('accountant_handovers'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('accountant_handovers'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('accountant_handovers'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('accountant_handovers'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('accountant_handovers'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_accounts
   col code                           text NOT NULL
   col cost_center_id                 uuid
@@ -6808,6 +6839,60 @@ table zvd_geo_location_history
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('geo_location_history'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('geo_location_history'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('geo_location_history'::text, 'update'::text) AS zveltio_collection_allows)
 
+table zvd_handover_notes
+  col amount                         numeric
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col document_date                  date
+  col document_number                text
+  col handover_id                    uuid NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col note                           text NOT NULL
+  col partner                        text
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_handover_notes_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_handover_notes_handover_id_fkey FOREIGN KEY (handover_id) REFERENCES zvd_accountant_handovers(id) ON UPDATE CASCADE ON DELETE CASCADE
+  pk  zvd_handover_notes_pkey PRIMARY KEY (id)
+  fk  zvd_handover_notes_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('handover_notes'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('handover_notes'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('handover_notes'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('handover_notes'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('handover_notes'::text, 'update'::text) AS zveltio_collection_allows)
+
+table zvd_handover_settings
+  col bank_account                   text NOT NULL DEFAULT '5121'::text
+  col card_account                   text NOT NULL DEFAULT '5125'::text
+  col cash_account                   text NOT NULL DEFAULT '5311'::text
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col search_text                    text
+  col search_vector                  tsvector
+  col singleton                      text NOT NULL DEFAULT 'settings'::text
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_handover_settings_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zvd_handover_settings_pkey PRIMARY KEY (id)
+  uq  zvd_handover_settings_tenant_id_singleton_key UNIQUE (tenant_id, singleton)
+  fk  zvd_handover_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('handover_settings'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('handover_settings'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('handover_settings'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('handover_settings'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('handover_settings'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_hd_categories
   col color                          text
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -12494,6 +12579,25 @@ table zvv__revisions
   col tenant_id                      uuid
   col user_id                        text
 
+table zvv_accountant_handovers
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col file_name                      text
+  col id                             uuid
+  col issued_count                   bigint
+  col notes_count                    bigint
+  col payments_count                 bigint
+  col period_end                     date
+  col period_start                   date
+  col prepared_at                    timestamp with time zone
+  col receipts_count                 bigint
+  col received_count                 bigint
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
 table zvv_accounts
   col code                           text
   col cost_center_id                 uuid
@@ -15749,6 +15853,36 @@ table zvv_geo_location_history
   col search_vector                  tsvector
   col source                         text
   col speed_kmh                      numeric
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
+table zvv_handover_notes
+  col amount                         numeric
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col document_date                  date
+  col document_number                text
+  col handover_id                    uuid
+  col id                             uuid
+  col note                           text
+  col partner                        text
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
+table zvv_handover_settings
+  col bank_account                   text
+  col card_account                   text
+  col cash_account                   text
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col id                             uuid
+  col search_text                    text
+  col search_vector                  tsvector
+  col singleton                      text
   col tenant_id                      uuid
   col updated_at                     timestamp with time zone
   col updated_by                     text

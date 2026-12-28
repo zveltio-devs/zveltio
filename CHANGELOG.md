@@ -56,6 +56,15 @@ person yet, as in Studio; Romanian and English are.
 forms you have are not carried over. **`content/pages` 2.18.0**: the lists of sites and pages are searched and paged, and a page is taken off
 the site by an action, `unpublish`.
 
+**New: `compliance/ro/handover`, the month for an outside accountant**, as one ZIP: a workbook with the invoices issued and received, receipts,
+payments and VAT by rate, the files SAGA C. imports, and the e-Factura documents. It says first what is still to be checked: drafts, invoices
+not accepted in e-Factura, invoices entered by hand, and those that came after their month was handed over. The SAGA files follow SAGA's
+manual and were not yet imported in SAGA.
+
+**Fixed: an extension that works without an optional one works so for every user.** An action that read a collection of an extension that is
+not installed was answered 404 for an administrator and 403 for anyone else, so the SAF-T file of a firm without Supplier invoices could be
+made by an administrator only. A collection an action names in `reads` and that is not there now answers 404 to every caller.
+
 **Fixed: Studio shows the texts of an extension newer than the engine.** An extension published after the engine's release had tabs and
 buttons named by their keys (`ecommerce.store.tab.payments`). Studio now takes an extension's texts from the installed extension, as the
 App does.
