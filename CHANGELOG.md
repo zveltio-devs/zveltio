@@ -12,6 +12,11 @@ difference used to appear only when the invoice was paid.
 go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
 another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.
 
+**Fixed: `zveltio adopt plan` dropped a column's default and its rules without a word**, so an insert that worked in the old database was refused
+in the new one. Constant defaults, now, today and random keys are carried; a PostgreSQL text column checked against a list becomes a choice of those
+values; every other default and CHECK is in the report by name. A row's own `created_at` and `updated_at`, lost until now, are kept as
+`source_created_at` and `source_updated_at`.
+
 **`zveltio local` runs your own extensions.** It packs, signs, copies in and enables each directory of `./extensions`, and a second run brings what
 changed, code and collections, with the records kept. Until now an extension of your own had to be copied into the Docker volume by hand.
 

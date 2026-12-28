@@ -413,9 +413,19 @@ zveltio adopt sync     # copies what is new, changed or deleted since the last r
 | `--tenant <slug>` | | Write into this tenant (`users`, `data`, `sync`, `files`); give the same one to each |
 | `--batch <n>` | `100` | Records in one request |
 
+`plan` carries keys, required and unique columns, relations and enums; a default that is a constant, the moment of the insert, today or a
+random uuid; and, from PostgreSQL, a text column's `CHECK (status IN ('a', 'b'))`, which becomes a choice of those values. `created_at` and
+`updated_at` are the engine's: the source's are kept as `source_created_at` and `source_updated_at`. What the collection does not have is in the
+report by name: any other default (an insert must then send a value, when the column is required) and any other CHECK, to write as a
+validation rule.
+
 `schema` stops while `plan.json` holds a column whose type would change and that you have not accepted. Policies, triggers, functions and
 views are listed in the report, not translated. `users`, `data`, `files` and `sync` need the `developer/byod` extension, which keeps the
-map from old keys to new ones, so each may be run again. `users` needs a `zveltio login` session of an instance administrator; `files`
+map from old keys to new ones, so each may be run again. `data`, `files` and `sync` read an administrator's API key from `ZVELTIO_API_KEY`.
+
+Until the last `sync` the source is the one that decides: `sync` writes the whole row again when any of its columns changed, over what was
+edited in Zveltio since. The collections are yours, not an extension's. An extension may link to one with an `m2o`, and read and write it once its
+actions or jobs list it in `reads` and `writes`; it cannot declare it or show it in a view. `users` needs a `zveltio login` session of an instance administrator; `files`
 also an API key of one, with `rls_bypass`, in `ZVELTIO_API_KEY`. For Supabase see
 [coming from Supabase](../platform/coming-from-supabase.md).
 

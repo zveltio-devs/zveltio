@@ -325,6 +325,9 @@ describe.skipIf(!MS)('adopt plan (SQL Server)', () => {
       sv sql_variant, h hierarchyid, rv rowversion, comp AS (i * 2),
       parent_id int, UNIQUE (vc),
       CONSTRAINT fk_p FOREIGN KEY (parent_id) REFERENCES dbo.parent (pid) ON DELETE CASCADE)`);
+    await q(`CREATE TABLE dbo.d (id int IDENTITY PRIMARY KEY, st nvarchar(9) NOT NULL DEFAULT N'nou', n int DEFAULT 3,
+      flag bit DEFAULT 1, price decimal(10,2) DEFAULT 1.5, at datetime2 DEFAULT sysdatetime(), u uniqueidentifier DEFAULT newid(),
+      code nvarchar(9) DEFAULT upper('x'), nothing nvarchar(9) DEFAULT NULL, CONSTRAINT pos CHECK (n > 0))`);
     await q('CREATE TABLE dbo.multi (a int, b int, PRIMARY KEY (a, b))');
     await q('CREATE VIEW dbo.v AS SELECT id FROM dbo.t');
     await q('CREATE TRIGGER dbo.trg ON dbo.t AFTER INSERT AS SELECT 1');
@@ -335,6 +338,25 @@ describe.skipIf(!MS)('adopt plan (SQL Server)', () => {
   afterAll(async () => {
     await dropDb(admin, db);
     await admin.close();
+  });
+
+  it('carries the defaults it can and names the rest, and each CHECK', async () => {
+    const { files, plan } = buildPlan(await readMssql(msDsn(db), 'dbo'), 'dbo');
+    const f = JSON.parse(files['collections/d.json']!).fields as Record<string, unknown>[];
+    expect(Object.fromEntries(f.map((x) => [x.name, x.defaultValue]))).toEqual({
+      st: 'nou',
+      n: 3,
+      flag: true,
+      price: '1.5',
+      at: 'now()',
+      u: 'gen_random_uuid()',
+      code: undefined,
+      nothing: undefined,
+    });
+    expect(plan.columns.find((x) => x.table === 'd' && x.column === 'code')!.note).toContain(
+      'not carried',
+    );
+    expect(plan.manual.checks).toEqual(['d.pos: ([n]>(0))']);
   });
 
   it('reads the catalog: types, keys, relations, manual work', async () => {
@@ -403,7 +425,7 @@ describe.skipIf(!MS)('adopt plan (SQL Server)', () => {
         refSchema: 'dbo',
       },
     ]);
-    expect(intro.tables.map((x) => x.name)).toEqual(['multi', 'parent', 't']);
+    expect(intro.tables.map((x) => x.name)).toEqual(['d', 'multi', 'parent', 't']);
     expect(intro.tables.find((x) => x.name === 'multi')!.pk).toEqual(['a', 'b']);
     expect(intro.manual.views).toEqual(['v']);
     expect(intro.manual.triggers).toEqual(['t.trg']);
