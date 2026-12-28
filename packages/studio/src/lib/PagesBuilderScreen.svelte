@@ -15,7 +15,7 @@ import { toast } from '#lib/stores/toast.svelte.js';
 let { params }: { params: Record<string, string> } = $props();
 
 const host: PageBuilderHost = {
-  m,
+  m: m as unknown as PageBuilderHost['m'],
   api,
   notify: {
     success: (message) => toast.success(message),

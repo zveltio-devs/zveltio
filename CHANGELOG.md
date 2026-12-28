@@ -18,13 +18,29 @@ leaves the version and every other setting as they are.
 **Fixed: the App opens without a connection after the first sign-in.** It kept nothing until a page of it was loaded a second time, so
 a phone that signed in and then lost its connection was shown the sign-in page.
 
+**Fixed: a read that names fields of a collection that is not there answers 404.** `GET /api/data/<collection>?fields=…` said the fields were
+unknown (400), so an extension could not tell that another one is not installed: **Accounting** without **Purchases** or **Invoicing** posted
+no document at all.
+
+**Fixed: one bad document no longer holds back the rest.** When the database itself refused something a background job of an extension
+stored, everything the job had done was undone, and the same document stopped it again at the next run: one supplier invoice with an
+impossible date kept every later one out. The job now lists that one and goes on.
+
 **Fixed: files open when they are kept in the object store that comes with Zveltio** (`STORAGE_DRIVER=s3` with SeaweedFS, native or Docker). Their
 links led to `http://127.0.0.1:8333` or `http://storage:8333`, which no browser reaches. The engine now serves them itself, under the same
 time-limited signature as files on disk. A bucket with an address of its own is used as before. A store that is down is asked once and
 answered with a 502, and one named inside a cluster (`*.svc.cluster.local`) is served by the engine too.
 
-**Studio and the App load faster on a native install.** Caddy now compresses their files: the first visit to Studio takes 691 KB instead
-of 2,479. An existing installation gets it with two lines in its Caddyfile (`docs/platform/installation.md`).
+**Fixed: "deadlock detected" when a field was added, changed or removed while people were working in the collection.** The change failed with 400, or a
+person's save with 409, because the two took the collection's locks in opposite order.
+
+**Studio and the App load faster on every install.** The engine sends their files compressed, from copies made when they are built: the first
+visit to Studio takes 597 KB instead of 2,847, and on a 10 Mbit/s line its sign-in page shows in 1.4 s instead of 2.9. Nothing to set, and a
+proxy in front needs no compression of its own for them. API answers are not compressed.
+
+**Studio and the App load one language, not nine.** Every text of every extension in nine languages came with the first page: the scripts of
+Studio's sign-in page were 2,535 KB before compression and are 458 KB. Another language is loaded when a person chooses it. A hint in the
+page builder that read "Write undefined} anywhere on this page" says `{{field}}` again.
 
 **Fixed: `ecommerce/store` 4.3.0 reads a returned parcel as returned.** One that came back, or was not delivered, could be taken for
 delivered, and its cash-on-delivery order for paid. The order is now paid only on Sameday's own flag or FAN Courier's own code; for

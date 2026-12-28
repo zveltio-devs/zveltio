@@ -287,7 +287,7 @@ function isZone(text: string | null): boolean {
 
 const languages = $derived.by(() => {
   const names = new Intl.DisplayNames([i18n.locale], { type: 'language' });
-  return i18n.availableLocales.map((code) => ({ code, name: names.of(code) ?? code }));
+  return i18n.locales.map((code) => ({ code, name: names.of(code) ?? code }));
 });
 const zones = Intl.supportedValuesOf('timeZone');
 

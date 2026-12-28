@@ -66,6 +66,7 @@ export default {
     queueUndeclared: (input, host) => host.enqueue('record', input),
     queueSneak: (input, host) => host.enqueue('sneak', input),
     queueGuarded: (input, host) => host.enqueue('guarded', input),
+    queueGoesOn: (input, host) => host.enqueue('goesOn', input),
   },
   async register() {},
 };
@@ -76,6 +77,13 @@ const EXT_JOBS = `
 export default {
   record: async (input, host) => { await host.collections.insert('${C}', input); },
   sneak: async (input, host) => { await host.collections.insert('${C}', input); },
+  goesOn: async (input, host) => {
+    await host.collections.insert('${C}', { label: 'on-first' });
+    const said = await host.collections
+      .insert('${C}', { label: 'on-refused', due: '2026-02-31' })
+      .then(() => 'stored', (e) => e.status);
+    await host.collections.insert('${C}', { label: 'on-after-' + said });
+  },
   guarded: async (input, host) => {
     const stale = await host.collections
       .update('${C}', input.id, { label: 'guard-x' }, { expect: { label: ['guard-old'] } })
@@ -178,7 +186,10 @@ d('extension jobs run after the request commits, in its tenant, as the extension
     await ruleObjects(db, RES);
     await DDLManager.createCollection(db, {
       name: C,
-      fields: [{ name: 'label', type: 'text', required: false, unique: false, indexed: false }],
+      fields: [
+        { name: 'label', type: 'text', required: false, unique: false, indexed: false },
+        { name: 'due', type: 'date', required: false, unique: false, indexed: false },
+      ],
     } as never);
     for (let i = 0; i < 100; i++) {
       const seen = await asDefaultTenant(
@@ -224,10 +235,12 @@ d('extension jobs run after the request commits, in its tenant, as the extension
             action('queueUndeclared', []),
             action('queueSneak', ['sneak']),
             action('queueGuarded', ['guarded']),
+            action('queueGoesOn', ['goesOn']),
           ],
           jobs: [
             { name: 'record', input: labelInput, writes: [C], retry: { limit: 0 } },
             { name: 'sneak', input: labelInput, retry: { limit: 0 } },
+            { name: 'goesOn', input: { type: 'object' }, writes: [C], retry: { limit: 0 } },
             {
               name: 'guarded',
               input: { type: 'object', properties: { id: { type: 'string' } } },
@@ -301,6 +314,17 @@ d('extension jobs run after the request commits, in its tenant, as the extension
     expect(await queued(EXT, 'record', 'by-job')).toBe(1);
     // And the job queued by the failed request above never ran.
     expect(await rowsLabelled('rolled-back')).toEqual([]);
+  });
+
+  it('goes on past a write PostgreSQL refuses, and keeps the others', async () => {
+    expect((await act(EXT, 'queueGoesOn', {})).status).toBe(200);
+    const after = await until(
+      () => rowsLabelled('on-after-422'),
+      (r) => r.length > 0,
+    );
+    expect(after).toHaveLength(1);
+    expect(await rowsLabelled('on-first')).toHaveLength(1);
+    expect(await rowsLabelled('on-refused')).toEqual([]);
   });
 
   it('tests a precondition on the row locked in the job’s transaction', async () => {
