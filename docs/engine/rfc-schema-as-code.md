@@ -110,6 +110,7 @@ The file holds everything that belongs to one collection:
   "columnPermissions": [
     { "role": "viewer", "column": "internal_note", "read": false, "write": false }
   ],
+  "fieldPermits": [{ "field": "author", "permit": "link_unreadable" }],
   "validation": [
     { "field": "title", "rule": "maxLength", "config": { "value": 120 },
       "message": "Title is too long" },
@@ -161,6 +162,13 @@ The file holds everything that belongs to one collection:
   reader's own reach"), and `apply` refuses it with the column when an existing
   unique key would collide across units. An extension's collection files cannot
   carry either.
+- **`fieldPermits`** (ADR 0102) names the fields an administrator permits to
+  link records their writer cannot read
+  ([authorization](authorization.md#permit-a-field-to-link-records-its-writer-cannot-read)).
+  `plan`, `apply` and `zveltio schema validate` refuse a field that does not
+  exist or makes no links. Pull writes the list only when it holds one, and a
+  file that leaves it out has none: removing it takes the permits back. An
+  extension's collection file may not carry it.
 - **Validation rules are the instance's.** A tenant's own rule (migration 092)
   is tenant state and stays out, as do tenant-scoped grants.
 - **Validation groups** (`zvd_validation_rule_groups`, the engine's since

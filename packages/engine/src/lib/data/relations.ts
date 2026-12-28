@@ -72,7 +72,7 @@ export const relationTables = (r: {
   ...(r.type === 'o2m' ? [r.target_collection] : []),
 ];
 
-type RelationKeyed = {
+export type RelationKeyed = {
   name?: unknown;
   type: string;
   source_collection: string;

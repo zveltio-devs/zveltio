@@ -843,6 +843,15 @@ export interface ZvdColumnPermissionsTable {
   updated_at: Generated<Date>;
 }
 
+/** ADR 0102 d8: what an administrator permits on one field. */
+export interface ZvFieldPermitsTable {
+  id: Generated<string>;
+  collection_name: string;
+  field_name: string;
+  permit: string;
+  created_at: Generated<Date>;
+}
+
 export interface ZvPitrConfigTable {
   id: Generated<string>;
   is_enabled: boolean;
@@ -1496,6 +1505,7 @@ export interface DbSchema {
   zvd_relations: ZvdRelationsTable;
   zvd_permissions: ZvdPermissionsTable;
   zvd_column_permissions: ZvdColumnPermissionsTable;
+  zv_field_permits: ZvFieldPermitsTable;
   zvd_dashboard_shares: ZvdDashboardSharesTable;
   zvd_panel_cache: ZvdPanelCacheTable;
   zvd_insight_saved_queries: ZvdInsightSavedQueriesTable;

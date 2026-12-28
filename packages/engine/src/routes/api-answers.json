@@ -25,6 +25,19 @@
    ]
   }
  },
+ "DELETE /api/admin/field-permits/:id": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "success": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "success"
+   ]
+  }
+ },
  "DELETE /api/admin/rls/:id{[0-9a-fA-F-]{36}}": {
   "200": {
    "type": "object",
@@ -1403,6 +1416,47 @@
     "engine_rss_mb",
     "extensions",
     "runner_jobs_wait"
+   ]
+  }
+ },
+ "GET /api/admin/field-permits": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "field_permits": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "collection_name": {
+        "type": "string"
+       },
+       "field_name": {
+        "type": "string"
+       },
+       "permit": {
+        "type": "string"
+       },
+       "created_at": {
+        "type": "string",
+        "format": "date-time"
+       }
+      },
+      "required": [
+       "collection_name",
+       "created_at",
+       "field_name",
+       "id",
+       "permit"
+      ]
+     }
+    }
+   },
+   "required": [
+    "field_permits"
    ]
   }
  },
@@ -10248,6 +10302,44 @@
    },
    "required": [
     "plan"
+   ]
+  }
+ },
+ "POST /api/admin/field-permits": {
+  "201": {
+   "type": "object",
+   "properties": {
+    "field_permit": {
+     "type": "object",
+     "properties": {
+      "collection_name": {
+       "type": "string"
+      },
+      "created_at": {
+       "type": "string",
+       "format": "date-time"
+      },
+      "field_name": {
+       "type": "string"
+      },
+      "id": {
+       "type": "string"
+      },
+      "permit": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "collection_name",
+      "created_at",
+      "field_name",
+      "id",
+      "permit"
+     ]
+    }
+   },
+   "required": [
+    "field_permit"
    ]
   }
  },

@@ -45,6 +45,8 @@ const MANDATORY: ReadonlySet<string> = new Set([
   'config-routes.ts:POST /column-permissions',
   'config-routes.ts:PUT /column-permissions/:id',
   'config-routes.ts:DELETE /column-permissions/:id',
+  'config-routes.ts:POST /field-permits',
+  'config-routes.ts:DELETE /field-permits/:id',
   'config-routes.ts:PATCH /rate-limits/:keyPrefix',
   'config-routes.ts:POST /rate-limits/reset',
   'system-routes.ts:PATCH /api-keys/:id',

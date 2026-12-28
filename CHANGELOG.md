@@ -74,6 +74,14 @@ not affected. A bulk write that names a missing record now answers `bulk_refused
 `foreign_key_violation`. A job or a flow that links a missing record in an `m2m` field is told so; it failed on `JSON Parse error`.
 An action that catches the refusal and goes on no longer keeps the record without its links.
 
+**An administrator can permit one field to link records its writer cannot read** (ADR 0102), for a form or a key that may only create: the button on the
+field in the collection's **Schema** tab, `POST /api/admin/field-permits`, or `fieldPermits` in the schema file. Then only that the record exists is asked, so who
+writes the field can learn whether an id exists. The page that makes an API key says when the key needs it.
+
+**Breaking: a job that an extension's public route queued links only to records the `public` role can read** (ADR 0102), jobs in the queue at the update included. Right after
+the update, permit `plan_id` of `billing_subscriptions` if you use Billing and `webhook_id` of `connector_webhook_events` if you use the API
+connector, or the jobs of their webhooks fail.
+
 **Fixed: `zveltio adopt plan` dropped a column's default and its rules without a word**, so an insert that worked in the old database was refused
 in the new one. Constant defaults, now, today and random keys are carried; a PostgreSQL text column checked against a list becomes a choice of those
 values; every other default and CHECK is in the report by name. A row's own `created_at` and `updated_at`, lost until now, are kept as

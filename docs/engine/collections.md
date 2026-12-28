@@ -361,6 +361,7 @@ A `m2o` field holds one record of another collection:
 A write that sets an `m2o` or `reference` field asks that its writer may read the record it points at, as a
 `GET` of that record would. One they may not read answers as one that does not exist: 422
 `foreign_key_violation` at the field. A link sent back unchanged is not asked about, and neither is `null`.
+An administrator may permit one field to link records its writer cannot read.
 See [A link needs a target its writer can read](./authorization.md#a-link-needs-a-target-its-writer-can-read).
 
 For many-to-many, Zveltio creates a junction table automatically:

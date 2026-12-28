@@ -31,6 +31,8 @@ const d = harnessAvailable() ? describe : describe.skip;
 const CONTROL_TABLES = [
   'zvd_permissions',
   'zvd_column_permissions',
+  // What an administrator permits on a field (ADR 0102).
+  'zv_field_permits',
   'zvd_rls_policies',
   'zv_extension_forward_approvals',
   'zv_extension_registry',

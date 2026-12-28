@@ -10,13 +10,19 @@ import {
   putColumnPermission,
   writeColumnRules,
 } from '../../lib/tenancy/index.js';
-import { fieldTypeRegistry } from '../../lib/data/index.js';
+import {
+  FIELD_PERMITS,
+  FieldPermitError,
+  fieldTypeRegistry,
+  putFieldPermit,
+} from '../../lib/data/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { getCache } from '../../lib/runtime/index.js';
 import { auditLog } from '../../lib/audit.js';
 import type { RequestUser } from '../data.js';
 import { toJsonb } from '../../lib/jsonb.js';
 import { sqlState } from '../../db/bun-sql-quirks.js';
+import { fieldError, problem } from '../../lib/problem.js';
 import {
   invalidateRateLimitCache,
   parseTenantLimitKey,
@@ -328,6 +334,66 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
       userId: user?.id,
       resourceId: c.req.param('id'),
       resourceType: 'column_permission',
+    });
+    return c.json({ success: true });
+  });
+
+  // ── Field permits (ADR 0102) ─────────────────────────────────────
+
+  const FieldPermitSchema = z.object({
+    collection_name: z.string().min(1),
+    field_name: z.string().min(1),
+    permit: z.enum(FIELD_PERMITS),
+  });
+
+  // GET /field-permits?collection=xxx
+  app.get('/field-permits', async (c) => {
+    const { collection } = c.req.query();
+    let query = db
+      .selectFrom('zv_field_permits')
+      .selectAll()
+      .orderBy('collection_name')
+      .orderBy('field_name');
+    if (collection) query = query.where('collection_name', '=', collection);
+    return c.json({ field_permits: await query.execute() });
+  });
+
+  // POST /field-permits — one given already is answered as it stands
+  app.post('/field-permits', zValidator('json', FieldPermitSchema), async (c) => {
+    const data = c.req.valid('json');
+    await requireCollections(db, [data.collection_name], 'collection_name');
+    const row = await putFieldPermit(db, data).catch((err: unknown) => {
+      if (!(err instanceof FieldPermitError)) throw err;
+      throw problem('validation_failed', 422, err.message, [
+        fieldError(['field_name'], err.message),
+      ]);
+    });
+    await auditLog(db, {
+      type: 'permission.granted',
+      tenantId: null,
+      userId: (c.get('user' as never) as RequestUser).id,
+      resourceId: row.id,
+      resourceType: 'field_permit',
+      metadata: data,
+    });
+    return c.json({ field_permit: row }, 201);
+  });
+
+  // DELETE /field-permits/:id
+  app.delete('/field-permits/:id', async (c) => {
+    const gone = await db
+      .deleteFrom('zv_field_permits')
+      .where('id', '=', c.req.param('id'))
+      .returning(['collection_name', 'field_name', 'permit'])
+      .executeTakeFirst();
+    if (!gone) return c.json({ error: 'Not found' }, 404);
+    await auditLog(db, {
+      type: 'permission.revoked',
+      tenantId: null,
+      userId: (c.get('user' as never) as RequestUser).id,
+      resourceId: c.req.param('id'),
+      resourceType: 'field_permit',
+      metadata: gone,
     });
     return c.json({ success: true });
   });

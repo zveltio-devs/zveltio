@@ -125,7 +125,11 @@ export interface CompiledJob {
 /** What a queued job carries: everything it runs as, recorded at enqueue. */
 interface JobPayload {
   tenantId: string;
-  /** The enqueuing principal — a user id, `apikey:<uuid>`, or `ext:<name>:route` (ADR 0018). */
+  /**
+   * The enqueuing principal — a user id, `apikey:<uuid>`, `ext:<name>:schedule`,
+   * or `ext:<name>:route` (ADR 0018), which also says whose links the run makes
+   * (`fromRoute`). Kept across retries; a job cannot queue another.
+   */
   enqueuedBy: string;
   /** The `"user"` row the job's writes are authored by (`rowAuthorId` of the enqueuer). */
   author: string | null;
@@ -623,6 +627,9 @@ export async function enqueueJob(
   );
 }
 
+/** Who enqueues from a public route: the extension, for whoever sent the request. */
+const fromRoute = (extName: string): string => `ext:${extName}:route`;
+
 /**
  * `ctx.internals.enqueue`: queue `job` for `extName` from a request to one of
  * its `publicRoutes`, in that request's transaction and tenant (ADR 0018).
@@ -660,7 +667,7 @@ export async function enqueueFromPublicRoute(
   });
   if (!beforeRequestTransactionEnds(() => held)) refuse('its request is over');
   try {
-    const enqueuedBy = `ext:${extName}:route`;
+    const enqueuedBy = fromRoute(extName);
     // No user, so no files (ADR 0032): nobody handed any.
     const id = await sendJob(extName, job, input, refuse, req.trx, req.tenantId, enqueuedBy, null);
     const { trx } = req;
@@ -814,6 +821,7 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
       }
     }
     const user = jobPrincipal(extName, def, data.author);
+    const forPublic = data.enqueuedBy === fromRoute(extName);
     // On the pool, as the status above: the job's transaction runs as the tenant.
     const timezone = await effectiveTimeZone(getDb(), tenantId);
     // Whom its row rules' `user_id`/`user_email` resolve to (ADR 0028): the
@@ -843,7 +851,7 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
               def,
               servesOwn && servedAuthor
                 ? ownRowsOf(servesOwn, servedAuthor, jobData(user, trx, tenantId, extName))
-                : jobData(user, trx, tenantId, extName),
+                : jobData(user, trx, tenantId, extName, forPublic),
               secretReveal(trx, tenantId, extName),
             ),
             files: jobFiles({
@@ -1315,13 +1323,16 @@ function txEffects() {
 
 /**
  * The data API as `user`, an extension's principal, in `trx`. Writes carry
- * `writtenBy` (a job's: its extension's mark; a route's: none).
+ * `writtenBy` (a job's: its extension's mark; a route's: none). `forPublic`: a
+ * public route queued the job, so a new link needs a target `public` may read
+ * (ADR 0102): the route writes nothing itself, and the ids may be a stranger's.
  */
 export function jobData(
   user: RequestUser,
   trx: Database,
   tenantId: string,
   writtenBy: string | undefined,
+  forPublic = false,
 ): DataIo {
   const db = createRequestScopedDb(getDb());
   const who = { user, authType: 'api_key' as const, trx, tenantId, fresh: true };
@@ -1342,6 +1353,7 @@ export function jobData(
         body: async () => data,
         expect,
         writtenBy,
+        forPublic,
       }),
     );
   };

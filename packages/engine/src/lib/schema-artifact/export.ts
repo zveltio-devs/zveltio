@@ -183,53 +183,60 @@ export async function exportSchema(
 ): Promise<Record<string, string>> {
   // `isDefaultGrant` below tells a default from a grant by it.
   await loadWithheldCollections(db);
-  const [collections, relations, rowRules, columnPerms, validation, roles, grants, revoked] =
-    await Promise.all([
-      db
-        .selectFrom('zvd_collections')
-        .selectAll()
-        .where('is_system', '=', false)
-        .where((eb) =>
-          opts.owner === undefined
-            ? eb('owner_extension', 'is', null)
-            : eb('owner_extension', '=', opts.owner),
-        )
-        .orderBy('name')
-        .execute(),
-      db.selectFrom('zvd_relations').selectAll().execute(),
-      // Not in the hand-written DbSchema, so read with its row type spelled out.
-      sql<{
-        collection: string;
-        role: string;
-        filter_field: string;
-        filter_op: string;
-        filter_value_source: string;
-        is_enabled: boolean;
-        description: string | null;
-      }>`SELECT collection, role, filter_field, filter_op, filter_value_source, is_enabled, description
+  const [
+    collections,
+    relations,
+    rowRules,
+    columnPerms,
+    fieldPermits,
+    validation,
+    roles,
+    grants,
+    revoked,
+  ] = await Promise.all([
+    db
+      .selectFrom('zvd_collections')
+      .selectAll()
+      .where('is_system', '=', false)
+      .where((eb) =>
+        opts.owner === undefined
+          ? eb('owner_extension', 'is', null)
+          : eb('owner_extension', '=', opts.owner),
+      )
+      .orderBy('name')
+      .execute(),
+    db.selectFrom('zvd_relations').selectAll().execute(),
+    // Not in the hand-written DbSchema, so read with its row type spelled out.
+    sql<{
+      collection: string;
+      role: string;
+      filter_field: string;
+      filter_op: string;
+      filter_value_source: string;
+      is_enabled: boolean;
+      description: string | null;
+    }>`SELECT collection, role, filter_field, filter_op, filter_value_source, is_enabled, description
            FROM zvd_rls_policies`
-        .execute(db)
-        .then((r) => r.rows),
-      db.selectFrom('zvd_column_permissions').selectAll().execute(),
-      // Instance rules only: a tenant's own rules (092) are tenant state.
-      db.selectFrom('zv_validation_rules').selectAll().where('tenant_id', 'is', null).execute(),
-      db.selectFrom('zv_roles').select(['name', 'description']).orderBy('name').execute(),
-      // Global grants only: a rule scoped to one tenant id is tenant state, and
-      // so is one made to a user (its subject is a user id, not a role).
-      db
-        .selectFrom('zvd_permissions as p')
-        .select(['p.v0', 'p.v2', 'p.v3'])
-        .where('p.ptype', '=', 'p')
-        .where('p.v1', '=', '*')
-        .where(({ not, exists, selectFrom }) =>
-          not(exists(selectFrom('user').select('user.id').whereRef('user.id', '=', 'p.v0'))),
-        )
-        .execute(),
-      db
-        .selectFrom('zv_default_grant_revocations')
-        .select(['role', 'resource', 'action'])
-        .execute(),
-    ]);
+      .execute(db)
+      .then((r) => r.rows),
+    db.selectFrom('zvd_column_permissions').selectAll().execute(),
+    db.selectFrom('zv_field_permits').selectAll().execute(),
+    // Instance rules only: a tenant's own rules (092) are tenant state.
+    db.selectFrom('zv_validation_rules').selectAll().where('tenant_id', 'is', null).execute(),
+    db.selectFrom('zv_roles').select(['name', 'description']).orderBy('name').execute(),
+    // Global grants only: a rule scoped to one tenant id is tenant state, and
+    // so is one made to a user (its subject is a user id, not a role).
+    db
+      .selectFrom('zvd_permissions as p')
+      .select(['p.v0', 'p.v2', 'p.v3'])
+      .where('p.ptype', '=', 'p')
+      .where('p.v1', '=', '*')
+      .where(({ not, exists, selectFrom }) =>
+        not(exists(selectFrom('user').select('user.id').whereRef('user.id', '=', 'p.v0'))),
+      )
+      .execute(),
+    db.selectFrom('zv_default_grant_revocations').select(['role', 'resource', 'action']).execute(),
+  ]);
   // A relation's actions are its foreign key's, read from the catalog, so a key
   // changed out of band is drift the plan shows; `zvd_relations` only describes it.
   const keyOf = (r: (typeof relations)[number]) => {
@@ -346,6 +353,18 @@ export async function exportSchema(
             (p) => p.column,
           ),
         ),
+      // Left out when there is none, as `indexes` is.
+      fieldPermits: fieldPermits.some((p) => p.collection_name === name)
+        ? fieldPermits
+            .filter((p) => p.collection_name === name)
+            .map((p) => ({ field: p.field_name, permit: p.permit }))
+            .sort(
+              byKey(
+                (p) => p.field,
+                (p) => p.permit,
+              ),
+            )
+        : undefined,
       validation: validation
         .filter((v) => v.collection === name)
         .map((v) => ({

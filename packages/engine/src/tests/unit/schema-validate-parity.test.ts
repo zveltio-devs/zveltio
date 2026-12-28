@@ -32,6 +32,7 @@ import {
   FileTranslationsSchema,
   RESERVED_FIELD_NAMES,
 } from '../../lib/data/ddl-manager.js';
+import { FIELD_PERMITS } from '../../lib/data/field-permits.js';
 import { fieldTypeRegistry } from '../../lib/data/field-type-registry.js';
 import { RelationSchema } from '../../lib/data/relations.js';
 import { prepareApplyOp } from '../../lib/schema-artifact/apply.js';
@@ -97,6 +98,7 @@ const post = (): Obj => ({
   relations: [{ name: 'post_tags', type: 'm2m', field: 'tags', target: 'tag' }],
   rowRules: [{ role: 'editor', field: 'title', op: 'eq', value: 'static:x' }],
   columnPermissions: [{ role: 'editor', column: 'title', read: true, write: false }],
+  fieldPermits: [{ field: 'tags', permit: 'link_unreadable' }],
   validation: [{ field: 'title', rule: 'maxLength', config: { value: 80 }, message: 'Too long' }],
   validationGroups: [
     { name: 'short', field: 'title', rules: [{ rule: 'maxLength', config: { value: 80 } }] },
@@ -381,6 +383,35 @@ const fresh: Record<string, [boolean, Edit]> = {
       post.columnPermissions[0].read = 'yes';
     },
   ],
+  'a field permit nobody knows': [
+    true,
+    ({ post }) => {
+      post.fieldPermits[0].permit = 'everything';
+    },
+  ],
+  'a field permit on a field that is not there': [
+    true,
+    ({ post }) => {
+      post.fieldPermits[0].field = 'gone';
+    },
+  ],
+  'a field permit on a field that is no relation': [
+    true,
+    ({ post }) => {
+      post.fieldPermits[0].field = 'title';
+    },
+  ],
+  'a field permit on a uuid field a relation is keyed on': [
+    false,
+    ({ post, tag }) => {
+      tag.fields.push({ name: 'posts', type: 'o2m' });
+      tag.relations = [
+        { name: 'tag_posts', type: 'o2m', field: 'posts', target: 'post', targetField: 'main_tag' },
+      ];
+      post.fields.push({ name: 'main_tag', type: 'uuid' });
+      post.fieldPermits.push({ field: 'main_tag', permit: 'link_unreadable' });
+    },
+  ],
   'a validation message that is a number': [
     true,
     ({ post }) => {
@@ -631,6 +662,7 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
         ({ post }) => void post.columnPermissions.push({ role: 'editor', column: '' }),
         'column must be a non-empty string',
       ],
+      [({ post }) => void delete post.fieldPermits[0].permit, 'permit is missing'],
       [({ post }) => void post.validation.push({ field: 'title' }), 'rule is missing'],
     ] as [Edit, string][]) {
       const desired = edited(edit);
@@ -713,6 +745,7 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
   it('copies the engine constants', () => {
     const R = SCHEMA_FILE_RULES;
     expect(R.ruleTypes).toEqual(VALIDATION_RULE_TYPES);
+    expect(R.fieldPermits).toEqual([...FIELD_PERMITS]);
     expect(R.format).toBe(SCHEMA_FORMAT);
     expect([...R.collectionKeys].sort()).toEqual([...COLLECTION_KEYS].sort());
     expect(R.migrationOps).toEqual(MIGRATION_OPS);

@@ -174,6 +174,7 @@ const TXN_SKIP_PREFIXES = [
   // under a held transaction.
   '/api/admin/rls',
   '/api/admin/column-permissions',
+  '/api/admin/field-permits',
   // Likewise `zv_roles` and `zv_settings` (082): the role list, the settings
   // routes, the storage switch, and recovery, which spends its token in
   // `zv_settings`. And `zv_rate_limit_configs`: the god-only tier and tenant
