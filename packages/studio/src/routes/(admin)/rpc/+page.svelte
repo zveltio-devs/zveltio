@@ -131,9 +131,9 @@ function confirmDelete(fn: RpcFunction) {
   <Info class="h-4 w-4 shrink-0" />
   <div>
     {m['rpc.banner1']()}
-    <code class="font-mono bg-base-300 px-1 rounded">POST /api/rpc/:function</code>
+    <code class="font-mono bg-base-300 text-base-content px-1 rounded">POST /api/rpc/:function</code>
     {m['rpc.banner2']()}
-    <code class="font-mono bg-base-300 px-1 rounded">supabase.rpc()</code>.
+    <code class="font-mono bg-base-300 text-base-content px-1 rounded">supabase.rpc()</code>.
   </div>
 </div>
 

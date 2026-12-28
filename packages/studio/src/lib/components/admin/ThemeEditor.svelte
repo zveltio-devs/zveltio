@@ -43,6 +43,8 @@ let target = $state<Target>('instance');
 let saved = $state<Record<Target, Theme | null>>({ instance: null, tenant: null });
 // The tenant target exists only for a tenant admin: the GET answers 403 to anyone else.
 let tenantAllowed = $state(false);
+/** The instance's theme is refused to a unit's administrator, who has the unit's. */
+let instanceAllowed = $state(true);
 let theme = $state<Theme>({});
 let css = $state('');
 // The palette the colour fields edit: `colors` (light) or `dark.colors`.
@@ -78,11 +80,14 @@ onMount(async () => {
     api.get<{ theme: unknown }>('/api/tenants/current/theme'),
   ]);
   saved.instance = instance.status === 'fulfilled' ? asTheme(instance.value.value) : null;
+  instanceAllowed =
+    instance.status === 'fulfilled' ||
+    (instance.reason as { status?: number } | undefined)?.status !== 403;
   if (tenant.status === 'fulfilled') {
     tenantAllowed = true;
     saved.tenant = asTheme(tenant.value.theme);
   }
-  edit('instance');
+  edit(instanceAllowed ? 'instance' : 'tenant');
   loading = false;
 });
 
@@ -318,7 +323,7 @@ const RADII = [
   {#if loading}
     <LoaderCircle size={20} class="animate-spin" />
   {:else}
-    {#if tenantAllowed}
+    {#if tenantAllowed && instanceAllowed}
       <div class="form-control">
         <label class="label" for="theme-target"><span class="label-text font-medium">{m['settings.theme.target']()}</span></label>
         <select

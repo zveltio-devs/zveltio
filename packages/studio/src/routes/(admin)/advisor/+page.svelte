@@ -147,7 +147,7 @@ function facts(item: AdvisorItem): string[] {
   <div class="space-y-4">
     {#each report.findings as f (f.check)}
       {const Icon = $derived(LEVEL[f.level].icon)}
-      <section class="rounded-xl border border-base-300 bg-base-100 {f.open ? '' : 'opacity-70'}">
+      <section class="rounded-xl border border-base-300 {f.open ? 'bg-base-100' : ''}">
         <header class="flex flex-wrap items-start gap-3 p-4">
           <Icon size={18} class="mt-0.5 shrink-0 {LEVEL[f.level].ink}" />
           <div class="min-w-0 flex-1 basis-60">

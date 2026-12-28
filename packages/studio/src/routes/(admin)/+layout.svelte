@@ -41,6 +41,7 @@ import {
   buildExtensionNavGroups,
   buildPaletteNavItems,
   type ExtensionNavGroupId,
+  instanceScreen,
 } from '#lib/nav-model.js';
 import { navLabel } from '#lib/nav-i18n.js';
 import { m, i18n } from '#lib/i18n.svelte.js';
@@ -48,6 +49,8 @@ import Sidebar from '#lib/components/layout/Sidebar.svelte';
 import MobileSidebar from '#lib/components/layout/MobileSidebar.svelte';
 import DemoBanner from '#lib/components/common/DemoBanner.svelte';
 import MaintenanceNotice from '#lib/components/common/MaintenanceNotice.svelte';
+import EmptyState from '#lib/components/common/EmptyState.svelte';
+import PageHeader from '#lib/components/common/PageHeader.svelte';
 import Slot from '#lib/components/common/Slot.svelte';
 import ToastContainer from '#lib/components/common/ToastContainer.svelte';
 import EnrollDialog from '#lib/components/common/EnrollDialog.svelte';
@@ -173,7 +176,7 @@ $effect(() => {
   return () => window.removeEventListener('keydown', onKeydown);
 });
 
-const nav = $derived(buildNavModel(extensions, data.administers));
+const nav = $derived(buildNavModel(extensions, data.administers, data.instance));
 const extNavGroups = $derived(buildExtensionNavGroups(extensions));
 
 const extGroupLabels: Record<ExtensionNavGroupId, () => string> = {
@@ -197,7 +200,25 @@ const paletteNavItems = $derived.by(() => {
     (id) => extGroupLabels[id](),
     m['palette.group.navigation'](),
     data.administers,
+    data.instance,
   );
+});
+
+/** The screen at this address, when the engine would refuse this person all of it. */
+const beyond = $derived(data.instance ? undefined : instanceScreen(page.url.pathname));
+
+// What the browser's tab, its history and a screen reader call the screen: the
+// thing open, if the address names one, then the navigation's own word for it.
+const screenTitle = $derived.by(() => {
+  const path = page.url.pathname.replace(/\/$/, '');
+  const at = (href: string) => href.replace(/\/$/, '');
+  const item = paletteNavItems
+    .filter((i) => path === at(i.href) || path.startsWith(`${at(i.href)}/`))
+    .toSorted((a, b) => b.href.length - a.href.length)[0];
+  const isHome = path === at(resolve(``));
+  if (!item || (at(item.href) === at(resolve(``)) && !isHome)) return 'Zveltio Studio';
+  const inside = page.params.name;
+  return [inside, item.label, 'Zveltio Studio'].filter(Boolean).join(' · ');
 });
 
 async function signOut() {
@@ -210,6 +231,8 @@ async function signOut() {
   goto(resolve(`login?reason=signed_out`));
 }
 </script>
+
+<svelte:head><title>{screenTitle}</title></svelte:head>
 
 {#if auth.loading}
   <div class="flex h-screen items-center justify-center bg-base-100">
@@ -267,7 +290,7 @@ async function signOut() {
           <button onclick={() => (cmdOpen = true)} aria-label={m['shell.search']()} class="btn btn-ghost btn-sm" title={m['shell.search']()}>
             <Search size={16} />
           </button>
-          <button onclick={() => (chrome.dark = !chrome.dark)} aria-label={chrome.dark ? 'Switch to light mode' : 'Switch to dark mode'} class="btn btn-ghost btn-sm">
+          <button onclick={() => (chrome.dark = !chrome.dark)} aria-label={chrome.dark ? m['shell.lightMode']() : m['shell.darkMode']()} class="btn btn-ghost btn-sm">
             {#if chrome.dark}<Sun size={16} />{:else}<Moon size={16} />{/if}
           </button>
         </div>
@@ -310,7 +333,18 @@ async function signOut() {
            round. A card on a white page has to draw a border to be seen at all; a
            white card on a tinted ground is simply an object sitting on a surface. -->
       <main id="admin-main" class="relative flex-1 overflow-y-auto bg-base-200 p-4 lg:p-6" tabindex="-1">
-        {@render children()}
+        {#if beyond}
+          <PageHeader title={navLabel(beyond.labelKey)} />
+          <EmptyState
+            icon={beyond.icon}
+            title={m['shell.instanceOnly']()}
+            description={m['shell.instanceOnlyHint']()}
+            actionLabel={m['nav.dashboard']()}
+            actionHref={resolve(``)}
+          />
+        {:else}
+          {@render children()}
+        {/if}
 
         <!-- Floating-assist slot — extensions can inject a fixed-position
              CTA (e.g. AI "Ask anything" floating button) that lives over
@@ -327,5 +361,5 @@ async function signOut() {
 <EnrollDialog />
 <StepUpModal />
 <UpdateBanner />
-<CommandPalette open={cmdOpen} onclose={() => (cmdOpen = false)} navItems={paletteNavItems} />
+<CommandPalette open={cmdOpen} onclose={() => (cmdOpen = false)} navItems={paletteNavItems} instance={data.instance} />
 <KeyboardMap open={keysOpen} onclose={() => (keysOpen = false)} />

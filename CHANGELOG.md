@@ -32,10 +32,25 @@ renderer in Studio, in the App and in React (ADR 0042). A page in the old format
 and the engine does not serve it; its log says why. An extension of your own that still has one: `docs/extensions/ui-model.md`.
 `@zveltio/sdk/validate` no longer has `validateSduiSchema`, `extractEngineRoutes`, `SDUI_I18N_SLOTS` and `SDUI_SHARED_READ_ALLOWLIST`.
 
-**`crm` 4.0.0 is a sales pipeline.** Deals have a stage, a value, an expected close and who follows them, on a board where a card is dragged
-from stage to stage. Calls, meetings and tasks belong to a deal, a contact or a partner, in a list of what is still to be done and in a
-calendar. A deal of a partner begins a draft quote in `finance/quotes` 3.1.0. The old "deals" were a second list of invoices and payments
-(`transactions`): it is gone, with its card on Studio's home. The invoices past their date stay on the card of `finance/invoicing`.
+**The App and Studio are checked against WCAG 2.1 AA** in every pull request: the sign-in screens, the App and 31 screens of Studio, wide, at
+320 pixels, Studio in dark too, and by the keyboard (`e2e/tests/zz-accessibility.spec.ts`). What it found is fixed:
+- Studio's tab said nothing: every screen now has a title, with the name of the collection when it is of one.
+- Pale status texts, notes and menu headings are darker, in every theme; a badge on the fields screen was invisible in dark.
+- The menu of the App shows where the keyboard is, and has a link past it.
+- In the diagram of collections, a card opens and a field is renamed from the keyboard.
+
+**Studio shows whoever administers one organization only what they may use.** Their menu had fourteen screens the engine refuses them, some
+drawn as an empty list. Their first screen now has their organization's members, today's events and collections; a link to another
+screen says whose it is; and **Settings** opens on their time zone, colours and limits, which an error had hidden from them.
+
+**New: two user guides,** in `docs/guides/`: for a member, and for the administrator of an organization.
+
+**New: a person chooses the App's language** under Account. Until now it was the browser's. Seven of the nine are marked as not checked by a
+person yet, as in Studio; Romanian and English are.
+
+**`forms` 4.0.0: a form's fields are records**, added as lines under the form, and a response is answered on its own page. The fields of the
+forms you have are not carried over. **`content/pages` 2.18.0**: the lists of sites and pages are searched and paged, and a page is taken off
+the site by an action, `unpublish`.
 
 **New: `compliance/ro/handover`, the month for an outside accountant**, as one ZIP: a workbook with the invoices issued and received, receipts,
 payments and VAT by rate, the files SAGA C. imports, and the e-Factura documents. It says first what is still to be checked: drafts, invoices
@@ -46,13 +61,14 @@ manual and were not yet imported in SAGA.
 not installed was answered 404 for an administrator and 403 for anyone else, so the SAF-T file of a firm without Supplier invoices could be
 made by an administrator only. A collection an action names in `reads` and that is not there now answers 404 to every caller.
 
-**`forms` 4.0.0: a form's fields are records**, added as lines under the form, and a response is answered on its own page. The fields of the
-forms you have are not carried over. **`content/pages` 2.18.0**: the lists of sites and pages are searched and paged, and a page is taken off
-the site by an action, `unpublish`.
-
 **Fixed: Studio shows the texts of an extension newer than the engine.** An extension published after the engine's release had tabs and
 buttons named by their keys (`ecommerce.store.tab.payments`). Studio now takes an extension's texts from the installed extension, as the
 App does.
+
+**`crm` 4.0.0 is a sales pipeline.** Deals have a stage, a value, an expected close and who follows them, on a board where a card is dragged
+from stage to stage. Calls, meetings and tasks belong to a deal, a contact or a partner, in a list of what is still to be done and in a
+calendar. A deal of a partner begins a draft quote in `finance/quotes` 3.1.0. The old "deals" were a second list of invoices and payments
+(`transactions`): it is gone, with its card on Studio's home. The invoices past their date stay on the card of `finance/invoicing`.
 
 ## [3.0.0-beta.154] - 2026-12-27
 

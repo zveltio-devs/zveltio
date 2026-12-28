@@ -19,7 +19,7 @@ const checked = $derived(found && validateView(found.page.schema));
 const params = $derived({ ...Object.fromEntries(page.url.searchParams), ...found?.params });
 </script>
 
-<svelte:head>{#if found}<title>{labelText(found.page.label)}</title>{/if}</svelte:head>
+<svelte:head><title>{found ? labelText(found.page.label) : m['app.dashboard']()}</title></svelte:head>
 
 {#if found && checked?.ok}
   {#key slug}

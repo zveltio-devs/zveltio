@@ -13,10 +13,12 @@ let byCode = $state(false);
 const sso = $derived(page.url.searchParams.get('sso'));
 </script>
 
+<svelte:head><title>{m['auth.sign_in']()}</title></svelte:head>
+
 <div class="min-h-screen flex items-center justify-center bg-base-200 p-4">
   <div class="card w-full max-w-sm bg-base-100 shadow-xl">
     <div class="card-body">
-      <h2 class="card-title text-2xl justify-center mb-2">{m['auth.sign_in']()}</h2>
+      <h1 class="card-title text-2xl justify-center mb-2">{m['auth.sign_in']()}</h1>
 
       {#if page.url.searchParams.has('registered') || page.url.searchParams.has('reset')}
         <div class="alert alert-success text-sm mb-2">

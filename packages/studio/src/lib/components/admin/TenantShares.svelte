@@ -98,7 +98,7 @@ async function remove(s: Share) {
 </script>
 
 <div class="divider my-3"></div>
-<span class="text-sm font-semibold opacity-70">{m['tenants.sharesOut']()}</span>
+<span class="text-sm font-semibold opacity-75">{m['tenants.sharesOut']()}</span>
 <div class="overflow-x-auto mt-2">
   <table class="table table-xs">
     <tbody>
@@ -107,7 +107,7 @@ async function remove(s: Share) {
           <td>{s.grantee_tenant_name ?? nameOf(s.grantee_tenant_id)}</td>
           <td class="font-mono">{s.collection}</td>
           <td><span class="badge badge-sm badge-outline">{accessLabel(s.access)}</span></td>
-          <td class="text-xs opacity-70">
+          <td class="text-xs opacity-75">
             {#if s.expires_at}{fmtDate(s.expires_at)}{/if}
           </td>
           <td class="text-right">
@@ -119,7 +119,7 @@ async function remove(s: Share) {
         </tr>
       {/each}
       {#if out.length === 0}
-        <tr><td class="text-xs opacity-50">{m['tenants.noSharesOut']()}</td></tr>
+        <tr><td class="text-xs opacity-75">{m['tenants.noSharesOut']()}</td></tr>
       {/if}
     </tbody>
   </table>
@@ -150,7 +150,7 @@ async function remove(s: Share) {
   </button>
 </div>
 
-<span class="text-sm font-semibold opacity-70 block mt-3">{m['tenants.sharedWithUnit']()}</span>
+<span class="text-sm font-semibold opacity-75 block mt-3">{m['tenants.sharedWithUnit']()}</span>
 <div class="overflow-x-auto mt-2">
   <table class="table table-xs">
     <tbody>
@@ -159,13 +159,13 @@ async function remove(s: Share) {
           <td>{s.owner_tenant_name ?? nameOf(s.owner_tenant_id)}</td>
           <td class="font-mono">{s.collection}</td>
           <td><span class="badge badge-sm badge-info">{accessLabel(s.access)}</span></td>
-          <td class="text-xs opacity-70">
+          <td class="text-xs opacity-75">
             {#if s.expires_at}{fmtDate(s.expires_at)}{/if}
           </td>
         </tr>
       {/each}
       {#if into.length === 0}
-        <tr><td class="text-xs opacity-50">{m['tenants.noSharedIn']()}</td></tr>
+        <tr><td class="text-xs opacity-75">{m['tenants.noSharedIn']()}</td></tr>
       {/if}
     </tbody>
   </table>

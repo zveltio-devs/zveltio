@@ -69,5 +69,5 @@ onMount(() => {
   <p class="text-4xl font-bold tabular-nums">
     {prefix}{(shown ?? value).toFixed(decimals)}{suffix}
   </p>
-  {#if label}<p class="mt-1 text-sm opacity-60">{label}</p>{/if}
+  {#if label}<p class="mt-1 text-sm opacity-75">{label}</p>{/if}
 </div>

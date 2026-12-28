@@ -502,7 +502,7 @@ function clearTemplate() {
           />
           {m['data.selectAll']()}
         </label>
-        <a href={resolve(`collections/erd`)} class="btn btn-ghost btn-xs gap-1.5" aria-label={m['collections.viewDiagram']()}>
+        <a href={resolve(`collections/erd`)} class="btn btn-ghost btn-xs gap-1.5" title={m['collections.viewDiagram']()}>
           <GitFork size={13} /> {m['erd.title']()}
         </a>
       </div>

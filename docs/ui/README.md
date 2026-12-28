@@ -93,7 +93,20 @@ All motion is wrapped in `@media (prefers-reduced-motion: reduce)`.
 ## 2. Accessibility
 
 The target is **WCAG 2.1 AA**, and it is held at the token level so that a fix
-lands everywhere at once.
+lands everywhere at once. `e2e/tests/zz-accessibility.spec.ts` checks it on every
+pull request: axe-core reads the sign-in screens, the App and Studio, wide and at
+320 pixels, Studio in dark too, and Tab is pressed through them. A new Studio
+screen is added to its list. What it asks of a screen, besides axe's own rules:
+
+- one `<main>`, which the layout draws, and one `<h1>`;
+- a title: Studio's layout takes it from the navigation, an App page sets its own
+  in `<svelte:head>`;
+- muted text is `text-base-content/65` or more, never `opacity-50`, and a state
+  (paused, closed) is said by a badge, not by fading the card that has the text;
+- a box that scrolls sideways takes `{@attach scrollable}` (`@zveltio/ui/scrollable`).
+
+What both front ends correct in daisyUI (status colours as text, menu headings, the
+focus in a menu) is in `packages/ui/src/accessible.css`.
 
 Three daisyUI defaults sat just under the line and are raised to a 65% floor:
 table column headers (4.37:1), inactive tabs (3.16:1), and `badge-ghost`

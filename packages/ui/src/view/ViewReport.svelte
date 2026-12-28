@@ -1,4 +1,5 @@
 <script lang="ts">
+import { scrollable } from '../scrollable.js';
 /**
  * `report`: a table an action computes (`{ rows, totals? }`). It runs on open
  * once every required input has a value, and again when the reader asks for it
@@ -180,7 +181,7 @@ function submit(e: SubmitEvent) {
       {#if answer.rows.length === 0}
         <p class="text-sm text-base-content/60">{m['common.noResults']()}</p>
       {:else}
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" {@attach scrollable}>
           <table class="table table-sm">
             <thead>
               <tr>
