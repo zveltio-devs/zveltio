@@ -55,7 +55,13 @@ function parseRange(header: string | undefined, size: number): [number, number] 
 
 /** An object of a store no browser reaches, streamed on. What it is served as is decided here, as for a file on disk. */
 async function relay(store: S3Driver, key: string, range?: string): Promise<Response> {
-  const res = await store.open(key, range);
+  const res = await store.open(key, range).catch((err) => {
+    console.error(
+      '[files] the object store does not answer:',
+      err instanceof Error ? err.message : err,
+    );
+    return new Response(null, { status: 502 });
+  });
   if (res.status !== 200 && res.status !== 206 && res.status !== 416) {
     await res.body?.cancel();
     return res.status === 404
@@ -95,7 +101,7 @@ export function filesRoutes(): Hono {
 
     // Strip the leading "/files/" to recover the object key.
     const key = decodeRequestPath(c.req.path.replace(/^\/files\//, ''));
-    if (!key || key.includes('..')) return c.json({ error: 'Not found' }, 404);
+    if (!key || key.endsWith('/') || key.includes('..')) return c.json({ error: 'Not found' }, 404);
     // Never serve the internal sidecars/temp files the driver writes alongside
     // objects (`.meta` = content-type, `.tmp-…` = in-flight atomic writes).
     if (key.endsWith('.meta') || /\.tmp-[0-9a-f]+$/.test(key)) {
@@ -118,7 +124,11 @@ export function filesRoutes(): Hono {
       return c.json({ error: 'Invalid or expired signature' }, 403);
     }
 
-    if (store) return relay(store, key, c.req.header('range'));
+    if (store) {
+      const range = c.req.header('range');
+      // One that says nothing (an end before its start) is ignored, as for a file on disk.
+      return relay(store, key, parseRange(range, Number.POSITIVE_INFINITY) ? range : undefined);
+    }
 
     let full: string;
     try {

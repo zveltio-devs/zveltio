@@ -10,7 +10,8 @@ leaves the version and every other setting as they are.
 
 **Fixed: files open when they are kept in the object store that comes with Zveltio** (`STORAGE_DRIVER=s3` with SeaweedFS, native or Docker). Their
 links led to `http://127.0.0.1:8333` or `http://storage:8333`, which no browser reaches. The engine now serves them itself, under the same
-time-limited signature as files on disk. A bucket with an address of its own is used as before.
+time-limited signature as files on disk. A bucket with an address of its own is used as before. A store that is down is asked once and
+answered with a 502, and one named inside a cluster (`*.svc.cluster.local`) is served by the engine too.
 
 **Fixed: `ecommerce/store` 4.3.0 reads a returned parcel as returned.** One that came back, or was not delivered, could be taken for
 delivered, and its cash-on-delivery order for paid. The order is now paid only on Sameday's own flag or FAN Courier's own code; for
