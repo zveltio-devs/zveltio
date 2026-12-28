@@ -160,6 +160,17 @@ What the specification holds:
   collection the extension declares, one of its actions, or
   `<dependency>.<action>`. Every object is closed, so a `dataSource`, an
   `endpoint`, a `class` or an `icon` is refused, not ignored.
+- **A view inside another**: `tabs` lists them in `items`, `split` in `panes`. A
+  pane with an `id` is what `$selected` names, and its value is the `id` of the
+  record clicked there:
+
+  ```json
+  { "type": "split", "panes": [
+    { "id": "folder", "type": "list", "collection": "folders", "fields": ["name"] },
+    { "type": "list", "collection": "messages", "fields": ["subject"],
+      "filter": [{ "field": "folder_id", "op": "eq", "value": { "$selected": "folder" } }] }
+  ] }
+  ```
 - **Conditions** are `{ field, op, value }` with the data API's operators
   (`eq`, `neq`, `in`, `null`, ...); `in` and `not_in` take a list, `null` and
   `not_null` take no value. A value is a literal or one of the references
@@ -264,7 +275,7 @@ What the specification holds:
   | `{ "file": "<file id>" }` | hands the caller the stored file |
   | `{ "reveal": "<text>" }` | shows the value once (a key, a secret) |
   | `{ "redirect": "<https URL>" }` | navigates its own window there, never an iframe (an OAuth authorize page); the engine answers `502 redirect_not_allowed` unless the URL is https, carries no credentials, and its host is one the extension declares as egress and the operator consented to or bound (`egress:<host>` or a slot binding, ADR 0026; ADR 0061) |
-  | anything else: a scalar, a list, an object without `view`, `file`, `reveal` or `redirect` | values; a form's `recalc` merges an object of them |
+  | anything else: a scalar, a list, an object without `view`, `file`, `reveal` or `redirect` | values; a form's `recalc` merges an object of them. The person is told only that it worked: an action that answers a question is a [`report`](#the-vocabulary) or returns `{ "view": … }` |
 
   The five forms are closed: `{ "view": "x.y", "extra": 1 }` is not values but
   an invalid result, and a front end reports it instead of guessing.
