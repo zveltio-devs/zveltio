@@ -12,15 +12,13 @@ import { countLegacyScryptHashes } from '../../lib/auth.js';
  *
  * The verify-callback's side effect (re-hash write back to `account`) is
  * fire-and-forget — we don't await it inside verify, so testing it
- * requires a live better-auth setup. Skipped here; covered when the
- * engine's integration suite migrates to `withTestDb` (S4-06).
+ * requires a live better-auth setup. Skipped here.
  */
 
 // ── countLegacyScryptHashes: SQL shape ──────────────────────────────────────
 //
 // We test the query semantics with a stub Kysely. The real function
-// against a real Postgres is exercised by the engine's auth integration
-// test (when it migrates to withTestDb).
+// needs a real Postgres.
 
 describe('S4-09 countLegacyScryptHashes — query shape', () => {
   it('builds a query that filters NULL passwords + non-scrypt hashes', async () => {

@@ -745,6 +745,7 @@ environment variable.
 |----------|---------|-------------|
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | — | OpenTelemetry OTLP endpoint URL |
 | `OTEL_SERVICE_NAME` | `zveltio-engine` | Service name in traces/metrics |
+| `ZVELTIO_LOG_REQUESTS` | unset | `1` prints two lines on the console for every request, as in development. Without it production prints one line, for an answer of 400 and up; the successes are in Studio, **Request Logs**. |
 
 If `OTEL_EXPORTER_OTLP_ENDPOINT` is not set, telemetry is a no-op (zero overhead).
 

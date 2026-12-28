@@ -11,8 +11,6 @@
 import type { ZveltioExtension } from '@zveltio/sdk/extension';
 
 const extension: ZveltioExtension = {
-  name: 'hello-ext-worker',
-  category: 'fixture',
   routes: {
     health: () =>
       Response.json({
@@ -22,7 +20,6 @@ const extension: ZveltioExtension = {
         runtime: 'bun-worker',
       }),
   },
-  async register() {},
 };
 
 export default extension;
