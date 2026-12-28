@@ -1,7 +1,12 @@
 import { Puzzle, ScanSearch } from '@lucide/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { i18n } from '#lib/i18n.svelte.js';
-import { buildExtensionNavGroups, buildPaletteNavItems } from './nav-model.js';
+import {
+  buildExtensionNavGroups,
+  buildNavModel,
+  buildPaletteNavItems,
+  instanceScreen,
+} from './nav-model.js';
 
 const nav = (label: string, icon?: string) => ({
   initialized: true,
@@ -21,10 +26,10 @@ const shown = (label: string) => buildExtensionNavGroups(nav(label))[0]!.items[0
 afterEach(() => i18n.setLocale('en'));
 
 describe("an extension's name in the menu", () => {
-  it('follows the language when the label is a message key', () => {
-    i18n.setLocale('en');
+  it('follows the language when the label is a message key', async () => {
+    await i18n.setLocale('en');
     expect(shown('common.save')).toBe('Save');
-    i18n.setLocale('ro');
+    await i18n.setLocale('ro');
     expect(shown('common.save')).toBe('Salvează');
     const palette = buildPaletteNavItems(
       nav('common.save'),
@@ -71,4 +76,27 @@ it("draws the icon the extension's first page names, in either spelling", () => 
   expect(icon('scan-search')).toBe(ScanSearch);
   expect(icon('no-such-icon')).toBe(Puzzle);
   expect(icon()).toBe(Puzzle);
+});
+
+describe("a unit administrator's menu", () => {
+  const keys = (instance: boolean) =>
+    buildNavModel(nav('CRM'), true, instance).flatMap((g) => g.items.map((i) => i.labelKey));
+
+  it('leaves out what the engine keeps for the installation', () => {
+    expect(keys(true)).toContain('nav.users');
+    const unit = keys(false);
+    for (const k of ['nav.users', 'nav.permissions', 'nav.marketplace', 'nav.backup']) {
+      expect(unit).not.toContain(k);
+    }
+    for (const k of ['nav.dashboard', 'nav.collections', 'nav.apiKeys', 'nav.settings']) {
+      expect(unit).toContain(k);
+    }
+  });
+
+  it('knows such a screen by its address, and what is under it', () => {
+    expect(instanceScreen('/admin/users/')?.labelKey).toBe('nav.users');
+    expect(instanceScreen('/admin/users/42')?.labelKey).toBe('nav.users');
+    expect(instanceScreen('/admin/settings')).toBeUndefined();
+    expect(instanceScreen('/admin/')).toBeUndefined();
+  });
 });

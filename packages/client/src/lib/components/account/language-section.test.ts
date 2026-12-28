@@ -6,7 +6,7 @@ import LanguageSection from './LanguageSection.svelte';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  i18n.setLocale('en');
+  return i18n.setLocale('en');
 });
 
 const answer = (status: number) => {
@@ -33,7 +33,7 @@ describe('LanguageSection', () => {
     await fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), {
       target: { value: 'ro' },
     });
-    expect(i18n.locale).toBe('ro');
+    await vi.waitFor(() => expect(i18n.locale).toBe('ro'));
     await vi.waitFor(() => expect(asked).toHaveBeenCalled());
     const [url, init] = asked.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/auth/update-user');
@@ -45,7 +45,7 @@ describe('LanguageSection', () => {
     answer(500);
     render(LanguageSection, { engineUrl: '' });
     await fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ro' } });
+    await vi.waitFor(() => expect(i18n.locale).toBe('ro'));
     expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(i18n.locale).toBe('ro');
   });
 });
