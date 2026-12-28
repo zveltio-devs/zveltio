@@ -4,6 +4,11 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**`ecommerce/store` 5.1.0: the courier's own price at checkout.** A delivery rate of the new type "The courier's price" is asked of Sameday,
+Cargus or FAN Courier for the buyer's cart and town, or locker. When the courier does not answer, the rate's own price stands. The site
+asks with `askDeliveryPrice` and gives the answer to `checkout`; the steps are in the extension's README. Not tried with a real account
+yet.
+
 **Payroll covers what declaration 112 still lacked** (`hr/payroll` 4.1.0): a payslip for each contract of a person in the month (until now only the
 newest contract was paid), particular and special working conditions with the employer's 4% or 8% CAS, the income tax of secondary offices, and work
 accidents confirmed by the pension house. ANAF's own validator accepts the file.
