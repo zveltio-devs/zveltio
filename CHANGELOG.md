@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: a running native install takes a new site name.** Running the installer again with another `ZVELTIO_DOMAIN` said the name
+changes, then ended without changing anything. It now rewrites the Caddyfile and the addresses in `.env`, restarts the engine, and
+leaves the version and every other setting as they are.
+
 **Fixed: the App opens without a connection after the first sign-in.** It kept nothing until a page of it was loaded a second time, so
 a phone that signed in and then lost its connection was shown the sign-in page.
 
