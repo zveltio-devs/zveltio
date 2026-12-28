@@ -3,7 +3,7 @@
 The administration application: a SvelteKit 5 single-page app, built statically
 and embedded into the engine binary, served at `/admin`.
 
-`packages/studio` · Svelte 5 runes · Tailwind 4 + daisyUI 5 · Paraglide i18n
+`packages/studio` · Svelte 5 runes · Tailwind 4 + daisyUI 5 · one JSON of texts per language, loaded on its own
 
 > Visual language, components and interaction patterns are the **[UI
 > chapter](../ui/README.md)**. This chapter is about how the application is
@@ -52,6 +52,13 @@ onboarding, pages, permissions, projects, request-logs, rls, rpc, saved-queries,
 settings, sso, storage, tenants, users,
 virtual-collections, webhooks — plus the extension catch-all `[...extPath]`.
 
+**Two kinds of administrator.** `lib/audience.ts` asks the engine once per person
+whether they administer a unit and whether the whole installation. An entry marked
+`instance` in `lib/nav-model.ts` is the installation's: a unit administrator does not
+see it, and at its address the layout says whose it is. Their home is
+`UnitHome.svelte`, and **Settings** shows the unit's own. A new screen whose routes
+ask for `requireInstanceAdmin` gets the mark.
+
 **API keys** (`api-keys`) lists and mints the keys of the tenant the unit
 switcher names (`x-tenant-slug`). The instance administrator sees the root
 tenant's keys; a tenant administrator sees, mints and revokes their tenant's
@@ -73,7 +80,7 @@ widening is visible where the data lives. Both need an instance administrator
 who administers the unit; for anyone else the badge is absent.
 
 The sidebar is generated from `src/lib/nav-model.ts`, which is the single source
-of truth for grouped navigation. Core items carry a Paraglide `labelKey`;
+of truth for grouped navigation. Core items carry a `labelKey` (a message key);
 extension items carry a label from the extension manifest. Group ordering is
 `EXT_NAV_GROUP_ORDER`.
 

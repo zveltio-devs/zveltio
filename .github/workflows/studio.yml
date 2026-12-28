@@ -2,7 +2,7 @@ name: Studio
 
 # Studio isn't currently part of the main CI workflow — it only gets
 # built indirectly via the Build Check on push-to-master. That means
-# Svelte 5 / Paraglide regressions can land in feature PRs without
+# Svelte 5 regressions can land in feature PRs without
 # being caught until they hit master. This workflow runs the studio
 # specifically on every PR + push, with the per-extension i18n merge
 # and the same SvelteKit build the production binary embeds.
@@ -49,8 +49,8 @@ jobs:
         # be compiled before the studio's tsc / vite picks it up.
         run: cd packages/sdk && bun run build
 
-      - name: Merge per-extension i18n messages + compile Paraglide
-        run: cd packages/studio && bun run i18n:compile
+      - name: Merge per-extension i18n messages
+        run: cd packages/studio && bun run i18n:merge
 
       - name: SvelteKit sync
         # Generates .svelte-kit/tsconfig.json (which the studio's
@@ -95,7 +95,7 @@ jobs:
 
       - name: Build
         # `bun run build` for the studio runs:
-        #   - prebuild: sync-extensions + check-contributions-registry + i18n:merge + paraglide compile
+        #   - prebuild: sync-extensions + check-contributions-registry + i18n:merge
         #   - vite build (SvelteKit + adapter-static → dist/)
         # On a PR runner without zveltio-extensions checked out
         # alongside, sync-extensions logs "No extension directory
@@ -144,8 +144,8 @@ jobs:
       - name: Build SDK
         run: cd packages/sdk && bun run build
 
-      - name: Merge per-extension i18n messages + compile Paraglide
-        run: cd packages/studio && bun run i18n:compile
+      - name: Merge per-extension i18n messages
+        run: cd packages/studio && bun run i18n:merge
 
       - name: SvelteKit sync
         run: cd packages/studio && bun x svelte-kit sync

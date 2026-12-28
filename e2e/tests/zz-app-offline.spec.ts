@@ -130,7 +130,7 @@ test('a sign-in that returns straight to the workspace starts it afresh', async 
 
   // As single sign-on and an e-mailed link do: a full load, no sign-in form.
   await page.goto('/app/account');
-  // First that it went: the sign-in above kept the two answers below already.
+  // Asked until it is gone, and first: the sign-in above kept the same two answers.
   await expect
     .poll(() => page.evaluate(async () => !!(await caches.match('/api/data/left_behind'))))
     .toBe(false);
