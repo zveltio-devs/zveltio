@@ -18,6 +18,10 @@ a phone that signed in and then lost its connection was shown the sign-in page.
 unknown (400), so an extension could not tell that another one is not installed: **Accounting** without **Purchases** or **Invoicing** posted
 no document at all.
 
+**Changed for authors of extensions: a refusal of the database has the same `code` everywhere** (extension API v2, entry 17). A write through
+`host.collections` that repeats a unique value threw `code: '23505'`; it now throws `unique_violation`, as `/api/data` answers, and so do the
+others (`foreign_key_violation`, `not_null_violation`, `check_violation`). `testHost` does the same. An extension that catches `'23505'` changes that word.
+
 **Fixed: one bad document no longer holds back the rest.** When the database itself refused something a background job of an extension
 stored, everything the job had done was undone, and the same document stopped it again at the next run: one supplier invoice with an
 impossible date kept every later one out. The job now lists that one and goes on.

@@ -708,9 +708,9 @@ export async function processInput(
 /**
  * A database refusal as the envelope's members (ADR 0072): the stable slug in
  * `code`, the sentence in `detail`, and the field it names, when it names one,
- * in `errors`. `sqlstate` never reaches an HTTP client (the envelope keeps
- * only its own members): it is the `code` a refusal thrown through
- * `host.collections` keeps under extension-api v1 (v2-candidates entry 17).
+ * in `errors`. `sqlstate` reaches neither an HTTP client (the envelope keeps
+ * only its own members) nor an extension: a job reads it, to tell a write the
+ * database refused, and aborted, from one the rules did (`extensions/jobs.ts`).
  */
 function dbRefusal(
   code: string,

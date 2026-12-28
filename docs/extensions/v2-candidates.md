@@ -429,7 +429,7 @@ managed ones, and `zvd_collections` refuses `is_managed = false` from then on.
 byod 3.0.0 has no engine code. The `introspection` capability stays: it still
 gates `extensionRegistry` and `runQualityScan`.
 
-## 17. A `host.collections` refusal by the database carries its SQLSTATE as `code` — breaking
+## 17. A `host.collections` refusal by the database carries its SQLSTATE as `code` — breaking, shipped
 
 **What happened.** ADR 0072 names a database refusal of the data API by its slug
 (`409 unique_violation`) and drops the SQLSTATE from the HTTP answer. An action's
@@ -445,6 +445,8 @@ ADR 0072 entries (`{ pointer, detail, code }`, `code` the slug).
 
 **v2.** `code` is the slug, as over HTTP; first-party extensions switch on
 `unique_violation` (or read `errors[].code`).
+
+**Shipped.** `host.collections` throws the slug, in actions, jobs and routes. The SQLSTATE stays inside the engine.
 
 ## 18. `ctx.DDLManager.registerRelation` accepts a foreign `junction_table` — narrowing, shipped
 

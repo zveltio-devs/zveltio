@@ -899,11 +899,8 @@ export function hostCollections(
   const ok = (a: DataApiAnswer): Record<string, unknown> => {
     if (a.status < 400) return a.body;
     const detail = a.body.error ?? a.body.detail ?? a.body.reason;
-    // extension-api v1: a database refusal keeps its SQLSTATE as `code`
-    // (`23505`), as before ADR 0072 named it by slug; v2-candidates entry 17.
-    const code = a.body.sqlstate ?? a.body.code;
     throw problem(
-      typeof code === 'string' ? code : 'action_data_refused',
+      typeof a.body.code === 'string' ? a.body.code : 'action_data_refused',
       a.status,
       typeof detail === 'string' ? detail : `The data API answered ${a.status}.`,
       toFieldErrors(a.body.errors),

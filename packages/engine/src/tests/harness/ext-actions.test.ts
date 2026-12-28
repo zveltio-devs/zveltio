@@ -78,7 +78,7 @@ export default {
       await host.collections.insert('${C}', input);
       throw new Error('the action failed after writing');
     },
-    // extension-api v1: a database refusal keeps its SQLSTATE as \`code\`.
+    // A database refusal has its slug as \`code\`.
     addTwice: async (_input, host) => {
       await host.collections.insert('${CU}', { code: 'twice' });
       try {
@@ -309,12 +309,12 @@ d('extension actions run as the caller, in the request transaction', () => {
     await dropTestCollection(db, CU);
   });
 
-  it('a database refusal reaches the action with its SQLSTATE as code, and the field pointer', async () => {
+  it('a database refusal reaches the action by its slug, as over HTTP, with the field pointer', async () => {
     const res = await act(EXT, 'addTwice', {}, member.cookie);
     expect(res.status).toBe(409);
     const caught = JSON.parse(((await res.json()) as { detail: string }).detail);
     expect(caught).toEqual({
-      code: '23505',
+      code: 'unique_violation',
       errors: [expect.objectContaining({ pointer: '/code', code: 'unique_violation' })],
     });
   });
