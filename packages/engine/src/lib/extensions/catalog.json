@@ -157,7 +157,7 @@
       "displayName": "SAF-T RO",
       "description": "Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed",
       "category": "compliance/ro",
-      "version": "3.3.0",
+      "version": "3.4.0",
       "author": "Zveltio",
       "tags": ["saft", "tax", "anaf", "romania"],
       "permissions": ["data:write", "files"]
@@ -307,7 +307,7 @@
       "displayName": "Accounting",
       "description": "Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes",
       "category": "finance",
-      "version": "4.6.0",
+      "version": "4.7.0",
       "author": "Zveltio",
       "tags": ["accounting", "bookkeeping", "finance"],
       "permissions": ["data:write", "data:system", "files"]
@@ -487,7 +487,7 @@
       "displayName": "Point of Sale",
       "description": "Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory",
       "category": "operations",
-      "version": "4.0.2",
+      "version": "4.0.3",
       "author": "Zveltio",
       "tags": ["pos", "retail", "receipts", "inventory"],
       "permissions": ["data:write"]
