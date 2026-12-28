@@ -43,6 +43,9 @@ left the stock at its average cost, less what customers returned. Tick it when y
 sale showed its income and never its cost, so profit was overstated. In Inventory, goods a customer returned are a movement of their own, and
 an order in another currency asks for the day's exchange rate when it is received: its price entered the stock as if it were in lei.
 
+**D406 for fixed assets and for stocks** (`compliance/ro/saft` 3.6.0, `operations/assets` 3.3.0): the yearly file of assets, and the file of stocks that ANAF asks for by
+letter, are made from the registers of Assets and Inventory. ANAF's own validator accepts both.
+
 **Expense reports are posted by themselves** (`finance/accounting` 4.8.0, `compliance/ro/saft` 3.5.0): an approved report of Expenses and what is paid back on it are
 entries, with the VAT of its receipts in D300 and D406. It is off until it is chosen in **Post documents from a day on**.
 
