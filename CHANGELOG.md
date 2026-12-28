@@ -30,6 +30,10 @@ answered with a 502, and one named inside a cluster (`*.svc.cluster.local`) is s
 **Fixed: "deadlock detected" when a field was added, changed or removed while people were working in the collection.** The change failed with 400, or a
 person's save with 409, because the two took the collection's locks in opposite order.
 
+**Lists stay fast when each person sees only their own records.** A row rule that names the caller now gets an index on its field, made
+in the background; before, a person's list slowed down with every record the others added (24 to 73 ms at 320,000 records, now about 5 for most people). Rules that
+already exist get theirs at the next start.
+
 **Studio and the App load faster on every install.** The engine sends their files compressed, from copies made when they are built: the first
 visit to Studio takes 597 KB instead of 2,847, and on a 10 Mbit/s line its sign-in page shows in 1.4 s instead of 2.9. Nothing to set, and a
 proxy in front needs no compression of its own for them. API answers are not compressed.
