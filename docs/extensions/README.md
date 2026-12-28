@@ -107,8 +107,8 @@ public — not inline comments, some of which still describe an older design.
 
 Beyond authentication, an extension carries **no authorization logic**: it
 declares collections and actions, and the engine's rules decide who may read,
-write or execute them (ADR 0002). `permissionGate`, `manifest.resources` and
-invented verbs belong to the legacy v1 surface and are not for new work. See
+write or execute them (ADR 0002). `manifest.resources` and invented verbs are
+v1 leftovers and not for new work. See
 [../platform/security-model.md](../platform/security-model.md).
 
 ---
@@ -122,8 +122,7 @@ runner answers; the boundary is the operating system's (a uid, a cgroup, a
 network policy), not the JavaScript runtime's. Outside production it is a child
 of the engine, under its uid.
 
-It has no SQL: `ctx.db`, `ctx.adminDb` and `ctx.reqDb(c)` are retired and throw
-on first use. Data goes through `host.collections`, answered by the engine as the
+It has no SQL. Data goes through `host.collections`, answered by the engine as the
 caller.
 
 The engine decides where an extension runs; the manifest has no say
@@ -133,12 +132,10 @@ The engine decides where an extension runs; the manifest has no say
 
 ## 6. Configuration and secrets
 
-An extension reads configuration through **`ctx.config.vars`**, populated from
-environment variables named `ZVELTIO_EXT_<NAME>__<KEY>` (ADR 0030: the last `__`
-ends the name, so each variable names one extension). Not `process.env`, and not
-new fields on `ExtensionConfig`. The single-underscore `ZVELTIO_EXT_<NAME>_<KEY>`
-is not read (ADR 0063, v2 entry 6); the engine names each such variable at load
-with its delimited spelling.
+An extension reads no environment: its process has none of the engine's. Its
+settings live in a collection it declares, so an administrator changes them at
+runtime and each organization has its own; a key or a password is a field of
+type `secret` (ADR 0024), encrypted at rest.
 
 ---
 
@@ -188,7 +185,7 @@ list the key in the engine's `OPERATOR_PUBLIC_KEYS_JSON`, then enable it
 (`zveltio extensions enable <name>`; the marketplace lists it). It loads at
 level 3: verified at every load, on the extension runner, never inline, and
 declared model only — collections, actions, jobs, declared routes; no
-`register()` code, no `ctx.db`, no SQL migrations. Relabelling it
+SQL migrations. Relabelling it
 `first-party` in a `catalog.json` override does not work. See
 [signatures.md](signatures.md#your-own-extensions-level-3). A community
 extension the registry signed (level 2) is held to the same declared model

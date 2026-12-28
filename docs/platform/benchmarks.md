@@ -79,6 +79,33 @@ the columns, not the milliseconds. It is not what either does on a server.
 Zveltio takes a fraction of the memory, starts sooner, and a write reaches a subscriber far sooner. **Supabase answers a
 single request 1.3 to 3.3 times faster**; it was 1.8 to 5.3 times.
 
+### The index of a row rule (2026-12-28)
+
+The same script on another machine, 4 CPU and 16 GB, after the engine began to index the field of a rule that names the caller
+([multi-tenancy.md](multi-tenancy.md#the-index-a-rule-reads-by)). Zveltio's image was built from source, on Debian instead of Alpine, and the memory
+was read after 20 seconds.
+
+| | Zveltio, before | Zveltio | Supabase |
+|---|---|---|---|
+| Memory, after the work | not read | 553 MB | 1939 MB |
+| create, one at a time: p50 / p95 | 5.9 ms / 8.9 ms | 5.7 ms / 7.4 ms | 1.6 ms / 2.0 ms |
+| get, one at a time: p50 / p95 | 2.9 ms / 4.3 ms | 2.5 ms / 3.1 ms | 1.3 ms / 1.6 ms |
+| list, one at a time: p50 / p95 | 2.7 ms / 4.0 ms | 2.1 ms / 2.9 ms | 1.6 ms / 1.8 ms |
+| list with its folder, one at a time: p50 / p95 | 20.5 ms / 22.6 ms | 4.4 ms / 5.8 ms | 2.0 ms / 3.2 ms |
+| create, ten at a time | 622/s | 660/s | 1660/s |
+| get, ten at a time | 937/s | 1089/s | 2292/s |
+| list, ten at a time | 1026/s | 1142/s | 1837/s |
+| list with its folder, ten at a time | 179/s | 507/s | 1466/s |
+| Write to realtime event: p50 / p95 | 5.7 ms / 8.0 ms | 5.9 ms / 7.6 ms | 414.4 ms / 417.0 ms |
+
+The list with its folder is the one the index changes: on tables filled a moment ago, which Postgres had not analyzed yet, it read every note and
+sorted them. The plain list is answered from the cache. Small differences in the other rows are the machine's. Supabase's side of this script has
+such an index because their guide asks for it, by hand.
+
+The script has two people. With 500 people and 320 000 notes, the newest 20 of one's own took 24 ms and now take 5.5; for a newcomer with five notes,
+37 ms and now 4.5. Not helped: someone whose thousands of notes are all older than everyone else's still waits for 49 ms, because Postgres assumes
+they are spread evenly.
+
 ### Where the rest goes
 
 What a create does here and not there, in milliseconds of the statement, measured on the same database:

@@ -23,7 +23,7 @@
 # set and a terminal is there. ZVELTIO_TLS=none leaves the engine on http and
 # TLS to whatever the operator puts in front (their proxy, a tunnel).
 #
-# Supported OS: Ubuntu 22.04+, Debian 11/12
+# Supported OS: Ubuntu 24.04+, Debian 12+
 # =============================================================================
 
 set -euo pipefail
@@ -66,19 +66,41 @@ if [[ -f /etc/os-release ]]; then
   OS_ID="${ID:-}"
   OS_VERSION="${VERSION_ID:-}"
 else
-  error "Cannot detect OS. Supported: Ubuntu 22+, Debian 11/12."
+  error "Cannot detect OS. Supported: Ubuntu 24.04+, Debian 12+."
   exit 1
 fi
 
 case "$OS_ID" in
   ubuntu|debian) ;;
   *)
-    error "Unsupported OS: ${OS_ID}. Supported: Ubuntu 22+, Debian 11/12."
+    error "Unsupported OS: ${OS_ID}. Supported: Ubuntu 24.04+, Debian 12+."
     exit 1
     ;;
 esac
 
 info "Detected OS: ${OS_ID} ${OS_VERSION}"
+
+# ── polkit 0.106 or newer ─────────────────────────────────────────────────────
+# The engine starts each extension as a systemd unit of its own, by a polkit rule
+# that names those units. Ubuntu 22.04 and Debian 11 have polkit
+# 0.105, which reads no such rule: every extension failed to start. Its older
+# rules cannot name a unit, and would let the engine start any, as root.
+OLD_POLKIT=""
+case "${OS_ID}" in
+  ubuntu) [[ "${OS_VERSION%%.*}" -ge 24 ]] || OLD_POLKIT=1 ;;
+  debian) [[ -z "$OS_VERSION" || "${OS_VERSION%%.*}" -ge 12 ]] || OLD_POLKIT=1 ;;
+esac
+if [[ -n "$OLD_POLKIT" ]]; then
+  if [[ -f "${ZVELTIO_DIR}/.version" ]]; then
+    warn "No extension can start on ${OS_ID} ${OS_VERSION}: its polkit is too old."
+    warn "Move to Ubuntu 24.04 or Debian 12 (docs/platform/disaster-recovery.md, Scenario B2)."
+  else
+    error "${OS_ID} ${OS_VERSION} is not supported: its polkit is too old, and no extension could start."
+    error "Use Ubuntu 24.04 or Debian 12, or install with Docker:"
+    error "  curl -fsSL https://get.zveltio.com/install.sh | bash -s -- --mode docker"
+    exit 1
+  fi
+fi
 
 # ── Native mode needs systemd ─────────────────────────────────────────────────
 # The engine runs as a systemd service. WSL without `systemd=true` in
