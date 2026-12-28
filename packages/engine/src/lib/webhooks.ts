@@ -1,4 +1,4 @@
-import { CompiledQuery, sql } from 'kysely';
+import { CompiledQuery, type RawBuilder, sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { webhookDeliveries, webhookDeliveryDuration, webhookRetries } from './runtime/index.js';
 import {
@@ -271,44 +271,85 @@ export async function enqueueChangeEvent(
   }
 }
 
-function subscribers(trx: Database, tenant: string, change: ChangeEvent): Promise<Subscribers> {
-  const key = `${tenant}\u0000${change.event}\u0000${change.collection}`;
+type SubscriberRow = {
+  hooks: { id: string; retry_attempts: number | null }[] | null;
+  flows: string[] | null;
+  chain: string | null;
+};
+
+const lookupKey = (tenant: string, event: string, collection: string) =>
+  `${tenant}\u0000${event}\u0000${collection}`;
+
+function lookupsOf(trx: Database): Map<string, Promise<Subscribers>> {
   let byKey = lookups.get(trx);
   if (!byKey) {
     byKey = new Map();
     lookups.set(trx, byKey);
   }
+  return byKey;
+}
+
+// The request role reads neither table: the function steps out of it for them
+// (migration 167). Most writes have no subscriber.
+const subscribersOf = (tenant: string, event: string, collection: string) =>
+  sql`zveltio_change_subscribers(${tenant}::uuid, ${event}::text,
+                                 ${flowTriggerType(event)}::text, ${collection}::text)`;
+
+function toSubscribers(row: SubscriberRow | undefined): Subscribers {
+  // A flow the write's own chain names is left out (ADR 0094): no flow starts itself.
+  const chain = parseFlowChain(row?.chain);
+  return {
+    hooks: (row?.hooks ?? []).map((h) => ({ id: h.id, retry_attempts: h.retry_attempts ?? 3 })),
+    flows: (row?.flows ?? []).filter((id) => !chain.includes(id)),
+    chain,
+  };
+}
+
+function subscribers(trx: Database, tenant: string, change: ChangeEvent): Promise<Subscribers> {
+  const byKey = lookupsOf(trx);
+  const key = lookupKey(tenant, change.event, change.collection);
   let found = byKey.get(key);
   if (!found) {
-    found = (async () => {
-      // The request role reads neither table: the function steps out of it for
-      // them (migration 167). One statement on every write, most of which have
-      // no subscriber.
-      const { rows } = await sql<{
-        hooks: { id: string; retry_attempts: number | null }[] | null;
-        flows: string[] | null;
-        chain: string | null;
-      }>`
-        SELECT hooks, flows, chain
-          FROM zveltio_change_subscribers(${tenant}::uuid, ${change.event}::text,
-                                          ${flowTriggerType(change.event)}::text,
-                                          ${change.collection}::text)`.execute(trx);
-      const found = rows[0];
-      // A flow the write's own chain names is left out (ADR 0094): no flow starts itself.
-      const chain = parseFlowChain(found?.chain);
-      return {
-        hooks: (found?.hooks ?? []).map((h) => ({
-          id: h.id,
-          retry_attempts: h.retry_attempts ?? 3,
-        })),
-        flows: (found?.flows ?? []).filter((id) => !chain.includes(id)),
-        chain,
-      };
-    })();
+    found = sql<SubscriberRow>`
+      SELECT hooks, flows, chain
+        FROM ${subscribersOf(tenant, change.event, change.collection)}`
+      .execute(trx)
+      .then(({ rows }) => toSubscribers(rows[0]));
     byKey.set(key, found);
     found.catch(() => byKey.delete(key));
   }
   return found;
+}
+
+/**
+ * Run `expression` (a write's revision) in the statement that looks up who hears of
+ * the write, so the two cost one trip; `enqueueChangeEvent` on the same transaction
+ * then finds the answer here. `expression` runs alone when the transaction has asked
+ * already. A lookup that fails refuses the write, as it does in `enqueueChangeEvent`.
+ */
+export async function withSubscriberLookup<T>(
+  trx: Database,
+  tenantId: string | null,
+  event: string,
+  collection: string,
+  expression: RawBuilder<T>,
+): Promise<T | undefined> {
+  const tenant = tenantId ?? DEFAULT_TENANT_ID;
+  const byKey = lookupsOf(trx);
+  const key = lookupKey(tenant, event, collection);
+  if (byKey.has(key)) {
+    const { rows } = await sql<{ value: T }>`SELECT ${expression} AS value`.execute(trx);
+    return rows[0]?.value;
+  }
+  try {
+    const { rows } = await sql<SubscriberRow & { value: T }>`
+      SELECT ${expression} AS value, s.hooks, s.flows, s.chain
+        FROM ${subscribersOf(tenant, event, collection)} s`.execute(trx);
+    byKey.set(key, Promise.resolve(toSubscribers(rows[0])));
+    return rows[0]?.value;
+  } catch (err) {
+    return refuse(err instanceof Error ? err.message : String(err));
+  }
 }
 
 /** pg-boss's INSERT, run on the write's transaction. */
