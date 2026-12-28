@@ -33,6 +33,7 @@ import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import {
+  asDefaultTenant,
   asEveryTenant,
   createGodSession,
   createMemberSession,
@@ -304,7 +305,7 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
     const off = engineEvents.onBefore('record.beforeUpdate', async (p) => {
       // Between the read of the stored row and the update: another writer.
       if (p.collection === ITEM && p.id === id) {
-        await asEveryTenant(db, (trx) =>
+        await asDefaultTenant(db, (trx) =>
           sql`UPDATE ${sql.table(`zvd_${ITEM}`)} SET box = NULL WHERE id = ${id}`.execute(trx),
         );
       }
@@ -642,7 +643,7 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
     for (const a of ['read', 'create']) await e.addPolicy(role, '*', ITEM, a);
     await invalidateAllPermissionCaches();
     const flow = (
-      await asEveryTenant(db, (trx) =>
+      await asDefaultTenant(db, (trx) =>
         sql<{ id: string }>`
           INSERT INTO zv_flows (tenant_id, name, trigger_type, trigger_config, is_active, run_as_role)
           VALUES (${DEFAULT_TENANT_ID}, ${role}, 'manual', '{}'::jsonb, true, ${role})
