@@ -340,8 +340,8 @@ export class ExtensionLoader {
    *
    * Lazy rather than loaded with the manifest: nine locales across the shipping
    * catalogues is ~1.1 MB and 500-odd file reads at boot, for an answer the
-   * Studio never asks for — it compiles its messages at build time through
-   * its own messages. Only a host that cannot do that (one built on another framework)
+   * Studio never asks for — its build carries them, a file per language.
+   * Only a host that cannot do that (one built on another framework)
    * asks, and it asks for one locale.
    */
   async getExtensionMessages(
