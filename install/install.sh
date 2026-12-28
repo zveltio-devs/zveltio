@@ -218,6 +218,10 @@ info "RAM: ${TOTAL_RAM_MB}MB → PostgreSQL shared_buffers=${PG_SHARED_BUFFERS}M
 install_native_mode() {
   # Check if already installed
   if systemctl is-active --quiet zveltio 2>/dev/null; then
+    if [[ "$ZVELTIO_TLS" == "caddy" && -n "${_OLD_DOMAIN+x}" && "$_OLD_DOMAIN" != "$ZVELTIO_DOMAIN" ]]; then
+      change_site_name
+      exit 0
+    fi
     warn "Zveltio is already running. Use 'bash ${ZVELTIO_DIR}/update.sh' to update."
     exit 0
   fi
@@ -1249,6 +1253,34 @@ CADDYFILE
     warn "${FILE} is your own; it was left as it is. Add this site to it:"
     echo "  ${SITE} {${TLS_LINE:+ tls internal;} reverse_proxy 127.0.0.1:${ZVELTIO_PORT} }"
   fi
+}
+
+# A running instance gets a new name and nothing else: no new version, and every
+# other line of .env stays, the operator's own and the older encryption keys too.
+_set_env() {
+  local FILE="${ZVELTIO_DIR}/.env"
+  if grep -q "^$1=" "$FILE"; then sed -i "s#^$1=.*#$1=$2#" "$FILE"; else echo "$1=$2" >> "$FILE"; fi
+}
+change_site_name() {
+  local OLD_URL CORS
+  OLD_URL="$(_keep_env BETTER_AUTH_URL)"
+  CORS=",$(_keep_env CORS_ORIGINS),"
+  # First: it stops, with nothing changed yet, when port 443 is another program's.
+  install_caddy
+  if [[ -n "$OLD_URL" && "$CORS" == *",${OLD_URL},"* ]]; then
+    CORS="${CORS/",${OLD_URL},"/",${PUBLIC_URL},"}"
+  else
+    CORS="${CORS%,},${PUBLIC_URL},"
+  fi
+  CORS="${CORS#"${CORS%%[!,]*}"}"
+  _set_env ZVELTIO_TLS "$ZVELTIO_TLS"
+  _set_env ZVELTIO_DOMAIN "$ZVELTIO_DOMAIN"
+  _set_env HOST "$ENGINE_HOST"
+  _set_env TRUSTED_PROXY "$TRUSTED_PROXY_VALUE"
+  _set_env BETTER_AUTH_URL "$PUBLIC_URL"
+  _set_env CORS_ORIGINS "${CORS%,}"
+  systemctl restart zveltio
+  success "Zveltio answers at ${PUBLIC_URL}/admin"
 }
 
 # =============================================================================
