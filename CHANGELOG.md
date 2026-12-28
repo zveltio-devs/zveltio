@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Changed: creating, editing or deleting a record makes fewer trips to the database.** The history entry and the search for webhooks and flows
+go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
+another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.
+
 ## [3.0.0-beta.155] - 2026-12-28
 
 ### Breaking
