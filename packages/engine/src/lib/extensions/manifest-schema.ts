@@ -868,8 +868,7 @@ function flatIssues(issues: Issue[], base: PropertyKey[] = []): Issue[] {
 }
 
 /**
- * Why a page schema that declares `zveltio.view/2` is refused, or `null`. A
- * `view/1` schema (no `spec`) is not checked here: it keeps rendering as before.
+ * Why a page's schema is refused, or `null`: it must be a `zveltio.view/2` document.
  * The CLI runs the same schema at `extension validate` and `pack`; names
  * (collections, actions, panes, message keys) are checked there and by the
  * gates at run time, not here: the engine does not load the SDK's code.
@@ -878,7 +877,8 @@ function flatIssues(issues: Issue[], base: PropertyKey[] = []): Issue[] {
  * with that reason; it never fails the extension's load.
  */
 export function viewRefusal(schema: unknown, jsonSchema: unknown = viewSchemaJson): string | null {
-  if ((schema as { spec?: unknown }).spec !== 'zveltio.view/2') return null;
+  if ((schema as { spec?: unknown }).spec !== 'zveltio.view/2')
+    return '/spec: is not "zveltio.view/2", the only format a page is drawn from';
   let validator: z.ZodType;
   try {
     const compile = () => z.fromJSONSchema(jsonSchema as Parameters<typeof z.fromJSONSchema>[0]);
@@ -903,7 +903,7 @@ export function viewRefusal(schema: unknown, jsonSchema: unknown = viewSchemaJso
  * For each manifest studio page that names a JSON schema file, read + parse it
  * and inline the parsed object (so /api/extensions delivers it with no extra
  * round-trip and no per-host build). Read once at load; failures degrade
- * gracefully: a file that does not load, or a `view/2` that fails its schema,
+ * gracefully: a file that does not load, or is no valid `view/2`,
  * leaves the page without a schema, so nothing invalid is served.
  */
 export async function embedPageSchemas(

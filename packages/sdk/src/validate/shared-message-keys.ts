@@ -2,7 +2,7 @@
  * GENERATED — do not edit. Run `bun run scripts/sync-shared-message-keys.ts`.
  *
  * The subset of the Studio's core message catalogue that extensions may use
- * in SDUI schemas without shipping the key themselves: the generic vocabulary
+ * in views without shipping the key themselves: the generic vocabulary
  * (`common.*`) plus the shared extension helpers (`ext.*`).
  *
  * An extension that needs anything else must ship it in its own

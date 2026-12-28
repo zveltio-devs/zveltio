@@ -61,7 +61,7 @@ See [multi-tenancy.md](multi-tenancy.md).
 | **Per-field encryption** | Mark any field `encrypted: true`; AES-256-GCM, transparent at the engine level. |
 | **Live TypeScript types** | `zveltio generate-types` writes an interface per collection, from a running engine or from the schema files; the SDK's `watchSchema()` keeps a `ZveltioSchema` map current, so every `client.collection()` call is typed. |
 | **Immutable audit trail** | Every write logged with user, IP, and before/after values. GDPR export and erasure built in. |
-| **Server-driven UI** | Extension admin pages ship as JSON schemas rendered by trusted host components — no per-extension build, no third-party JavaScript in the admin. See [SDUI](../ui/sdui.md). |
+| **Server-driven UI** | Extension pages ship as JSON views rendered by trusted host components — no per-extension build, no third-party JavaScript in the admin. See [views](../extensions/ui-model.md). |
 | **54 official extensions** | Including Romanian compliance (e-Factura, e-Transport, SAF-T) and a D300 VAT return in accounting. See the [catalog](../extensions/catalog.md). |
 
 ---
@@ -90,11 +90,9 @@ Stated because these come up repeatedly as feature requests:
 - **Not a general-purpose PaaS.** Edge functions exist to extend the data layer,
   not to run arbitrary workloads.
 - **Not framework-agnostic in the admin.** The engine and SDK are fully
-  framework-agnostic — everything is REST and WebSocket. The *rendering* of
-  admin pages is Svelte. SDUI is the answer to that: extension pages are
-  declarative JSON, so an extension author never writes Svelte, and the host
-  could re-implement the renderer in another framework without touching a
-  single extension.
+  framework-agnostic — everything is REST and WebSocket. Studio itself is
+  Svelte. Extension pages are JSON views, so an extension author never writes
+  Svelte, and `@zveltio/react` draws the same views in React.
 
 ---
 

@@ -141,10 +141,10 @@ Build from the repository root.
 
 Extensions contribute to the Studio in four ways — pages, custom field types,
 form alters, and slots. Pages are preferentially **declarative**: an extension
-ships a JSON schema and the host renders it with trusted components, so no
+ships a JSON view and the host renders it with trusted components, so no
 extension code and no third-party JavaScript enters the admin bundle. See
 [extension-pages.md](extension-pages.md) and the
-[SDUI reference](../ui/sdui.md).
+[model of views](../extensions/ui-model.md).
 
 `src/lib/load-extension-contributions.ts` loads what an enabled extension
 registers; `registerContributionSlot` is a Studio API (not an SDK one).

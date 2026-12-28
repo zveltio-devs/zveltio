@@ -15,7 +15,6 @@ and scheduled jobs, and they can be disabled again.
 | [marketplace-policy.md](marketplace-policy.md) | What is accepted into the registry, and the tier rules |
 | [catalog.md](catalog.md) | The 54 official extensions |
 | [overview.md](overview.md) | User-facing introduction to the plugin system |
-| [../ui/sdui.md](../ui/sdui.md) | The declarative page schema |
 
 Start with the [developer guide](developer-guide.md); §12 is the local
 development loop.

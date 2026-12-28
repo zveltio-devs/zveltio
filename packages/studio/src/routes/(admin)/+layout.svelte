@@ -29,7 +29,7 @@ import { chrome, DENSITY_KEY, SIDEBAR_KEY, THEME_KEY } from '#lib/stores/chrome.
 import { toast } from '#lib/stores/toast.svelte.js';
 import { initExtensions, extensions, refreshExtensions } from '#lib/extensions.svelte.js';
 import { initFormat } from '#lib/stores/format.svelte.js';
-// Extension Studio pages: declarative SDUI pages render via the generic
+// Extension Studio pages: views render via the generic
 // host (data, not code) and Tier-3 code pages are baked into this Studio's
 // route tree at release. Compile-time slot contributions load from
 // `$lib/ext/<name>/contribute.ts` when an extension is enabled — no runtime

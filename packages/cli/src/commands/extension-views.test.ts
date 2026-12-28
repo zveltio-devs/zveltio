@@ -45,7 +45,7 @@ describe('checkViews', () => {
     expect(checkViews(dir, m)).toEqual([]);
   });
 
-  it('skips a view/1 document and reports a view/2 one that names what it does not own', () => {
+  it('reports a document in another format and a view that names what it does not own', () => {
     const dir = fixture({});
     writeFileSync(
       join(dir, 'studio/views/bad.json'),
@@ -56,12 +56,12 @@ describe('checkViews', () => {
       JSON.stringify(list({ collection: 'contacts' })),
     );
     writeFileSync(
-      join(dir, 'studio/views/v1.json'),
+      join(dir, 'studio/views/other.json'),
       JSON.stringify({ sduiSchema: 1, title: 't', resources: [] }),
     );
     const m = {
       ...manifest,
-      studio: { pages: ['bad', 'foreign', 'v1'].map((n) => ({ schema: `views/${n}.json` })) },
+      studio: { pages: ['bad', 'foreign', 'other'].map((n) => ({ schema: `views/${n}.json` })) },
     };
     expect(checkViews(dir, m).map((e) => [e.code, e.file, e.message])).toEqual([
       ['VIEW_INVALID', 'studio/views/bad.json', '/endpoint is not part of view/2'],
@@ -70,6 +70,7 @@ describe('checkViews', () => {
         'studio/views/foreign.json',
         '/collection collection "contacts" is not declared by this extension',
       ],
+      ['VIEW_INVALID', 'studio/views/other.json', '/spec must be "zveltio.view/2"'],
     ]);
   });
 });
@@ -103,7 +104,7 @@ describe('extension pack', () => {
     writeFileSync(join(dir, 'studio/views/ok.json'), '{not json');
     await expect(extensionPackCommand({ dir })).rejects.toThrow('not valid JSON');
     rmSync(join(dir, 'studio/views/ok.json'));
-    await expect(extensionPackCommand({ dir })).rejects.toThrow('schema file not found');
+    await expect(extensionPackCommand({ dir })).rejects.toThrow('view file not found');
   });
 
   it('refuses to pack an extension whose view does not match view/2', async () => {
