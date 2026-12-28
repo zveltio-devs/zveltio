@@ -126,6 +126,16 @@ async function main(): Promise<void> {
   console.log('[e2e] migrating');
   await run(['bun', 'packages/engine/src/index.ts', 'migrate'], env);
 
+  // Named in ZVELTIO_EXTENSIONS they load, but act for no firm without the row
+  // an install leaves: their actions answered 404 and their buttons were not drawn.
+  if (env.EXTENSIONS_DIR) {
+    const rows = env.ZVELTIO_EXTENSIONS.split(',').map((n) => `('${n}', '${n}', true, true)`);
+    await psql(
+      `INSERT INTO zv_extension_registry (name, display_name, is_installed, is_enabled) VALUES ${rows.join(', ')}`,
+      DB_URL,
+    );
+  }
+
   console.log('[e2e] creating the admin');
   await run(
     [

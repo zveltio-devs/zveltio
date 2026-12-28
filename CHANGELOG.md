@@ -81,6 +81,11 @@ made by an administrator only. A collection an action names in `reads` and that 
 buttons named by their keys (`ecommerce.store.tab.payments`). Studio now takes an extension's texts from the installed extension, as the
 App does.
 
+**`crm` 4.0.0 is a sales pipeline.** Deals have a stage, a value, an expected close and who follows them, on a board where a card is dragged
+from stage to stage. Calls, meetings and tasks belong to a deal, a contact or a partner, in a list of what is still to be done and in a
+calendar. A deal of a partner begins a draft quote in `finance/quotes` 3.1.0. The old "deals" were a second list of invoices and payments
+(`transactions`): it is gone, with its card on Studio's home. The invoices past their date stay on the card of `finance/invoicing`.
+
 ## [3.0.0-beta.154] - 2026-12-27
 
 **Fixed: what the App keeps in the browser belongs to one person.** The records it keeps for when there is no connection, and the
