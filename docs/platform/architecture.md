@@ -254,7 +254,7 @@ See [security.md](security.md) for the threat model this ordering serves.
 | Isolation | Postgres FORCE RLS | Keyed on a per-transaction GUC. |
 | Cache / realtime | Valkey 8 | **Required in production**, not optional. |
 | Frontend | SvelteKit 2 + Svelte 5 runes, Tailwind 4, daisyUI 5 | |
-| i18n | Paraglide JS (inlang) | 9 locales. |
+| i18n | `@zveltio/ui/messages` | 9 locales, one file each; a browser loads one. |
 | Tooling | Biome 2, Turborepo, Playwright, Stryker, OpenTelemetry | |
 
 **On Valkey being required.** Without it the permission and identity caches
