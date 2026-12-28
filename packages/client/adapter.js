@@ -18,6 +18,8 @@ export default function adapter() {
       builder.rimraf(out);
       builder.writeClient(out);
       builder.writePrerendered(out);
+      // `.br` and `.gz` beside each hashed file: the engine sends them (lib/precompressed.ts).
+      await builder.compress(join(out, '_app/immutable'));
       // Served when the render is switched off or throws.
       await builder.generateFallback(join(out, 'index.html'));
       builder.writeServer(server);

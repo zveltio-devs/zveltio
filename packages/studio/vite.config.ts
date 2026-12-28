@@ -10,6 +10,8 @@ export default defineConfig({
         pages: 'dist',
         assets: 'dist',
         fallback: 'index.html' /* SPA mode — client-side routing */,
+        // `.br` and `.gz` beside each file: the engine sends them (lib/precompressed.ts).
+        precompress: true,
       }),
       paths: { base: '/admin' },
       onwarn: (warning, handler) => {
