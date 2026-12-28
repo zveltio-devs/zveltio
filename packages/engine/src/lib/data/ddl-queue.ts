@@ -44,6 +44,7 @@ import { onAfterCommit, runOutsideTenantContext } from '../tenancy/index.js';
 import { recordSchemaMigration, scheduleSchemaWrite } from '../schema-artifact/dev-writer.js';
 import { auditLog } from '../audit.js';
 import type { FieldChange } from './field-changes.js';
+import { missingRuleIndexes } from './rule-indexes.js';
 
 // pg-boss 12+ is ESM-only and exposes `PgBoss` as a NAMED export (not
 // default). Prior versions had a default export; the previous unwrap
@@ -235,6 +236,8 @@ export function announceSchemaChange(collection: string, action: SchemaChangeAct
     }
     // A queued DDL job commits after its request answered.
     scheduleSchemaWrite();
+    // A `*` rule already stands for a collection made now, or a field added to one.
+    if (action !== 'drop') void queueRuleIndexes(_db, collection);
     broadcastSchemaChange(collection, action);
     return realtimeBus().publish({
       event: SCHEMA_CHANGED_EVENT,
@@ -310,6 +313,22 @@ export async function enqueueIndexBuilds(db: Database, indexes: string[]): Promi
         ),
       );
     }
+  }
+}
+
+/**
+ * Queue the indexes the row rules of `collection` (of every one when left out)
+ * lack: after a rule is written, a collection made or changed, and at boot.
+ * Never fails its caller: without the index a read is slower, never wrong.
+ */
+export async function queueRuleIndexes(db: Database, collection?: string): Promise<void> {
+  try {
+    await enqueueIndexBuilds(
+      db,
+      await missingRuleIndexes(db, collection === '*' ? undefined : collection),
+    );
+  } catch (err) {
+    console.warn('[ddl-queue] row rule indexes not queued:', (err as Error).message);
   }
 }
 

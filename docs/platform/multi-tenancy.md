@@ -941,6 +941,16 @@ engine's own work (tenant purge) produces. `SELECT … FOR UPDATE` meets the
 `RESTRICTIVE` combines with AND over the permissive tenant policy — so it cannot
 widen anything, only narrow.
 
+### The index a rule reads by
+
+A rule that compares a field with the caller (`eq` with `user_id` or `user_email`) filters every read of its collection. The engine gives
+that field an index, `(<field>, tenant_id, created_at DESC, id DESC)`, or `lower(<field>)` first for an email. Without it a person's list walked
+everyone's records: on 320 000 records of 500 people, 24 ms for one of them and 73 ms for a newcomer with five records, and 5 ms for both
+with it. It is built by the DDL queue, `CONCURRENTLY`, when the rule is
+written, when a collection a `*` rule covers is made or changed, and at boot for rules that were there before. A field already marked
+`indexed` is not indexed twice. A rule on a role or a fixed value gets none: it matches too much of the table for an index to help. The
+index stays when the rule is deleted.
+
 ### The same rule is rendered in FOUR places
 
 ```

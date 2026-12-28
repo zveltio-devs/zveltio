@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Lists stay fast when each person sees only their own records.** A row rule that names the caller now gets an index on its field, made
+in the background; before, a person's list slowed down with every record the others added (24 to 73 ms at 320,000 records, now 5 ms). Rules that
+already exist get theirs at the next start.
+
 **Fixed: a running native install takes a new site name.** Running the installer again with another `ZVELTIO_DOMAIN` said the name
 changes, then ended without changing anything. It now rewrites the Caddyfile and the addresses in `.env`, restarts the engine, and
 leaves the version and every other setting as they are.

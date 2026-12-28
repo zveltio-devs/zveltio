@@ -412,6 +412,7 @@ const SECTIONS: Section[] = [
       `${E}lib/data/computed.ts`,
       `${E}lib/schema-artifact/`,
       `${E}lib/data/unique-key-reconcile.ts`,
+      `${E}lib/data/rule-indexes.ts`,
       `${E}lib/data/definition-check.ts`,
       `${E}lib/data/field-changes.ts`,
       `${E}lib/data/relations.ts`,
