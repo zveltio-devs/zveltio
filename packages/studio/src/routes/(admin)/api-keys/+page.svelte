@@ -245,7 +245,7 @@ function scopesSummary(scopes: Array<{ collection: string; actions: string[] }>)
           </thead>
           <tbody>
             {#each apiKeys as key}
-              <tr class="{!key.is_active ? 'opacity-50' : ''}">
+              <tr class="{key.is_active ? '' : 'bg-base-200'}">
                 <td class="font-medium">{key.name}</td>
                 <td><code class="text-xs bg-base-300 px-2 py-1 rounded">{key.key_prefix}…</code></td>
                 <td class="text-sm text-base-content/70">{scopesSummary(key.scopes)}</td>

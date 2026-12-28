@@ -454,7 +454,7 @@ let confirmState = $state<{
 
           <div class="form-control sm:col-span-2">
             <label class="label py-1" for="rel-name">
-              <span class="label-text text-xs font-medium opacity-60">{m['relations.internalName']()}</span>
+              <span class="label-text text-xs font-medium opacity-75">{m['relations.internalName']()}</span>
             </label>
             <input id="rel-name" type="text" bind:value={relForm.name}
               placeholder="auto-generated" class="input input-sm" autocomplete="off" />

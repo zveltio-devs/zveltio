@@ -32,6 +32,16 @@ renderer in Studio, in the App and in React (ADR 0042). A page in the old format
 and the engine does not serve it; its log says why. An extension of your own that still has one: `docs/extensions/ui-model.md`.
 `@zveltio/sdk/validate` no longer has `validateSduiSchema`, `extractEngineRoutes`, `SDUI_I18N_SLOTS` and `SDUI_SHARED_READ_ALLOWLIST`.
 
+**The App and Studio are checked against WCAG 2.1 AA** in every pull request: the sign-in screens, the App and 31 screens of Studio, wide, at
+320 pixels, Studio in dark too, and by the keyboard (`e2e/tests/zz-accessibility.spec.ts`). What it found is fixed:
+- Studio's tab said nothing: every screen now has a title, with the name of the collection when it is of one.
+- Pale status texts, notes and menu headings are darker, in every theme; a badge on the fields screen was invisible in dark.
+- The menu of the App shows where the keyboard is, and has a link past it.
+- In the diagram of collections, a card opens and a field is renamed from the keyboard.
+
+**New: a person chooses the App's language** under Account. Until now it was the browser's. Seven of the nine are marked as not checked by a
+person yet, as in Studio; Romanian and English are.
+
 **`forms` 4.0.0: a form's fields are records**, added as lines under the form, and a response is answered on its own page. The fields of the
 forms you have are not carried over. **`content/pages` 2.18.0**: the lists of sites and pages are searched and paged, and a page is taken off
 the site by an action, `unpublish`.

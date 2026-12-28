@@ -1,4 +1,5 @@
 <script lang="ts">
+import { scrollable } from '../scrollable.js';
 /**
  * `list`: rows of a collection through the data API, as the signed-in user.
  * With no `fields` it shows the collection's generated default columns.
@@ -239,7 +240,7 @@ const rowButtons = $derived(!!view.rowActions?.length || !!view.edit || !!view.d
       {/each}
     </div>
   {:else}
-    <div class="overflow-x-auto">
+    <div class="overflow-x-auto" {@attach scrollable}>
       <table class="table table-sm">
         <thead>
           <tr>
