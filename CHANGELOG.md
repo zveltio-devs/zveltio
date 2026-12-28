@@ -27,6 +27,10 @@ Cargus or FAN Courier for the buyer's cart and town, or locker. When the courier
 asks with `askDeliveryPrice` and gives the answer to `checkout`; the steps are in the extension's README. Not tried with a real account
 yet.
 
+**Salaries post themselves.** Accounting 4.9.0 books a month of **Payroll** when it is approved: salaries, sick leave with what the health
+fund gives back, meal vouchers, what is withheld and what the employer owes, as one entry of totals; then its payment, when it is marked as
+paid. Choose it with **Post documents from a day on**; it is off until then. D406 holds it. An accountant should look at the first month.
+
 **Fixed: one bad document no longer holds back the rest.** When the database itself refused something a background job of an extension
 stored, everything the job had done was undone, and the same document stopped it again at the next run: one supplier invoice with an
 impossible date kept every later one out. The job now lists that one and goes on.
