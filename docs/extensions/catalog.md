@@ -79,7 +79,7 @@ accurate counts.
 | `compliance/ro/etransport` | e-Transport RO | 2.1.3 | preview | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
 | `compliance/ro/procurement` | Achiziții publice RO | 5.0.1 | preview | Romanian public procurement management — purchase orders, supplier evaluations, budget tracking |
 | `compliance/ro/handover` | Accountant hand-over RO | 1.0.1 | preview | The month for an outside accountant, as one file: registers of invoices, receipts and payments, files for SAGA C., and the e-Factura documents, with a list of what to check first |
-| `compliance/ro/saft` | SAF-T RO | 3.5.0 | preview | Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed |
+| `compliance/ro/saft` | SAF-T RO | 3.6.0 | preview | Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed |
 
 ## content
 
@@ -165,7 +165,7 @@ accurate counts.
 | `operations/traceability` | Trasabilitate Alimentară | 4.0.1 | preview | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
 | `operations/inventory` | Inventory | 5.1.0 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
 | `operations/pos` | Point of Sale | 4.0.3 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
-| `operations/assets` | Fixed Assets | 3.2.2 | preview | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
+| `operations/assets` | Fixed Assets | 3.3.0 | preview | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 
 ## projects
 

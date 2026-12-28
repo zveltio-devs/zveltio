@@ -3460,6 +3460,7 @@ table zvd_assets
   col accumulated_dep_account_id     uuid
   col accumulated_depreciation       numeric NOT NULL DEFAULT 0
   col asset_account_id               uuid
+  col catalogue_code                 text
   col category                       text NOT NULL DEFAULT 'equipment'::text
   col code                           text NOT NULL
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -13975,6 +13976,7 @@ table zvv_assets
   col accumulated_dep_account_id     uuid
   col accumulated_depreciation       numeric
   col asset_account_id               uuid
+  col catalogue_code                 text
   col category                       text
   col code                           text
   col created_at                     timestamp with time zone

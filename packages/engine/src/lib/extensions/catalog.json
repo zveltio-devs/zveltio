@@ -157,7 +157,7 @@
       "displayName": "SAF-T RO",
       "description": "Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed",
       "category": "compliance/ro",
-      "version": "3.5.0",
+      "version": "3.6.0",
       "author": "Zveltio",
       "tags": ["saft", "tax", "anaf", "romania"],
       "permissions": ["data:write", "files"]
@@ -467,7 +467,7 @@
       "displayName": "Fixed Assets",
       "description": "Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers",
       "category": "operations",
-      "version": "3.2.2",
+      "version": "3.3.0",
       "author": "Zveltio",
       "tags": ["assets", "depreciation", "maintenance"],
       "permissions": ["data:write", "data:system"]
