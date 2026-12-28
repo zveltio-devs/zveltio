@@ -18,7 +18,7 @@ POST /api/collections
     { "name": "title",       "type": "text",     "required": true },
     { "name": "price",       "type": "number",   "required": true },
     { "name": "description", "type": "richtext" },
-    { "name": "in_stock",    "type": "boolean",  "default": true }
+    { "name": "in_stock",    "type": "boolean",  "defaultValue": true }
   ]
 }
 ```
@@ -153,8 +153,8 @@ Casbin, row rules and column permissions still apply. The whole model, files and
 | `decimal` | `NUMERIC` | Exact decimal, any precision | — |
 | `money` | `NUMERIC` | Exact amount without a currency, read, written and totalled as a `decimal`. Keep the currency in a field of its own, such as an `enum` | — |
 | `boolean` | `BOOLEAN` | true / false | — |
-| `date` | `DATE` | Date without time | — |
-| `datetime` | `TIMESTAMPTZ` | Date with timezone | — |
+| `date` | `DATE` | A day without a time, written and read as `YYYY-MM-DD` | — |
+| `datetime` | `TIMESTAMPTZ` | An instant, read as ISO 8601 in UTC (`2026-12-28T10:30:00.000Z`) | — |
 | `email` | `TEXT` | Validated email address | — |
 | `url` | `TEXT` | Validated URL | — |
 | `uuid` | `UUID` | UUID v4 | — |
@@ -342,7 +342,7 @@ GET /api/data/products?sort=price&order=asc&limit=20&page=3
 
 ## Relationships
 
-Use `reference` or relation field types to link collections:
+A `m2o` field holds one record of another collection:
 
 ```json
 {
@@ -350,8 +350,8 @@ Use `reference` or relation field types to link collections:
   "fields": [
     {
       "name": "category_id",
-      "type": "reference",
-      "reference": "categories"
+      "type": "m2o",
+      "options": { "related_collection": "categories" }
     }
   ]
 }
@@ -360,7 +360,7 @@ Use `reference` or relation field types to link collections:
 For many-to-many, Zveltio creates a junction table automatically:
 
 ```json
-{ "name": "tags", "type": "m2m", "collection": "tags" }
+{ "name": "tags", "type": "m2m", "options": { "related_collection": "tags" } }
 ```
 
 The junction (`zvd_jnc_<source>_<target>`) holds one row per link: its key is

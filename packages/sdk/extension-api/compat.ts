@@ -47,7 +47,8 @@ ok<NoKeysRemoved<V1.DataApiReadQuery, Live.DataApiReadQuery>>();
 ok<Assignable<V1.UpdateExpect, Live.UpdateExpect>>();
 ok<Assignable<V1.RefusalStatus, Live.RefusalStatus>>();
 ok<Assignable<V1.ZveltioExtensionV1['actions'], Live.ZveltioExtension['actions']>>();
-ok<Assignable<V1.ZveltioExtensionV1['jobs'], Live.ZveltioExtension['jobs']>>();
+// `ZveltioExtensionV1['jobs']` is gone from the live type (v2-candidates.md, 22):
+// the same functions, `ExtensionJob` above, are the default export of `engine/jobs.ts`.
 
 // Runtime exports keep their v1 call signatures.
 // (Not the classes whole: each `unique symbol` is its own type. The engine
@@ -72,5 +73,4 @@ export const v1Extension: Live.ZveltioExtension = {
   category: 'custom',
   register: async () => {},
   actions: {},
-  jobs: {},
 };

@@ -65,6 +65,8 @@
   "advisor.public_change.why": "Oricine de pe internet, fără autentificare, poate face asta. Retrage dreptul rolului public dacă nu este intenționat.",
   "advisor.public_create": "Vizitatorii pot crea înregistrări",
   "advisor.public_create.why": "Potrivit pentru un formular de contact, dar o ușă deschisă pentru înregistrări nedorite în rest.",
+  "advisor.public_extension_route": "Rute ale extensiilor pe care le poate apela oricine",
+  "advisor.public_extension_route.why": "Extensia verifică singură cine apelează sau deservește pe oricine, intenționat: un magazin, un formular, un webhook. Elimină extensiile pe care nu le folosești.",
   "advisor.public_function": "Funcții pe care le poate apela oricine",
   "advisor.public_function.why": "Codul lor decide ce primește un vizitator. Verifică dacă fiecare trebuie să fie publică.",
   "advisor.public_read": "Vizitatorii pot citi înregistrări",
