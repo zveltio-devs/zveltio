@@ -11,22 +11,19 @@
  *   - manifest.json shape (required fields, semver, sane category)
  *   - name matches the folder path it lives in
  *   - peerDependencies appear on the platform allow-list
- *   - migration SQL files parse + table coverage looks sane
- *   - destructive DDL in migrations has a `-- DOWN` section
+ *   - no SQL migrations: an extension declares its collections
  *   - bundle size stays within quota
  *
  * Out of scope (deferred):
  *   - Loading the extension module to inspect its default export. Requires
  *     a Bun runtime + sandbox. CLI's `validate` cannot guarantee correctness
- *     for runtime contracts; that's what `extension types` (S4-01) + `tsc`
- *     gives you locally.
+ *     for runtime contracts; that's what `tsc` gives
+ *     you locally.
  *   - Building the Studio bundle. Too slow; pair with `zveltio extension build`
  *     which can call validate as a sub-step.
  */
 
-import type { ManifestDependency } from '../extension/index.js';
 import { z } from 'zod';
-import { parseMigrationSql } from './migration-parse.js';
 
 export {
   bracketed,
@@ -67,8 +64,7 @@ export interface ValidationResult {
   errors: ValidationError[];
   /** Counts surfaced for human-readable summaries. */
   stats: {
-    tables: number;
-    migrations: number;
+    collections: number;
     peerDeps: number;
   };
 }
@@ -191,7 +187,7 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
       );
       continue;
     }
-    for (const d of list as Array<Partial<Record<keyof ManifestDependency, unknown>>>) {
+    for (const d of list as Array<Partial<Record<'name' | 'minVersion', unknown>>>) {
       const depName = d && typeof d === 'object' ? d.name : undefined;
       const min = d && typeof d === 'object' ? d.minVersion : undefined;
       if (typeof depName !== 'string' || depName.trim() === '') {
@@ -691,378 +687,19 @@ export function validatePeerDependencies(input: PeerDepsValidationInput): Valida
 
 // ─── Migrations ────────────────────────────────────────────────────────────
 
-export interface MigrationsValidationInput {
-  /** Pairs of (filename, sql contents). Filename is just for diagnostics. */
-  files: Array<{ filename: string; sql: string }>;
-  /** When `true`, every migration with destructive DDL must have a -- DOWN section. */
-  requireDownForDestructive?: boolean;
-}
-
 /**
- * Detect "destructive" DDL statements in an UP section. Heuristic — we want
- * to catch the easy cases (DROP TABLE, DROP COLUMN, ALTER COLUMN ... DROP)
- * without false positives on benign DROP IF EXISTS in DOWN sections (which
- * we don't scan).
+ * An extension has no SQL (ADR 0062 d4): the engine refuses to load one with a
+ * file under `engine/migrations/`.
  */
-function hasDestructiveDdl(upSql: string): boolean {
-  // Strip strings and comments-light: this is a heuristic; full SQL parsing
-  // is overkill for a pre-publish lint. Only DATA-destructive ops count —
-  // DROP TABLE / DROP COLUMN lose rows. `ALTER COLUMN ... DROP NOT NULL` and
-  // `DROP DEFAULT` only relax a constraint / remove a default and lose no data,
-  // so they do NOT require a -- DOWN (they were false positives on legit
-  // forward migrations that make a column nullable).
-  const s = upSql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
-  if (/\bDROP\s+TABLE\b/i.test(s)) return true;
-  if (/\bDROP\s+COLUMN\b/i.test(s)) return true;
-  return false;
-}
-
-/**
- * Columns that record WHO did something, declared as uuid.
- *
- * `"user".id` is a 32-character nanoid, not a uuid. A column named `created_by`
- * or `checked_by` reads like a foreign key to a table whose primary key happens
- * to be one, so eleven of them were declared UUID across this codebase and
- * Postgres answered 22P02 to every write. Creating a document, creating a
- * purchase order, ticking an item off a checklist — none of them ever worked on
- * any installation.
- *
- * Caught here rather than explained in a guide because an extension author has
- * no way to know this. It is a property of the host's user table, it fails only
- * at runtime, and the error names the type rather than the cause.
- */
-function userRefUuidColumns(upSql: string): string[] {
-  const s = upSql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
-  const found = new Set<string>();
-
-  // `foo_by  UUID` in a CREATE TABLE body, or an ADD COLUMN of the same shape.
-  for (const m of s.matchAll(/(\b[a-z_][a-z0-9_]*_by)\s+UUID\b/gi)) {
-    found.add(m[1].toLowerCase());
-  }
-  // `ALTER COLUMN foo_by TYPE UUID` — the same mistake, made later.
-  for (const m of s.matchAll(/ALTER\s+COLUMN\s+(\b[a-z_][a-z0-9_]*_by)\s+TYPE\s+UUID\b/gi)) {
-    found.add(m[1].toLowerCase());
-  }
-  return [...found];
-}
-
-/** `ALTER COLUMN foo_by TYPE TEXT` — a later migration putting one right. */
-function userRefFixedColumns(upSql: string): string[] {
-  const s = upSql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
-  return [
-    ...new Set(
-      [...s.matchAll(/ALTER\s+COLUMN\s+(\b[a-z_][a-z0-9_]*_by)\s+TYPE\s+TEXT\b/gi)].map((m) =>
-        m[1].toLowerCase(),
-      ),
+export function validateMigrations(files: string[]): ValidationError[] {
+  return files.map((file) =>
+    err(
+      'SQL_MIGRATION',
+      'an extension runs no SQL: the engine refuses to load it. Declare the collections in ' +
+        'schema/collections/ and list them in the manifest.',
+      file,
     ),
-  ];
-}
-
-/**
- * Unique keys over a natural column that leave out `tenant_id`.
- *
- * Sixty of these predated multi-tenancy here. The effect is that the SECOND
- * company on a shared instance is refused a value the first one took — its own
- * invoice number, its own product code, its own fiscal year — and because
- * row-level security hides the conflicting row, it is shown a database error
- * about something it cannot see and cannot resolve.
- *
- * Only flags keys made of plain names. Deliberately silent about:
- *   - `id` alone, since a uuid is unique everywhere already;
- *   - anything with `token`, `hash` or `secret` in it, which MUST collide across
- *     the whole instance — that is the point of them;
- *   - keys made of `*_id` columns, because a uuid parent already belongs to one
- *     company, so the child cannot straddle two.
- */
-/** Top-level items of every `CREATE TABLE ... ( … )` body in `sql`. */
-function createTableColumnDefs(sql: string): string[] {
-  const out: string[] = [];
-  const re = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[^(]*\(/gi;
-  let m: RegExpExecArray | null;
-  // biome-ignore lint/suspicious/noAssignInExpressions: standard regex loop
-  while ((m = re.exec(sql)) !== null) {
-    let depth = 1;
-    let item = '';
-    let i = m.index + m[0].length;
-    for (; i < sql.length && depth > 0; i++) {
-      const ch = sql[i];
-      if (ch === '(') depth++;
-      else if (ch === ')') {
-        depth--;
-        if (depth === 0) break;
-      }
-      if (depth === 1 && ch === ',') {
-        out.push(item);
-        item = '';
-        continue;
-      }
-      item += ch;
-    }
-    out.push(item);
-    re.lastIndex = i;
-  }
-  return out;
-}
-
-/** Column names carrying an inline `UNIQUE` constraint. */
-function columnLevelUniqueColumns(sql: string): string[] {
-  const out: string[] = [];
-  for (const def of createTableColumnDefs(sql)) {
-    const t = def.trim();
-    // Strip string literals first: `CHECK (rule_type IN ('unique', …))` is a
-    // column whose ALLOWED VALUES include the word, not a unique constraint.
-    const bare = t.replace(/'(?:[^']|'')*'/g, "''");
-    if (!/\bUNIQUE\b(?!\s*\()/i.test(bare)) continue;
-    const name = /^([a-z_][a-z0-9_]*)\s+\S/i.exec(t)?.[1];
-    if (!name) continue;
-    if (/^(?:primary|unique|constraint|foreign|check|exclude|like)$/i.test(name)) continue;
-    out.push(name);
-  }
-  return out;
-}
-
-/**
- * The SQL that runs: comments become a space and every string literal `''`, in
- * one left-to-right pass. Chained regexes get the order wrong (`'--'` opens a
- * "comment", a quote inside a block comment a "string") and miss `E'\''`, so a quoted `DROP COLUMN tenant_id` read as a real one.
- * Quoted identifiers stay; a `$$…$$` body is scanned on its own (`DO $$ … $$` runs).
- */
-// PostgreSQL's dolq_start / dolq_cont: ASCII letters, `_`, digits after the
-// first, and any non-ASCII character.
-const DOLLAR_TAG = /^\$(?:[A-Za-z_\u0080-\u{10FFFF}][A-Za-z0-9_\u0080-\u{10FFFF}]*)?\$/u;
-
-function sqlCode(sql: string): string {
-  let out = '';
-  let i = 0;
-  while (i < sql.length) {
-    const c = sql[i];
-    const dollar = c === '$' && !/[\w$]/.test(sql[i - 1] ?? '') && DOLLAR_TAG.exec(sql.slice(i));
-    if (dollar) {
-      // A `$$…$$` body may run (`DO $$ … $$`), so it is scanned on its own: a
-      // quote or `--` inside it must not swallow the SQL around it.
-      const tag = dollar[0];
-      const end = sql.indexOf(tag, i + tag.length);
-      const stop = end < 0 ? sql.length : end;
-      out += ` ${sqlCode(sql.slice(i + tag.length, stop))} `;
-      i = end < 0 ? sql.length : end + tag.length;
-    } else if (sql.startsWith('--', i)) {
-      const end = sql.indexOf('\n', i);
-      i = end < 0 ? sql.length : end;
-      out += ' ';
-    } else if (sql.startsWith('/*', i)) {
-      let depth = 1;
-      i += 2;
-      while (i < sql.length && depth > 0) {
-        if (sql.startsWith('/*', i)) {
-          depth++;
-          i += 2;
-        } else if (sql.startsWith('*/', i)) {
-          depth--;
-          i += 2;
-        } else i++;
-      }
-      out += ' ';
-    } else if (
-      c === "'" ||
-      ((c === 'E' || c === 'e') && sql[i + 1] === "'" && !/\w/.test(sql[i - 1] ?? ''))
-    ) {
-      const escapes = c !== "'";
-      i += escapes ? 2 : 1;
-      while (i < sql.length) {
-        if (escapes && sql[i] === '\\') i += 2;
-        else if (sql[i] === "'" && sql[i + 1] === "'") i += 2;
-        else if (sql[i] === "'") break;
-        else i++;
-      }
-      i++;
-      out += "''";
-    } else if (c === '"') {
-      const end = sql.indexOf('"', i + 1);
-      const stop = end < 0 ? sql.length : end + 1;
-      out += sql.slice(i, stop);
-      i = stop;
-    } else {
-      out += c;
-      i++;
-    }
-  }
-  return out;
-}
-
-/** A key's columns, and its table where the statement names it (`CREATE UNIQUE INDEX … ON t`). */
-type KeyColumns = string[] & { table?: string };
-
-function keyColumnSets(upSql: string): KeyColumns[] {
-  const s = sqlCode(upSql);
-  const sets: KeyColumns[] = [];
-  const add = (cols: string, table?: string) => {
-    const key: KeyColumns = cols
-      .split(',')
-      .map((c) => c.trim().replace(/["`]/g, '').toLowerCase())
-      .filter(Boolean);
-    if (table) key.table = bareTable(table);
-    sets.push(key);
-  };
-  for (const m of s.matchAll(/\bUNIQUE\s*\(([^)]+)\)/gi)) add(m[1]);
-  for (const m of s.matchAll(/\bPRIMARY\s+KEY\s*\(([^)]+)\)/gi)) add(m[1]);
-  for (const m of s.matchAll(
-    /CREATE\s+UNIQUE\s+INDEX[^(]*?\bON\s+(?:ONLY\s+)?([\w."]+)[^(]*\(([^)]+)\)/gi,
-  ))
-    add(m[2], m[1]);
-  // Column-level `sku TEXT NOT NULL UNIQUE` — the same constraint, written
-  // inline. Fifty-eight of these are in the shipped extensions and every one was
-  // invisible here, because the three patterns above all require a parenthesised
-  // column list. A `UNIQUE` with no `(` after it is a column constraint, and the
-  // column is the name the definition opens with.
-  for (const col of columnLevelUniqueColumns(s)) add(col);
-  for (const m of s.matchAll(
-    /\bADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)[^,;\n]*?\bUNIQUE\b(?!\s*\()/gi,
-  ))
-    add(m[1]);
-  return sets;
-}
-
-const bareTable = (t: string) => t.replace(/"/g, '').split('.').pop()!.toLowerCase();
-
-/**
- * `tenant_id` added to or dropped from a table, in statement order. A table
- * whose last word is a drop has left tenancy on purpose (`developer/validation`
- * 004): a key on it is instance-wide and needs no tenant column.
- */
-function tenantColumnChanges(upSql: string): Array<[table: string, dropped: boolean]> {
-  // A drop that is commented out or quoted (`COMMENT ON TABLE … IS '… DROP
-  // COLUMN tenant_id'`) takes nothing out of tenancy.
-  const s = sqlCode(upSql);
-  const out: Array<[string, boolean]> = [];
-  for (const m of s.matchAll(
-    /ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?([\w."]+)\s[^;]*?\b(ADD|DROP)\s+COLUMN\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?"?tenant_id"?\b/gi,
-  ))
-    out.push([bareTable(m[1]), m[2].toUpperCase() === 'DROP']);
-  return out;
-}
-
-/** Narrow: a key over plain names with no `tenant_id`. Returns the joined columns. */
-function narrowKey(parts: string[]): string | null {
-  if (parts.length === 0) return null;
-  if (parts.includes('tenant_id')) return null;
-  if (parts.length === 1 && parts[0] === 'id') return null;
-  if (parts.some((p) => /token|hash|secret/.test(p))) return null;
-  // ANY `*_id` in the key is enough. It references a row that already belongs to
-  // one company, so the key cannot straddle two — `(fiscal_year_id, account_id,
-  // month)` and `(product_id, warehouse_id, batch_number)` are correctly scoped
-  // without naming the tenant. Requiring EVERY part to be an id was too strict
-  // and flagged sixteen keys that a hand review had already accepted.
-  if (parts.some((p) => /_id$/.test(p))) return null;
-  // Sorted, so a later migration that re-adds the key with its columns in a
-  // different order still counts as the fix for this one.
-  return [...parts].sort().join(', ');
-}
-
-/** Wide: the same key WITH `tenant_id`, which is a later migration fixing it. */
-function widenedKey(parts: string[]): string | null {
-  if (!parts.includes('tenant_id')) return null;
-  const rest = parts.filter((p) => p !== 'tenant_id').sort();
-  return rest.length > 0 ? rest.join(', ') : null;
-}
-
-export function validateMigrations(input: MigrationsValidationInput): ValidationError[] {
-  const out: ValidationError[] = [];
-
-  // Accumulated across every file, because a migration set is a sequence and the
-  // only thing that matters is where it ends up.
-  const narrowKeys: Array<{ cols: string; table?: string; filename: string }> = [];
-  const untenanted = new Set<string>();
-  const widened = new Set<string>();
-  const uuidRefs: Array<{ column: string; filename: string }> = [];
-  const fixedRefs = new Set<string>();
-
-  for (const file of input.files) {
-    if (file.sql.trim() === '') {
-      out.push(err('MIGRATION_EMPTY', 'migration file is empty', file.filename));
-      continue;
-    }
-    let parsed: ReturnType<typeof parseMigrationSql>;
-    try {
-      parsed = parseMigrationSql(file.sql);
-    } catch (e) {
-      out.push(
-        err('MIGRATION_PARSE', `could not parse migration: ${(e as Error).message}`, file.filename),
-      );
-      continue;
-    }
-    if (parsed.up.trim() === '') {
-      out.push(
-        err(
-          'MIGRATION_NO_UP',
-          'migration has no UP section (everything before -- DOWN)',
-          file.filename,
-        ),
-      );
-      continue;
-    }
-    if (input.requireDownForDestructive && hasDestructiveDdl(parsed.up) && !parsed.down) {
-      out.push(
-        err(
-          'MIGRATION_DESTRUCTIVE_NO_DOWN',
-          'migration contains destructive DDL (DROP TABLE/COLUMN or ALTER ... DROP) but has no "-- DOWN" section. Add one so uninstall --purgeData can roll back.',
-          file.filename,
-        ),
-      );
-    }
-
-    // Schema shape is judged on the END STATE, below, not file by file: an
-    // extension that declared a column wrong in 001 and put it right in 006 is
-    // correct, and complaining about 001 would only teach people to edit
-    // history.
-    for (const key of keyColumnSets(parsed.up)) {
-      const cols = narrowKey(key);
-      if (cols !== null) narrowKeys.push({ cols, table: key.table, filename: file.filename });
-    }
-    for (const [table, dropped] of tenantColumnChanges(parsed.up)) {
-      if (dropped) untenanted.add(table);
-      else untenanted.delete(table);
-    }
-    for (const parts of keyColumnSets(parsed.up)) {
-      const wide = widenedKey(parts);
-      if (wide) widened.add(wide);
-    }
-    uuidRefs.push(
-      ...userRefUuidColumns(parsed.up).map((column) => ({ column, filename: file.filename })),
-    );
-    for (const column of userRefFixedColumns(parsed.up)) fixedRefs.add(column);
-  }
-
-  for (const { column, filename } of uuidRefs) {
-    if (fixedRefs.has(column)) continue;
-    out.push(
-      err(
-        'SCHEMA_USER_REF_UUID',
-        `"${column}" is declared UUID and its name says it records a user. ` +
-          '`"user".id` is a 32-character nanoid, so Postgres rejects every write with ' +
-          '22P02 "invalid input syntax for type uuid" — the route then fails for ' +
-          'everybody, always, with an error naming the type rather than the cause. ' +
-          'Declare it TEXT.',
-        filename,
-      ),
-    );
-  }
-
-  for (const { cols, table, filename } of narrowKeys) {
-    if (widened.has(cols) || (table && untenanted.has(table))) continue;
-    out.push(
-      err(
-        'SCHEMA_UNIQUE_WITHOUT_TENANT',
-        `UNIQUE (${cols}) leaves out tenant_id. Several companies share one ` +
-          'instance, so the second one to use a value is refused it — its own invoice ' +
-          'number, its own product code, its own fiscal year — and row-level security ' +
-          'hides the conflicting row, so it is shown a database error about something ' +
-          `it cannot see and cannot resolve. Use UNIQUE (tenant_id, ${cols}) unless ` +
-          'the value must be unique across the whole instance, as a token or a hash is.',
-        filename,
-      ),
-    );
-  }
-  return out;
+  );
 }
 
 // ─── File presence ─────────────────────────────────────────────────────────
@@ -1114,11 +751,12 @@ export function validateBundleSize(input: BundleSizeInput): ValidationError[] {
 export interface ValidateExtensionInput {
   manifest: ManifestValidationInput;
   peerDeps: PeerDepsValidationInput;
-  migrations: MigrationsValidationInput;
+  /** The `.sql` files under `engine/migrations/`, by name. */
+  migrations: string[];
   filePresence: FilePresenceInput;
   bundleSize?: BundleSizeInput;
   /** Numbers used to fill the result's `stats` for human summaries. */
-  stats: { tables: number; migrations: number };
+  stats: { collections: number };
 }
 
 export function validateExtension(input: ValidateExtensionInput): ValidationResult {
@@ -1134,8 +772,7 @@ export function validateExtension(input: ValidateExtensionInput): ValidationResu
     ok: errors.every((e) => e.severity === 'warning'),
     errors,
     stats: {
-      tables: input.stats.tables,
-      migrations: input.stats.migrations,
+      collections: input.stats.collections,
       peerDeps: Object.keys(input.peerDeps.peerDependencies ?? {}).length,
     },
   };

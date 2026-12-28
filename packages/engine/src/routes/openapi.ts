@@ -16,7 +16,7 @@ export function openApiRoutes(): Hono {
     // OpenAPI spec leaks the admin/permissions/auth API surface and is
     // useful reconnaissance for a probing attacker. In production we
     // gate it behind admin auth; in dev/staging it stays open so SDK
-    // generators (zveltio extension types, openapi-typescript) work
+    // generators (openapi-typescript) work
     // without needing a session.
     //
     // The override OPENAPI_PUBLIC=true keeps the spec public even in
