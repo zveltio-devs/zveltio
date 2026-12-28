@@ -13,6 +13,7 @@ import { authClient } from '#lib/auth-client.js';
 import { authPost } from '#lib/auth-post.js';
 import AuthenticatorSetup from '#lib/components/account/AuthenticatorSetup.svelte';
 import { afterSignIn } from '#lib/guards.js';
+import { openWorkspace } from '#lib/offline.js';
 import { m } from '#lib/i18n.svelte.js';
 import { stepUp, StepUpCancelled, stepUpLabels } from '#lib/step-up.svelte.js';
 import { useAuth } from '#lib/stores/auth.svelte.js';
@@ -29,7 +30,7 @@ let problem = $state<string | null>(null);
 let busy = $state(false);
 
 const back = () => afterSignIn(new URL(page.url.href));
-const leave = () => goto(back());
+const leave = () => openWorkspace(back());
 
 async function run(action: () => Promise<void>): Promise<void> {
   problem = null;

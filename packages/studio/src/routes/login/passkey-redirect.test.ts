@@ -32,6 +32,8 @@ vi.mock('@simplewebauthn/browser', () => ({
 const ok = (body: unknown) =>
   ({ ok: true, status: 200, json: async () => body }) as unknown as Response;
 
+const notFound = () => ({ ok: false, status: 404, json: async () => ({}) }) as unknown as Response;
+
 describe('login — the passkey path and the deep link', () => {
   beforeEach(() => {
     // jsdom has neither, and `browserSupportsPasskey()` refuses without them.
@@ -41,10 +43,13 @@ describe('login — the passkey path and the deep link', () => {
       configurable: true,
       value: { get: vi.fn(async () => ({})) },
     });
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.includes('/api/health')) return ok({});
-      if (url.includes('generate-authenticate-options')) return ok({ challenge: 'x' });
+      // As the engine: this route is a GET, and a POST to it is a 404.
+      if (url.includes('generate-authenticate-options')) {
+        return (init?.method ?? 'GET') === 'GET' ? ok({ challenge: 'x' }) : notFound();
+      }
       if (url.includes('verify-authentication')) return ok({ verified: true });
       if (url.includes('/api/me')) return ok({ user: { id: 'u1' } });
       return ok({});

@@ -6471,6 +6471,39 @@ table zvd_form_answers
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('form_answers'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('form_answers'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('form_answers'::text, 'update'::text) AS zveltio_collection_allows)
 
+table zvd_form_fields
+  col assignee                       text
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col form_id                        uuid NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col key                            text NOT NULL
+  col label                          text NOT NULL
+  col options                        text
+  col placeholder                    text
+  col position                       bigint NOT NULL DEFAULT 0
+  col required                       boolean DEFAULT false
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col type                           text DEFAULT 'text'::text
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  col weight                         numeric
+  fk  zvd_form_fields_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_form_fields_form_id_fkey FOREIGN KEY (form_id) REFERENCES zvd_forms(id) ON UPDATE CASCADE ON DELETE CASCADE
+  pk  zvd_form_fields_pkey PRIMARY KEY (id)
+  uq  zvd_form_fields_tenant_id_form_id_key_key UNIQUE (tenant_id, form_id, key)
+  fk  zvd_form_fields_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('form_fields'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('form_fields'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('form_fields'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('form_fields'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('form_fields'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_form_recurrences
   col collection                     text NOT NULL
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -6538,7 +6571,6 @@ table zvd_forms
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col description                    text
-  col fields                         jsonb NOT NULL DEFAULT '[]'::jsonb
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col name                           text NOT NULL
   col pass_threshold                 numeric
@@ -15521,6 +15553,26 @@ table zvv_form_answers
   col updated_by                     text
   col value                          text
 
+table zvv_form_fields
+  col assignee                       text
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col form_id                        uuid
+  col id                             uuid
+  col key                            text
+  col label                          text
+  col options                        text
+  col placeholder                    text
+  col position                       bigint
+  col required                       boolean
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col type                           text
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+  col weight                         numeric
+
 table zvv_form_recurrences
   col collection                     text
   col created_at                     timestamp with time zone
@@ -15564,7 +15616,6 @@ table zvv_forms
   col created_at                     timestamp with time zone
   col created_by                     text
   col description                    text
-  col fields                         jsonb
   col id                             uuid
   col name                           text
   col pass_threshold                 numeric
