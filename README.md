@@ -120,7 +120,7 @@ Build your own: `zveltio extension create <name>` scaffolds. `zveltio extension 
 
 ## What you can install today
 
-56 first-party extensions, organized by domain, all at `preview` today. Browse the full catalog at `/admin/marketplace` after install, or read [docs/extensions/catalog.md](docs/extensions/catalog.md).
+57 first-party extensions, organized by domain, all at `preview` today. Browse the full catalog at `/admin/marketplace` after install, or read [docs/extensions/catalog.md](docs/extensions/catalog.md).
 
 Some capabilities are the engine itself rather than an extension — collections,
 storage, webhooks, realtime, audit, notifications, automation flows, backup,
@@ -141,7 +141,7 @@ See [What is not an extension](docs/extensions/overview.md#what-is-not-an-extens
 
 **Intelligence** · `ai` (multi-provider) · `analytics/dashboard` (per-role home dashboards) · `analytics/quality`
 
-**Auth & Compliance** · `auth/scim` · `compliance/gdpr` · `compliance/ro/efactura` · `compliance/ro/saft` · `compliance/ro/etransport` · `compliance/ro/procurement` · `compliance/ro/documents`
+**Auth & Compliance** · `auth/scim` · `compliance/gdpr` · `compliance/ro/efactura` · `compliance/ro/saft` · `compliance/ro/handover` · `compliance/ro/etransport` · `compliance/ro/procurement` · `compliance/ro/documents`
 
 **Infrastructure** · `storage/cloud` · `geospatial/postgis` · `i18n/translations`
 
@@ -165,7 +165,7 @@ Country-specific compliance currently ships **Romanian** packs (e-Factura, SAF-T
 - **Beta.** The extension API and marketplace flow are stable; engine internals and the Studio still move. No SOC 2 or ISO 27001 certification.
 - **The extensions.** They are `preview`: not yet taken through their whole job by a person. The core comes first, then each one in turn.
 - **Requests a second.** On one machine Supabase answers a single request 1.3 to 3.3 times faster; Zveltio takes a fraction of the memory. [Measured](docs/platform/benchmarks.md#next-to-supabase-2026-12-27).
-- **Small ecosystem.** 56 first-party extensions; third-party submissions are reviewed by hand and the community is small.
+- **Small ecosystem.** 57 first-party extensions; third-party submissions are reviewed by hand and the community is small.
 
 ---
 

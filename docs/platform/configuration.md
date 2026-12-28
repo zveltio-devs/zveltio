@@ -389,6 +389,7 @@ EXTENSIONS_DIR=/app/extensions
 | `compliance/ro/documents` | Romanian documents: contracts, PV, NIR, dispozitii |
 | `compliance/ro/procurement` | Romanian procurement: PO, supplier registry, budget |
 | `compliance/ro/etransport` | Romanian e-Transport monitoring (ANAF) |
+| `compliance/ro/handover` | The month for an outside accountant: registers, SAGA files, e-Factura documents |
 | `compliance/ro/saft` | Romanian SAF-T D.394 XML audit files |
 
 ---

@@ -965,7 +965,8 @@ are the engine's (CEL). `ctx.events` listeners and hooks are legacy
 Run its action: `host.actions.run(extension, action, input)`, with the action
 named in `calls` and the extension in `dependencies` or
 `optionalDependencies` (ADR 0014). Read its collections by listing them in
-`reads`; the caller's grants decide. `ctx.services` is legacy.
+`reads`; the caller's grants decide, and one of an optional extension that is
+not installed answers 404. `ctx.services` is legacy.
 
 ## 9. Scheduled work
 
