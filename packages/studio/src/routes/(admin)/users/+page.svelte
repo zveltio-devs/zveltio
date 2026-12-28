@@ -57,7 +57,7 @@ const inviteSchema: FormSchema = {
       name: 'language',
       type: 'select',
       label: m['users.inviteLanguage'](),
-      options: i18n.availableLocales.map((code) => ({
+      options: i18n.locales.map((code) => ({
         value: code,
         label: new Intl.DisplayNames([i18n.locale], { type: 'language' }).of(code) ?? code,
       })),

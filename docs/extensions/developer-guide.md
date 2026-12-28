@@ -965,7 +965,8 @@ are the engine's (CEL). `ctx.events` listeners and hooks are legacy
 Run its action: `host.actions.run(extension, action, input)`, with the action
 named in `calls` and the extension in `dependencies` or
 `optionalDependencies` (ADR 0014). Read its collections by listing them in
-`reads`; the caller's grants decide. `ctx.services` is legacy.
+`reads`; the caller's grants decide, and one of an optional extension that is
+not installed answers 404. `ctx.services` is legacy.
 
 ## 9. Scheduled work
 
@@ -1083,7 +1084,7 @@ dotted: `finance/quotes` → `finance.quotes.*`.
 ```
 
 Studio merges every extension's catalogue with its own at build time
-(`bun run i18n:compile` in `packages/studio`).
+(`bun run i18n:merge` in `packages/studio`).
 
 You can write the English file alone and have the rest drafted:
 
@@ -1163,7 +1164,7 @@ Two rules follow, and `check-extension-i18n-namespaces.ts` enforces both:
 
 Why this suddenly matters: your catalogue no longer stays in the Studio build.
 `GET /api/extensions?messages=<locale>` attaches it to your entry, so a front end
-that cannot compile Paraglide — anything not our Studio — can resolve the labels
+without Studio's message files — anything not our Studio — can resolve the labels
 in your page schema. Those hosts merge the per-extension catalogues themselves,
 last-one-wins, which is why disjointness stopped being tidiness and became
 correctness.
@@ -1202,8 +1203,8 @@ zveltio extension validate --dir path/to/your-extension
 as Romanian. If you sweep for untranslated text by looking for English prose, you
 will walk straight past it.
 
-**Don't put literal braces in a message.** Paraglide reads `{…}` as a parameter,
-so `"Hello {{record.name}}"` breaks. Pass the token as a parameter instead:
+**Don't put literal braces in a message.** `{…}` is a parameter. `{{record}}` is left as
+it is written, but `{{record.name}}` is easier to read, and to translate, as a parameter:
 
 ```svelte
 {m['flowEdit.emailBodyPh']({ token: '{{record.name}}' })}
@@ -2733,7 +2734,7 @@ A code page is `studio/pages/+page.svelte` in the extension repo. At install/syn
 (`packages/studio/src/routes/(admin)/…`). In page code, import Studio libs
 via `$lib/…` (same as core pages).
 
-**All user-visible strings must use Paraglide** — see [§10.5 Translating your
+**All user-visible strings must be messages** — see [§10.5 Translating your
 extension](#105-translating-your-extension) for the rules, the shared vocabulary
 and what `validate` enforces.
 

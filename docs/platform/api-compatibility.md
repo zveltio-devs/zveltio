@@ -59,8 +59,7 @@ paths carry `x-contract: none`:
 - every route already gone and answering 410: `/api/insights`,
   `/api/admin/sql`, `/api/schema/branches` (ADR 0049; schema changes go through
   `/api/admin/schema`, which `zveltio schema apply` calls), `/api/templates`,
-  `/api/approvals`, `/api/export`, `/api/import`, `/api/media`,
-  `/api/briefing`;
+  `/api/approvals`, `/api/export`, `/api/import`, `/api/media`;
 - `/ext/*`: an extension route's contract is the extension's own version, not
   the engine's.
 

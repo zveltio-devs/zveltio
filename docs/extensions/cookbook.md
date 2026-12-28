@@ -47,12 +47,13 @@ crm/
 ├── manifest.json                 # collections, actions, the page
 ├── schema/collections/
 │   ├── contacts.json             # the engine creates and owns each one
-│   └── transactions.json
+│   ├── deals.json
+│   └── crm_activities.json
 ├── engine/
 │   ├── index.ts                  # default-exports the extension
 │   └── actions.ts                # business logic
 └── studio/
-    ├── schemas/crm.json          # the page: a zveltio.view/2 document
+    ├── schemas/crm.json          # the page, a zveltio.view/2 document; deal.json, contact.json
     └── messages/en.json          # the keys the page owns
 ```
 
@@ -106,41 +107,39 @@ no route. Field types, relations, `unique`, `indexes`, `defaultGrants` and
 
 ## 4. Enforce a business rule: an action
 
-A rule a form could get around (only an open transaction can be paid) is an
-action, not a field edit. From
+A rule a form could get around (an activity is done once) is an action, not a
+field edit. From
 [`crm/engine/actions.ts`](https://github.com/zveltio-devs/zveltio-extensions/blob/master/crm/engine/actions.ts):
 
 ```json
 "actions": [{
-  "name": "markPaid",
-  "permission": { "resource": "transactions" },
+  "name": "completeActivity",
+  "permission": { "resource": "crm_activities" },
   "input": { "type": "object", "required": ["id"], "additionalProperties": false,
              "properties": { "id": { "type": "string", "format": "uuid" } } },
-  "reads": ["transactions"], "writes": ["transactions"]
+  "reads": ["crm_activities"], "writes": ["crm_activities"]
 }]
 ```
 
 ```ts
-import { ActionRefusal, type ExtensionAction, todayIn } from '@zveltio/sdk/extension';
+import { ActionRefusal, type ExtensionAction } from '@zveltio/sdk/extension';
 
-const markPaid: ExtensionAction = async (input, host) => {
+const completeActivity: ExtensionAction = async (input, host) => {
   const { id } = input as { id: string };
-  const tx = await host.collections.read('transactions', id);
-  if (!tx) throw new ActionRefusal(404, 'transaction_not_found', 'No such transaction.');
-  if (tx.status !== 'draft' && tx.status !== 'pending') {
-    throw new ActionRefusal(409, 'transaction_not_open', 'Already settled.');
-  }
-  // `expect` re-checks the status on the locked row: a concurrent call gets 409.
+  const a = await host.collections.read('crm_activities', id);
+  if (!a) throw new ActionRefusal(404, 'activity_not_found', 'No such activity.');
+  if (a.done_at) throw new ActionRefusal(409, 'already_done', 'This activity is already done.');
+  // `expect` re-checks it on the locked row: a concurrent call gets 409.
   return host.collections.update(
-    'transactions', id,
-    { status: 'completed', paid_date: todayIn(host.timezone) },
-    { expect: { status: ['draft', 'pending'] } },
+    'crm_activities', id,
+    { done_at: new Date().toISOString() },
+    { expect: { done_at: [null] } },
   );
 };
 ```
 
-`POST /ext/crm/actions/markPaid` runs it. The engine checks the caller holds
-`execute` on `transactions` and that the body matches `input`, then runs it
+`POST /ext/crm/actions/completeActivity` runs it. The engine checks the caller holds
+`execute` on `crm_activities` and that the body matches `input`, then runs it
 as the caller, in the request transaction. `ActionRefusal` answers that 4xx;
 any other throw answers 500; both roll back. To make the action the only way
 to write a field, flag it `"writtenBy": "actions"` in the collection file.
@@ -153,21 +152,21 @@ An action runs inside the caller's transaction, so it does no network I/O.
 It enqueues a **job**, which runs after the transaction commits and retries:
 
 ```json
-"actions": [{ "name": "markPaid", "...": "...", "enqueues": ["sendReceipt"] }],
-"jobs": [{ "name": "sendReceipt", "input": { "type": "object" },
-           "reads": ["transactions"], "retry": { "limit": 3 } }]
+"actions": [{ "name": "completeActivity", "...": "...", "enqueues": ["sendSummary"] }],
+"jobs": [{ "name": "sendSummary", "input": { "type": "object" },
+           "reads": ["crm_activities"], "retry": { "limit": 3 } }]
 ```
 
 ```ts
 actions: {
-  async markPaid(input, host) {
+  async completeActivity(input, host) {
     // ... the write, as in recipe 4 ...
-    await host.enqueue('sendReceipt', { id });
+    await host.enqueue('sendSummary', { id });
   },
 },
 jobs: {
-  async sendReceipt(input, host) {
-    const tx = await host.collections.read('transactions', (input as { id: string }).id);
+  async sendSummary(input, host) {
+    const a = await host.collections.read('crm_activities', (input as { id: string }).id);
     // network I/O is fine here
   },
 },
@@ -218,23 +217,19 @@ document, modelled on
 ```json
 {
   "spec": "zveltio.view/2",
-  "id": "crm.transactions",
-  "title": "crm.title",
+  "id": "crm.activities",
+  "title": "crm.tab.activities",
   "type": "list",
-  "collection": "transactions",
-  "fields": [
-    { "field": "number", "label": "crm.col.number" },
-    { "field": "status", "label": "crm.col.status" },
-    { "field": "created_at", "label": "common.added" }
-  ],
-  "sort": "-created_at",
+  "collection": "crm_activities",
+  "fields": ["subject", { "field": "kind", "display": "badge" }, "due_at", "deal_id"],
+  "sort": "due_at",
   "search": true,
   "create": true,
   "edit": true,
   "rowActions": [{
-    "action": "markPaid", "label": "crm.action.markPaid",
+    "action": "completeActivity", "label": "crm.btn.done",
     "input": { "id": { "$record": "id" } },
-    "when": [{ "field": "status", "op": "in", "value": ["draft", "pending"] }]
+    "when": [{ "field": "done_at", "op": "null" }]
   }]
 }
 ```

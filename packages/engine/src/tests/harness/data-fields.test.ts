@@ -110,6 +110,12 @@ d('data API ?fields=', () => {
     for (const name of [CHILD, PARENT]) await dropTestCollection(db, name);
   });
 
+  it('a collection that is not there is a 404, whether fields are named or not', async () => {
+    for (const query of ['', '?fields=id,title', '?fields=title&as_of=2026-01-01T00:00:00Z']) {
+      expect((await get(`no_such_${PARENT}${query}`, god)).status).toBe(404);
+    }
+  });
+
   it('answers the named fields and id, on the list, one record and as_of', async () => {
     const list = await get(`${CHILD}?fields=title`);
     expect(list.status).toBe(200);

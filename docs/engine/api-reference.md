@@ -1737,7 +1737,7 @@ audits the run.
 // Request (input fields are top level, next to $files)
 {
   "collection": "orders",
-  "format": "csv",            // json | csv | ndjson (default json)
+  "format": "csv",            // json | csv | xlsx | ndjson (default json)
   "fields": "id,total",       // optional projection
   "filter": "{\"status\":{\"eq\":\"paid\"}}",  // optional, data API filter
   "limit": 1000,              // 1..50000
@@ -1749,10 +1749,36 @@ audits the run.
 ```
 
 A JSON export carries `truncated: true` when rows remain past `limit`. CSV
-cells that would start a spreadsheet formula get a leading `'`. Gate:
+cells that would start a spreadsheet formula get a leading `'`. An `xlsx` export
+(3.1.0) writes numbers, dates and times as cells of their kind, by the type of
+each field, with times on the clock of the tenant's time zone; a text longer
+than the 32,767 characters of a cell is refused with 422 `text_too_long`. Gate:
 `execute` on `data_export_templates`; installing asks consent to read any
 collection (`"*"` in `reads`) and to write files. The old
 `GET /ext/data/export/:collection` route is gone.
+
+### POST /ext/data/import/actions/importRows
+
+Creates rows in the collection the request names, each through the data API as
+the caller, all of them or none. Send exactly one of `rows`, `text` or `file`
+(a stored file, named in `$files.read` too).
+
+```json
+{
+  "collection": "customers",
+  "file": "<file id>",
+  "format": "xlsx",           // csv | xlsx | json | ndjson; a workbook is recognized without it
+  "mapping": { "Client": "name" },  // optional, column title to field
+  "$files": { "read": ["<file id>"] }
+}
+// Response
+{ "job": { … }, "imported_rows": 12 }
+```
+
+`xlsx` (3.1.0) is read from a file only: the first sheet that is not hidden, its
+titles in the first row that is not blank, a formula as its last value, and a
+time on the clock of the tenant's time zone. At most 10,000 rows. Invalid rows
+are answered together, 422 `invalid_rows`.
 
 ---
 

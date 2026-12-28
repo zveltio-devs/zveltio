@@ -1,4 +1,4 @@
-# Studio UI messages (Paraglide)
+# Studio UI messages
 
 ## Source of truth (edit these)
 
@@ -15,13 +15,13 @@ Locales: **en**, **ro**, **fr**, **de**, **es**, **it**, **nl**, **pl**, **hu**
 | File | Produced by |
 |------|-------------|
 | `messages/{locale}.json` (the merged bundle) | `bun run i18n:merge` |
-| `src/lib/paraglide/` | `bun run i18n:compile` |
 | `packages/sdk/src/validate/shared-message-keys.ts` | `bun run scripts/sync-shared-message-keys.ts` (repo root) |
 
-Then: `bun run i18n:compile` (runs merge automatically).
+A browser loads the merged file of one language, before the first screen
+(`packages/ui/src/messages.svelte.ts`).
 
 **Editing `messages/{locale}.json` directly does nothing** — the next merge
-overwrites it. The tell is the key count dropping after a compile. Edit
+overwrites it. The tell is the key count dropping after a merge. Edit
 `messages/core/` or the extension's own catalogue instead.
 
 ## A text that counts
@@ -66,7 +66,7 @@ there is never touched. What a draft wrote is listed in `drafts/{locale}.json` u
 the text or runs `--read --locale ro` after reading.
 
 English and Romanian were read by a person. The language list shows the others as not checked yet;
-once somebody has read one through, add it to `CHECKED_LOCALES` in `src/lib/i18n.svelte.ts`.
+once somebody has read one through, add it to `CHECKED_LANGUAGES` in `packages/ui/src/languages.ts`.
 
 ## New extension
 
@@ -77,7 +77,7 @@ once somebody has read one through, add it to `CHECKED_LOCALES` in `src/lib/i18n
 4. Never use another extension's keys, and never leave your own text in
    `messages/core/`: an extension whose translations live in the host renders
    correctly only on a host that already knows about it.
-5. Run `bun run i18n:compile` from `packages/studio`.
+5. Run `bun run i18n:merge` from `packages/studio`.
 
 Full rules, including what `zveltio extension validate` enforces:
 [EXTENSION-DEVELOPER-GUIDE §10.5](../../../docs/extensions/developer-guide.md#105-translating-your-extension).
