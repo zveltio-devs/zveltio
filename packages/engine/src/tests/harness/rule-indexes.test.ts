@@ -99,6 +99,16 @@ d('row rule indexes (in-process)', () => {
     expect(await missingRuleIndexes(db, COLL)).toEqual([]);
   }, 40_000);
 
+  it("waits for nobody else's transaction, so a schema change beside it does not deadlock", async () => {
+    await sql`DROP INDEX ${sql.id(`idx_${TABLE}_rule_created_by`)}`.execute(db);
+    await db.transaction().execute(async (other) => {
+      await sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`.execute(other);
+      await sql`SELECT count(*) FROM zvd_collections`.execute(other);
+      await queueRuleIndexes(db, COLL);
+      expect(await built('created_by,tenant_id')).toBe(true);
+    });
+  }, 40_000);
+
   it('a renamed column keeps its index', async () => {
     await sql`ALTER TABLE ${sql.id(TABLE)} RENAME COLUMN owner_email TO mail`.execute(db);
     await sql`UPDATE zvd_rls_policies SET filter_field = 'mail'

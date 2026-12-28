@@ -282,7 +282,10 @@ export async function enqueueDDLJob(
 
 /** An index build `deferIndexBuilds` held back; the only DDL a build_index job runs. */
 const INDEX_BUILD =
-  /^CREATE\s+(?:UNIQUE\s+)?INDEX\s+CONCURRENTLY\s+IF\s+NOT\s+EXISTS\s+"?([a-z0-9_]+)"?\s+ON\s+"?zvd_[a-z0-9_]+"?[\s(][^;]*$/i;
+  /^CREATE\s+(?:UNIQUE\s+)?INDEX\s+CONCURRENTLY\s+IF\s+NOT\s+EXISTS\s+"?([a-z0-9_]+)"?\s+ON\s+"?(zvd_[a-z0-9_]+)"?[\s(][^;]*$/i;
+
+/** Up to this size a table is indexed under a plain lock: about a tenth of a second. */
+const PLAIN_BUILD_MAX_BYTES = 8 * 1024 * 1024;
 
 /**
  * Hand the CONCURRENTLY builds an extension's schema change deferred to the DDL
@@ -333,12 +336,40 @@ export async function queueRuleIndexes(db: Database, collection?: string): Promi
 }
 
 /**
+ * Build the index of a small table without CONCURRENTLY; false when the table is
+ * large or busy, and the caller builds it the slow way.
+ *
+ * A CONCURRENTLY build waits for the transactions that were open before it, with
+ * its lock on the table held. A field dropped meanwhile waits for that lock, and
+ * PostgreSQL ended the drop with "deadlock detected". These builds follow a schema
+ * change by a moment, just when the next change comes. A plain build takes one
+ * lock and waits for nothing after it, so the two only queue.
+ */
+async function buildPlainIfSmall(db: Database, table: string, ddl: string): Promise<boolean> {
+  try {
+    return await db.transaction().execute(async (trx) => {
+      await sql`SET LOCAL lock_timeout = '500ms'`.execute(trx);
+      const size = await sql<{ small: boolean | null }>`
+        SELECT pg_relation_size(to_regclass(format('public.%I', ${table}::text)))
+               <= ${PLAIN_BUILD_MAX_BYTES}::bigint AS small`.execute(trx);
+      if (!size.rows[0]?.small) return false;
+      await sql.raw(ddl.replace(/\sCONCURRENTLY\s/i, ' ')).execute(trx);
+      return true;
+    });
+  } catch (err) {
+    // Writers held the table past the bound: they must not queue behind this.
+    if (sqlState(err) === '55P03') return false;
+    throw err;
+  }
+}
+
+/**
  * Build one deferred index, idempotently: a valid index of that name is done;
  * an INVALID one — left by a build that was killed, failed or deadlocked — is
  * dropped and built again, because `IF NOT EXISTS` would keep it unusable.
  */
 async function buildIndexJob(db: Database, job: { ddl: string }) {
-  const name = INDEX_BUILD.exec(job.ddl)?.[1];
+  const [, name, table] = INDEX_BUILD.exec(job.ddl) ?? [];
   if (!name) throw new Error(`[ddl-queue] build_index refused a statement: ${job.ddl}`);
   const index = sql`to_regclass(format('public.%I', ${name}::text))`;
   const state = await sql<{ valid: boolean; building: boolean }>`
@@ -353,6 +384,7 @@ async function buildIndexJob(db: Database, job: { ddl: string }) {
   // raw-ident-ok: `name` matched INDEX_BUILD's [a-z0-9_]+.
   if (found) await sql.raw(`DROP INDEX CONCURRENTLY IF EXISTS "${name}"`).execute(db);
   try {
+    if (await buildPlainIfSmall(db, table!, job.ddl)) return;
     await sql.raw(job.ddl).execute(db);
   } catch (err) {
     // The table or column went away since: nothing left to index, not a retry.
