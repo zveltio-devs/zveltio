@@ -7,6 +7,10 @@ All notable changes to Zveltio will be documented in this file.
 **Fixed: "Sign in with passkey" in Studio.** The button always ended in "Failed to start passkey sign-in: HTTP 404". Confirming a change
 with a passkey, and adding one, worked.
 
+**Excel files in and out.** Data Export 3.1.0 saves a collection as an `.xlsx` whose numbers add up and whose dates sort, and Data Import
+3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
+brought back. The reader and the writer are in the SDK, `@zveltio/sdk/xlsx`, for any extension (`docs/engine/sdk.md`).
+
 **Fixed: a running native install takes a new site name.** Running the installer again with another `ZVELTIO_DOMAIN` said the name
 changes, then ended without changing anything. It now rewrites the Caddyfile and the addresses in `.env`, restarts the engine, and
 leaves the version and every other setting as they are.
@@ -14,10 +18,21 @@ leaves the version and every other setting as they are.
 **Fixed: the App opens without a connection after the first sign-in.** It kept nothing until a page of it was loaded a second time, so
 a phone that signed in and then lost its connection was shown the sign-in page.
 
+**Fixed: a read that names fields of a collection that is not there answers 404.** `GET /api/data/<collection>?fields=…` said the fields were
+unknown (400), so an extension could not tell that another one is not installed: **Accounting** without **Purchases** or **Invoicing** posted
+no document at all.
+
+**Fixed: one bad document no longer holds back the rest.** When the database itself refused something a background job of an extension
+stored, everything the job had done was undone, and the same document stopped it again at the next run: one supplier invoice with an
+impossible date kept every later one out. The job now lists that one and goes on.
+
 **Fixed: files open when they are kept in the object store that comes with Zveltio** (`STORAGE_DRIVER=s3` with SeaweedFS, native or Docker). Their
 links led to `http://127.0.0.1:8333` or `http://storage:8333`, which no browser reaches. The engine now serves them itself, under the same
 time-limited signature as files on disk. A bucket with an address of its own is used as before. A store that is down is asked once and
 answered with a 502, and one named inside a cluster (`*.svc.cluster.local`) is served by the engine too.
+
+**Fixed: "deadlock detected" when a field was added, changed or removed while people were working in the collection.** The change failed with 400, or a
+person's save with 409, because the two took the collection's locks in opposite order.
 
 **Studio and the App load faster on every install.** The engine sends their files compressed, from copies made when they are built: the first
 visit to Studio takes 597 KB instead of 2,847, and on a 10 Mbit/s line its sign-in page shows in 1.4 s instead of 2.9. Nothing to set, and a
@@ -52,6 +67,10 @@ could not be stocked, and once in the shop. Tick **Supplies the shop** on a ware
 the goods leave the warehouse when the order is sent and return when it is cancelled or refunded as fit to sell. A shop with variants made
 before is removed with its data and installed again.
 
+**Studio and the App load one language, not nine.** Every text of every extension in nine languages came with the first page: the scripts of
+Studio's sign-in page were 2,535 KB before compression and are 458 KB. Another language is loaded when a person chooses it. A hint in the
+page builder that read "Write undefined} anywhere on this page" says `{{field}}` again.
+
 **Fixed: `ecommerce/store` 4.3.0 reads a returned parcel as returned.** One that came back, or was not delivered, could be taken for
 delivered, and its cash-on-delivery order for paid. The order is now paid only on Sameday's own flag or FAN Courier's own code; for
 Cargus, or money in cash, a person presses **The money came**. After an AWB whose answer was lost, another courier is not asked for a
@@ -70,6 +89,12 @@ After this upgrade, update the extensions too: `forms` 3 and `content/pages` 2.1
 - The menu of the App shows where the keyboard is, and has a link past it.
 - In the diagram of collections, a card opens and a field is renamed from the keyboard.
 
+**Studio shows whoever administers one organization only what they may use.** Their menu had fourteen screens the engine refuses them, some
+drawn as an empty list. Their first screen now has their organization's members, today's events and collections; a link to another
+screen says whose it is; and **Settings** opens on their time zone, colours and limits, which an error had hidden from them.
+
+**New: two user guides,** in `docs/guides/`: for a member, and for the administrator of an organization.
+
 **New: a person chooses the App's language** under Account. Until now it was the browser's. Seven of the nine are marked as not checked by a
 person yet, as in Studio; Romanian and English are.
 
@@ -77,9 +102,23 @@ person yet, as in Studio; Romanian and English are.
 forms you have are not carried over. **`content/pages` 2.18.0**: the lists of sites and pages are searched and paged, and a page is taken off
 the site by an action, `unpublish`.
 
+**New: `compliance/ro/handover`, the month for an outside accountant**, as one ZIP: a workbook with the invoices issued and received, receipts,
+payments and VAT by rate, the files SAGA C. imports, and the e-Factura documents. It says first what is still to be checked: drafts, invoices
+not accepted in e-Factura, invoices entered by hand, and those that came after their month was handed over. The SAGA files follow SAGA's
+manual and were not yet imported in SAGA.
+
+**Fixed: an extension that works without an optional one works so for every user.** An action that read a collection of an extension that is
+not installed was answered 404 for an administrator and 403 for anyone else, so the SAF-T file of a firm without Supplier invoices could be
+made by an administrator only. A collection an action names in `reads` and that is not there now answers 404 to every caller.
+
 **Fixed: Studio shows the texts of an extension newer than the engine.** An extension published after the engine's release had tabs and
 buttons named by their keys (`ecommerce.store.tab.payments`). Studio now takes an extension's texts from the installed extension, as the
 App does.
+
+**`crm` 4.0.0 is a sales pipeline.** Deals have a stage, a value, an expected close and who follows them, on a board where a card is dragged
+from stage to stage. Calls, meetings and tasks belong to a deal, a contact or a partner, in a list of what is still to be done and in a
+calendar. A deal of a partner begins a draft quote in `finance/quotes` 3.1.0. The old "deals" were a second list of invoices and payments
+(`transactions`): it is gone, with its card on Studio's home. The invoices past their date stay on the card of `finance/invoicing`.
 
 ## [3.0.0-beta.154] - 2026-12-27
 

@@ -47,8 +47,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Clone zveltio-extensions
-        # Studio prebuild syncs slot widgets (ReceivablesCard) from the sibling
-        # repo. Without it, vite build alone ships no CRM dashboard contribution.
+        # The engine loads `crm` from the sibling repo, and the Studio prebuild
+        # syncs the slot widgets and texts of the extensions from it.
         env:
           REF: ${{ github.head_ref || github.ref_name }}
           GH_TOKEN: ${{ secrets.EXTENSIONS_REPO_TOKEN }}
@@ -72,19 +72,15 @@ jobs:
       - run: bun install --frozen-lockfile
 
       # The same sequence the Studio workflow uses, and for the same reasons:
-      # the SDK's `dist/` and paraglide's output are both gitignored, so they
-      # exist on a workstation and never on a clean checkout. Skipping either
-      # fails the build on a module that resolves fine locally — which is how
-      # this job failed its first two runs.
+      # the SDK's `dist/` is gitignored, so it exists on a workstation and never
+      # on a clean checkout. Skipping it fails the build on a module that
+      # resolves fine locally — which is how this job failed its first two runs.
       #
       # Built HERE rather than reused: the suite exists partly to notice a
       # Studio bundled for a different engine, so it must not boot against
       # whatever happens to be lying around.
       - name: Build the SDK
         run: cd packages/sdk && bun run build
-
-      - name: Compile the message catalogue
-        run: cd packages/studio && bun run i18n:compile
 
       - name: SvelteKit sync
         run: cd packages/studio && bun x svelte-kit sync

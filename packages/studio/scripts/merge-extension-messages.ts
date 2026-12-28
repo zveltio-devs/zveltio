@@ -18,7 +18,7 @@
  *     smaller than what shipped.
  *
  *  3. No extension source at all — release runner: leave the committed bundle
- *     untouched and let Paraglide compile it as-is.
+ *     untouched.
  *
  * NOT run by `predev` any more, and that is deliberate. Merely starting the dev
  * server used to rewrite all nine tracked `messages/*.json` — `git status` went
@@ -27,8 +27,7 @@
  * locales stayed stale while `en.json` did not: someone had regenerated once,
  * the other eight diffs looked like noise, and nobody committed them.
  *
- * Regeneration is now an explicit step — `bun run i18n:merge`, or `i18n:compile`
- * to compile after it — and still automatic in `prebuild`, where producing the
+ * Regeneration is now an explicit step — `bun run i18n:merge` — and still automatic in `prebuild`, where producing the
  * bundle IS the job. A forgotten merge does not ship silently: `i18n-core` in CI
  * fails on any key a page calls that the bundle does not resolve.
  */
@@ -146,9 +145,7 @@ if (dropped.length) {
   const source = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory()
-        ? e.name === 'paraglide'
-          ? []
-          : source(join(dir, e.name))
+        ? source(join(dir, e.name))
         : /\.(ts|svelte)$/.test(e.name)
           ? [readFileSync(join(dir, e.name), 'utf8')]
           : [],
