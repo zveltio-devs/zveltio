@@ -598,7 +598,9 @@ export default defineExtension(['data:write', 'data:system'], {
 ```
 
 1. Import from `@zveltio/sdk/extension` only (types and `ActionRefusal`,
-   `todayIn`, `defineExtension`). Never import engine source or another
+   `todayIn`, `defineExtension`) and, for a file, from
+   [`@zveltio/sdk/xlsx`](../engine/sdk.md#excel-and-zip-files-zveltiosdkxlsx).
+   Never import engine source or another
    extension: run its action (`host.actions.run`) instead.
 2. `name` must equal `manifest.json` `name` exactly.
 3. The capability list must equal the manifest's `permissions`

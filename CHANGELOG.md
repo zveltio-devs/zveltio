@@ -7,6 +7,10 @@ All notable changes to Zveltio will be documented in this file.
 **Fixed: "Sign in with passkey" in Studio.** The button always ended in "Failed to start passkey sign-in: HTTP 404". Confirming a change
 with a passkey, and adding one, worked.
 
+**Excel files in and out.** Data Export 3.1.0 saves a collection as an `.xlsx` whose numbers add up and whose dates sort, and Data Import
+3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
+brought back. The reader and the writer are in the SDK, `@zveltio/sdk/xlsx`, for any extension (`docs/engine/sdk.md`).
+
 **Fixed: a running native install takes a new site name.** Running the installer again with another `ZVELTIO_DOMAIN` said the name
 changes, then ended without changing anything. It now rewrites the Caddyfile and the addresses in `.env`, restarts the engine, and
 leaves the version and every other setting as they are.
