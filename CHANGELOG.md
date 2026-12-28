@@ -19,6 +19,9 @@ links led to `http://127.0.0.1:8333` or `http://storage:8333`, which no browser 
 time-limited signature as files on disk. A bucket with an address of its own is used as before. A store that is down is asked once and
 answered with a 502, and one named inside a cluster (`*.svc.cluster.local`) is served by the engine too.
 
+**Fixed: "deadlock detected" when a field was added, changed or removed while people were working in the collection.** The change failed with 400, or a
+person's save with 409, because the two took the collection's locks in opposite order.
+
 **Studio and the App load faster on every install.** The engine sends their files compressed, from copies made when they are built: the first
 visit to Studio takes 597 KB instead of 2,847, and on a 10 Mbit/s line its sign-in page shows in 1.4 s instead of 2.9. Nothing to set, and a
 proxy in front needs no compression of its own for them. API answers are not compressed.

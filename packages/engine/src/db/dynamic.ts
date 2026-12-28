@@ -240,6 +240,19 @@ async function returningReadable(db: Database, table: string): Promise<RawBuilde
   return cols ? sql.join(cols.map((c) => sql.id(c))) : sql`*`;
 }
 
+/**
+ * What a write to `table` begins with: a `WITH` that names its masking view and
+ * reads nothing. Postgres locks the relations of a statement in the order it
+ * names them, and a field change takes the view first (`dropMaskView`), as a
+ * reader does. A write took the table first and the view at the read behind it:
+ * with a field change between the two, each waited for the other, and Postgres
+ * refused one of them ("deadlock detected").
+ */
+async function viewFirst(db: Database, table: string): Promise<RawBuilder<unknown>> {
+  const { view } = await readSource(db, table);
+  return view ? sql`WITH zv_view AS (SELECT 1 FROM ${sql.table(view)}) ` : sql``;
+}
+
 /** The written row, read back whole through the masking view when the table has one. */
 async function written(
   db: Database,
@@ -830,9 +843,10 @@ export async function dynamicInsert(
 
   const name = sanitizeIdentifier(tableName);
   const returning = await returningReadable(db, name);
+  const first = await viewFirst(db, name);
   const insert = async (opens: RawBuilder<unknown> | null) => {
     const { rows } = await sql<Record<string, unknown>>`
-      INSERT INTO ${table} (${sql.join(cols, sql`, `)})
+      ${first}INSERT INTO ${table} (${sql.join(cols, sql`, `)})
       VALUES (${sql.join(vals, sql`, `)})
       RETURNING ${returning}${opens ? sql`, ${opens} AS zv_window` : sql``}
     `.execute(db);
@@ -892,7 +906,7 @@ export async function dynamicUpdate(
   );
 
   const result = await sql<Record<string, unknown>>`
-    UPDATE ${table}
+    ${await viewFirst(db, sanitizeIdentifier(tableName))}UPDATE ${table}
     SET ${sql.join([...setClauses, sql`updated_at = NOW()`], sql`, `)}
     WHERE id = ${id}
     RETURNING ${await returningReadable(db, sanitizeIdentifier(tableName))}
