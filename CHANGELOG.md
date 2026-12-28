@@ -15,6 +15,9 @@ All notable changes to Zveltio will be documented in this file.
 - **`crm`:** there is no upgrade from 3.x to 4.0.0. Remove the extension with its data and install it again; export the contacts and
   `transactions` you want to keep first. `GET /api/briefing`, which only said where it had moved, is gone.
 - **Extension authors:** a page in the old screen format (`"sduiSchema": 1`) is no longer served. See "Removed" below.
+- **Extension authors:** the SDK no longer has the `ctx` of `register`, `defineExtension`, `permissionGate`, `@zveltio/sdk/ddl` and more, and `extension validate`
+  refuses SQL migrations. Extensions already built keep loading. The list is below, under "extension API v2".
+- **Operators:** `EXTENSION_RBAC` is not read any more. Remove it from `.env`.
 - **Operators:** a new native install needs Ubuntu 24.04 or Debian 12, or newer. See "Changed" below.
 
 **Fixed: "Sign in with passkey" in Studio.** The button always ended in "Failed to start passkey sign-in: HTTP 404". Confirming a change
@@ -72,7 +75,7 @@ renderer in Studio, in the App and in React (ADR 0042). A page in the old format
 and the engine does not serve it; its log says why. An extension of your own that still has one: `docs/extensions/ui-model.md`.
 `@zveltio/sdk/validate` no longer has `validateSduiSchema`, `extractEngineRoutes`, `SDUI_I18N_SLOTS` and `SDUI_SHARED_READ_ALLOWLIST`.
 
-**Breaking for authors of extensions: an extension module is its actions, jobs and routes** (extension API v2, entries 13, 18, 19 and 20 of
+**Extension API v2: an extension module is its actions, jobs and routes** (entries 13, 18, 19 and 20 of
 `docs/extensions/v2-candidates.md`). The `ctx` of `register(app, ctx)` has reached nothing since every extension runs as a worker, and it is now gone from the
 SDK, with `defineExtension`, `permissionGate`, `readMultipart`, `toJsonb`, `@zveltio/sdk/ddl`, the mock `ctx` of `@zveltio/sdk/testing`
 (`testHost` stays) and `zveltio extension types`. The engine loads a module without `register`; extensions already built keep loading.
