@@ -19,6 +19,9 @@ links led to `http://127.0.0.1:8333` or `http://storage:8333`, which no browser 
 time-limited signature as files on disk. A bucket with an address of its own is used as before. A store that is down is asked once and
 answered with a 502, and one named inside a cluster (`*.svc.cluster.local`) is served by the engine too.
 
+**Fixed: "deadlock detected" when a field was added, changed or removed while people were working in the collection.** The change failed with 400, or a
+person's save with 409, because the two took the collection's locks in opposite order.
+
 **Studio and the App load faster on a native install.** Caddy now compresses their files: the first visit to Studio takes 691 KB instead
 of 2,479. An existing installation gets it with two lines in its Caddyfile (`docs/platform/installation.md`).
 
