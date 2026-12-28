@@ -211,7 +211,7 @@ export async function bulkCreate(
     c,
     async () => {
       await runAtomic(effectiveDb, async (trx: Database) => {
-        const judge = linkTargets(
+        const targets = linkTargets(
           trx,
           collectionDef,
           { user, authType: c.get('authType'), canRead },
@@ -276,7 +276,7 @@ export async function bulkCreate(
                 unit ? { tenant_id: unit } : null,
               ),
             ].filter((e) => e !== null);
-          const { refused } = await judge(finalInsert);
+          const { refused } = await targets.judge(finalInsert);
           late.push(...refused);
           if (late.length > 0) {
             errors.push(...underPointer(['records', i], late));
@@ -304,7 +304,7 @@ export async function bulkCreate(
           collection,
           def: collectionDef,
           requestUnit: getTenantId(c),
-          canRead,
+          targets,
           created: true,
           rows: linked,
         });
@@ -388,7 +388,7 @@ export async function bulkUpdate(
     c,
     async () => {
       await runAtomic(effectiveDb, async (trx: Database) => {
-        const judge = linkTargets(
+        const targets = linkTargets(
           trx,
           collectionDef,
           { user, authType: c.get('authType'), canRead },
@@ -500,7 +500,11 @@ export async function bulkUpdate(
             [
               await claimRefusal(trx, user, getTenantId(c), collectionDef, finalPatch, beforeRow),
             ].filter((e) => e !== null);
-          const { refused, held } = await judge(finalPatch, beforeRow, ownIds([beforeRow.id]));
+          const { refused, held } = await targets.judge(
+            finalPatch,
+            beforeRow,
+            ownIds([beforeRow.id]),
+          );
           late.push(...refused);
           if (late.length > 0) {
             errors.push(...underPointer(['records', i], late));
@@ -536,8 +540,14 @@ export async function bulkUpdate(
           if (record) {
             updated.push(record as DynamicRecord);
             answered.push(record as DynamicRecord);
-            deltas.set(String(record.id), finalPatch);
-            linked.push({ id, unit: beforeRow.tenant_id, links, at: ['records', i] });
+            deltas.set(String(record.id), withoutHeld(finalPatch, held));
+            linked.push({
+              id,
+              unit: beforeRow.tenant_id,
+              links,
+              before: beforeRow,
+              at: ['records', i],
+            });
             await releaseRowFiles(trx, getTenantId(c), beforeRow.tenant_id, collectionDef, [
               { before: beforeRow, after: finalPatch },
             ]);
@@ -548,7 +558,7 @@ export async function bulkUpdate(
           collection,
           def: collectionDef,
           requestUnit: getTenantId(c),
-          canRead,
+          targets,
           created: false,
           rows: linked,
         });

@@ -253,8 +253,9 @@ Its value is a list of links, in order, written whole; `null` or `[]` empties it
 { "title": "Call back", "about": [{ "collection": "invoices", "id": "…" }, { "collection": "clients", "id": "…" }] }
 ```
 
-- A link to a collection the field does not name, or to a record that does not exist, is refused with `422` at its place
-  (`/about/1`). As with a foreign key, linking takes a record that exists in the unit, not the right to read it.
+- A link to a collection the field does not name, or to a record that does not exist or that the writer may not read, is
+  refused with `422` at its place (`/about/1`). Only links the record does not hold yet are asked about
+  ([Authorization](./authorization.md#a-link-needs-a-target-its-writer-can-read)).
 - `?expand=about` adds `about_expanded`, a list of `{ collection, id, record }`. Each record is read through its own
   collection's permissions, row rules and column rules; one the caller may not read is left out, and its link stays in `about`.
 - `?filter={"about":{"contains":{"collection":"invoices","id":"…"}}}` finds the comments of one invoice, served by an index.
@@ -409,8 +410,11 @@ left, and one change event goes out per write, not per link. Writing the field
 asks what writing the row asks: `create` or `update` on the collection, its row
 rules, and the column's write permission (403 otherwise). A caller who may
 create but not update sets the links of the row they create. A target id must
-exist (422 `foreign_key_violation` at `/tags/<i>`); nothing is asked of the
-target collection otherwise. `required: true` means at least one link after the
+name a record that the writer may read, else 422 `foreign_key_violation` at
+`/tags/<i>` or `/tags/add/<i>`, the same as for one that does not exist; a link
+the row holds already, or a removed one, is not asked about
+([Authorization](./authorization.md#a-link-needs-a-target-its-writer-can-read)).
+`required: true` means at least one link after the
 write (422 at `/tags`). The links live in their row's unit: a row of another
 unit (a `writeReach: "tree"` sibling, a `write_scope: "subtree"` person) gets
 them written there. A field whose relation joins through a table the engine

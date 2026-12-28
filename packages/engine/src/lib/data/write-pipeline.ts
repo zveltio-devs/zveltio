@@ -43,7 +43,7 @@ import { engineEvents } from '../runtime/index.js';
 import { invalidateQueryCache } from './query-cache.js';
 import { DEFAULT_TENANT_ID } from '../route-db.js';
 import { linkFields } from './link-targets.js';
-import { missingLinks, parseAnyLinks } from './m2a.js';
+import { parseAnyLinks } from './m2a.js';
 import { engineLinks, linkErrors, parseLinks, requiredRefusal } from './m2m-write.js';
 import { normalizeFields, servedValues, withBytesAsBase64, withheldColumns } from './shape.js';
 import type { CollectionDef } from './types.js';
@@ -401,7 +401,10 @@ export async function processInput(
       }
     }
     if (asks !== 'links') {
-      for (const { name } of linkFields(collectionDef)) {
+      const many = normalizeFields(collectionDef).filter(
+        (f) => f.type === 'm2m' || f.type === 'm2a',
+      );
+      for (const { name } of [...linkFields(collectionDef), ...many]) {
         if (data?.[name] != null) {
           errors.push(
             fieldError([name], 'links a record, so it is written only through the data API'),
@@ -503,7 +506,8 @@ export async function processInput(
     }
     if (typeDef.db.virtual) continue;
 
-    // An m2a field's links have no foreign key: each is checked here (ADR 0090).
+    // An m2a field's links (ADR 0090): their shape here, their targets by
+    // `linkTargets`, on the values the hooks leave.
     if (field.type === 'm2a') {
       const value = data[field.name];
       if (value === undefined) {
@@ -516,25 +520,6 @@ export async function processInput(
       if ('errors' in parsed) {
         errors.push(...parsed.errors);
         continue;
-      }
-      if (parsed.links) {
-        const row = seal && seal !== 'unbound' ? seal : undefined;
-        const trx = row?.db ?? getCurrentTenantTrx();
-        const missing = trx
-          ? await missingLinks(
-              trx,
-              value as unknown[],
-              field.name,
-              parsed.links,
-              row && previous !== null && collectionDef?.name
-                ? { collection: collectionDef.name, id: row.record }
-                : null,
-            )
-          : [fieldError([field.name], 'cannot be checked: the write has no transaction')];
-        if (missing.length > 0) {
-          errors.push(...missing);
-          continue;
-        }
       }
       plain[field.name] = parsed.links;
       processed[field.name] = parsed.links;
