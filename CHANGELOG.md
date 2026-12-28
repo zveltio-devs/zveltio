@@ -34,6 +34,10 @@ answered with a 502, and one named inside a cluster (`*.svc.cluster.local`) is s
 **Fixed: "deadlock detected" when a field was added, changed or removed while people were working in the collection.** The change failed with 400, or a
 person's save with 409, because the two took the collection's locks in opposite order.
 
+**Lists stay fast when each person sees only their own records.** A row rule that names the caller now gets an index on its field, made
+in the background; before, a person's list slowed down with every record the others added (24 to 73 ms at 320,000 records, now about 5 for most people). Rules that
+already exist get theirs at the next start.
+
 **Studio and the App load faster on every install.** The engine sends their files compressed, from copies made when they are built: the first
 visit to Studio takes 597 KB instead of 2,847, and on a 10 Mbit/s line its sign-in page shows in 1.4 s instead of 2.9. Nothing to set, and a
 proxy in front needs no compression of its own for them. API answers are not compressed.
@@ -47,10 +51,18 @@ delivered, and its cash-on-delivery order for paid. The order is now paid only o
 Cargus, or money in cash, a person presses **The money came**. After an AWB whose answer was lost, another courier is not asked for a
 second one, and Stripe is asked about its payments however many NETOPIA payments are open.
 
+**The engine answers more requests a second in production.** It no longer prints two lines on the console for each one, only one for an
+answer of 400 and up. Studio, **Request Logs** is as before; `ZVELTIO_LOG_REQUESTS=1` brings the lines back.
+
 **Removed: the old screen format of extensions** (`"sduiSchema": 1`). Every page of an extension is now a `zveltio.view/2` view, drawn by one
 renderer in Studio, in the App and in React (ADR 0042). A page in the old format is refused by `extension validate` and `extension pack`,
 and the engine does not serve it; its log says why. An extension of your own that still has one: `docs/extensions/ui-model.md`.
 `@zveltio/sdk/validate` no longer has `validateSduiSchema`, `extractEngineRoutes`, `SDUI_I18N_SLOTS` and `SDUI_SHARED_READ_ALLOWLIST`.
+
+**Breaking for authors of extensions: an extension module is its actions, jobs and routes** (extension API v2, entries 13, 18, 19 and 20 of
+`docs/extensions/v2-candidates.md`). The `ctx` of `register(app, ctx)` has reached nothing since every extension runs as a worker, and it is now gone from the
+SDK, with `defineExtension`, `permissionGate`, `readMultipart`, `toJsonb`, `@zveltio/sdk/ddl`, the mock `ctx` of `@zveltio/sdk/testing`
+(`testHost` stays) and `zveltio extension types`. The engine loads a module without `register`; extensions already built keep loading.
 
 **The App and Studio are checked against WCAG 2.1 AA** in every pull request: the sign-in screens, the App and 31 screens of Studio, wide, at
 320 pixels, Studio in dark too, and by the keyboard (`e2e/tests/zz-accessibility.spec.ts`). What it found is fixed:

@@ -65,6 +65,14 @@ if [[ -f "${ZVELTIO_DIR}/docker-compose.yml" ]] && command -v docker &>/dev/null
 elif [[ -f "${ZVELTIO_DIR}/zveltio" ]] || [[ -f "${ZVELTIO_DIR}/index.js" ]]; then
   UPDATE_MODE="native"
   info "Detected native install"
+  # polkit 0.105 reads no rule that names a unit, so the engine cannot start an
+  # extension's (install.sh refuses these systems).
+  case "$(. /etc/os-release && echo "${ID:-}-${VERSION_ID:-}")" in
+    ubuntu-1*|ubuntu-20.*|ubuntu-22.*|debian-9|debian-10|debian-11)
+      warn "No extension can start on this system: its polkit is too old."
+      warn "Zveltio itself is updated. Move to Ubuntu 24.04 or Debian 12 (docs/platform/disaster-recovery.md, Scenario B2)."
+      ;;
+  esac
 else
   error "Cannot detect install mode. Is Zveltio installed in ${ZVELTIO_DIR}?"
   exit 1

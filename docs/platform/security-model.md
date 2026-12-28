@@ -222,13 +222,12 @@ bundle itself. From there:
   (registry-signed, any other tier) or level 3 (operator key, always a worker),
   the only workers that run. The tier is signed with the archive, never read
   from a catalogue or the name: only level 0 may list `"*"` in an action's `reads` / `writes` (ADR 0053 d5,
-  ADR 0062 d2). Its `register()`
-  may use neither its app nor its `ctx`; the host answers only the `host` calls
+  ADR 0062 d2). The host answers only the `host` calls
   of its declared routes and actions, and any other frame it sends — SQL, a
-  service, an event, a `ctx` member, forged or not — runs nothing; it serves
+  service, an event, forged or not — runs nothing; it serves
   only the routes its manifest declares; and `engine/migrations/*.sql` refuses
-  the load. An unsigned worker never runs, under the test suite's inline
-  override too: worker fixtures are signed with a test operator key.
+  the load. An unsigned worker never runs, under the test suite's
+  overrides too: worker fixtures are signed with a test operator key.
 - No SQL crosses from any worker (RFC extension-model-v3 decision 2, phase D
   slice 4): a `db:query` frame is not part of the protocol, and the host runs
   nothing for it. A worker reaches its collections through `host.collections`,
@@ -442,123 +441,25 @@ rows get `tenant_id = NULL`, and the policy treats NULL as "not equal"
 warning with the orphan count + UPDATE statement. Operators must
 backfill BEFORE the table is considered multi-tenant-safe.
 
-### Per-extension tenant isolation status
+### Extension data
 
-Tenant isolation rollout is **complete** across the extension catalog
-as of zveltio-extensions commit `14b0dd0`. An extension is "tenant-safe"
-when ALL of the following are true:
-
-  1. Every table has a `tenant_id UUID` column with
-     `DEFAULT NULLIF(current_setting('zveltio.current_tenant', true), '')::uuid`.
-  2. ENABLE + FORCE ROW LEVEL SECURITY on each table.
-  3. A `tenant_isolation_<table>` policy that compares `tenant_id` to
-     the GUC (with the NULL-or-match arm for single-tenant fallback).
-  4. Every route in the extension's `engine/routes.ts` resolves DB
-     access via `reqDb(c)` (returns `c.get('tenantTrx') ?? db`) — not
-     the bare `db` parameter.
-
-| Extension | Status | Migration |
-|---|---|---|
-| `ai` | ✅ tenant-safe | `001_initial.sql` (folded `009_embeddings_tenant_isolation.sql`) |
-| All other DB-bearing extensions (51 total) | ✅ tenant-safe | `002_tenant_rls.sql` |
-| `content/pdf-viewer`, `developer/views` | n/a — no DB tables | — |
-
-Rollout completed in zveltio-extensions commit `14b0dd0`; the
-`002_tenant_rls.sql` template adds `tenant_id` to every public table
-in the extension (DEFAULT `NULLIF(current_setting('zveltio.current_tenant', true), '')::uuid`),
-backfills with a `RAISE WARNING` on legacy NULL rows, indexes
-`tenant_id`, and enables FORCE RLS with a `tenant_isolation_<table>`
-policy. Every route handler in these extensions now resolves DB
-access via `reqDb(c)`, returning the tenant-scoped transaction when
-`tenantMiddleware` is active and the bare pool otherwise. A CI guard
-(`scripts/validate-migration-paths.ts` in zveltio-extensions) blocks
-regressions where `getMigrations()` drifts from the actual SQL files
-on disk.
-
-Single-tenant deployments (no `tenantMiddleware`, no `X-Tenant-Slug`
-header) are unaffected — the policy's NULL-or-match arm passes when
-the GUC is empty.
+An extension's collections are created by the engine, so each table carries the
+same `tenant_id`, forced RLS and policies as any collection. An extension runs
+no SQL of its own (ADR 0062 d4).
 
 ---
 
-## RBAC (per-extension authorization)
+## Who may use an extension
 
-Three layers, applied in order, each one strictly stronger than the
-last. Operators turn the knob that matches their threat model.
-
-### 1. Authentication guard
-
-Every extension's `app.use('*', async (c, next) => …)` first calls
-`auth.api.getSession({ headers })`. No session → 401, no further
-checks run. This is the minimum bar; bare auth without any role check
-is what the platform shipped with through alpha.66 and is what every
-extension had at the start of pass 6.
-
-### 2. `permissionGate(ctx, '<resource>')`
-
-The SDK's `permissionGate` middleware (declared in
-[`packages/sdk/src/extension/permission-gate.ts`](../../packages/sdk/src/extension/permission-gate.ts))
-is layered AFTER the auth guard and gates the entire extension on a
-single Casbin resource string. HTTP method → action mapping is
-standard CRUD (`GET → read`, `POST → create`, `PATCH/PUT → update`,
-`DELETE → delete`). OPTIONS preflight bypasses (browsers send no
-credentials on preflight).
-
-Currently applied to (added in pass 6 + PR #3):
-
-  - `crm`, `hr/{employees,leave,payroll,time-tracking}`,
-    `finance/{accounting,banking,expenses,invoicing,quotes,subscriptions}`,
-    `operations/{assets,inventory,pos}`, `projects/{helpdesk,management}`,
-    `content/media`, `integrations/api-connector`,
-    `workflow/checklists`, `data/{import,export}`,
-    `compliance/ro/{documents,efactura,etransport,procurement,saft}`,
-    `ecommerce/store` (admin namespace only — public storefront stays open).
-
-NOT applied to (intentional — finer-grained protection in place):
-
-| Extension | Why no broad gate |
-|---|---|
-| `ai` | Each `/embed` and `/search` route does `checkPermission(user.id, body.collection, 'read'/'update')` — finer than a single resource gate. AI touches arbitrary user collections, so per-collection authorization is the correct shape. |
-| `developer/graphql` | Leaves the 1.0 catalogue (ADR 0058 decision 8); no gate is described for it here. |
-| `content/{drafts,documents}`, `workflow/approvals`, `developer/{api-docs,validation}`, `analytics/quality` | Rich per-route checkPermission already in place (8-13 calls per file). |
-| `billing`, `developer/database`, `content/document-templates`, `forms` | Admin-only via inline `checkPermission(user.id, 'admin', '*')` or a `requireAdmin` helper. Adding `permissionGate` on top would only allow operators to grant access to non-admin roles via Casbin — useful but not security-critical; deferred. |
-| `communications/mail` | Mailbox routes are identity-scoped (operate on the calling user's own mailbox). Broad resource gate would change semantics. |
-| `content/page-builder`, `i18n/translations`, `sms`, `storage/cloud` | Per-handler or prefix-scoped guards that would require surgical insertion, not a single `app.use`. Deferred to a structural follow-up. |
-
-### 3. Casbin `g` row (user → role mapping)
-
-`permissionGate` and inline `checkPermission` both delegate to
-Casbin's enforcer with the matcher:
-
-```
-g(r.sub, p.sub) && (r.obj == p.obj || p.obj == '*') && (r.act == p.act || p.act == '*')
-```
-
-For a user to match a `p` policy row (e.g. `('p', 'employee', 'crm', 'read')`),
-they must FIRST be mapped to that role via a `g` row:
-
-```sql
-INSERT INTO zvd_permissions (ptype, v0, v1, v2)
-VALUES ('g', '<user-id>', 'employee', NULL);
-```
-
-Migration `077_extension_rbac_defaults.sql` (now folded into the
-engine's `001_initial.sql`) seeds `p` rows for the built-in
-`employee` and `manager` roles but does NOT map any users to those
-roles. **The seed rows have NO effect until operators issue at least
-one `g` row.** The Studio Roles UI exposes this mapping. The god role
-bypasses all checks (no `g` row needed).
-
-This is the most common operator-side misconfiguration: gate is
-strict, policies are seeded, but every non-god user gets 403 because
-no `g` rows exist. Surface this in the operator-onboarding flow.
-
-### Mode knob: `EXTENSION_RBAC=strict|permissive`
-
-`strict` (default) — gate denies if no policy matches.
-`permissive` — gate becomes audit-mode: it logs every `WOULD DENY`
-attempt but lets the request through. Use ONLY during a backfill
-pass; flip back to `strict` for production.
+An extension carries no authorization logic (ADR 0002). Every request to
+`/ext/<name>/*` needs a signed-in caller, or an API key where the manifest
+declares the route or action for one; only a route declared
+`"access": "public"` answers without. An action names a collection and the
+permission it needs there (`execute` by default), and the engine checks it
+before the action runs. What the action, route or job then reads and writes goes
+through the data API's own checks: grants, row rules, column permissions.
+Administrators set all of it with roles and rules, as for any collection:
+[authorization](../engine/authorization.md).
 
 ---
 
@@ -656,8 +557,7 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   secret reads the value back. Rotating the secret starts new hashes;
   correlation does not cross it. Rows an engine up to 3.0.0-beta.134 wrote keep the
   value until retention removes them ([v2-candidates](../extensions/v2-candidates.md)
-  entry 11). `ctx.internals.audit` refuses metadata that is not ids,
-  numbers, booleans or enum-like tokens (`audit_metadata_refused`, entry 12).
+  entry 11).
 - Purging a tenant leaves its trail, its chain and its cuts; the retention
   purge removes the rows with every other firm's, in the tenant's window.
 
