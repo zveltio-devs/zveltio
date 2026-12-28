@@ -3,7 +3,7 @@
 The administration application: a SvelteKit 5 single-page app, built statically
 and embedded into the engine binary, served at `/admin`.
 
-`packages/studio` · Svelte 5 runes · Tailwind 4 + daisyUI 5 · Paraglide i18n
+`packages/studio` · Svelte 5 runes · Tailwind 4 + daisyUI 5 · one JSON of texts per language, loaded on its own
 
 > Visual language, components and interaction patterns are the **[UI
 > chapter](../ui/README.md)**. This chapter is about how the application is
@@ -73,7 +73,7 @@ widening is visible where the data lives. Both need an instance administrator
 who administers the unit; for anyone else the badge is absent.
 
 The sidebar is generated from `src/lib/nav-model.ts`, which is the single source
-of truth for grouped navigation. Core items carry a Paraglide `labelKey`;
+of truth for grouped navigation. Core items carry a `labelKey` (a message key);
 extension items carry a label from the extension manifest. Group ordering is
 `EXT_NAV_GROUP_ORDER`.
 
