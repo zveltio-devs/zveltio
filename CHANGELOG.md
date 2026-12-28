@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: Studio shows the texts of an extension newer than the engine.** An extension published after the engine's release had tabs and
+buttons named by their keys (`ecommerce.store.tab.payments`). Studio now takes an extension's texts from the installed extension, as the
+App does.
+
 **Fixed: files open when they are kept in the object store that comes with Zveltio** (`STORAGE_DRIVER=s3` with SeaweedFS, native or Docker). Their
 links led to `http://127.0.0.1:8333` or `http://storage:8333`, which no browser reaches. The engine now serves them itself, under the same
 time-limited signature as files on disk. A bucket with an address of its own is used as before.
