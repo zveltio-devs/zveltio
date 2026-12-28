@@ -91,6 +91,7 @@ export {
   dataApiRead,
   dataApiWrite,
   dataApiWriteDetached,
+  undoneIfRefused,
   type ReadQuery,
   type WriteRequest,
 } from './api-write.js';

@@ -63,7 +63,9 @@ import {
   dataApiCatalog,
   dataApiRead,
   dataApiWrite,
+  normalizeFields,
   readScope,
+  undoneIfRefused,
 } from '../data/index.js';
 import type { ReadQuery } from '../data/index.js';
 import {
@@ -500,18 +502,25 @@ function writeAsCaller(op: 'create' | 'update' | 'delete', writtenBy?: string) {
           'one there is no caller, so there is no write.',
       );
     }
-    const res = await dataApiWrite(op, c as Context, createRequestScopedDb(getDb()), {
-      collection,
-      id,
-      body: async () => data,
-      user: p.user,
-      authType: p.authType,
-      trx: p.trx,
-      tenantId: p.tenantId,
-      expect,
-      writtenBy,
-    });
-    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+    const { trx } = p;
+    const write = () =>
+      dataApiWrite(op, c as Context, createRequestScopedDb(getDb()), {
+        collection,
+        id,
+        body: async () => data,
+        user: p.user,
+        authType: p.authType,
+        trx,
+        tenantId: p.tenantId,
+        expect,
+        writtenBy,
+      });
+    // An m2m link is refused after its row was written, and an extension that
+    // catches the refusal would keep both. No other write needs the savepoint.
+    const def = trx && op !== 'delete' && (await DDLManager.getCollection(trx, collection));
+    if (def && normalizeFields(def).some((f) => f.type === 'm2m'))
+      return undoneIfRefused(trx, write);
+    return answerOf(await write());
   };
 }
 /**

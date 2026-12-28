@@ -1,5 +1,7 @@
 import type { Context, Hono } from 'hono';
 import type { Database } from '../../db/index.js';
+import { ProblemException, problemOnError } from '../problem.js';
+import { withSavepoint } from '../savepoint.js';
 import type { WriteRequest } from './handlers/single.js';
 import type { DataApiReadQuery as ReadQuery } from '@zveltio/sdk/extension';
 
@@ -21,6 +23,39 @@ export async function dataApiWrite(
   const handler =
     op === 'create' ? h.createRecord : op === 'update' ? h.patchRecord : h.deleteRecord;
   return handler(c, db, w);
+}
+
+/**
+ * One write for an extension, which may catch the refusal and go on: what a
+ * refused write did is undone here, as the tenant middleware undoes a request.
+ * PostgreSQL's own refusal (a date that is none, a unique key) aborts the
+ * transaction, and a link refused after its row was written is thrown. Any
+ * other refusal keeps what it holds: a precondition's row lock, to the end.
+ */
+export async function undoneIfRefused(
+  trx: Database,
+  write: () => Promise<Response>,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  let refused: { status: number; body: Record<string, unknown> } | undefined;
+  return withSavepoint(
+    trx,
+    'ext_data_write',
+    async () => {
+      const res = await write();
+      const answer = { status: res.status, body: (await res.json()) as Record<string, unknown> };
+      if (answer.status < 500 && answer.body.sqlstate === undefined) return answer;
+      refused = answer;
+      throw new Error('refused');
+    },
+    (err) => {
+      if (refused) return refused;
+      if (err instanceof ProblemException) {
+        const { status, code, problemDetail: detail, errors } = err;
+        return { status, body: { code, detail, errors } };
+      }
+      throw err;
+    },
+  );
 }
 
 type ReadCaller = Pick<WriteRequest, 'user' | 'authType' | 'trx' | 'tenantId'> & {
@@ -62,6 +97,12 @@ export async function dataApiWriteDetached(
     app.post('/', (c) => {
       bindCaller(c as unknown as Context, c.env.w);
       return dataApiWrite(c.env.op, c as unknown as Context, c.env.db, c.env.w);
+    });
+    // A refusal thrown after the row was written is the caller's to undo it by,
+    // not an answer here (`undoneIfRefused`).
+    app.onError((err, c) => {
+      if (err instanceof ProblemException) throw err;
+      return problemOnError(err, c);
     });
     return app;
   })().catch((err) => {

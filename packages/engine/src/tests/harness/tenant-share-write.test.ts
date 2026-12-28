@@ -401,12 +401,16 @@ d('a read_write share writes the owner unit (ADR 0080 d)', () => {
     });
     expect(cm.status).toBe(201);
     expect(((await cm.json()) as { comment: { tenant_id: string } }).comment.tenant_id).toBe(B.id);
-    const linked = await call(uA, A, 'PATCH', `/api/data/${EMP}/${id}`, { tags: [bTag] });
+    // The share is of EMP: B's tags are not A's to read, so not to link (ADR 0102).
+    const refused = await call(uA, A, 'PATCH', `/api/data/${EMP}/${id}`, { tags: [bTag] });
+    expect(refused.status).toBe(422);
+    const aTag = await create(uA, A, TAG, { name: 'a-tag' });
+    const linked = await call(uA, A, 'PATCH', `/api/data/${EMP}/${id}`, { tags: [aTag] });
     expect(linked.status).toBe(200);
     const row = (await (await call(uB, B, 'GET', `/api/data/${EMP}/${id}`)).json()) as {
       tags: string[];
     };
-    expect(row.tags).toEqual([bTag]);
+    expect(row.tags).toEqual([aTag]);
 
     const form = new FormData();
     form.append('file', new File([`doc-${SFX}`], 'doc.txt', { type: 'text/plain' }));

@@ -39,9 +39,10 @@ A request the engine refuses for something in it lists each failure in
   unique_violation`, `422 foreign_key_violation`) and, when the database names
   the field, one entry pointing at it:
   `{ "pointer": "/code", "detail": "A record with the same code already exists.", "code": "unique_violation" }`.
-- `foreign_key_violation` at an `m2o` or `reference` field means that the record does not exist or that you may not
+- `foreign_key_violation` at an `m2o`, `reference`, `m2m` or `m2a` field means that the record does not exist or that you may not
   read it; the answer does not say which ([why](./authorization.md#a-link-needs-a-target-its-writer-can-read)). In a
-  bulk write it is an entry at `/records/<i>/<field>` of the `422 bulk_refused`, beside those of the other rows.
+  bulk write it is an entry at `/records/<i>/<field>` of the `422 bulk_refused`, beside those of the other rows;
+  `m2m` links are written after every row, so theirs (`/records/<i>/tags/<j>`) come alone, in a `422 foreign_key_violation`.
 - A write refused for what it sets points at that field: `409
   written_by_actions` (a field only an extension's actions write) and `403
   file_not_claimable` (a file an `ownsFile` field may not take) carry one entry
@@ -777,7 +778,8 @@ row's unit.
 target ids replaces the set, `{ "add": [...], "remove": [...] }` changes it,
 `null` or `[]` clears it, and a key left out leaves it (`PUT`, `PATCH` and the
 bulk routes alike). A link change stamps the row and records one revision and
-one event; a missing target is 422 `foreign_key_violation` at `/<field>/<i>`.
+one event; a new link to a record that does not exist, or that you may not read,
+is 422 `foreign_key_violation` at `/<field>/<i>` or `/<field>/add/<i>`.
 See [collections](./collections.md#relationships) for the rules.
 
 ### GET /api/data/:collection/:id

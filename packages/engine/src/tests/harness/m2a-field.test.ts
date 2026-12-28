@@ -160,11 +160,23 @@ d('m2a fields (ADR 0090)', () => {
     const seen = await notes('GET', `/${both}?expand=about`, undefined, cookie);
     expect(seen.body.about).toHaveLength(2);
     expect(seen.body.about_expanded.map((l: any) => l.collection)).toEqual([INVOICES]);
-    // As with a foreign key, linking takes a record that exists, not the right to read it.
-    const linked = { title: 'member', about: [{ collection: CLIENTS, id: client }] };
-    const made = await notes('POST', '', linked, cookie);
+    // Linking takes the right to read the record (ADR 0102): refused as a missing one.
+    const link = (collection: string, id: string) =>
+      notes('POST', '', { title: 'member', about: [{ collection, id }] }, cookie);
+    const made = await link(INVOICES, invoice);
     expect(made.status).toBe(201);
     await notes('DELETE', `/${made.body.id}`);
+    for (const id of [client, NOBODY]) {
+      const refused = await link(CLIENTS, id);
+      expect(refused.status).toBe(422);
+      expect(refused.body.errors).toEqual([
+        {
+          pointer: '/about/0',
+          detail: `no record with this id exists in "${CLIENTS}"`,
+          code: 'foreign_key_violation',
+        },
+      ]);
+    }
   });
 
   it('keeps a link whose record was deleted, and takes it back unchanged but not anew', async () => {

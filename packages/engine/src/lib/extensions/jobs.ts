@@ -43,6 +43,7 @@ import {
   dataApiRead,
   DDLManager,
   dataApiWriteDetached,
+  undoneIfRefused,
   type JobQueue,
   jobQueue,
   onJobQueueStart,
@@ -1331,35 +1332,17 @@ export function jobData(
     data: Record<string, unknown>,
     expect?: UpdateExpect,
   ) => {
-    // In a savepoint: a write PostgreSQL itself refuses (a date that is none, a
-    // unique key) aborts the transaction, so a job that lists the document it
-    // could not store and goes on would lose the whole run, at every run. Any
-    // other refusal keeps what it holds: a precondition's row lock, to the end.
-    let refused: DataApiAnswer | undefined;
-    return withSavepoint(
-      trx,
-      'ext_data_write',
-      async () => {
-        const res = await dataApiWriteDetached(op, db, {
-          ...who,
-          collection,
-          id,
-          body: async () => data,
-          expect,
-          writtenBy,
-        });
-        const answer = {
-          status: res.status,
-          body: (await res.json()) as Record<string, unknown>,
-        };
-        if (answer.status < 500 && answer.body.sqlstate === undefined) return answer;
-        refused = answer;
-        throw new Error('refused');
-      },
-      (err) => {
-        if (refused) return refused;
-        throw err;
-      },
+    // Undone when refused: a job that lists the document it could not store and
+    // goes on would lose the whole run, at every run.
+    return undoneIfRefused(trx, () =>
+      dataApiWriteDetached(op, db, {
+        ...who,
+        collection,
+        id,
+        body: async () => data,
+        expect,
+        writtenBy,
+      }),
     );
   };
   const read = async (collection: string, id: string | null, query?: object) => {

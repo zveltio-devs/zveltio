@@ -62,12 +62,13 @@ another machine (1.5 ms away) a create took 18 ms instead of 22; with both on on
 `2026-12-28T00:00:00.000Z`, though it was written as a day. It now reads as it is written. `datetime` fields do not change. Code that
 takes the first ten characters of the value, or passes it to `new Date()`, goes on working.
 
-**Breaking: a relation can point only at a record its writer may read** (ADR 0102). A write that sets an `m2o` or `reference` field to a record
+**Breaking: a relation can point only at a record its writer may read** (ADR 0102). A write that links a record (an `m2o`, `reference`, `m2m` or `m2a` field) to one
 that the writer may not read is refused as if the record did not exist, 422 `foreign_key_violation`. Until now it passed, and the answer told whether an id
 exists. So a write that used to pass may be refused: an API key that may only create has to hold `read` on the collection its relation
-points at, and so does a person who creates records in it. A link sent back unchanged, or removed, is not asked about; flows and scheduled jobs are
+points at, and so does a person who creates records in it. A link the record already holds, or a removed one, is not asked about; flows and scheduled jobs are
 not affected. A bulk write that names a missing record now answers `bulk_refused`, with an entry for each such row, where it stopped at the first with
-`foreign_key_violation`.
+`foreign_key_violation`. A job or a flow that links a missing record in an `m2m` field is told so; it failed on `JSON Parse error`.
+An action that catches the refusal and goes on no longer keeps the record without its links.
 
 **Fixed: `zveltio adopt plan` dropped a column's default and its rules without a word**, so an insert that worked in the old database was refused
 in the new one. Constant defaults, now, today and random keys are carried; a PostgreSQL text column checked against a list becomes a choice of those

@@ -474,26 +474,26 @@ field that does not exist. A target with an extension entity-access check is ref
 
 ### A link needs a target its writer can read
 
-A write that sets an `m2o` or `reference` field asks that the writer may read the target (ADR 0102), through the
+A write that links a record (an `m2o`, `reference`, `m2m` or `m2a` field) asks that the writer may read the target (ADR 0102), through the
 gate `?expand=` reads it by: the `read` permission on its collection (a key's scopes and its owner), the row rules,
 the extension query alters and entity-access checks, and the unit reach. A target in another unit may be linked by
 who reads it there. A target they may not read answers exactly as one that does not exist: 422
-`foreign_key_violation` at the field, in the same words.
+`foreign_key_violation` at the field, or at its place in the list (`/tags/1`, `/tags/add/0`, `/about/1`), in the same words.
 
 - Every write path asks: single, bulk and batch writes, `?on=`, sync push, a revert, and `host.collections` in an
   extension's actions. In a bulk write the entry is at `/records/<i>/<field>`; the targets of a request are read
   together, once per target collection.
 - **Only a new link is asked about.** Setting `null` never is. Nor is a link sent back as the row holds it, by a
-  writer who may read that row and field; the update then leaves that field alone. A writer who may update the row but not read it is asked
-  about every link, since an answer that passed would tell them what the row holds.
+  writer who may read that row and field; the update then leaves that field alone. Of an `m2m` or `m2a` list, only the
+  links the row does not hold yet are asked about, and `remove` never is. A writer who may update the row but not read it is asked
+  about every link they send, since an answer that passed would tell them what the row holds.
 - **A key that may only create** sets no link, until it holds `read` on the target's collection.
 - **A write with no person behind it** is asked only that the target exists: a flow or a trigger as its role, a
   scheduled job, a job that a public route queued. A job that serves one person, or that a person's action queued,
   asks what the job's `reads` and that person's row rules allow.
 - An extension's own SQL (`ctx.db`, `ctx.internals`) and an SQL function meet the foreign key alone. So do a virtual collection's records,
-  which only their source checks, and a relation that points at one.
-
-`m2m` and `m2a` fields ask only that the target exists.
+  which only their source checks, and a relation that points at one. An `m2a` field has no foreign key: there, and in a write with no
+  person behind it, the engine looks for the record itself, among the rows that the row rules leave to the flow's role.
 
 ### Several writes in one request are held one by one
 

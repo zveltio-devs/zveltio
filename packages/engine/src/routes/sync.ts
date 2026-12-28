@@ -684,11 +684,14 @@ export function syncRoutes(db: Database, _auth: any): Hono {
           effectiveDb,
           'sync_push_create',
           async () => {
-            const judge = await linksOfPush(collection, records);
+            const targets = await linksOfPush(
+              collection,
+              creates.map((cr) => cr.payload),
+            );
             /** Refuses a link to a row neither readable nor in `own`, the push's rows. */
             const askLinks = async (own: ReturnType<typeof ownIds>) => {
               for (const r of records) {
-                const { refused } = await judge(r, null, own);
+                const { refused } = await targets.judge(r, null, own);
                 if (refused.length > 0) throw missingTargetProblem(refused);
               }
             };
@@ -723,7 +726,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
               collection: collection.slice(4),
               def,
               requestUnit: here,
-              canRead: readable.get(collection) === true,
+              targets,
               created: true,
               rows: (landed as Array<{ id: unknown }>).map((r) => ({
                 id: String(r.id),
@@ -884,18 +887,18 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         : write();
 
     // Asked once per collection for all the updates of the push.
-    const updateJudges = new Map<string, Awaited<ReturnType<typeof linksOfPush>>>();
-    const updateJudge = async (table: string) => {
-      const judge =
-        updateJudges.get(table) ??
+    const updateTargets = new Map<string, Awaited<ReturnType<typeof linksOfPush>>>();
+    const targetsOf = async (table: string) => {
+      const targets =
+        updateTargets.get(table) ??
         (await linksOfPush(
           table,
           nonCreateOps
             .filter((op) => op.collection === table && op.operation === 'update')
             .map((op) => op.payload),
         ));
-      updateJudges.set(table, judge);
-      return judge;
+      updateTargets.set(table, targets);
+      return targets;
     };
 
     // Update and delete remain sequential
@@ -925,24 +928,32 @@ export function syncRoutes(db: Database, _auth: any): Hono {
             // A link change is an update of the row (ADR 0079 d3): the row is
             // stamped, then its links written.
             const { row, links } = splitAt(index, () => splitLinks(def, payload));
+            let held: string[] = [];
             const touched = await withSavepoint(
               effectiveDb,
               'sync_push_update',
               async () => {
-                const judge = await updateJudge(collection);
+                const targets = await targetsOf(collection);
                 const own = ownIds([recordId]);
-                let asked = await judge(row, null, own);
-                // The stored row is read only for a link refused: it may hold it already.
+                let asked = await targets.judge(row, null, own);
+                // The stored row is read only for a link refused, which it may hold
+                // already, or where an entity rule may hide what it holds.
+                const before =
+                  asked.refused.length > 0 ||
+                  (Object.keys(links).length > 0 && entityAccessRegistry.hasChecksFor(collection))
+                    ? await seen(collection, recordId)
+                    : undefined;
                 if (asked.refused.length > 0) {
-                  asked = await judge(row, (await seen(collection, recordId)) ?? null, own);
+                  asked = await targets.judge(row, before ?? null, own);
                 }
                 if (asked.refused.length > 0) throw missingTargetProblem(asked.refused);
+                held = asked.held;
                 const q = applyRlsFilters(
                   effectiveDb
                     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
                     .updateTable(collection as any)
                     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-                    .set({ ...withoutHeld(row, asked.held), updated_by: syncUser().id } as any)
+                    .set({ ...withoutHeld(row, held), updated_by: syncUser().id } as any)
                     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
                     .where('id' as any, '=', recordId),
                   updateFilters,
@@ -961,13 +972,14 @@ export function syncRoutes(db: Database, _auth: any): Hono {
                     collection: collection.slice(4),
                     def,
                     requestUnit: here,
-                    canRead: readable.get(collection) === true,
+                    targets,
                     created: false,
                     rows: [
                       {
                         id: String(recordId),
                         unit: (updatedRow as Record<string, unknown>).tenant_id,
                         links,
+                        before,
                         at: payloadAt(index),
                       },
                     ],
@@ -986,7 +998,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
             results.push({ recordId, status: 'ok', serverVersion: Date.now() });
             // `payload` is the delta, as for PATCH: what was written, after
             // `sanitizeSyncPayload` filtered and encrypted it.
-            await written(collection, recordId, 'update', touched, payload);
+            await written(collection, recordId, 'update', touched, withoutHeld(payload, held));
             break;
           }
 
