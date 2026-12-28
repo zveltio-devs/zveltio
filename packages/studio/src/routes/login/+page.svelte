@@ -108,11 +108,7 @@ async function signInWithPasskey() {
   error = '';
   passkeyLoading = true;
   try {
-    const optsRes = await api.fetch('/api/auth/passkey/generate-authenticate-options', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
+    const optsRes = await api.fetch('/api/auth/passkey/generate-authenticate-options');
     if (!optsRes.ok) throw new Error(`Failed to start passkey sign-in: HTTP ${optsRes.status}`);
     const options = await optsRes.json();
 

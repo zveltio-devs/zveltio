@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { i18n, setExtensionTexts } from './i18n.svelte.js';
 import type { ExtensionMeta } from './nav-model.js';
 
 export type { ExtensionMeta } from './nav-model.js';
@@ -30,9 +31,12 @@ async function names<T>(path: string, key: string, name: (x: T) => string) {
  * rendered an instance with nothing installed. Throwing keeps the last known
  * list in place and lets the caller record the failure.
  */
+let asked = 0;
+
 async function fetchExtensions(): Promise<void> {
+  const mine = ++asked;
   const [res, read, run] = await Promise.all([
-    api.fetch(`/api/extensions`),
+    api.fetch(`/api/extensions?messages=${i18n.locale}`),
     names<{ name: string }>('/api/data', 'collections', (c) => c.name),
     names<{ extension: string; name: string }>(
       '/api/actions',
@@ -42,12 +46,16 @@ async function fetchExtensions(): Promise<void> {
   ]);
   if (!res.ok) throw new Error(`GET /api/extensions answered ${res.status}`);
   const data = await res.json();
+  // A slower answer in the language before this one.
+  if (mine !== asked) return;
   activeExtensions = data.extensions || [];
   readable = read;
   runnable = run;
   // App pages (ADR 0006) mount under /app in the App; the Console neither lists
   // nor routes them.
-  extensionMetaList = ((data.meta || []) as ExtensionMeta[]).map((m) =>
+  const meta = (data.meta || []) as (ExtensionMeta & { messages?: Record<string, string> })[];
+  setExtensionTexts(Object.assign({}, ...meta.map((x) => x.messages ?? {})));
+  extensionMetaList = meta.map((m) =>
     m.studio?.pages
       ? { ...m, studio: { ...m.studio, pages: m.studio.pages.filter((p) => p.surface !== 'app') } }
       : m,

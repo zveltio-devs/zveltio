@@ -27,7 +27,7 @@ import { servedCollections } from '#lib/components/collections/field-helpers.js'
 import { realtime } from '#lib/stores/realtime.svelte.js';
 import { chrome, DENSITY_KEY, SIDEBAR_KEY, THEME_KEY } from '#lib/stores/chrome.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
-import { initExtensions, extensions } from '#lib/extensions.svelte.js';
+import { initExtensions, extensions, refreshExtensions } from '#lib/extensions.svelte.js';
 import { initFormat } from '#lib/stores/format.svelte.js';
 // Extension Studio pages: declarative SDUI pages render via the generic
 // host (data, not code) and Tier-3 code pages are baked into this Studio's
@@ -88,6 +88,12 @@ $effect(() => {
   untrack(() => {
     void loadExtensionContributions(active);
   });
+});
+
+// The extensions' own words come from the engine, in one language at a time.
+$effect(() => {
+  void i18n.locale;
+  if (untrack(() => extensions.initialized)) void refreshExtensions();
 });
 
 onMount(async () => {

@@ -1243,6 +1243,9 @@ ${MARK}
 
 ${SITE} {
 ${TLS_LINE}
+	# The interfaces' own files only: an answer that holds a secret is not compressed.
+	@built path */_app/*
+	encode @built zstd gzip
 	reverse_proxy 127.0.0.1:${ZVELTIO_PORT}
 }
 CADDYFILE
