@@ -26,6 +26,10 @@ approve, and `host.collections.read` with an empty id finds nothing instead of f
 go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
 another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.
 
+**Breaking: a `date` field reads as a day, `2026-12-28`** (extension API v2, entry 21). The data API, events, webhooks, flows and extensions got it back as
+`2026-12-28T00:00:00.000Z`, though it was written as a day. It now reads as it is written. `datetime` fields do not change. Code that
+takes the first ten characters of the value, or passes it to `new Date()`, goes on working.
+
 **Fixed: `zveltio adopt plan` dropped a column's default and its rules without a word**, so an insert that worked in the old database was refused
 in the new one. Constant defaults, now, today and random keys are carried; a PostgreSQL text column checked against a list becomes a choice of those
 values; every other default and CHECK is in the report by name. A row's own `created_at` and `updated_at`, lost until now, are kept as

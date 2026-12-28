@@ -406,7 +406,8 @@ export default { sendReceipt };
   when PostgreSQL itself refused (a date that is none, a unique key). Catch it
   where one bad document must not hold back the others, and store what was wrong.
 - `host.timezone` is the tenant's IANA zone. Use `todayIn(host.timezone)` for
-  "today", never `new Date().toISOString().slice(0, 10)`.
+  "today", never `new Date().toISOString().slice(0, 10)`. A `date` field
+  reads as the same `YYYY-MM-DD`, so the two compare with `===` and `<=`.
 - A route has `host.collections` too (ADR 0025), over the collections the manifest declares
   (`collections`) and those its actions and jobs read or write — `"*"` excepted
   (ADR 0047): an action's wildcard does not widen a route. It acts as the
