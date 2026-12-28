@@ -13,7 +13,6 @@ import { createHash } from 'crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { isAbsolute, join, relative, resolve } from 'path';
 import { validateExtension, type ValidationError } from '@zveltio/sdk/validate';
-import { parseSchema } from '@zveltio/sdk/codegen';
 import { OPERATOR_FIELD_PREFIX } from '@zveltio/sdk/extension';
 import { checkViews, hashEngineSources } from './extension-pack.js';
 
@@ -180,78 +179,6 @@ export function checkOperatorFieldNames(dir: string, manifest: unknown): Validat
   return out;
 }
 
-/**
- * The capabilities an extension declares to TypeScript (`defineExtension([...],
- * …)`, roadmap R8) must be the ones its manifest declares to the engine.
- *
- * The list types `ctx`; `permissions` in manifest.json is what the engine
- * enforces and an administrator approves. A capability in the list but not the
- * manifest compiles and is then refused at runtime — the surprise the types
- * exist to remove; one in the manifest but not the list is power asked of the
- * administrator that the code says it does not use. Both are errors. No
- * `defineExtension` call: nothing to compare.
- *
- * `sources` are the extension's engine TypeScript files; the legacy labels
- * (`database`, `settings`, `network`) are not capabilities and are ignored.
- */
-export function checkDeclaredCapabilities(sources: string[], manifest: unknown): ValidationError[] {
-  const call = sources
-    .map((src) => /defineExtension\s*(?:<[^>]*>)?\(\s*\[([^\]]*)\]/.exec(src))
-    .find((m) => m !== null);
-  if (!call) return [];
-  const typed = new Set([...(call[1] ?? '').matchAll(/['"`]([^'"`]+)['"`]/g)].map((m) => m[1]!));
-  const raw =
-    manifest && typeof manifest === 'object'
-      ? (manifest as { permissions?: unknown }).permissions
-      : undefined;
-  const legacy = new Set(['database', 'settings', 'network']);
-  const declared = new Set(
-    (Array.isArray(raw) ? raw : []).filter(
-      (p): p is string => typeof p === 'string' && !legacy.has(p),
-    ),
-  );
-  const out: ValidationError[] = [];
-  const onlyTyped = [...typed].filter((c) => !declared.has(c)).sort();
-  const onlyManifest = [...declared].filter((c) => !typed.has(c)).sort();
-  if (onlyTyped.length > 0) {
-    out.push({
-      code: 'CAPABILITY_NOT_IN_MANIFEST',
-      message:
-        `defineExtension declares ${onlyTyped.join(', ')}, which manifest.json "permissions" ` +
-        'does not: the code type-checks and the engine refuses it at runtime. Add it to the manifest.',
-      file: 'manifest.json',
-    });
-  }
-  if (onlyManifest.length > 0) {
-    out.push({
-      code: 'CAPABILITY_NOT_IN_DEFINE',
-      message:
-        `manifest.json "permissions" asks for ${onlyManifest.join(', ')}, which defineExtension ` +
-        'does not declare: the administrator is asked for power the code says it does not use. ' +
-        'Remove it from the manifest, or add it to defineExtension.',
-      file: 'manifest.json',
-    });
-  }
-  return out;
-}
-
-/** The extension's own engine TypeScript (not the bundle), for checks that read declarations. */
-export function readEngineTypeScript(dir: string): string[] {
-  const out: string[] = [];
-  const walk = (d: string) => {
-    if (!existsSync(d)) return;
-    for (const name of readdirSync(d)) {
-      if (name === 'node_modules') continue;
-      const p = join(d, name);
-      if (statSync(p).isDirectory()) walk(p);
-      else if (p.endsWith('.ts') && !p.endsWith('.test.ts') && !p.endsWith('.d.ts'))
-        out.push(readFileSync(p, 'utf8'));
-    }
-  };
-  walk(join(dir, 'engine'));
-  return out;
-}
-
 export function checkBundleIntegrity(dir: string, manifest: unknown): ValidationError[] {
   const bundle = join(dir, 'engine', 'index.js');
   const integrity = (manifest as { integrity?: { engineSha256?: string; sourceSha256?: string } })
@@ -343,24 +270,13 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     !(manifest as any)?.engine;
 
-  // Read migrations (if folder exists)
   const migrationsDir = join(dir, 'engine', 'migrations');
-  let sqlFiles: Array<{ filename: string; sql: string }> = [];
-  let parsedTableCount = 0;
-  if (existsSync(migrationsDir)) {
-    sqlFiles = readdirSync(migrationsDir)
-      .filter((f) => f.endsWith('.sql'))
-      .sort()
-      .map((filename) => ({
-        filename,
-        sql: readFileSync(join(migrationsDir, filename), 'utf8'),
-      }));
-    try {
-      parsedTableCount = parseSchema(sqlFiles.map((f) => f.sql)).tables.length;
-    } catch {
-      parsedTableCount = 0;
-    }
-  }
+  const sqlFiles = existsSync(migrationsDir)
+    ? readdirSync(migrationsDir)
+        .filter((f) => f.endsWith('.sql'))
+        .sort()
+        .map((f) => `engine/migrations/${f}`)
+    : [];
 
   // File presence
   const paths: Record<string, boolean> = {};
@@ -396,10 +312,7 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
           : undefined,
       allowedPackages: PEER_DEPS_ALLOWLIST,
     },
-    migrations: {
-      files: sqlFiles,
-      requireDownForDestructive: true,
-    },
+    migrations: sqlFiles,
     filePresence: { paths, required },
     bundleSize: {
       bundleBytes,
@@ -409,7 +322,7 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
             (manifest as any)?.quotas?.bundleSizeKbMax
           : undefined,
     },
-    stats: { tables: parsedTableCount, migrations: sqlFiles.length },
+    stats: { collections: Array.isArray(declared) ? declared.length : 0 },
   });
 
   // ── Views ─────────────────────────────────────────────────────────────────
@@ -469,9 +382,7 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
 
   // Print summary
   console.log(`  Manifest:      ${manifest ? c.green('OK') : c.red('missing or invalid')}`);
-  console.log(
-    `  Migrations:    ${c.dim(`${result.stats.migrations} file(s), ${result.stats.tables} table(s) parsed`)}`,
-  );
+  console.log(`  Collections:   ${c.dim(`${result.stats.collections} declared`)}`);
   console.log(`  Peer deps:     ${c.dim(`${result.stats.peerDeps} declared`)}`);
   console.log(`  Bundle size:   ${c.dim(`${Math.ceil(bundleBytes / 1024)} KB`)}`);
   const v2Label =
@@ -547,13 +458,6 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
     result.ok = false;
   }
 
-  // The capabilities `defineExtension` types `ctx` with are the manifest's (R8).
-  const capabilityErrors = checkDeclaredCapabilities(readEngineTypeScript(dir), manifest);
-  if (capabilityErrors.length > 0) {
-    result.errors.push(...capabilityErrors);
-    result.ok = false;
-  }
-
   const warnings = result.errors.filter((e) => e.severity === 'warning');
   const hardErrors = result.errors.filter((e) => e.severity !== 'warning');
 
@@ -566,11 +470,7 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
 
   if (result.ok) {
     console.log(c.green('Validation passed.'));
-    console.log(
-      c.dim(
-        '  Run `zveltio extension types` to refresh generated types, then `zveltio extension publish` when ready.',
-      ),
-    );
+    console.log(c.dim('  Run `zveltio extension publish` when ready.'));
     console.log('');
     return;
   }

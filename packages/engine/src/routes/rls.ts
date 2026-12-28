@@ -11,7 +11,7 @@ import {
 } from '../lib/tenancy/index.js';
 import { guardAdmin } from '../lib/admin-guard.js';
 import { auditLog } from '../lib/audit.js';
-import { requireCollections } from '../lib/data/index.js';
+import { queueRuleIndexes, requireCollections } from '../lib/data/index.js';
 
 // No `.default()` here: zod applies one inside `.partial()` too, so an edit that
 // named only `is_enabled` turned a `neq` rule into `eq`, and one that named only
@@ -81,6 +81,7 @@ export function rlsRoutes(db: Database, auth: any): Hono {
     if (data.collection !== '*') await requireCollections(db, [data.collection], 'collection');
     try {
       const policy = await createRlsPolicy(data);
+      await queueRuleIndexes(db, data.collection);
       await auditLog(db, {
         type: 'rls_rule.created',
         tenantId: null,
@@ -112,6 +113,7 @@ export function rlsRoutes(db: Database, auth: any): Hono {
       return refuseUnenforceable(c, err);
     }
     if (!policy) return c.json({ error: 'Policy not found' }, 404);
+    await queueRuleIndexes(db, policy.collection);
     await auditLog(db, {
       type: 'rls_rule.updated',
       tenantId: null,

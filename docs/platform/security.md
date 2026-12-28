@@ -384,13 +384,7 @@ under any listed key aborts the change instead of being encrypted a second time.
 
 `enc:v1:` values, written before, bind nothing and stay readable under any
 listed key until `zveltio rotate-keys` ([below](#zveltio-rotate-keys)) rewrites
-them as `enc:v2:`. Three writers still produce `enc:v1:`, because their
-extension-facing contract documents it and names no row:
-`ctx.internals.encryptSecret` (field keyring), `ctx.internals.maybeEncrypt`, and
-an inline extension's `ctx.db` update whose `WHERE` is not a single `id =`
-([v2-candidates](../extensions/v2-candidates.md)). The mail keyring's
-`aes256gcm:` envelope (`encryptSecret` with `keyring: 'mail'`) binds nothing
-either; the mail extension (2.0 on) keeps its passwords in `secret` fields.
+them as `enc:v2:`.
 
 **Rotation**, every replica at each step:
 
@@ -433,15 +427,14 @@ and, unless it is already `enc:v2:` under the current key, sealed again as
 `enc:v2:` under the current key, bound to where it lives (above).
 
 And what an extension sealed itself (ADR 0059 step 3): a whole `enc:v1:` or
-`aes256gcm:` value — what `ctx.internals.encryptSecret` (either keyring) and
-`ctx.internals.maybeEncrypt` return — in any other declared field of a
-collection is opened under its keyring's list and, unless already under that
+`aes256gcm:` value, which extensions could write before every one became
+declared model only, in any other declared field of a collection is opened under its keyring's list and, unless already under that
 list's current key, sealed again **in its own format** under it: `enc:v1:`
 under the current field key, `aes256gcm:` under the current mail key. The
 legacy `enc1:` (field key) is always rewritten, as `enc:v1:`. Such an envelope
 found in an `encrypted` field is resealed the same way, except that field
 ciphertext there comes back bound (`enc:v2:`). Never as
-`enc:v2:`: their reader, `decryptSecret` / `maybeDecrypt`, names no row. Without
+`enc:v2:`: such a value names no row. Without
 a usable current mail key, mail values are counted, not rewritten. No
 first-party extension writes one: their secrets are `secret` fields, which the
 engine seals and the pass above rewrites. A revision's
@@ -489,14 +482,6 @@ What it does not rewrite, and counts:
 - Ciphertext inside a field value (a json field, an array) or an `enc:v2:`
   value copied into a field that is not sealed: not a whole value its reader
   opens, so counted, never rewritten.
-
-What it leaves uncounted: ciphertext an inline extension wrote through `ctx.db`
-into an engine table that is not a collection, or into an undeclared column.
-
-An extension-sealed value in an `encrypted` or `secret` column *is* rewritten
-as `enc:v2:`, and `ctx.internals.maybeDecrypt` / `decryptSecret` do not open
-`enc:v2:`: read encrypted fields through the data API or `host.collections`
-([v2-candidates](../extensions/v2-candidates.md)).
 
 #### Barred users
 
