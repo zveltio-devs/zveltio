@@ -1026,9 +1026,7 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
       )
     ).rows[0]!.id;
     try {
-      // An m2a link has no foreign key: the engine's check runs as the role, which
-      // row rules bind, so `ghost` is refused here as it was before.
-      const links = { box: ghost, tags: [ghost], about: [to(seen)] };
+      const links = { box: ghost, tags: [ghost], about: [to(ghost)] };
       const config = JSON.stringify({ collection: ITEM, data: { name: role, ...links } });
       await sql`INSERT INTO zv_flow_steps (flow_id, step_order, name, type, config, on_error)
                 VALUES (${flow}, 0, 's0', 'create_record', ${config}::jsonb, 'stop')`.execute(db);

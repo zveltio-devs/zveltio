@@ -403,6 +403,16 @@ table zv_extension_schedule_runs
   col trace_id                       text
   pk  zv_extension_schedule_runs_pkey PRIMARY KEY (id)
 
+table zv_field_permits
+  col collection_name                text NOT NULL
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col field_name                     text NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col permit                         text NOT NULL
+  uq  zv_field_permits_collection_name_field_name_permit_key UNIQUE (collection_name, field_name, permit)
+  ck  zv_field_permits_permit_check CHECK ((permit = 'link_unreadable'::text))
+  pk  zv_field_permits_pkey PRIMARY KEY (id)
+
 table zv_flow_dlq
   col attempt_count                  integer NOT NULL DEFAULT 1
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()

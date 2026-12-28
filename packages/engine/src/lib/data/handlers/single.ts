@@ -112,6 +112,12 @@ export interface WriteRequest {
    * Only it may write what its collection files flag `writtenBy: "actions"`.
    */
   writtenBy?: string;
+  /**
+   * A stranger's request to a public route queued the job that writes: its new
+   * links are judged as `public` (ADR 0102). Set by the engine (`jobs.ts`). It
+   * holds what the run itself created, as `<collection>:<id>`, which it may link.
+   */
+  forPublic?: ReadonlySet<string>;
 }
 
 /**
@@ -616,7 +622,7 @@ export async function createRecord(
     unit ? { tenant_id: unit } : null,
   );
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
-  const asked = { user, authType: w.authType, canRead };
+  const asked = { user, authType: w.authType, canRead, forPublic: w.forPublic };
   const targets = linkTargets(effectiveDb, collectionDef, asked, [finalInsert]);
   const { refused } = await targets.judge(finalInsert);
   if (refused.length > 0) return c.json(missingTargetBody(refused), 422);
@@ -1062,7 +1068,7 @@ export async function patchRecord(
     beforeRow,
   );
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
-  const asked = { user, authType: w.authType, canRead };
+  const asked = { user, authType: w.authType, canRead, forPublic: w.forPublic };
   const targets = linkTargets(effectiveDb, collectionDef, asked, [finalPatch]);
   const { refused, held } = await targets.judge(finalPatch, beforeRow, ownIds([beforeRow.id]));
   if (refused.length > 0) return c.json(missingTargetBody(refused), 422);

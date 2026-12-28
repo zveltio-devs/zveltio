@@ -10,6 +10,7 @@ import {
   Languages,
   Calculator,
   Link2,
+  EyeOff,
 } from '@lucide/svelte';
 import { api, collectionsApi } from '#lib/api.js';
 import { toast } from '#lib/stores/toast.svelte.js';
@@ -114,6 +115,56 @@ async function saveTargets(chosen: string[]) {
     related_collections: chosen.length > 0 ? chosen : null,
   });
   await onSchemaChanged();
+}
+
+// ADR 0102: the fields that may link records their writer cannot see, by the id
+// of their permit. An instance administrator's to read and to give, so for
+// anyone else there is none here and no button.
+let linkPermits = $state<Record<string, string> | null>(null);
+const PERMITS = '/api/admin/field-permits';
+async function loadPermits(collection: string) {
+  try {
+    const { field_permits } = await api.get<{
+      field_permits: { id: string; field_name: string; permit: string }[];
+    }>(`${PERMITS}?collection=${encodeURIComponent(collection)}`);
+    if (collection !== collectionName) return;
+    linkPermits = Object.fromEntries(
+      field_permits.filter((p) => p.permit === 'link_unreadable').map((p) => [p.field_name, p.id]),
+    );
+  } catch {
+    if (collection === collectionName) linkPermits = null;
+  }
+}
+$effect(() => {
+  void loadPermits(collectionName);
+});
+const makesLinks = (f: CollectionField): boolean =>
+  ['m2o', 'reference', 'm2m', 'm2a'].includes(f.type) || !!m2oTargetMap[f.name];
+
+function togglePermit(field: string) {
+  const id = linkPermits?.[field];
+  confirmState = {
+    open: true,
+    title: m['fields.linkPermit'](),
+    message: (id ? m['fields.linkPermit.takeMsg'] : m['fields.linkPermit.giveMsg'])({ field }),
+    confirmLabel: id ? m['fields.linkPermit.take']() : m['fields.linkPermit.give'](),
+    onconfirm: async () => {
+      confirmState.open = false;
+      try {
+        if (id) await api.delete(`${PERMITS}/${id}`);
+        else {
+          await api.post(PERMITS, {
+            collection_name: collectionName,
+            field_name: field,
+            permit: 'link_unreadable',
+          });
+        }
+      } catch (err) {
+        toast.error((err as Error).message);
+      }
+      await loadPermits(collectionName);
+    },
+  };
 }
 
 function deleteField(fieldName: string) {
@@ -534,7 +585,22 @@ let confirmState = $state<{
                 {#if field.required}<span class="badge badge-xs badge-warning">{m['common.required']()}</span>{/if}
                 {#if field.unique}<span class="badge badge-xs badge-info">{m['fields.unique']()}</span>{/if}
                 {#if field.indexed}<span class="badge badge-xs badge-ghost">{m['fields.indexed']()}</span>{/if}
+                {#if linkPermits?.[field.name]}
+                  <span class="badge badge-xs badge-warning">{m['fields.linkPermit.badge']()}</span>
+                {/if}
               </div>
+              <!-- On an extension's collection too: the permit is the administrator's, not its schema. -->
+              {#if linkPermits && makesLinks(field)}
+                <button
+                  onclick={() => togglePermit(field.name)}
+                  class="btn btn-ghost btn-xs opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0"
+                  title={m['fields.linkPermit']()}
+                  aria-label={`${m['fields.linkPermit']()}: ${field.name}`}
+                  aria-pressed={!!linkPermits[field.name]}
+                >
+                  <EyeOff size={13} />
+                </button>
+              {/if}
               {#if field.type === 'm2a' && !ownerExtension}
                 <button
                   onclick={() => {

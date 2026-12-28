@@ -13,6 +13,7 @@ import { sql } from 'kysely';
 import type { FilterCondition } from '../../db/dynamic.js';
 import type { Database } from '../../db/index.js';
 import { type FieldError, fieldError } from '../problem.js';
+import { withoutRowRules } from '../role-window.js';
 import { withCollectionRead } from '../tenancy/index.js';
 import { DDLManager } from './ddl-manager.js';
 
@@ -103,18 +104,21 @@ export function parseAnyLinks(
 }
 
 /**
- * Those of `ids` that `collection` holds where the write runs: its unit's rows.
- * For a write no person stands behind, which has nobody's reading to ask.
+ * Those of `ids` that `collection` holds where the write runs: its unit's rows,
+ * the ones a row rule hides too. For a link asked for existence only: no person
+ * stands behind the write, or an administrator permits it (ADR 0102 d4, d5).
  */
 export async function existing(
   db: Database,
   collection: string,
   ids: string[],
 ): Promise<{ id: string }[]> {
-  const found = await withCollectionRead(db, collection, () =>
-    sql<{ id: string }>`
-      SELECT id::text AS id FROM ${sql.table(DDLManager.getTableName(collection))}
-       WHERE id = ANY(${ids}::uuid[])`.execute(db),
+  const found = await withoutRowRules(db, () =>
+    withCollectionRead(db, collection, () =>
+      sql<{ id: string }>`
+        SELECT id::text AS id FROM ${sql.table(DDLManager.getTableName(collection))}
+         WHERE id = ANY(${ids}::uuid[])`.execute(db),
+    ),
   );
   return found.rows;
 }

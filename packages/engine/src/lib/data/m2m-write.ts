@@ -317,7 +317,7 @@ async function refusedLinks(
   }
   if (asked.length === 0) return new Set();
   const no = new Set(
-    await targets.unlinkable(f.targetCollection, [...new Set(asked.map((p) => p[1]))]),
+    await targets.unlinkable(name, f.targetCollection, [...new Set(asked.map((p) => p[1]))]),
   );
   return new Set(asked.filter((p) => no.has(p[1])).map(pairKey));
 }

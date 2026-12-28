@@ -493,6 +493,11 @@ export const stripeWebhook: RouteHandler = async (request, { host }) => {
   The job has no author (`created_by` stays null); its run records
   `enqueuedBy: "ext:<name>:route"`, and each enqueue is audited as
   `extension.job.enqueued` on the same transaction.
+- **Its links are a stranger's.** A record the job writes may link (`m2o`, `reference`, `m2m`, `m2a`) only to
+  one that the tenant's `public` role can read, else the insert is refused as if the record did not exist (ADR 0102),
+  even when the job found or made that record itself. An administrator permits the field
+  ([how](../engine/authorization.md#permit-a-field-to-link-records-its-writer-cannot-read)); the extension
+  cannot, so name such fields in its README. A link the row already holds may be sent back.
 - A provider retries and an attacker replays: store the event id, and skip an
   id already stored, before enqueueing.
 - The tenant is the request's: `X-Tenant-Slug`, the tenant's subdomain, or the

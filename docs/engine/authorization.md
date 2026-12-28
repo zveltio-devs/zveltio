@@ -487,13 +487,35 @@ who reads it there. A target they may not read answers exactly as one that does 
   writer who may read that row and field; the update then leaves that field alone. Of an `m2m` or `m2a` list, only the
   links the row does not hold yet are asked about, and `remove` never is. A writer who may update the row but not read it is asked
   about every link they send, since an answer that passed would tell them what the row holds.
-- **A key that may only create** sets no link, until it holds `read` on the target's collection.
+- **A key that may only create** sets no link, until it holds `read` on the target's collection or an administrator
+  permits the field (below).
 - **A write with no person behind it** is asked only that the target exists: a flow or a trigger as its role, a
-  scheduled job, a job that a public route queued. A job that serves one person, or that a person's action queued,
+  scheduled job. A job that serves one person, or that a person's action queued,
   asks what the job's `reads` and that person's row rules allow.
+- **A job that a public route queued** writes for whoever sent the request, so its new links are asked as the `public`
+  role: a target that `public` may read links, and so does a record the same run created; any other needs the permit
+  below. The job's own reads are not changed. This holds for each of its retries and for jobs that were in the queue when the engine was updated.
 - An extension's own SQL (`ctx.db`, `ctx.internals`) and an SQL function meet the foreign key alone. So do a virtual collection's records,
   which only their source checks, and a relation that points at one. An `m2a` field has no foreign key: there, and in a write with no
-  person behind it, the engine looks for the record itself, among the rows that the row rules leave to the flow's role.
+  person behind it, the engine looks for the record itself, past the row rules, among the rows of the units the write reaches.
+
+#### Permit a field to link records its writer cannot read
+
+A form that may only create, or a webhook's job, often has to link a record its writer cannot read. An instance administrator permits
+it for one field: the button on the field in the collection's **Schema** tab, `POST /api/admin/field-permits`
+([API](./api-reference.md#field-permits)), or `fieldPermits` in the schema file.
+
+- For that field, every writer is asked only that the target exists. So **anyone who can write the field can link a record they cannot
+  see, if they know its id, and can learn whether an id exists**. They still cannot read it. Other fields that point at the same
+  collection stay closed.
+- A record that does not exist is refused in the same words and at the same place as without the permit. A target in a unit
+  the write does not reach counts as one that does not exist: a permit does not open another unit.
+- It applies to `m2o`, `reference`, `m2m` and `m2a` fields, and to a `uuid` field that a relation is made on. For an `m2a` field it
+  covers every collection the field may point at.
+- It is a rule about a field, as a column rule is: no role, no Casbin object. It follows the field when it is renamed, goes
+  when the field or the collection it points at is dropped, and giving or taking it back is in the audit log.
+- An extension cannot give it to itself: `fieldPermits` in an extension's collection file is refused. An administrator may give it
+  on an extension's collection, and an update of the extension keeps it.
 
 ### Several writes in one request are held one by one
 

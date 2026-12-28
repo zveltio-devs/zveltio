@@ -2053,6 +2053,35 @@ At runtime, `GET /api/data/:collection` and `GET /api/data/:collection/:id` stri
 
 ---
 
+## Field Permits
+
+A write that links a record needs a target its writer can read
+([why](./authorization.md#a-link-needs-a-target-its-writer-can-read)). A field permit lets one field link records
+its writer cannot read: only that the record exists is asked.
+
+> All `/api/admin/field-permits` endpoints require an instance administrator.
+
+```bash
+# List all permits (optionally of one collection)
+GET /api/admin/field-permits?collection=orders
+
+# Permit a field. One that is permitted already stays as it is.
+POST /api/admin/field-permits
+{
+  "collection_name": "orders",
+  "field_name": "customer_id",
+  "permit": "link_unreadable"
+}
+
+# Take it back. The links already made stay.
+DELETE /api/admin/field-permits/:id
+```
+
+`POST` answers `422 validation_failed` at `/field_name` for a field that does not exist or that makes no links.
+Giving a permit and taking it back are in the audit log (`permission.granted`, `permission.revoked`).
+
+---
+
 ## In-App Notifications
 
 ```bash

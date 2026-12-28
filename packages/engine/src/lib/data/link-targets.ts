@@ -7,19 +7,27 @@
  * a missing one. `m2o`, `reference` and `m2a` fields are judged on the row's
  * values (`judge`), an `m2m` field's links by `writeLinks`, which knows which
  * of them are new (`unlinkable`).
+ *
+ * A field an administrator permits (`mayLinkUnreadable`) is asked for existence
+ * only. The permit is read when a target is refused, so a write whose targets
+ * its writer reads never pays for it.
  */
 
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { type FieldError, fieldError, fieldErrorText, problem } from '../problem.js';
 import {
+  ANONYMOUS_SUBJECT,
+  asIdentityOn,
   entityAccessRegistry,
   getCurrentTrxTenant,
   inWriteUnit,
   isRoleSubject,
+  publicRlsIdentity,
   withCollectionRead,
 } from '../tenancy/index.js';
 import { DDLManager } from './ddl-manager.js';
+import { mayLinkUnreadable } from './field-permits.js';
 import type { FieldConfig } from './field-type-registry.js';
 import { type AnyLink, existing, parseAnyLinks } from './m2a.js';
 import { readableRows } from './read-scope.js';
@@ -35,7 +43,19 @@ export interface LinkWriter {
   user: RequestUser;
   authType: Parameters<typeof readableRows>[4];
   canRead: boolean;
+  /**
+   * A stranger's request queued the job that writes: its targets are `public`'s
+   * to read, or in here, the records its run created (`<collection>:<id>`).
+   */
+  forPublic?: ReadonlySet<string>;
 }
+
+/** A function: this module can load before `ANONYMOUS_SUBJECT` does. */
+const anyone = (): RequestUser => ({
+  id: ANONYMOUS_SUBJECT,
+  name: 'anonymous',
+  role: ANONYMOUS_SUBJECT,
+});
 
 /** The fields of `def` whose column holds the id of a record of another collection. */
 export const linkFields = (def: CollectionDef | null | undefined): FieldConfig[] =>
@@ -100,7 +120,7 @@ export function linkTargets(
   writer: LinkWriter | null,
   sent: Row[],
 ) {
-  const person = writer && !nobodyWrites(writer.user) ? writer : null;
+  const person = writer && (writer.forPublic || !nobodyWrites(writer.user)) ? writer : null;
   const canRead = writer?.canRead ?? true;
   const ofType = (type: string) => normalizeFields(def).filter((f) => f.type === type);
   const fields = person ? linkFields(def) : [];
@@ -114,6 +134,17 @@ export function linkTargets(
     plain = [];
     fields.push(...keyed);
   };
+  /** The rows of `target` that whoever is asked may read. */
+  const readable = async (
+    target: string,
+    ids: string[],
+    { user, authType, forPublic }: LinkWriter,
+  ) =>
+    forPublic
+      ? asIdentityOn(db, await publicRlsIdentity(), () =>
+          readableRows(db, target, ids, anyone(), 'anonymous', true),
+        )
+      : readableRows(db, target, ids, user, authType, true);
   /** Per target collection, whether each id asked about is readable; null: not asked of it. */
   const answers = new Map<string, Map<string, boolean> | null>();
 
@@ -159,11 +190,46 @@ export function linkTargets(
       }
       for (const id of asked) known.set(id, false);
       const found = person
-        ? (await readableRows(db, target, [...asked], person.user, person.authType, true))?.rows
+        ? (await readable(target, [...asked], person))?.rows
         : await existing(db, target, [...asked]);
       for (const row of found ?? []) known.set(String(row.id), true);
+      for (const id of asked) if (writer?.forPublic?.has(`${target}:${id}`)) known.set(id, true);
     }
     return ids.filter((id) => !known.get(id));
+  };
+
+  const permits = new Map<string, Promise<boolean>>();
+  /** Per target collection, whether each id its writer may not read is there all the same. */
+  const present = new Map<string, Map<string, boolean>>();
+
+  /**
+   * Those of `ids`, targets the writer may not read, that `field` may not link
+   * to: all, or where an administrator permits it those that do not exist. Not
+   * left to the foreign key, which has other words for it, names one field of
+   * many and finds the records of every unit.
+   */
+  const withoutPermitted = async (
+    field: string,
+    target: string,
+    ids: string[],
+  ): Promise<string[]> => {
+    if (!person || ids.length === 0) return ids;
+    let permit = permits.get(field);
+    if (!permit) {
+      permit = mayLinkUnreadable(db, def!.name!, field);
+      permits.set(field, permit);
+    }
+    if (!(await permit)) return ids;
+    const there = present.get(target) ?? new Map<string, boolean>();
+    present.set(target, there);
+    if (ids.some((id) => !there.has(id))) {
+      // All the request's at once, as they were read.
+      const no = [...(answers.get(target) ?? [])].filter(([, ok]) => !ok).map(([id]) => id);
+      const asked = [...new Set([...ids, ...no])].filter((id) => !there.has(id));
+      for (const id of asked) there.set(id, false);
+      for (const { id } of await existing(db, target, asked)) there.set(id, true);
+    }
+    return ids.filter((id) => !there.get(id));
   };
 
   /**
@@ -215,7 +281,8 @@ export function linkTargets(
       const ids = links
         .filter((l) => l.collection === target && !(target === def!.name && own.has(l.id)))
         .map((l) => l.id);
-      for (const id of (await unreadable(target, ids)) ?? ids) {
+      const no = await unreadable(target, ids);
+      for (const id of no ? await withoutPermitted(field.name, target, no) : ids) {
         missing.add(key({ collection: target, id }));
       }
     }
@@ -259,7 +326,7 @@ export function linkTargets(
       }
       const no = await unreadable(target, id === null ? [] : [id]);
       // No table of the engine's own to read: the database decides, as before.
-      if (!no || (id !== null && no.length === 0)) continue;
+      if (!no || (id !== null && (await withoutPermitted(name, target, no)).length === 0)) continue;
       refused.push(missingTarget(name));
     }
     for (const field of lists) {
@@ -275,9 +342,12 @@ export function linkTargets(
     canRead,
     judge,
     shows,
-    /** Those of `ids` a new m2m link may not point at. None for nobody: the foreign key answers. */
-    unlinkable: async (target: string, ids: string[]): Promise<string[]> =>
-      (person && (await unreadable(target, ids))) || [],
+    /**
+     * Those of `ids` a new link of the m2m field `name` may not point at. None
+     * for nobody: the foreign key answers.
+     */
+    unlinkable: async (name: string, target: string, ids: string[]): Promise<string[]> =>
+      withoutPermitted(name, target, (person && (await unreadable(target, ids))) || []),
   };
 }
 

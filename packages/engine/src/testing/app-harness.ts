@@ -640,6 +640,7 @@ export async function dropTestCollection(db: Database, name: string): Promise<vo
             WHERE source_collection = ${bare} OR target_collection = ${bare}`.execute(db);
   await sql.raw(`DROP TABLE IF EXISTS "${table}" CASCADE`).execute(db);
   await sql`DELETE FROM zvd_collections WHERE name = ${bare}`.execute(db);
+  await sql`DELETE FROM zv_field_permits WHERE collection_name = ${bare}`.execute(db);
   // A tree collection's name leaves the satellites' tree read, as a real drop's does.
   await reconcileSatelliteTreeRead(db);
   // Its grants too (the boot reconcile writes defaults): left behind, a rerun's
