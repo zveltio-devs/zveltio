@@ -1595,7 +1595,7 @@ the first time.
 | `check-bundle-build-paths` | a bundle carrying the packing machine's filesystem layout (see §5, *Reading files at runtime*) |
 | `check-embedded-deps-fresh` | a bundle whose inlined `hono`/`zod`/`kysely`/`@hono/zod-validator` is not the engine's locked version |
 | `check-dep-lockstep` | a pin in `package.json` that does not match the engine's lockfile exactly |
-| `extension validate` | a `peerDependency` that is not on the platform allow-list |
+| `extension validate` | a `peerDependency` that is not on the platform allow-list; a collection file the engine would refuse at load, such as a validation rule it does not know. A field key it does not read is a warning |
 | `check-extension-authorization` | a route with no authorization decision |
 | `check-harness-stubs` | a guard whose test exercises a stub instead of the guard |
 
