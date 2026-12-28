@@ -14,6 +14,10 @@ leaves the version and every other setting as they are.
 **Fixed: the App opens without a connection after the first sign-in.** It kept nothing until a page of it was loaded a second time, so
 a phone that signed in and then lost its connection was shown the sign-in page.
 
+**Fixed: a read that names fields of a collection that is not there answers 404.** `GET /api/data/<collection>?fields=…` said the fields were
+unknown (400), so an extension could not tell that another one is not installed: **Accounting** without **Purchases** or **Invoicing** posted
+no document at all.
+
 **Fixed: one bad document no longer holds back the rest.** When the database itself refused something a background job of an extension
 stored, everything the job had done was undone, and the same document stopped it again at the next run: one supplier invoice with an
 impossible date kept every later one out. The job now lists that one and goes on.
@@ -80,6 +84,11 @@ made by an administrator only. A collection an action names in `reads` and that 
 **Fixed: Studio shows the texts of an extension newer than the engine.** An extension published after the engine's release had tabs and
 buttons named by their keys (`ecommerce.store.tab.payments`). Studio now takes an extension's texts from the installed extension, as the
 App does.
+
+**`crm` 4.0.0 is a sales pipeline.** Deals have a stage, a value, an expected close and who follows them, on a board where a card is dragged
+from stage to stage. Calls, meetings and tasks belong to a deal, a contact or a partner, in a list of what is still to be done and in a
+calendar. A deal of a partner begins a draft quote in `finance/quotes` 3.1.0. The old "deals" were a second list of invoices and payments
+(`transactions`): it is gone, with its card on Studio's home. The invoices past their date stay on the card of `finance/invoicing`.
 
 ## [3.0.0-beta.154] - 2026-12-27
 
