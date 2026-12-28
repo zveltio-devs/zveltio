@@ -507,6 +507,7 @@ const SECTIONS: Section[] = [
       `${E}lib/extensions/register.ts`,
       `${E}lib/extensions/capabilities.ts`,
       `${E}lib/extensions/index.ts`,
+      `${E}lib/extensions/host-types.ts`,
       `${E}lib/extensions/ext-db-role.ts`,
       `${E}lib/extensions/tenant-facts.ts`,
       `${E}lib/extensions/actions.ts`,
@@ -869,7 +870,6 @@ const SECTIONS: Section[] = [
       'packages/sdk/src/publish/',
       'packages/sdk/src/build/',
       'packages/sdk/src/studio/',
-      'packages/sdk/src/ddl/',
       'packages/sdk/src/rpc/',
       // Generates the view/2 types and JSON Schema from packages/sdk/src/view/schema.ts.
       'scripts/check-api-answers.ts',
