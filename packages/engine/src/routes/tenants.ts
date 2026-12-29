@@ -58,6 +58,7 @@ import {
   tenantAdminsMayLimit,
 } from '../middleware/rate-limit.js';
 import { requireCollections } from '../lib/data/index.js';
+import { registerUnitMemberRoutes } from './unit-members.js';
 import { registerVirtualSourceRoutes } from './virtual-collections.js';
 import { deleteTenantlessUsers, type TenantlessUsers } from '../lib/users.js';
 import {
@@ -212,6 +213,8 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     c.set('user' as any, session.user);
     await next();
   });
+
+  registerUnitMemberRoutes(router, db);
 
   // GET /api/tenants — list all tenants (super-admin only)
   router.get('/', async (c) => {
