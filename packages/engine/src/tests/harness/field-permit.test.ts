@@ -446,6 +446,7 @@ d('a field permitted to link unreadable records (ADR 0102)', () => {
         };`,
         {
           permissions: ['data:write'],
+          collections: [ITEM],
           actions: [
             { name: 'both', ...both },
             { name: 'gone', ...both },
