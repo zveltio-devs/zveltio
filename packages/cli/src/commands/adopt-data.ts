@@ -22,6 +22,8 @@ import {
   readSqlite,
   sourceKind,
   sourceSchema,
+  copiedInto,
+  SECRET_COLUMN,
   unacceptedChanges,
   fileFks,
   userFks,
@@ -1041,6 +1043,8 @@ interface TenantSpec {
 }
 interface Job {
   table: SrcTable;
+  /** The collection the rows go into; absent: the one named as the table. */
+  into?: string;
   cols: Col[];
   /** Per-table tenant mapping from plan.json; the tenant column is `cols[tenantIdx]`. */
   tenant?: TenantSpec;
@@ -1087,26 +1091,63 @@ interface Opts {
 
 interface CollFile {
   name: string;
+  /** `actions`: only its extension's actions write it (ADR 0013). */
+  writtenBy?: string;
   fields: {
     name: string;
     type: string;
     required?: boolean;
+    defaultValue?: unknown;
+    writtenBy?: string;
     options?: { related_collection?: string };
   }[];
+}
+
+/** A table whose rows go into a collection there is already, an extension's for example (`plan.json`). */
+export interface Into {
+  /** That collection, as the engine has it. */
+  file: CollFile;
+  /** Source column -> field, where the names differ. */
+  fields: ReadonlyMap<string, string>;
+  /** Password-looking columns the person accepted. */
+  accepted: ReadonlySet<string>;
 }
 
 export function buildJobs(
   intro: Introspection,
   files: Map<string, CollFile>,
   mapping: Map<string, TenantSpec> = new Map(),
+  into: ReadonlyMap<string, Into> = new Map(),
 ): { jobs: Job[]; pre: TableReport[] } {
   const byName = new Map(intro.tables.map((t) => [t.name, t]));
   const pre: TableReport[] = [];
   const jobs: Job[] = [];
-  for (const [name, file] of files) {
-    const table = byName.get(name);
-    if (!table) continue; // a file for a table the source does not have: nothing to copy
+  /** The collection a table's rows go into, when they go anywhere. */
+  const goesTo = (name: string) =>
+    into.get(name)?.file.name ?? (files.has(name) ? name : undefined);
+  const all = new Map(files);
+  for (const [name, x] of into) all.set(name, x.file);
+  for (const [name, file] of all) {
     const rep = report(name);
+    const table = byName.get(name);
+    if (!table) {
+      rep.notes.push(
+        `the source has no table ${name}: nothing copied. To copy a table into a collection of another name, set that name as its "collection" in plan.json`,
+      );
+      pre.push(rep);
+      continue;
+    }
+    const dest = into.get(name);
+    if (dest) {
+      const no = refusedInto(name, table, dest, intro);
+      if (no) {
+        rep.notes.push(no);
+        rep.failed = true;
+        pre.push(rep);
+        continue;
+      }
+      rep.notes.push(...intoNotes(table, dest));
+    }
     if (table.pk.length !== 1) {
       rep.notes.push(
         `no single-column primary key (${table.pk.join(', ') || 'none'}): rows not copied`,
@@ -1136,33 +1177,49 @@ export function buildJobs(
       const own = (n: string) => table.columns.find((c) => c.name === n);
       // `source_created_at` holds the source's `created_at` (`adopt plan`).
       const from = own(f.name) ? f.name : Object.keys(KEPT_AS).find((k) => KEPT_AS[k] === f.name);
-      const sc: SrcColumn | undefined = own(from ?? f.name);
+      const sc: SrcColumn | undefined = dest ? columnFor(table, dest, f.name) : own(from ?? f.name);
       if (!sc || sc.generated) continue;
+      if (dest && f.type !== 'm2o' && !sc.mapped.type) continue; // named by `intoNotes`
       const col: Col = {
         name: sc.name,
         ...(sc.name === f.name ? {} : { field: f.name }),
-        ftype: f.type,
+        // Into a collection that was not made from the table, a value is read as what the
+        // source says it is, and the engine judges it for the field. SQLite's types are
+        // advice, so there the field's is what its values are checked against.
+        ftype: dest && intro.kind !== 'sqlite' ? (sc.mapped.type ?? f.type) : f.type,
         sourceType: sc.sourceType,
         required: Boolean(f.required),
       };
-      if (userFk.has(f.name) && intro.users) {
+      if (userFk.has(sc.name) && intro.users) {
         col.ref = { target: intro.users.key, refCol: intro.users.idCol };
         col.userRef = true;
-      } else if (fileFk.has(f.name) && intro.files) {
+      } else if (fileFk.has(sc.name) && intro.files) {
         col.ref = { target: intro.files.key, refCol: intro.files.idCol };
         col.fileRef = true;
       } else if (f.type === 'm2o') {
         const fk: SrcFk | undefined = table.fks.find(
-          (k) => k.cols.length === 1 && k.cols[0] === f.name,
+          (k) => k.cols.length === 1 && k.cols[0] === sc.name,
         );
         const target = byName.get(fk?.refTable ?? '');
-        if (!fk || !target || !files.has(target.name)) {
-          rep.notes.push(`${f.name}: no foreign key to an adopted table in the source: not copied`);
+        const there = target && goesTo(target.name);
+        const wants = dest && f.options?.related_collection;
+        if (!fk || !there || (wants && there !== wants)) {
+          rep.notes.push(
+            wants && there
+              ? `${f.name} links to ${wants}, and ${target.name} goes into ${there}: not copied`
+              : `${f.name}: no foreign key to an adopted table in the source: not copied`,
+          );
+          if (dest && f.required) rep.failed = true;
           continue;
         }
         col.ref = { target: target.name, refCol: fk.refCols[0] || target.pk[0] };
       }
       cols.push(col);
+    }
+    if (rep.failed) {
+      rep.notes.push('a required field would be empty: table not copied');
+      pre.push(rep);
+      continue;
     }
     const spec = mapping.get(name);
     let tenantIdx: number | undefined;
@@ -1186,10 +1243,71 @@ export function buildJobs(
         tenantIdx = cols.length - 1;
       }
     }
-    jobs.push({ table, cols, tenant: spec, tenantIdx });
+    jobs.push({ table, ...(dest ? { into: file.name } : {}), cols, tenant: spec, tenantIdx });
     pre.push(rep);
   }
   return { jobs, pre };
+}
+
+/** The fields a row may be sent with: not those only the extension's actions write. */
+const fillable = (file: CollFile) =>
+  new Set(file.fields.filter((f) => f.writtenBy !== 'actions').map((f) => f.name));
+
+/** The column of `table` that fills `field` of the collection it goes into. */
+function columnFor(table: SrcTable, dest: Into, field: string): SrcColumn | undefined {
+  if (!fillable(dest.file).has(field)) return undefined;
+  return table.columns.find((c) => {
+    const to = dest.fields.get(c.name) ?? c.name;
+    return to === field && (!SECRET_COLUMN.test(c.name) || dest.accepted.has(c.name));
+  });
+}
+
+/** Why no row of `table` can go into `dest`; null when they can. */
+function refusedInto(
+  name: string,
+  table: SrcTable,
+  dest: Into,
+  intro: Introspection,
+): string | null {
+  const { file } = dest;
+  if (intro.users?.local && intro.users.table === name)
+    return 'the users table is moved by `zveltio adopt users`, never copied as rows';
+  if (file.writtenBy === 'actions')
+    return `only its extension's actions write ${file.name}: rows not copied`;
+  const names = new Set(file.fields.map((f) => f.name));
+  const wrong = [...dest.fields].filter(
+    ([c, f]) => !names.has(f) || !table.columns.some((x) => x.name === c),
+  );
+  if (wrong.length)
+    return `plan.json sends ${wrong.map(([c, f]) => `${c} to ${f}`).join(', ')}, which ${table.name} or ${file.name} does not have: rows not copied`;
+  const empty = file.fields.filter(
+    (f) => f.required && f.defaultValue === undefined && !columnFor(table, dest, f.name),
+  );
+  if (empty.length)
+    return `${file.name} requires ${empty.map((f) => f.name).join(', ')}, which no column fills: rows not copied. Name the column's "field" in plan.json`;
+  return null;
+}
+
+/** What of `table` does not reach `dest`, for the report. */
+function intoNotes(table: SrcTable, { file, fields, accepted }: Into): string[] {
+  const names = fillable(file);
+  const secret: string[] = [];
+  const left: string[] = [];
+  for (const c of table.columns) {
+    if (table.pk[0] === c.name && !fields.has(c.name)) continue; // in the key map
+    if (SECRET_COLUMN.test(c.name) && !accepted.has(c.name)) secret.push(c.name);
+    else if (!names.has(fields.get(c.name) ?? c.name)) left.push(c.name);
+    else if (!c.mapped.type) left.push(`${c.name} (${c.mapped.note})`);
+  }
+  return [
+    `rows go into ${file.name}`,
+    ...(left.length
+      ? [`not copied, ${file.name} has no field to fill from: ${left.join(', ')}`]
+      : []),
+    ...(secret.length
+      ? [`not copied, looks like a password hash and is not accepted: ${secret.join(', ')}`]
+      : []),
+  ];
 }
 
 const report = (table: string): TableReport => ({
@@ -1302,6 +1420,8 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
 
   // Order and deferral.
   const jobBy = new Map(o.jobs.map((j) => [j.table.name, j]));
+  /** The collection a table's records are in; reports and key maps go by the table. */
+  const goesTo = (table: string) => jobBy.get(table)?.into ?? table;
   const deps = new Map<string, { field: string; target: string }[]>();
   for (const j of o.jobs)
     deps.set(
@@ -1370,7 +1490,12 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
     const all = [...recs.values()];
     for (let i = 0; i < all.length; i += o.batch) {
       const chunk = all.slice(i, i + o.batch);
-      const r = await o.call('PATCH', `/api/data/${collection}/bulk`, { records: chunk }, tenant);
+      const r = await o.call(
+        'PATCH',
+        `/api/data/${goesTo(collection)}/bulk`,
+        { records: chunk },
+        tenant,
+      );
       if (r.status === 200 || r.status === 201) rep.patched += chunk.length;
       else {
         rep.notes.push(`deferred patch refused for ${chunk.length} row(s): ${why(r)}`);
@@ -1383,6 +1508,7 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
   async function copyTable(job: Job, rep: TableReport) {
     const { table, cols } = job;
     const coll = table.name;
+    const into = goesTo(coll);
     if (o.sync && job.tenant) {
       rep.notes.push('tenant-mapped table: `adopt sync` does not cover it yet, table not synced');
       rep.failed = true;
@@ -1523,7 +1649,7 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
           // A row already gone (deleted by hand, or by a run that stopped between
           // the two deletes) refuses the whole batch as not found; it is the
           // outcome wanted, so it is dropped and the rest deleted.
-          const r = await deleteGone(o.call, coll, ids.slice(i, i + o.batch));
+          const r = await deleteGone(o.call, into, ids.slice(i, i + o.batch));
           if (r.status !== 200) throw new Error(`delete refused: ${why(r)}`);
           const k = await deleteGone(
             o.call,
@@ -1621,7 +1747,7 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
     async function patchBatch(rows: SrcRow[], km: Map<string, { id: string; record_id: string }>) {
       const built = await buildRecords(rows);
       if (!built) return false;
-      const made = await o.call('PATCH', `/api/data/${coll}/bulk`, {
+      const made = await o.call('PATCH', `/api/data/${into}/bulk`, {
         records: built.records.map((rec, i) => ({ ...rec, id: km.get(rows[i].key)!.record_id })),
       });
       if (made.status !== 200 && made.status !== 201) {
@@ -1657,16 +1783,17 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
         for (const [i, c] of cols.entries()) {
           if (c.hidden) continue;
           const v = r.vals[i];
+          const field = c.field ?? c.name;
           if (!c.ref || v === null) {
-            rec[c.field ?? c.name] = v;
+            rec[field] = v;
             continue;
           }
           const tk = targetKey(c, v as string);
           if (c.deferred) {
-            rec[c.name] = null;
+            rec[field] = null;
             defer.push({
               collection: coll,
-              field: c.name,
+              field,
               target: c.ref.target,
               targetKey: tk ?? String(v),
               srcKey: r.key,
@@ -1685,13 +1812,13 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
             );
           else if (c.fileRef) {
             const f = await fileValue(rid, tenant);
-            if (f) rec[c.name] = f;
+            if (f) rec[field] = f;
             else errors.push(`${r.key}: ${c.name} = ${v}: engine file ${rid} cannot be read`);
           } else if (c.userRef && !(await isMember(rid, tenant)))
             errors.push(
               `${r.key}: ${c.name} = ${v} is not a member of tenant ${tenantName(tenant)}: run \`zveltio adopt users --tenant ${tenantName(tenant)}\` first`,
             );
-          else rec[c.name] = rid;
+          else rec[field] = rid;
         }
         records.push(rec);
         later.push(defer);
@@ -1707,7 +1834,7 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
       const built = await buildRecords(rows, tenant);
       if (!built) return false;
       const { records, later } = built;
-      const made = await o.call('POST', `/api/data/${coll}/bulk`, { records }, tenant);
+      const made = await o.call('POST', `/api/data/${into}/bulk`, { records }, tenant);
       if (made.status === 422 && made.json?.code === 'bulk_refused') {
         // `/records/<i>/<field>` (ADR 0072): the row by its index, then what it names.
         for (const e of made.json.errors ?? []) {
@@ -1741,12 +1868,12 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
         tenant,
       );
       if (km.status !== 201) {
-        const del = await o.call('DELETE', `/api/data/${coll}/bulk`, { ids }, tenant);
+        const del = await o.call('DELETE', `/api/data/${into}/bulk`, { ids }, tenant);
         rep.notes.push(
           `key map write failed (${why(km)}); ${
             del.status === 200
               ? 'the batch was removed again'
-              : `the batch could NOT be removed (${why(del)}); delete these ids from ${coll}: ${ids.join(', ')}`
+              : `the batch could NOT be removed (${why(del)}); delete these ids from ${into}: ${ids.join(', ')}`
           }`,
         );
         rep.failed = true;
@@ -1841,6 +1968,21 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
     files.set(j.name, j);
   }
 
+  // Into a collection there is already: its fields as `adopt schema` found them.
+  const into = new Map<string, Into>();
+  for (const [table, collection] of copiedInto(plan)) {
+    const path = join(out, 'into', `${collection}.json`);
+    if (!existsSync(path))
+      fail(`${planPath} sends ${table} into "${collection}": run \`zveltio adopt schema\` first.`);
+    const columns = plan.columns.filter((c) => c.table === table);
+    into.set(table, {
+      file: JSON.parse(readFileSync(path, 'utf8')) as CollFile,
+      fields: new Map(columns.flatMap((c) => (c.field ? [[c.column, c.field] as const] : []))),
+      accepted: new Set(columns.filter((c) => c.accepted).map((c) => c.column)),
+    });
+    files.delete(table);
+  }
+
   const url = engineUrlOf(opts.url);
   const call = makeCall(url, process.env.ZVELTIO_API_KEY || '', opts.tenant);
   // Before any write: the key map (with its bucket field) and, for sync, the bucket hashes must exist.
@@ -1876,7 +2018,7 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
           : kind === 'mssql'
             ? await readMssql(source, schema)
             : readSqlite(source.replace(/^sqlite:(\/\/)?/i, ''));
-    const { jobs, pre } = buildJobs(intro, files, mapping);
+    const { jobs, pre } = buildJobs(intro, files, mapping, into);
     // The engine's tenants: for a mapping, and to check user references against a tenant's members.
     // Instance administrator, by session (`zveltio login`).
     if (mapping.size || (opts.tenant && jobs.some((j) => j.cols.some((c) => c.userRef)))) {

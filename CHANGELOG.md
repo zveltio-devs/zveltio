@@ -11,6 +11,9 @@ within a day, what it posted for a document that was deleted since.
 **Exchange rates of the BNR come by themselves** (`finance/accounting` 4.10.0): **Take rates from the BNR** names the currencies and the day to start from;
 a rate typed for a day stays. It is off until chosen, and the update asks to approve the address `curs.bnr.ro`. Tried against the bank's own site: a year of euro and dollar rates.
 
+**`zveltio adopt` brings a table into a collection an extension declares**, not only into a new one: name it in `plan.json`, and the field each column
+fills. The report says which columns found no field; before, a table renamed there was skipped without a word.
+
 **New: `operations/fleet`**, the firm's vehicles, their papers that expire (inspection, insurance, vignette) and what each visit to the workshop cost.
 One e-mail each morning lists the papers whose end is near or has passed.
 

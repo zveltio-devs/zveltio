@@ -144,6 +144,73 @@ describe('adopt schema', () => {
     }
   });
 
+  it('leaves out a table that goes into another collection, and points the links to it there', async () => {
+    const plan = (collection: string) =>
+      writeFileSync(
+        join(dir(), 'plan.json'),
+        JSON.stringify({
+          tables: [
+            { name: 'car', collection, notes: [] },
+            { name: 'visit', collection: 'visit', notes: [] },
+          ],
+          columns: [{ table: 'car', column: 'x', changes_type: true, accepted: false }],
+        }),
+      );
+    rmSync(join(dir(), 'schema'), { recursive: true, force: true });
+    mkdirSync(join(dir(), 'schema', 'collections'), { recursive: true });
+    writeFileSync(join(dir(), 'schema', 'collections', 'car.json'), '{"name":"car"}');
+    writeFileSync(
+      join(dir(), 'schema', 'collections', 'visit.json'),
+      JSON.stringify({
+        name: 'visit',
+        fields: [{ name: 'car', type: 'm2o', options: { related_collection: 'car' } }],
+        relations: [{ name: 'visit_car', field: 'car', target: 'car' }],
+      }),
+    );
+    let planned: Record<string, string> = {};
+    const server = Bun.serve({
+      port: 0,
+      fetch: async (req) => {
+        const path = new URL(req.url).pathname;
+        if (path === '/api/admin/schema/export') return Response.json({ files: {} });
+        if (path === '/api/collections/fleet_vehicles')
+          return Response.json({ collection: { name: 'fleet_vehicles', fields: [] } });
+        if (path.startsWith('/api/collections/'))
+          return Response.json({ error: 'Collection not found' }, { status: 404 });
+        planned = ((await req.json()) as { files: Record<string, string> }).files;
+        return Response.json({ steps: [] });
+      },
+    });
+    const url = `http://localhost:${server.port}`;
+    const q = quiet();
+    const xdg = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = join(base, 'xdg');
+    saveSession(url, 'sess');
+    try {
+      plan('fleet_vehicles');
+      await adoptSchemaCommand({ out: dir(), url, yes: true });
+      // Neither the table's own file nor the extension's collection is applied.
+      expect(Object.keys(planned)).toEqual(['collections/visit.json']);
+      expect(JSON.parse(readFileSync(join(dir(), 'into', 'fleet_vehicles.json'), 'utf8'))).toEqual({
+        name: 'fleet_vehicles',
+        fields: [],
+      });
+      expect(JSON.parse(planned['collections/visit.json']!)).toMatchObject({
+        fields: [{ options: { related_collection: 'fleet_vehicles' } }],
+        relations: [{ target: 'fleet_vehicles' }],
+      });
+      plan('no_such');
+      await expect(adoptSchemaCommand({ out: dir(), url, yes: true })).rejects.toThrow('exit 1');
+      expect(q.err.mock.calls.flat().join('\n')).toContain('no such collection');
+    } finally {
+      rmSync(dir(), { recursive: true, force: true });
+      if (xdg === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = xdg;
+      q.restore();
+      server.stop(true);
+    }
+  });
+
   it('applies the adopted collections over the live schema, never instead of it', async () => {
     writePlan(true);
     mkdirSync(join(dir(), 'schema', 'collections'), { recursive: true });

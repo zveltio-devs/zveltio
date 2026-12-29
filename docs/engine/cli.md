@@ -424,7 +424,22 @@ views are listed in the report, not translated. `users`, `data`, `files` and `sy
 map from old keys to new ones, so each may be run again. `data`, `files` and `sync` read an administrator's API key from `ZVELTIO_API_KEY`.
 
 Until the last `sync` the source is the one that decides: `sync` writes the whole row again when any of its columns changed, over what was
-edited in Zveltio since. The collections are yours, not an extension's. An extension may link to one with an `m2o`, and read and write it once its
+edited in Zveltio since.
+
+**Into an extension's collection.** To bring a table into a collection that is there already, one of an extension you enabled for example,
+change its `"collection"` in `plan.json` before `adopt schema`; `"field"` on a column names the field it fills, when the names differ:
+
+```json
+"tables": [{ "name": "car", "collection": "fleet_vehicles", "notes": [] }],
+"columns": [{ "table": "car", "column": "km", "field": "odometer", "...": "..." }]
+```
+
+No collection is made for that table, and the links of the other adopted tables point to the one you named. The report lists every column with
+no field to fill. Nothing of the table is copied when a required field would stay empty, or when only the extension's actions write the
+collection. A link is copied when the table it leads to goes into the collection the field links to. `sync` changes and deletes only the
+records it brought. Running `adopt plan` again writes `plan.json` anew, without these changes.
+
+The other collections `adopt` makes are yours, not an extension's. An extension may link to one with an `m2o`, and read and write it once its
 actions or jobs list it in `reads` and `writes`; it cannot declare it or show it in a view. `users` needs a `zveltio login` session of an instance administrator; `files`
 also an API key of one, with `rls_bypass`, in `ZVELTIO_API_KEY`. For Supabase see
 [coming from Supabase](../platform/coming-from-supabase.md).
