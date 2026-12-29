@@ -7,6 +7,7 @@ import {
   KEY_MAP,
   loadKeyMap,
   makeCall,
+  retry429,
   openRun,
   type Reply,
   tenantSlug,
@@ -125,20 +126,6 @@ export function parseS3(spec: string): { bucket: string; prefix: string } | null
 
 // ── HTTP ────────────────────────────────────────────────────────────────────
 
-/** The write rate limit is 60 a minute: wait it out (`ms` between tries) instead of failing a file. */
-export async function retry429<T extends { status: number }>(
-  f: () => Promise<T>,
-  ms = 5000,
-  tries = 14,
-): Promise<T> {
-  let r = await f();
-  for (let i = 0; i < tries && r.status === 429; i++) {
-    await new Promise((ok) => setTimeout(ok, ms));
-    r = await f();
-  }
-  return r;
-}
-
 export function makeUpload(url: string, key: string, tenant?: string, ms?: number): Upload {
   const auth = {
     Authorization: `Bearer ${key}`,
@@ -173,7 +160,8 @@ export function makeUpload(url: string, key: string, tenant?: string, ms?: numbe
       try {
         json = JSON.parse(text);
       } catch {}
-      return { status: res.status, json, text };
+      const retryAfter = Number(res.headers.get('retry-after')) || undefined;
+      return { status: res.status, json, text, ...(retryAfter ? { retryAfter } : {}) };
     }, ms);
   };
 }
@@ -362,7 +350,6 @@ export async function adoptFilesCommand(opts: {
   const url = engineUrlOf(opts.url);
   const key = process.env.ZVELTIO_API_KEY || '';
   const call = makeCall(url, key, opts.tenant);
-  const retrying: Call = (...a) => retry429(() => call(...a));
   const probe = await call('GET', `/api/data/${KEY_MAP}?limit=1`);
   if (probe.status === 404)
     fail(`The ${KEY_MAP} collection does not exist: install developer/byod 2.1.0 or later.`);
@@ -398,7 +385,7 @@ export async function adoptFilesCommand(opts: {
     const root = new Bun.SQL(source);
     try {
       rep = await runAdoptFiles({
-        call: retrying,
+        call,
         upload: makeUpload(url, key, opts.tenant),
         src: pgFileSource(root, files),
         // Credentials and endpoint: the S3_* / AWS_* environment, which Bun reads.

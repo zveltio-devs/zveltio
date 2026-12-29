@@ -13,6 +13,12 @@ whether an address already has an account, and the link goes only into the mail,
 **An invitation is worth what its author is worth when it is accepted.** One whose author was removed, banned or deleted, or could no longer give that role, answers 410,
 and so does one into a suspended or closed unit. This includes those made by the installation's administrator: invite again if a colleague who left had sent some.
 
+**Fixed: an extension whose collection file wrote a link only on its field (`options.related_collection`), with no `relations` entry, did not load again
+after a restart**, or had the field without its column when the collection it points at did not exist yet or came later in the alphabet. The field alone is now enough, and a target
+that does not exist refuses the enable and is named. Fields left without a column get it when the extension loads again. No extension of the catalogue was concerned.
+
+**Fixed: `zveltio adopt data` and `adopt sync` stopped at the write limit** (429) and had to be run again; they wait, as `adopt files` did.
+
 **Every computed report can be saved as Excel**: the trial balance, profit and loss, the balance sheet, the stock's value, leave balances, spending on purchases and any
 report of your own extension have **Save as Excel** above the table, in Studio and in the App. Numbers add up, days sort, an account's code keeps its zeros, and the totals
 are on a second sheet. The file is made in the browser from the rows on screen.
@@ -34,6 +40,8 @@ rights allow, and the view cannot change those records: the other extension's ac
 
 **`zveltio adopt` brings a table into a collection an extension declares**, not only into a new one: name it in `plan.json`, and the field each column
 fills. The report says which columns found no field; before, a table renamed there was skipped without a word.
+
+**`update.sh` ends when the engine answers**, up to two minutes; it said "is running" as soon as systemd had started the service, even when the engine then died at boot.
 
 **A receipt from the till, on paper** (`operations/pos` 4.1.0): **Print receipt**, on a sale and in the list of sales, makes a PDF as wide as a till printer's 80 mm
 roll, with the firm, the goods, the VAT of each rate and how it was paid, in any of the nine languages. It is not a fiscal receipt, and says so. The update asks to approve
