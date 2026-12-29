@@ -11,6 +11,9 @@ within a day, what it posted for a document that was deleted since.
 **Exchange rates of the BNR come by themselves** (`finance/accounting` 4.10.0): **Take rates from the BNR** names the currencies and the day to start from;
 a rate typed for a day stays. It is off until chosen, and the update asks to approve the address `curs.bnr.ro`. Tried against the bank's own site: a year of euro and dollar rates.
 
+**A view of an extension may show a collection of an extension it requires**, a job's customer beside the job, for example. Each person sees what their own
+rights allow, and the view cannot change those records: the other extension's actions do. `zveltio extension validate` also checks the field names there.
+
 **New: `operations/fleet`**, the firm's vehicles, their papers that expire (inspection, insurance, vignette) and what each visit to the workshop cost.
 One e-mail each morning lists the papers whose end is near or has passed.
 
