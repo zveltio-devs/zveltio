@@ -438,7 +438,7 @@ d('a field permitted to link unreadable records (ADR 0102)', () => {
             },
             gone: async (_input, host) => {
               const own = await box(host);
-              await host.collections.delete('${BOX}', own);
+              await host.collections.delete('${BOX}', own.toUpperCase());
               await host.collections.insert('${ITEM}', link('about', own));
             },
           },

@@ -140,6 +140,51 @@ as the caller, in the request transaction. `ActionRefusal` answers that 4xx;
 any other throw answers 500; both roll back. To make the action the only way
 to write a field, flag it `"writtenBy": "actions"` in the collection file.
 
+### A rule over several rows
+
+"No two bookings of a room overlap" is about rows that `expect` cannot name: two
+requests at once both look, both find the hour free, and both insert. Give the
+parent row a counter and take a turn on it first. The update holds the parent until
+the transaction ends, so the next request waits, then fails its `expect` and looks
+again. The parent collection has `"turn"`, an `integer` field with
+`"defaultValue": 0` and `"writtenBy": "actions"`; the action lists it in `reads`
+and `writes`:
+
+```ts
+import { type ActionHost, ActionRefusal, type ExtensionAction } from '@zveltio/sdk/extension';
+
+type Room = { id: string; turn: number };
+
+async function takeTurn(host: ActionHost, id: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    const room = await host.collections.read<Room>('rooms', id);
+    if (!room) throw new ActionRefusal(404, 'room_not_found', 'No such room.');
+    try {
+      await host.collections.update('rooms', id, { turn: Number(room.turn) + 1 }, { expect: { turn: [room.turn] } });
+      return;
+    } catch (err) {
+      if ((err as { code?: string }).code !== 'precondition_failed' || attempt === 10) throw err;
+    }
+  }
+}
+
+const book: ExtensionAction = async (input, host) => {
+  const b = input as { room_id: string; starts_at: string; ends_at: string };
+  await takeTurn(host, b.room_id); // from here on this request is alone with the room
+  const { records } = await host.collections.list('bookings', {
+    filter: { room_id: b.room_id, starts_at: { lt: b.ends_at }, ends_at: { gt: b.starts_at } },
+    limit: 1,
+  });
+  if (records.length > 0) throw new ActionRefusal(409, 'taken', 'The room is already booked then.');
+  return host.collections.insert('bookings', b);
+};
+```
+
+Take the turn before you look, never after. The same shape keeps a total under a
+limit or hands out numbers. `operations/appointments` and `operations/pos` use it.
+`read<T>` and `list<T>` take the record's type, which nothing checks when the
+action runs; `zveltio generate types --from schema` writes one per collection.
+
 ---
 
 ## 5. Do slow work after the write (email, PDF, a remote call)

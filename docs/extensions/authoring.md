@@ -494,6 +494,8 @@ export const stripeWebhook: RouteHandler = async (request, { host }) => {
   kept from another call, or a call left running after the answer throws.
   [`billing`](https://github.com/zveltio-devs/zveltio-extensions/blob/master/billing/engine/routes.ts)
   is the shipped example (it also claims each event id once).
+- An input the job's schema does not take throws with `status` 400 and `code`
+  `invalid_input`, so the route can answer its sender without a copy of the schema.
 - The enqueue joins the request transaction: a handler that throws afterwards
   leaves no job. The job runs in the request's tenant.
 - Needs `data:system`, as every job does; `input` must match the job's schema.

@@ -351,6 +351,18 @@ describe('view/2 timeline', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith('tasks', 't1', { due: other }));
   }, 60_000);
 
+  it('names a record by the field `label` says', async () => {
+    const { container } = await draw({
+      type: 'timeline',
+      collection: 'tasks',
+      start: 'due',
+      label: 'id',
+    });
+    await waitFor(() => expect(container.querySelector('[data-record="t1"]')).not.toBeNull());
+    expect(container.querySelector('[data-record="t1"]')?.textContent).toContain('t1');
+    expect(container.textContent).not.toContain('Write spec');
+  }, 60_000);
+
   it('a gantt draws a lane per record over the month', async () => {
     const { container } = await draw({
       type: 'timeline',

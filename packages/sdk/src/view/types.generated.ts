@@ -305,6 +305,7 @@ export type TimelineView = {
   start: Name;
   end?: Name;
   groupBy?: Name;
+  label?: Name;
   scale?: 'day' | 'week' | 'month' | 'gantt';
   filter?: Filter;
   move?: Change;

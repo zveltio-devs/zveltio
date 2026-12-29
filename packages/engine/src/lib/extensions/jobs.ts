@@ -623,6 +623,10 @@ async function mayStillAct<T extends { tenantId: string; author: string }>(
   return people.filter((p) => open.has(p.author) && inTenant(conn(p)));
 }
 
+/** Why a job was not queued: 400 for an input that came from the request, else a fault of the extension or the instance. */
+const unqueued = (message: string, badInput?: true): Error =>
+  badInput ? problem('invalid_input', 400, message) : new Error(message);
+
 /**
  * `ActionHost.enqueue`: queue `job` for `extName` in the request transaction.
  * Refused unless the action lists the job in `enqueues`, the extension holds
@@ -637,8 +641,8 @@ export async function enqueueJob(
   input: unknown,
   files?: FileGrant,
 ): Promise<string> {
-  const refuse = (why: string): never => {
-    throw new Error(`action "${action.name}" could not enqueue job "${job}": ${why}`);
+  const refuse = (why: string, badInput?: true): never => {
+    throw unqueued(`action "${action.name}" could not enqueue job "${job}": ${why}`, badInput);
   };
   if (!action.enqueues.has(job)) refuse('its manifest does not list it in enqueues');
   return sendJob(
@@ -671,8 +675,11 @@ export async function enqueueFromPublicRoute(
   job: string,
   input: unknown,
 ): Promise<string> {
-  const refuse = (why: string): never => {
-    throw new Error(`ext:${extName}: ctx.internals.enqueue could not enqueue "${job}": ${why}`);
+  const refuse = (why: string, badInput?: true): never => {
+    throw unqueued(
+      `ext:${extName}: ctx.internals.enqueue could not enqueue "${job}": ${why}`,
+      badInput,
+    );
   };
   const req = publicRouteRequest(c);
   if (!req || req.extName !== extName) {
@@ -724,7 +731,7 @@ async function sendJob(
   extName: string,
   job: string,
   input: unknown,
-  refuse: (why: string) => never,
+  refuse: (why: string, badInput?: true) => never,
   trx: Database | undefined,
   tenantId: string | null,
   enqueuedBy: string,
@@ -738,7 +745,10 @@ async function sendJob(
   if (!reg.system) refuse('a job acts beyond its caller, which needs the data:system capability');
   const parsed = def.input.safeParse(input);
   if (!parsed.success) {
-    refuse(`its input does not match the job's schema (${JSON.stringify(parsed.error.issues)})`);
+    refuse(
+      `its input does not match the job's schema (${JSON.stringify(parsed.error.issues)})`,
+      true,
+    );
   }
   if (!trx) return refuse('this request holds no transaction');
   if (!tenantId) return refuse('this request runs in no tenant');
@@ -1400,10 +1410,11 @@ export function jobData(
       return made;
     },
     update: (collection, id, data, expect) => write('update', collection, id, data, expect),
-    delete: (collection, id) => {
+    delete: async (collection, id) => {
+      const gone = await write('delete', collection, id, {});
       // An `m2a` link has no foreign key to miss it.
-      created?.delete(`${collection}:${id}`);
-      return write('delete', collection, id, {});
+      if (gone.status === 200) created?.delete(`${collection}:${id.toLowerCase()}`);
+      return gone;
     },
   };
 }
