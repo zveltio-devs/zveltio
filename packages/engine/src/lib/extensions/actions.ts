@@ -682,7 +682,7 @@ export async function actionHostCall(
 
 /** HTML past this is refused before it reaches a render worker. */
 const PDF_MAX_HTML = 5 * 1024 * 1024;
-const PDF_PAGE_SIZES = new Set(['A4', 'A3', 'A5', 'Letter', 'Legal']);
+const PDF_PAGE_SIZES = new Set(['A4', 'A3', 'A5', 'Letter', 'Legal', '80mm']);
 
 /**
  * `host.pdf` (ADR 0062 step 5): the engine's renderer, for an extension holding
@@ -718,7 +718,7 @@ export function hostPdf(extName: string): NonNullable<ActionHost['pdf']> {
         if (k !== 'pageSize' && k !== 'orientation' && k !== 'margin') bad(`unknown option "${k}"`);
       }
       if (o.pageSize !== undefined && !PDF_PAGE_SIZES.has(o.pageSize as string))
-        bad('pageSize is A4, A3, A5, Letter or Legal');
+        bad('pageSize is A4, A3, A5, Letter, Legal or 80mm');
       if (
         o.orientation !== undefined &&
         o.orientation !== 'portrait' &&

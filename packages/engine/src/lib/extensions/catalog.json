@@ -507,10 +507,10 @@
       "displayName": "Point of Sale",
       "description": "Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory",
       "category": "operations",
-      "version": "4.0.4",
+      "version": "4.1.0",
       "author": "Zveltio",
       "tags": ["pos", "retail", "receipts", "inventory"],
-      "permissions": ["data:write"]
+      "permissions": ["data:write", "documents", "files"]
     },
     {
       "name": "operations/traceability",

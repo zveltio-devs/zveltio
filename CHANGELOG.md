@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**A receipt from the till, on paper** (`operations/pos` 4.1.0): **Print receipt**, on a sale and in the list of sales, makes a PDF as wide as a till printer's 80 mm
+roll, with the firm, the goods, the VAT of each rate and how it was paid, in any of the nine languages. It is not a fiscal receipt, and says so. The update asks to approve
+`documents` and `files`. For authors of extensions: `host.pdf.render` takes `pageSize: '80mm'`, one page as long as its text.
+
 **e-Factura for firms with many invoices, and the books after a deletion.** `compliance/ro/efactura` 5.5.3 reads ANAF's message list page by page: past
 500 messages in the period ANAF answers its plain list with an error, so neither messages nor supplier invoices came in. `finance/accounting` takes back,
 within a day, what it posted for a document that was deleted since.

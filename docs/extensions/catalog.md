@@ -128,7 +128,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `forms` | Form Builder | 4.0.0 | preview | Forms, checklists and inspections: public one-shot forms and responses attached to records, filled field by field, with completion, scoring and recurrence |
+| `forms` | Form Builder | 4.0.1 | preview | Forms, checklists and inspections: public one-shot forms and responses attached to records, filled field by field, with completion, scoring and recurrence |
 
 ## geospatial
 
@@ -164,7 +164,7 @@ accurate counts.
 |---|---|---|---|---|
 | `operations/traceability` | Trasabilitate Alimentară | 4.0.1 | preview | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
 | `operations/inventory` | Inventory | 5.1.1 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
-| `operations/pos` | Point of Sale | 4.0.4 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
+| `operations/pos` | Point of Sale | 4.1.0 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
 | `operations/appointments` | Appointments | 1.0.1 | preview | Services booked in a calendar by the staff, or by clients from a website, never twice at once, with working hours, days off and reminders by e-mail |
 | `operations/assets` | Fixed Assets | 3.3.0 | preview | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 | `operations/fleet` | Fleet | 1.0.0 | preview | Company vehicles, their papers that expire (inspection, insurance, vignette) with a warning by e-mail before they do, and what each visit to the workshop cost |
