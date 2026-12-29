@@ -2671,5 +2671,15 @@
   "members.until": "válida hasta el {date}",
   "members.withdraw": "Retirar",
   "members.withdrawItem": "Retirar la invitación de {email}",
-  "members.withdrawMsg": "¿Retirar la invitación de {email}? El enlace del correo dejará de funcionar."
+  "members.withdrawMsg": "¿Retirar la invitación de {email}? El enlace del correo dejará de funcionar.",
+  "confirmAddress.intro": "Confirma primero tu dirección: enviamos un enlace a {email}. Ábrelo en este navegador, con la sesión iniciada, y después añade tu método de verificación.",
+  "confirmAddress.send": "Enviar el enlace",
+  "confirmAddress.sent": "El enlace se envió a {email}. Si no llega, pide a un administrador que confirme tu dirección.",
+  "users.confirmAddress": "Confirmar dirección",
+  "users.confirmAddressItem": "Confirmar la dirección {email}",
+  "users.confirmAddressMsg": "¿Confirmar que {email} pertenece a esta persona? La cuenta tiene: {holds}. A partir de ahora, restablecer la contraseña por correo conserva sus claves de acceso, su aplicación de autenticación y sus proveedores vinculados. Si es posible que otra persona creara la cuenta, restablece primero sus métodos de verificación y que la persona restablezca su contraseña.",
+  "users.confirmAddressDone": "{email} está confirmada",
+  "users.inviteLinkNote": "Este enlace no confirma la dirección; el del correo sí.",
+  "audit.event.userAddressConfirmed": "Dirección confirmada por un administrador",
+  "audit.event.userRecoveredByMail": "Cuenta recuperada al restablecer la contraseña"
 }

@@ -6,10 +6,11 @@ import { isAPIError } from 'better-auth/api';
 import { z } from 'zod';
 import type { Database } from '../db/index.js';
 import { getUserRoles } from '../lib/tenancy/index.js';
+import { confirmByInvitation } from '../lib/address-proof.js';
 import { revokeAllUserSessions, withAuthorizedUserCreation } from '../lib/auth.js';
 import { auditLog } from '../lib/audit.js';
 import { asEngineRole } from '../lib/role-window.js';
-import { hashInvitationToken } from '../lib/security/index.js';
+import { hashInvitationToken, hashMailedInvitationToken } from '../lib/security/index.js';
 import { reauthenticate } from '../lib/step-up.js';
 import { invitationHolds, joinByInvitation } from '../lib/unit-members.js';
 import { deleteUser, exportUserData, ProtectedUserError } from '../lib/users.js';
@@ -146,7 +147,9 @@ export function authRoutes(
  *                                   holds the invited address
  *
  * Whether the address has an account is said here and nowhere earlier: the token
- * was only ever in that mailbox. No session is made for the caller.
+ * was in that mailbox, or an administrator handed the link over. The mailed one
+ * confirms the address (ADR 0087, amendment 2026-12-29). No session is made for
+ * the caller.
  */
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 export function invitationRoutes(db: Database, auth: any): Hono {
@@ -157,7 +160,7 @@ export function invitationRoutes(db: Database, auth: any): Hono {
     const invite = await db
       .selectFrom('zv_invitations')
       .selectAll()
-      .where('token', '=', hashInvitationToken(token))
+      .where('token', 'in', [hashInvitationToken(token), hashMailedInvitationToken(token)])
       .executeTakeFirst();
     if (!invite) return c.json({ error: 'Invitation not found' }, 404);
     if (invite.accepted_at) return c.json({ error: 'Invitation already used' }, 410);
@@ -213,9 +216,9 @@ export function invitationRoutes(db: Database, auth: any): Hono {
         c.json({ error: 'An account with this email already exists', code: 'email_taken' }, 409);
 
       let userId = (await accountOf(invite.email))?.id;
+      const session = userId ? await requestSession(c, auth) : null;
       if (userId) {
         // Only the person signed in to that account agrees for it.
-        const session = await requestSession(c, auth);
         if (!session) return emailTaken();
         if (session.user.id !== userId) {
           return c.json(
@@ -259,6 +262,10 @@ export function invitationRoutes(db: Database, auth: any): Hono {
         // session: a live credential no one holds, so it is revoked, as
         // `createFirstAdmin` does.
         await revokeAllUserSessions(db, userId);
+      }
+
+      if (invite.token === hashMailedInvitationToken(token)) {
+        await confirmByInvitation(userId, session?.session);
       }
 
       // The membership, its grant in the unit's domain and the used invitation.

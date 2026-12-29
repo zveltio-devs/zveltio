@@ -527,5 +527,8 @@
   "invite.join_intro": "Masz zaproszenie do {unit}.",
   "invite.join": "Przyjmij zaproszenie",
   "invite.other_account": "Zaproszenie jest dla {email}, a jesteś zalogowany jako {current}.",
-  "invite.switch": "Zaloguj się na drugie konto"
+  "invite.switch": "Zaloguj się na drugie konto",
+  "confirmAddress.intro": "Najpierw potwierdź swój adres: wyślemy link na {email}. Otwórz go w tej przeglądarce, będąc zalogowanym, a potem dodaj metodę weryfikacji.",
+  "confirmAddress.send": "Wyślij link",
+  "confirmAddress.sent": "Link wysłano na {email}. Jeśli nie dotrze, poproś administratora o potwierdzenie adresu."
 }

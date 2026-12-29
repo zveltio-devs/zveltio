@@ -2671,5 +2671,15 @@
   "members.until": "gültig bis {date}",
   "members.withdraw": "Zurückziehen",
   "members.withdrawItem": "Einladung an {email} zurückziehen",
-  "members.withdrawMsg": "Einladung an {email} zurückziehen? Der Link in der E-Mail funktioniert dann nicht mehr."
+  "members.withdrawMsg": "Einladung an {email} zurückziehen? Der Link in der E-Mail funktioniert dann nicht mehr.",
+  "confirmAddress.intro": "Bestätigen Sie zuerst Ihre Adresse: Wir senden einen Link an {email}. Öffnen Sie ihn in diesem Browser, während Sie angemeldet sind, und fügen Sie dann Ihre Verifizierungsmethode hinzu.",
+  "confirmAddress.send": "Link senden",
+  "confirmAddress.sent": "Der Link wurde an {email} gesendet. Kommt er nicht an, bitten Sie einen Administrator, Ihre Adresse zu bestätigen.",
+  "users.confirmAddress": "Adresse bestätigen",
+  "users.confirmAddressItem": "Adresse {email} bestätigen",
+  "users.confirmAddressMsg": "Bestätigen, dass {email} dieser Person gehört? Das Konto hat: {holds}. Ab jetzt lässt ein Zurücksetzen des Passworts per E-Mail Passkeys, Authenticator-App und verknüpfte Anbieter bestehen. Falls jemand anderes das Konto angelegt haben könnte, setzen Sie zuerst seine Verifizierungsmethoden zurück; danach setzt die Person ihr Passwort zurück.",
+  "users.confirmAddressDone": "{email} ist bestätigt",
+  "users.inviteLinkNote": "Dieser Link bestätigt die Adresse nicht, der in der E-Mail schon.",
+  "audit.event.userAddressConfirmed": "Adresse von einem Administrator bestätigt",
+  "audit.event.userRecoveredByMail": "Konto durch Zurücksetzen des Passworts wiederhergestellt"
 }

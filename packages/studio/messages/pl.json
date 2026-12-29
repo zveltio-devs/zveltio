@@ -5365,5 +5365,15 @@
   "members.until": "ważne do {date}",
   "members.withdraw": "Wycofaj",
   "members.withdrawItem": "Wycofaj zaproszenie dla {email}",
-  "members.withdrawMsg": "Wycofać zaproszenie dla {email}? Link z e-maila przestanie działać."
+  "members.withdrawMsg": "Wycofać zaproszenie dla {email}? Link z e-maila przestanie działać.",
+  "confirmAddress.intro": "Najpierw potwierdź swój adres: wyślemy link na {email}. Otwórz go w tej przeglądarce, będąc zalogowanym, a potem dodaj metodę weryfikacji.",
+  "confirmAddress.send": "Wyślij link",
+  "confirmAddress.sent": "Link wysłano na {email}. Jeśli nie dotrze, poproś administratora o potwierdzenie adresu.",
+  "users.confirmAddress": "Potwierdź adres",
+  "users.confirmAddressItem": "Potwierdź adres {email}",
+  "users.confirmAddressMsg": "Potwierdzić, że {email} należy do tej osoby? Konto ma: {holds}. Od teraz reset hasła przez e-mail pozostawi klucze dostępu, aplikację uwierzytelniającą i połączonych dostawców. Jeśli konto mógł założyć ktoś inny, najpierw zresetuj jego metody weryfikacji, a potem niech ta osoba zresetuje hasło.",
+  "users.confirmAddressDone": "Adres {email} jest potwierdzony",
+  "users.inviteLinkNote": "Ten link nie potwierdza adresu; robi to link z e-maila.",
+  "audit.event.userAddressConfirmed": "Adres potwierdzony przez administratora",
+  "audit.event.userRecoveredByMail": "Konto odzyskane przez reset hasła"
 }

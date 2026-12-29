@@ -5345,5 +5345,15 @@
   "members.until": "valido fino al {date}",
   "members.withdraw": "Revoca",
   "members.withdrawItem": "Revoca l’invito di {email}",
-  "members.withdrawMsg": "Revocare l’invito di {email}? Il link nell’e-mail smetterà di funzionare."
+  "members.withdrawMsg": "Revocare l’invito di {email}? Il link nell’e-mail smetterà di funzionare.",
+  "confirmAddress.intro": "Conferma prima il tuo indirizzo: inviamo un link a {email}. Aprilo in questo browser, con l'accesso effettuato, poi aggiungi il metodo di verifica.",
+  "confirmAddress.send": "Invia il link",
+  "confirmAddress.sent": "Il link è stato inviato a {email}. Se non arriva, chiedi a un amministratore di confermare il tuo indirizzo.",
+  "users.confirmAddress": "Conferma indirizzo",
+  "users.confirmAddressItem": "Conferma l'indirizzo {email}",
+  "users.confirmAddressMsg": "Confermare che {email} appartiene a questa persona? L'account ha: {holds}. Da ora, reimpostare la password via e-mail lascia le passkey, l'app di autenticazione e i provider collegati. Se l'account può averlo creato qualcun altro, reimposta prima i suoi metodi di verifica, poi la persona reimposta la password.",
+  "users.confirmAddressDone": "{email} è confermato",
+  "users.inviteLinkNote": "Questo link non conferma l'indirizzo; quello nell'e-mail sì.",
+  "audit.event.userAddressConfirmed": "Indirizzo confermato da un amministratore",
+  "audit.event.userRecoveredByMail": "Account recuperato reimpostando la password"
 }

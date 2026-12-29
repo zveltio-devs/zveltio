@@ -7459,7 +7459,10 @@
         ]
        },
        "invited_by_name": {
-        "type": ["string", "null"]
+        "type": [
+         "string",
+         "null"
+        ]
        },
        "name": {
         "type": [
@@ -8096,6 +8099,32 @@
       },
       "emailVerified": {
        "type": "boolean"
+      },
+      "holds": {
+       "type": "object",
+       "properties": {
+        "external_accounts": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "passkeys": {
+         "type": "number"
+        },
+        "password": {
+         "type": "boolean"
+        },
+        "totp": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "external_accounts",
+        "passkeys",
+        "password",
+        "totp"
+       ]
       },
       "id": {
        "type": "string"
@@ -13896,6 +13925,50 @@
    },
    "required": [
     "banned_until",
+    "success"
+   ]
+  }
+ },
+ "POST /api/users/:id/confirm-address": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "email_verified": {
+     "type": "boolean"
+    },
+    "holds": {
+     "type": "object",
+     "properties": {
+      "external_accounts": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "passkeys": {
+       "type": "number"
+      },
+      "password": {
+       "type": "boolean"
+      },
+      "totp": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "external_accounts",
+      "passkeys",
+      "password",
+      "totp"
+     ]
+    },
+    "success": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "email_verified",
+    "holds",
     "success"
    ]
   }

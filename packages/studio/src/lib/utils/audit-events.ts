@@ -15,6 +15,8 @@ const EVENT_LABELS: Record<string, () => string> = {
   'user.role_changed': m['audit.event.roleChanged'],
   'user.invited': m['audit.event.userInvited'],
   'user.banned': m['audit.event.userBlocked'],
+  'user.address_confirmed': m['audit.event.userAddressConfirmed'],
+  'user.recovered_by_mail': m['audit.event.userRecoveredByMail'],
   'user.unbanned': m['audit.event.userUnblocked'],
   'auth.login_success': m['audit.event.signedIn'],
   'auth.login_failed': m['audit.event.signInFailed'],

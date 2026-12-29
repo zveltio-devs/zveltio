@@ -5345,5 +5345,15 @@
   "members.until": "érvényes eddig: {date}",
   "members.withdraw": "Visszavonás",
   "members.withdrawItem": "{email} meghívójának visszavonása",
-  "members.withdrawMsg": "Visszavonod {email} meghívóját? Az e-mailben lévő hivatkozás nem fog működni."
+  "members.withdrawMsg": "Visszavonod {email} meghívóját? Az e-mailben lévő hivatkozás nem fog működni.",
+  "confirmAddress.intro": "Először erősítsd meg a címedet: linket küldünk ide: {email}. Nyisd meg ebben a böngészőben, bejelentkezve, majd add hozzá az ellenőrzési módot.",
+  "confirmAddress.send": "Link küldése",
+  "confirmAddress.sent": "A linket elküldtük ide: {email}. Ha nem érkezik meg, kérj meg egy rendszergazdát, hogy erősítse meg a címedet.",
+  "users.confirmAddress": "Cím megerősítése",
+  "users.confirmAddressItem": "{email} cím megerősítése",
+  "users.confirmAddressMsg": "Megerősíted, hogy {email} ehhez a személyhez tartozik? A fiókban van: {holds}. Mostantól az e-mailes jelszó-visszaállítás meghagyja az azonosítókulcsokat, a hitelesítő alkalmazást és a kapcsolt szolgáltatókat. Ha a fiókot más is létrehozhatta, előbb állítsd vissza az ellenőrzési módokat, majd az illető állítsa vissza a jelszavát.",
+  "users.confirmAddressDone": "{email} megerősítve",
+  "users.inviteLinkNote": "Ez a link nem erősíti meg a címet, az e-mailben lévő igen.",
+  "audit.event.userAddressConfirmed": "Rendszergazda által megerősített cím",
+  "audit.event.userRecoveredByMail": "Fiók visszaszerezve jelszó-visszaállítással"
 }

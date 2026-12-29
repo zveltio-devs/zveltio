@@ -23,6 +23,22 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Added, changed and fixed
 
+**A first passkey or authenticator app now waits for a confirmed address, where a mail server is set** (ADR 0087). Until now whoever
+registered another person's address could put their own factor on it.
+
+- **What behaves differently:** an account with no factor whose address is not confirmed gets 403 `address_not_confirmed` when it adds one, and confirms the address
+  first, from the mail. Without a mail server, and for an account that has a factor, nothing changes. A front end of yours: read `emailVerified`, and
+  `errors.first_factor` = `confirm_address`, both before the person types anything; the refusal while a second factor is mandatory keeps its code, `second_factor_enrollment_required`, and
+  the confirmation mail can now be asked for from there. The SDK has `client.auth.sendVerificationEmail`.
+- **Before you update**, if a second factor is mandatory and people have not added theirs yet: check that mail goes out (Settings, test message).
+- **An administrator confirms an address by hand** when no mail arrives: `POST /api/users/:id/confirm-address`, with a step-up, in the audit log as `user.address_confirmed`, or **Confirm address** in Studio's Users. The user's
+  record now says what signs in to the account (`holds`).
+- **An invitation accepted from the mail confirms the address.** The link an administrator is shown and hands over is now another one, and does not; nor do links mailed before the update,
+  which still open. An account made by SAML or OpenID Connect is confirmed when its address is in the provider's proven domain.
+- **The first administrator is never stopped**: `create-god` and recovery confirm their address, and the instance owner adds a factor without a mail.
+
+**Fixed: with a second factor mandatory, a backup code of an authenticator app never finished being set up let the session in.** It now gives nothing: the account has no factor yet.
+
 **A unit's owner or administrator can invite colleagues and manage the unit's members** (ADR 0105), through `/api/tenants/current/members` and
 `/api/tenants/current/invitations`; until now only the installation's administrator could. They give roles up to their own, in their own unit. The answer never says
 whether an address already has an account, and the link goes only into the mail, so a mail server is needed.

@@ -24,6 +24,7 @@ import {
   verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
 import { auth, authPool, passkeyRelyingParty } from './auth.js';
+import { isEmailConfigured } from './email.js';
 import { type RequestSession, requestSession } from '../middleware/session-prefetch.js';
 import { refuseWithoutSession } from './admin-guard.js';
 import { isTooManyAttempts, tooManyAttempts } from './sign-in-attempts.js';
@@ -166,6 +167,23 @@ export async function firstFactorRule(userId: string, sessionToken: string): Pro
   return (await signInOrigin(sessionToken)) ? 'recent_sign_in' : 'sign_in_again';
 }
 
+/**
+ * Must this account confirm its address before it adds a first factor (ADR 0087,
+ * amendment 2026-12-29)? Whoever registers another person's address could
+ * otherwise put their own factor on it. Only where a mail server is set, or
+ * nobody could confirm; never for god, whose address counts as confirmed: a mail
+ * server that does not answer is repaired in Settings, behind a step-up.
+ */
+export async function addressFirst(userId: string): Promise<boolean> {
+  if (!isEmailConfigured()) return false;
+  const r = await sql`SELECT 1 FROM "user"
+     WHERE id = ${userId} AND "emailVerified" IS NOT TRUE AND role <> 'god'`.execute(authPool());
+  return r.rows.length > 0 && !(await hasStepUpFactor(userId));
+}
+
+/** `errors.first_factor` of a refusal whose account confirms its address before anything else. */
+export const CONFIRM_ADDRESS = 'confirm_address';
+
 /** Store a row; false when one with this id is already there (a replayed TOTP code). */
 export async function put(
   id: string,
@@ -226,7 +244,7 @@ export async function take(id: string): Promise<string | null> {
 }
 
 /** `first_factor` rides in `errors`, the one extra member the problem+json envelope keeps. */
-const enrollmentRequired = (c: Context, firstFactor?: FirstFactor) =>
+const enrollmentRequired = (c: Context, firstFactor?: FirstFactor | typeof CONFIRM_ADDRESS) =>
   c.json(
     {
       error:
@@ -264,7 +282,13 @@ export async function stepUpOptions(c: Context): Promise<Response> {
     return c.json({ method: 'passkey', action: body.action, options, totp });
   }
   if (totp) return c.json({ method: 'totp', action: body.action });
-  return enrollmentRequired(c, await firstFactorRule(session.user.id, session.session.token));
+  return enrollmentRequired(
+    c,
+    // Erasing the account adds no factor: `reauthenticate` asks for the password.
+    body.action !== 'account.delete' && (await addressFirst(session.user.id))
+      ? CONFIRM_ADDRESS
+      : await firstFactorRule(session.user.id, session.session.token),
+  );
 }
 
 /** POST /api/auth/step-up/verify — a passkey assertion or TOTP code in, a token out. */

@@ -2671,5 +2671,15 @@
   "members.until": "valid until {date}",
   "members.withdraw": "Withdraw",
   "members.withdrawItem": "Withdraw the invitation of {email}",
-  "members.withdrawMsg": "Withdraw the invitation of {email}? The link in the e-mail stops working."
+  "members.withdrawMsg": "Withdraw the invitation of {email}? The link in the e-mail stops working.",
+  "confirmAddress.intro": "Confirm your address first: we send a link to {email}. Open it in this browser, while you are signed in, then add your verification method.",
+  "confirmAddress.send": "Send the link",
+  "confirmAddress.sent": "The link was sent to {email}. If it does not arrive, ask an administrator to confirm your address.",
+  "users.confirmAddress": "Confirm address",
+  "users.confirmAddressItem": "Confirm the address {email}",
+  "users.confirmAddressMsg": "Confirm that {email} belongs to this person? The account holds: {holds}. From now on, a password reset by mail leaves its passkeys, authenticator app and linked providers in place. If somebody else may have made the account, reset its verification methods first and have the person reset the password.",
+  "users.confirmAddressDone": "{email} is confirmed",
+  "users.inviteLinkNote": "This link does not confirm the address; the one in the e-mail does.",
+  "audit.event.userAddressConfirmed": "Address confirmed by an administrator",
+  "audit.event.userRecoveredByMail": "Account recovered by a password reset"
 }

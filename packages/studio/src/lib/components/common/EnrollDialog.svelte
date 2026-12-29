@@ -4,9 +4,8 @@ import { enroll } from '#lib/enroll.svelte.js';
 import { m } from '#lib/i18n.svelte.js';
 import { stepUp } from '#lib/step-up.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
+import FactorSections from './FactorSections.svelte';
 import Modal from './Modal.svelte';
-import PasskeysSection from './PasskeysSection.svelte';
-import TotpSection from './TotpSection.svelte';
 
 $effect(() => enroll.mount());
 
@@ -28,8 +27,7 @@ async function proceed() {
 <Modal open={enroll.open} title={m['stepUp.enrollTitle']()} size="lg" onClose={() => enroll.answer(false)}>
   <p class="text-sm text-base-content/70">{m['stepUp.enrollIntro']()}</p>
   <div class="mt-4 space-y-3">
-    <PasskeysSection />
-    <TotpSection />
+    <FactorSections />
   </div>
   <div class="modal-action">
     <button type="button" class="btn btn-ghost btn-sm" onclick={() => enroll.answer(false)}>

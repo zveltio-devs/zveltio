@@ -195,6 +195,8 @@ export function secondFactorProof(): BetterAuthPlugin {
             const live = ctx.context.session;
             if (!live?.session) return;
             if (FACTOR_REMOVED.has(ctx.path)) return withdrawIfNoneLeft(live.user.id);
+            // A backup code of a TOTP nobody finished setting up proves no factor.
+            if (!(await hasStepUpFactor(live.user.id))) return;
             await confirmSecondFactor(live.user.id, live.session.id);
           }),
         },

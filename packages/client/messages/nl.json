@@ -524,5 +524,8 @@
   "invite.join_intro": "Je bent uitgenodigd voor {unit}.",
   "invite.join": "Uitnodiging accepteren",
   "invite.other_account": "De uitnodiging is voor {email} en je bent ingelogd als {current}.",
-  "invite.switch": "Inloggen met het andere account"
+  "invite.switch": "Inloggen met het andere account",
+  "confirmAddress.intro": "Bevestig eerst je adres: we sturen een link naar {email}. Open die in deze browser terwijl je bent ingelogd en voeg daarna je verificatiemethode toe.",
+  "confirmAddress.send": "Link versturen",
+  "confirmAddress.sent": "De link is naar {email} gestuurd. Komt hij niet aan, vraag dan een beheerder om je adres te bevestigen."
 }

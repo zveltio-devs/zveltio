@@ -28,9 +28,10 @@ import { escapeLike, foldAccents, foldAccentsSql } from '../db/dynamic.js';
 import { guardAdmin } from '../lib/admin-guard.js';
 import { siteIdentity } from '../lib/site-identity.js';
 import { mailFactorChange, mailInBackground, sendAccountMail } from '../lib/account-mail.js';
+import { accountHolds, markConfirmed } from '../lib/address-proof.js';
 import { MAIL_LANGUAGES } from '../lib/account-mail-texts.js';
 import { isEmailConfigured } from '../lib/email.js';
-import { clientIpForAudit, hashInvitationToken } from '../lib/security/index.js';
+import { clientIpForAudit, newInvitationToken } from '../lib/security/index.js';
 import { requireStepUp } from '../lib/step-up.js';
 import { paging } from '../lib/utils.js';
 
@@ -123,7 +124,7 @@ export function usersRoutes(
     if (!user) return c.json({ error: 'User not found' }, 404);
 
     const roles = await getUserRoles(user.id);
-    return c.json({ user: { ...user, roles } });
+    return c.json({ user: { ...user, roles, holds: await accountHolds(user.id) } });
   });
 
   // PATCH /:id — Update user (name, image, role)
@@ -255,11 +256,7 @@ export function usersRoutes(
       if (existing) return c.json({ error: 'User already exists with this email' }, 409);
 
       // Generate a secure invite token (expires in 48h)
-      const tokenBytes = new Uint8Array(32);
-      crypto.getRandomValues(tokenBytes);
-      const token = Array.from(tokenBytes)
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
+      const token = newInvitationToken();
       const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
 
       // Persist invite. Migration 004 guarantees the table exists; any
@@ -271,7 +268,7 @@ export function usersRoutes(
           email,
           name: name || email.split('@')[0],
           role,
-          token: hashInvitationToken(token),
+          token: token.stored,
           language: language ?? null,
           expires_at: expiresAt,
           invited_by: adminUser.id,
@@ -282,12 +279,12 @@ export function usersRoutes(
 
       // Send invite email if SMTP is configured
       const site = await siteIdentity(db);
-      const inviteUrl = `${site.url}/accept-invite?token=${token}`;
+      const link = (t: string) => `${site.url}/accept-invite?token=${t}`;
 
       let emailSent = false;
       if (isEmailConfigured()) {
         try {
-          await sendAccountMail('invitation', email, { link: inviteUrl }, language);
+          await sendAccountMail('invitation', email, { link: link(token.mailed) }, language);
           emailSent = true;
         } catch (err) {
           // The invitation exists either way — the admin can hand over invite_url.
@@ -308,7 +305,8 @@ export function usersRoutes(
         {
           message: emailSent ? 'Invitation sent' : 'Invitation created',
           email_sent: emailSent,
-          invite_url: inviteUrl,
+          // Opens the same invitation; unlike the mailed one it proves no mailbox.
+          invite_url: link(token.shown),
           expires_at: expiresAt,
         },
         201,
@@ -504,6 +502,41 @@ export function usersRoutes(
       mailUser('account_unblocked', target.email);
     }
     return c.json({ success: true });
+  });
+
+  // POST /:id/confirm-address — for a person no mail reaches (ADR 0087, amendment
+  // 2026-12-29). From then on a password reset by mail takes nothing out of the
+  // account, so `holds`, here and on GET /:id, says what is trusted with it.
+  app.post('/:id/confirm-address', writeRateLimit, async (c) => {
+    const targetId = c.req.param('id') as string;
+    const target = await db
+      .selectFrom('user')
+      .select('id')
+      .where('id', '=', targetId)
+      .executeTakeFirst();
+    if (!target) return c.json({ error: 'User not found' }, 404);
+    const confirmedBy = await requireStepUp(c, `user.confirm_address:${targetId}`);
+    if (confirmedBy instanceof Response) return confirmedBy;
+
+    const holds = await accountHolds(targetId);
+    const changed = await asEngineRole(db, () =>
+      sql`UPDATE "user" SET "emailVerified" = true, "updatedAt" = now()
+           WHERE id = ${targetId} AND "emailVerified" IS NOT TRUE RETURNING id`.execute(db),
+    );
+    if (changed.rows.length > 0) {
+      await auditLog(db, {
+        type: 'user.address_confirmed',
+        tenantId: null,
+        userId: (c.get('user') as { id: string }).id,
+        resourceId: targetId,
+        resourceType: 'user',
+        metadata: { confirmed_by: confirmedBy, holds },
+        ip: clientIpForAudit(c) ?? undefined,
+      });
+      // The person's open sessions, where they are kept in Valkey.
+      onAfterCommit(() => markConfirmed(targetId));
+    }
+    return c.json({ success: true, email_verified: true, holds });
   });
 
   // POST /:id/factors/reset — clear a user's passkeys and TOTP, for one who lost them.

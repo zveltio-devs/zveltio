@@ -22,6 +22,10 @@
       "svelte": "./src/Dialog.svelte",
       "default": "./src/Dialog.svelte"
     },
+    "./ConfirmAddress.svelte": {
+      "svelte": "./src/ConfirmAddress.svelte",
+      "default": "./src/ConfirmAddress.svelte"
+    },
     "./StepUpDialog.svelte": {
       "svelte": "./src/StepUpDialog.svelte",
       "default": "./src/StepUpDialog.svelte"

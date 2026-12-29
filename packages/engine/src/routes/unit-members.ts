@@ -17,7 +17,7 @@ import { auditLog } from '../lib/audit.js';
 import { isEmailConfigured } from '../lib/email.js';
 import { revokeTenantMembership } from '../lib/identity.js';
 import { problem } from '../lib/problem.js';
-import { hashInvitationToken } from '../lib/security/index.js';
+import { newInvitationToken } from '../lib/security/index.js';
 import { siteIdentity } from '../lib/site-identity.js';
 import { activeMembership, getCurrentDomainOrNull } from '../lib/tenancy/index.js';
 import {
@@ -170,7 +170,7 @@ export function registerUnitMemberRoutes(router: Hono, db: Database): void {
         "No mail server is set: the installation's administrator invites.",
       );
     }
-    const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
+    const token = newInvitationToken();
     const { id } = await inUnit(tenantId, async (trx) => {
       // Replaced and withdrawn ones stay as expired rows, so this counts them too.
       const recent = await trx
@@ -215,7 +215,7 @@ export function registerUnitMemberRoutes(router: Hono, db: Database): void {
           email,
           name: name || email.split('@')[0],
           role,
-          token: hashInvitationToken(token),
+          token: token.stored,
           language: language ?? null,
           expires_at: new Date(Date.now() + INVITATION_HOURS * 3_600_000),
           invited_by: userId,
@@ -229,7 +229,7 @@ export function registerUnitMemberRoutes(router: Hono, db: Database): void {
       await sendAccountMail(
         'invitation',
         email,
-        { link: `${url}/accept-invite?token=${token}` },
+        { link: `${url}/accept-invite?token=${token.mailed}` },
         language,
       );
     } catch (err) {

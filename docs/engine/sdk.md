@@ -178,6 +178,7 @@ const { providers } = await client.auth.providers(); // those installed extensio
 await client.auth.sendLoginLink('user@example.com', '/home');
 await client.auth.requestPasswordReset('user@example.com', '/new-password'); // ?token=…
 await client.auth.resetPassword(token, newPassword);
+await client.auth.sendVerificationEmail(user.email, '/account'); // the signed-in person's own address
 await client.auth.changePassword(currentPassword, newPassword);
 
 // Invitations: what one says, then the account; the person signs in afterwards
@@ -192,6 +193,9 @@ await client.auth.deleteMe(password);
 ```
 
 #### Second factor
+
+With a mail server set, the first factor of an account whose address is not confirmed
+(`user.emailVerified` is false) answers 403 `address_not_confirmed`: send the mail above first.
 
 ```typescript
 // Turn it on: show `totpURI` as a QR code, keep the backup codes
