@@ -8,13 +8,6 @@ All notable changes to Zveltio will be documented in this file.
 report of your own extension have **Save as Excel** above the table, in Studio and in the App. Numbers add up, days sort, an account's code keeps its zeros, and the totals
 are on a second sheet. The file is made in the browser from the rows on screen.
 
-**For authors of extensions, four smaller things.** A `timeline` view takes `label`, the field that names a record on it (it was the first field). `host.enqueue` refuses an input
-the job does not take with `status` 400 and `code` `invalid_input`; an action that passes one on answers 400, not 500. `host.collections.read<T>` and `list<T>` take the
-record's type. The cookbook shows how to hold a rule over several rows, such as no two bookings at once.
-
-**`zveltio extension run-job <job>`** runs a scheduled job at once while it is being written, as its clock would. Only on an engine started with
-`NODE_ENV=development`.
-
 ## [3.0.0-beta.156] - 2026-12-29
 
 ### Breaking
