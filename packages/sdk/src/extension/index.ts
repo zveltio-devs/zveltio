@@ -437,9 +437,19 @@ export interface HostCollections {
    * collection this extension owns, its `secret` fields come decrypted (as in
    * `list`); no other read path serves them.
    */
-  read(collection: string, id: string): Promise<Record<string, unknown> | null>;
-  /** `GET /api/data/:collection`'s body: `{ records, … }`. */
-  list(collection: string, query?: DataApiReadQuery): Promise<Record<string, unknown>>;
+  read<T extends { [K in keyof T]: unknown } = Record<string, unknown>>(
+    collection: string,
+    id: string,
+  ): Promise<T | null>;
+  /**
+   * `GET /api/data/:collection`'s body: `{ records, … }`. `T` is the record as
+   * the caller declares it (`zveltio extension types` writes one per
+   * collection); nothing checks it when it runs.
+   */
+  list<T extends { [K in keyof T]: unknown } = Record<string, unknown>>(
+    collection: string,
+    query?: DataApiReadQuery,
+  ): Promise<RecordList<T>>;
   insert(collection: string, data: Record<string, unknown>): Promise<Record<string, unknown>>;
   /**
    * With `expect`, the update happens only if the row's current value of each
@@ -464,6 +474,12 @@ export interface HostCollections {
    * Absent on engines before 3.0.0-beta.135.
    */
   catalog?(): Promise<{ collections: CatalogCollection[] }>;
+}
+
+/** What `HostCollections.list` answers: the page of records, and the rest of the route's body. */
+export interface RecordList<T extends { [K in keyof T]: unknown } = Record<string, unknown>> {
+  records: T[];
+  [member: string]: unknown;
 }
 
 /** One collection of `HostCollections.catalog`, as `GET /api/data` describes it. */

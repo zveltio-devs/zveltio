@@ -74,3 +74,13 @@ export const v1Extension: Live.ZveltioExtension = {
   register: async () => {},
   actions: {},
 };
+
+// `read` and `list` take the record's type, an interface (no index signature) included.
+interface Room {
+  id: string;
+  turn: number;
+}
+export const typedRecords = async (c: Live.HostCollections): Promise<number | undefined> => {
+  const { records } = await c.list<Room>('rooms');
+  return (await c.read<Room>('rooms', records[0]?.id ?? ''))?.turn;
+};
