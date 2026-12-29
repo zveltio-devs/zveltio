@@ -12,6 +12,7 @@ import { github } from 'better-auth/social-providers';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { parseMigrationFile } from '../../db/migrations/index.js';
 import { MAIL_LANGUAGES, VERIFY_LINK_PAGE } from '../../lib/account-mail-texts.js';
 import { _settleAuditWrites } from '../../lib/audit.js';
 import { getAuth, passkeyRelyingParty } from '../../lib/auth.js';
@@ -87,6 +88,7 @@ d('an address somebody else registered first', () => {
     passwords: number;
     sessions: number;
     keys: number;
+    devices: number;
   }
   const state = async (email: string): Promise<State> =>
     (
@@ -99,7 +101,9 @@ d('an address somebody else registered first', () => {
                (SELECT count(*)::int FROM account a WHERE a."userId" = u.id
                   AND a."providerId" = 'credential') AS passwords,
                (SELECT count(*)::int FROM session s WHERE s."userId" = u.id) AS sessions,
-               (SELECT count(*)::int FROM zv_api_keys k WHERE k.created_by = u.id AND k.is_active) AS keys
+               (SELECT count(*)::int FROM zv_api_keys k WHERE k.created_by = u.id AND k.is_active) AS keys,
+               ((SELECT count(*) FROM zv_push_subscriptions s WHERE s.user_id = u.id)
+                + (SELECT count(*) FROM zvd_push_tokens t WHERE t.user_id = u.id))::int AS devices
           FROM "user" u WHERE u.email = ${email}`.execute(db)
     ).rows[0]!;
 
@@ -167,6 +171,27 @@ d('an address somebody else registered first', () => {
       },
     );
     expect(res.status, await res.clone().text()).toBe(200);
+  };
+  /** A browser and a phone this session has its notifications pushed to. */
+  const addDevices = async (cookie: string) => {
+    const bytes = (n: number, first = 1) =>
+      Buffer.from([first, ...new Array(n - 1).fill(1)]).toString('base64url');
+    const browser = await post(
+      '/api/notifications/push/subscribe',
+      {
+        endpoint: `https://93.184.216.34/${crypto.randomUUID()}`,
+        p256dh: bytes(65, 4),
+        auth: bytes(16),
+      },
+      { cookie },
+    );
+    expect(browser.status, await browser.clone().text()).toBe(201);
+    const phone = await post(
+      '/api/notifications/push-tokens',
+      { token: crypto.randomUUID(), platform: 'fcm' },
+      { cookie },
+    );
+    expect(phone.status, await phone.clone().text()).toBe(200);
   };
   /** Through the fake GitHub: sign in, or with a session link it to that account. */
   const github_ = async (who: { id: string; email: string }, cookie = '') => {
@@ -240,6 +265,7 @@ d('an address somebody else registered first', () => {
     else process.env.SMTP_HOST = savedHost;
     emailInternals.resetSmtpCacheForTests();
     await sql`DELETE FROM zv_api_keys WHERE created_by = ANY(${users}::text[])`.execute(db);
+    await sql`DELETE FROM zv_invitations WHERE accepted_by = ANY(${users}::text[])`.execute(db);
     await sql`DELETE FROM "user" WHERE id = ANY(${users}::text[])`.execute(db);
   });
 
@@ -349,6 +375,7 @@ d('an address somebody else registered first', () => {
       await mintKey(cookie, pk);
       const hub = { id: `gh-${s.id}`, email: s.email };
       expect((await github_(hub, cookie)).location).toBe('/after');
+      await addDevices(cookie);
       expect((await state(s.email)).verified).toBe(false);
       // Links and codes under way: another reset, a provider being linked.
       const pending = await post(
@@ -359,7 +386,13 @@ d('an address somebody else registered first', () => {
       const linking = new URL(((await pending.json()) as { url: string }).url).searchParams.get(
         'state',
       )!;
-      expect(await state(s.email)).toMatchObject({ passkeys: 1, totp: 1, links: 1, keys: 1 });
+      expect(await state(s.email)).toMatchObject({
+        passkeys: 1,
+        totp: 1,
+        links: 1,
+        keys: 1,
+        devices: 2,
+      });
       expect(await byCookie(cookie)).toBe('in');
       expect(await byPassword(s.email, STRANGER, device)).toBe('in');
 
@@ -374,6 +407,7 @@ d('an address somebody else registered first', () => {
         passwords: 1,
         sessions: 0,
         keys: 0,
+        devices: 0,
       });
       expect(await byCookie(cookie)).toBe(OUT);
       expect(await byCookie(device)).toBe(OUT);
@@ -397,7 +431,7 @@ d('an address somebody else registered first', () => {
         SELECT metadata FROM zv_audit_log
          WHERE event_type = 'user.recovered_by_mail' AND resource_id = ${s.id}`.execute(db);
       expect(audit.rows.map((r) => r.metadata)).toEqual([
-        { passkeys: 1, totp: 1, api_keys: 1, external_accounts: 1 },
+        { passkeys: 1, totp: 1, api_keys: 1, external_accounts: 1, push_devices: 2 },
       ]);
     });
 
@@ -415,9 +449,15 @@ d('an address somebody else registered first', () => {
       expect((await github_({ id: `gh-${s.id}`, email: s.email }, s.cookie)).location).toBe(
         '/after',
       );
+      await addDevices(s.cookie);
       await sql`UPDATE "user" SET "emailVerified" = true WHERE id = ${s.id}`.execute(db);
       await reset(s.email);
-      expect(await state(s.email)).toMatchObject({ passkeys: 1, links: 1, sessions: 0 });
+      expect(await state(s.email)).toMatchObject({
+        passkeys: 1,
+        links: 1,
+        sessions: 0,
+        devices: 2,
+      });
       expect(await byPassword(s.email, OWNER)).toBe(OWED);
       expect(await byPasskey(pk)).toBe('in');
     });
@@ -538,13 +578,19 @@ d('an address somebody else registered first', () => {
       ['a sign-in link', magic],
       ['an e-mailed code', code],
     ] as const) {
-      it(`${how} ends the API keys, and the factor stays owed`, async () => {
+      it(`${how} ends the API keys and the push devices, and the factor stays owed`, async () => {
         const s = await signUp();
         const pk = await addPasskey(s.cookie);
         await mintKey(s.cookie, pk);
+        await addDevices(s.cookie);
         const owner = await enter(s.email);
         expect(await byCookie(owner)).toBe(OWED);
-        expect(await state(s.email)).toMatchObject({ keys: 0, passkeys: 1, passwords: 0 });
+        expect(await state(s.email)).toMatchObject({
+          keys: 0,
+          devices: 0,
+          passkeys: 1,
+          passwords: 0,
+        });
         expect(await byCookie(s.cookie)).toBe(OUT);
 
         // Not confirmed beside a factor nobody proved: the reset still finds a way out.
@@ -568,6 +614,84 @@ d('an address somebody else registered first', () => {
       await passkeyStepUp(req, owner, pk, 'session.confirm', origin);
       expect(await byCookie(owner)).toBe('in');
       expect((await state(s.email)).verified).toBe(true);
+    });
+  });
+
+  // Migration 170. Up to beta.156 an invitation confirmed nothing, so nearly every
+  // account made by one was taken for a stranger's: its reset deleted the factors.
+  describe('an account from before the update', () => {
+    const update = async (on: Database = db) => {
+      const { up } = parseMigrationFile(
+        await Bun.file(
+          new URL('../../db/migrations/sql/170_confirm_invited_addresses.sql', import.meta.url),
+        ).text(),
+      );
+      return Number((await sql.raw(up).execute(on)).numAffectedRows ?? 0);
+    };
+    /** What beta.156 left behind when `id` accepted: the spelling is as it was typed. */
+    const accepted = (s: { id: string; email: string }, on: Database = db) =>
+      sql`INSERT INTO zv_invitations (email, role, token, expires_at, tenant_id, accepted_at, accepted_by)
+          VALUES (${s.email.replace('squat', 'Squat')}, 'admin', ${crypto.randomUUID()}, now(),
+                  ${DEFAULT_TENANT_ID}::uuid, now(), ${s.id})`.execute(on);
+
+    it('made by an invitation keeps its factor at a reset, and owes it; a self-registered one is emptied', async () => {
+      const invited = await signUp();
+      await accepted(invited);
+      const itself = await signUp();
+      const [mine, strangers] = [await addPasskey(invited.cookie), await addPasskey(itself.cookie)];
+      await update();
+      expect((await state(invited.email)).verified).toBe(true);
+      expect((await state(itself.email)).verified).toBe(false);
+      for (const s of [invited, itself]) expect((await reset(s.email)).status).toBe(200);
+      expect(await state(invited.email)).toMatchObject({ passkeys: 1, sessions: 0 });
+      expect(await byPassword(invited.email, OWNER)).toBe(OWED);
+      expect(await byPasskey(mine)).toBe('in');
+      expect(await state(itself.email)).toMatchObject({ passkeys: 0, verified: true });
+      expect(await byPasskey(strangers)).toBe('refused');
+      expect(await byPassword(itself.email, OWNER)).toBe('in');
+    });
+
+    it('is confirmed when an invitation made it or it is god, and never otherwise', async () => {
+      const ROLLBACK = new Error('rollback');
+      let confirmed: string[] = [];
+      let again = -1;
+      const run = db.transaction().execute(async (trx) => {
+        const account = async (id: string, createdAgo = '0', role = 'member') => {
+          const s = { id: `m170-${id}`, email: `squat-${id}-m170@test.local` };
+          await sql`INSERT INTO "user" (id, name, email, role, "emailVerified", "createdAt")
+                    VALUES (${s.id}, 'M', ${s.email}, ${role}, false,
+                            now() - ${createdAgo}::interval)`.execute(trx);
+          return s;
+        };
+        await accepted(await account('invited', '2 seconds'), trx);
+        await sql`UPDATE "user" SET role = 'member' WHERE role = 'god'`.execute(trx);
+        await account('god', '1 year', 'god');
+        await account('self-registered');
+        // One of the builds between beta.156 and this: it had an account, and accepted.
+        await accepted(await account('existing', '10 minutes'), trx);
+        // Its address changed after the invitation, which was for the one before.
+        const moved = await account('moved');
+        await accepted(moved, trx);
+        await sql`UPDATE "user" SET email = 'squat-elsewhere-m170@test.local'
+                   WHERE id = ${moved.id}`.execute(trx);
+        // Registered by somebody while the invitation for the address waits.
+        const waiting = await account('waiting');
+        await accepted(waiting, trx);
+        await sql`UPDATE zv_invitations SET accepted_at = NULL, accepted_by = NULL
+                   WHERE accepted_by = ${waiting.id}`.execute(trx);
+        await update(trx);
+        confirmed = (
+          await sql<{ id: string }>`
+            SELECT id FROM "user" WHERE id LIKE 'm170-%' AND "emailVerified" ORDER BY id`.execute(
+            trx,
+          )
+        ).rows.map((r) => r.id);
+        again = await update(trx);
+        throw ROLLBACK;
+      });
+      await expect(run).rejects.toBe(ROLLBACK);
+      expect(confirmed).toEqual(['m170-god', 'm170-invited']);
+      expect(again).toBe(0);
     });
   });
 

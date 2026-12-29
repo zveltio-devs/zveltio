@@ -378,7 +378,7 @@ With self-registration on, anybody can make an account with another person's add
 address is confirmed (`"user"."emailVerified"`), nothing on the account is known to belong to the
 owner of the mailbox, so what proves the mailbox does not keep it:
 
-| What happens on an account not confirmed yet | Password, linked providers, sessions, API keys | Second factors | Address |
+| What happens on an account not confirmed yet | Password, linked providers, sessions, API keys, push devices | Second factors | Address |
 |---|---|---|---|
 | The verification link, opened where the account is signed in | stay | stay | confirmed |
 | The verification link, opened anywhere else | stay | stay | **not** confirmed |
@@ -388,6 +388,11 @@ owner of the mailbox, so what proves the mailbox does not keep it:
 
 On a confirmed account a reset deletes no factor: it is still asked for.
 
+**Accounts from before 3.0.0-beta.157.** Accepting an invitation did not confirm the address then, so the
+update confirms the accounts invitations made, unless their address was changed since, and the instance
+owner's. Those that people registered themselves, that were imported without `email_verified`, or that
+single sign-on made, stay as they were.
+
 **The verification link counts only where its account is signed in**: the session cookie, or the
 bearer token of a native client, of that account. A session that still owes a factor does not count.
 Anywhere else it answers 403 `sign_in_to_verify`. A browser gets a page instead of the JSON, with or
@@ -396,7 +401,7 @@ did not make the account, reset its password.
 
 **Whoever finds a stranger's account on their address** asks for a password reset. That leaves them the
 only one in it. The audit log says what was removed: `user.recovered_by_mail`, with the
-number of `passkeys`, `totp`, `api_keys` and `external_accounts`. What the stranger wrote, and any membership somebody gave
+number of `passkeys`, `totp`, `api_keys`, `external_accounts` and `push_devices`. What the stranger wrote, and any membership somebody gave
 them, stays; look at both.
 
 **Accounts an administrator imported** are not confirmed unless the import says `email_verified: true`.

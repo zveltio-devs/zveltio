@@ -368,7 +368,23 @@ d('a first factor waits for a confirmed address', () => {
       await withoutMail(() => firstPasskey(s.cookie));
       await sql`INSERT INTO account (id, "accountId", "providerId", "userId")
                 VALUES (${crypto.randomUUID()}, ${s.id}, 'github', ${s.id})`.execute(db);
-      const holds = { password: true, passkeys: 1, totp: false, external_accounts: ['github'] };
+      // One that works, one revoked and one expired.
+      for (const [active, days] of [
+        [true, 1],
+        [false, 1],
+        [true, -1],
+      ]) {
+        await sql`INSERT INTO zv_api_keys (name, key_hash, key_prefix, created_by, tenant_id, is_active, expires_at)
+                  VALUES (${`ffa-${s.id}`}, ${crypto.randomUUID()}, 'zvk_x', ${s.id}, ${DEFAULT_TENANT_ID},
+                          ${active}, now() + ${days} * interval '1 day')`.execute(db);
+      }
+      const holds = {
+        password: true,
+        passkeys: 1,
+        totp: false,
+        api_keys: 1,
+        external_accounts: ['github'],
+      };
 
       const before = await god.app.request(`/api/users/${s.id}`, {
         headers: { cookie: god.cookie },

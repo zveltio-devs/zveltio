@@ -74,9 +74,19 @@ async function dropSingleUse(user: { id: string; email: string }): Promise<void>
   await store.deleteVerificationByIdentifier(`sign-in-otp-${user.email.toLowerCase()}`);
 }
 
+/** The browsers and phones the account's notifications are pushed to, forgotten. */
+async function forgetDevices(trx: Database, userId: string): Promise<number> {
+  const r = await sql<{ n: number }>`
+    WITH web AS (DELETE FROM zv_push_subscriptions WHERE user_id = ${userId} RETURNING 1),
+         mobile AS (DELETE FROM zvd_push_tokens WHERE user_id = ${userId} RETURNING 1)
+    SELECT ((SELECT count(*) FROM web) + (SELECT count(*) FROM mobile))::int AS n`.execute(trx);
+  return r.rows[0]?.n ?? 0;
+}
+
 /**
- * Everything that signs in as `user`, gone in one transaction that holds the
- * account's row: a passkey or key being added is seen by it, or waits for it.
+ * Everything that signs in as `user`, and the devices their notifications go to,
+ * gone in one transaction that holds the account's row: a passkey or key being
+ * added is seen by it, or waits for it.
  * With `confirm`, the password the reset has just set stays and the same commit
  * confirms the address, so it is never confirmed beside an old factor.
  */
@@ -102,7 +112,8 @@ async function takeOut(user: Account, confirm: boolean, ip: string | null): Prom
                    SET "twoFactorEnabled" = false, "passwordByMail" = false,
                        "emailVerified" = "emailVerified" OR ${confirm}, "updatedAt" = now()
                  WHERE id = ${id}`.execute(trx);
-      return { passkeys, totp, api_keys, external_accounts };
+      const push_devices = await forgetDevices(trx, id);
+      return { passkeys, totp, api_keys, external_accounts, push_devices };
     });
   await closeStepUps(id);
   // Those in Valkey, and one written while the transaction ran.
@@ -177,6 +188,8 @@ export interface AccountHoldings {
   password: boolean;
   passkeys: number;
   totp: boolean;
+  /** Those that work now. A password reset ends them on a confirmed account too (ADR 0010). */
+  api_keys: number;
   /** The providers linked to it: `google`, or the id of an SSO provider. */
   external_accounts: string[];
 }
@@ -185,6 +198,10 @@ export async function accountHolds(userId: string): Promise<AccountHoldings> {
   const pool = authPool();
   const passkeys = await sql<{ n: number }>`
     SELECT count(*)::int AS n FROM passkey WHERE "userId" = ${userId}`.execute(pool);
+  const keys = await sql<{ n: number }>`
+    SELECT count(*)::int AS n FROM zv_api_keys
+     WHERE created_by = ${userId} AND is_active
+       AND (expires_at IS NULL OR expires_at > now())`.execute(pool);
   const linked = await sql<{ provider: string }>`
     SELECT DISTINCT "providerId" AS provider FROM account
      WHERE "userId" = ${userId} AND "providerId" <> 'credential' ORDER BY 1`.execute(pool);
@@ -192,6 +209,7 @@ export async function accountHolds(userId: string): Promise<AccountHoldings> {
     password: await hasPassword(userId),
     passkeys: passkeys.rows[0]?.n ?? 0,
     totp: await totpActive(userId),
+    api_keys: keys.rows[0]?.n ?? 0,
     external_accounts: linked.rows.map((r) => r.provider),
   };
 }
@@ -201,8 +219,8 @@ export const TAKES_OVER = new Set(['/magic-link/verify', '/sign-in/email-otp']);
 
 /**
  * `store` for one of them. Better Auth has deleted the password, the external
- * accounts and the sessions when it confirms the address; the API keys go here,
- * before that, and an account with a factor is left unconfirmed.
+ * accounts and the sessions when it confirms the address; the API keys and the push
+ * devices go here, before that, and an account with a factor is left unconfirmed.
  */
 export function takingOver(store: Store): Store {
   return {
@@ -213,6 +231,7 @@ export function takingOver(store: Store): Store {
         .transaction()
         .execute(async (trx) => {
           await revokeUserApiKeys(trx, userId);
+          await forgetDevices(trx, userId);
           await confirmUnlessFactor(trx, userId);
         });
       return store.findUserById(userId);
@@ -229,6 +248,7 @@ export async function takeOverByProvider(trx: Database, userId: string): Promise
   const confirmed = await asEngineRole(trx, async () => {
     const confirmed = await confirmUnlessFactor(trx, userId);
     await sql`DELETE FROM account WHERE "userId" = ${userId}`.execute(trx);
+    await forgetDevices(trx, userId);
     return confirmed;
   });
   // The sessions, and the API keys with them.
