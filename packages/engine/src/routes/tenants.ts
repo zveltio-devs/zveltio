@@ -58,6 +58,7 @@ import {
   tenantAdminsMayLimit,
 } from '../middleware/rate-limit.js';
 import { requireCollections } from '../lib/data/index.js';
+import { inUnit } from '../lib/unit-members.js';
 import { registerUnitMemberRoutes } from './unit-members.js';
 import { registerVirtualSourceRoutes } from './virtual-collections.js';
 import { deleteTenantlessUsers, type TenantlessUsers } from '../lib/users.js';
@@ -855,13 +856,15 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     // that lapsed (`valid_to` passed) or has not started yet is reopened, or the
     // 201 below would describe a member every membership check refuses.
     // The Casbin grant in the tenant's domain is replaced to match.
-    const reach = await grantTenantMembership(db, tenant, target.id, role, {
-      invitedBy: user.id,
-      reopen: true,
-      reach: read_scope
-        ? { read_scope, scope_list: scope_list ?? null, write_scope: write_scope ?? 'self' }
-        : undefined,
-    });
+    const reach = await inUnit(tenant.id, (trx) =>
+      grantTenantMembership(trx, tenant, target.id, role, {
+        invitedBy: user.id,
+        reopen: true,
+        reach: read_scope
+          ? { read_scope, scope_list: scope_list ?? null, write_scope: write_scope ?? 'self' }
+          : undefined,
+      }),
+    );
     // Their open subscriptions read through the old reach until re-resolved (DR-33).
     if (read_scope) revalidateSocketsEverywhere(target.id);
 
@@ -893,7 +896,9 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       .where('id', '=', tenantId)
       .executeTakeFirst();
     // Every role in this tenant's domain goes too, not only the `tenant_*` grades.
-    await revokeTenantMembership(db, { id: tenantId, slug: tenant?.slug ?? null }, targetId);
+    await inUnit(tenantId, (trx) =>
+      revokeTenantMembership(trx, { id: tenantId, slug: tenant?.slug ?? null }, targetId),
+    );
 
     await auditLog(db, {
       type: 'tenant.member_removed',

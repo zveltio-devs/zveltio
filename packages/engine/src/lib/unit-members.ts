@@ -14,6 +14,7 @@ import {
   activeMembership,
   DEFAULT_TENANT_ID,
   getEnforcer,
+  getTenantDb,
   invalidateUserPermCache,
   isGodUser,
   isTenantAdmin,
@@ -86,17 +87,31 @@ export async function invitationHolds(
   return false;
 }
 
+let previous: Promise<unknown> = Promise.resolve();
+
 /**
  * Run `fn` in a transaction of the unit's, one at a time for each unit: the last
  * administrator and the number of invitations are counted and then acted on.
+ *
+ * The next one waits for the grants too, which Casbin writes after the commit:
+ * with a lock of `fn`'s own transaction, a removal and a role change at once left
+ * the removed person's role standing. So the lock has a connection of its own,
+ * and the engine takes one at a time: many would hold the pool and wait for it.
+ * ponytail: one at a time for the whole engine; a queue per unit if it ever waits.
  */
 export function inUnit<T>(tenantId: string, fn: (trx: Database) => Promise<T>): Promise<T> {
-  return withTenantIsolation(tenantId, async (trx) => {
-    await sql`SELECT pg_advisory_xact_lock(hashtext(${`zveltio:unit-members:${tenantId}`}))`.execute(
-      trx,
-    );
-    return fn(trx);
-  });
+  const turn = previous.then(() =>
+    getTenantDb()
+      .transaction()
+      .execute(async (lock) => {
+        await sql`SELECT pg_advisory_xact_lock(hashtext(${`zveltio:unit-members:${tenantId}`}))`.execute(
+          lock,
+        );
+        return withTenantIsolation(tenantId, fn);
+      }),
+  );
+  previous = turn.catch(() => {});
+  return turn;
 }
 
 /** `manager` where the grant says so, else the grade of the membership `tu`. */
@@ -190,6 +205,7 @@ export async function giveUnitRole(
  * Use up `invite` for `userId`: false when it was used, withdrawn or expired
  * meanwhile. A member keeps a role that is higher, and one whose reach goes
  * beyond the unit keeps theirs whole: both came from the installation or an owner.
+ * So does one whose membership is planned for a later day.
  */
 export async function joinByInvitation(
   db: Database,
@@ -202,6 +218,8 @@ export async function joinByInvitation(
     .where('id', '=', invite.tenant_id)
     .executeTakeFirstOrThrow();
   const role = invite.role as UnitRole;
+  // Again: making the account took a while, and its author may be gone since.
+  if (!(await invitationHolds(db, invite))) return false;
   return inUnit(unit.id, async (trx) => {
     const used = await trx
       .updateTable('zv_invitations')
@@ -212,6 +230,14 @@ export async function joinByInvitation(
       .returning('id')
       .executeTakeFirst();
     if (!used) return false;
+    const planned = await trx
+      .selectFrom('zv_tenant_users')
+      .select('id')
+      .where('tenant_id', '=', unit.id)
+      .where('user_id', '=', userId)
+      .where('valid_from', '>', sql<Date>`now()`)
+      .executeTakeFirst();
+    if (planned) return true;
     const had = await membership(trx, unit.id, userId);
     if (!had || (!had.reaches && higher(role, had.role))) {
       await giveUnitRole(trx, unit, userId, role, { invitedBy: invite.invited_by, reopen: !had });

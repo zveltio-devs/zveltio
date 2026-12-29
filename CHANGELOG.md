@@ -17,6 +17,10 @@ and so does one into a suspended or closed unit. This includes those made by the
 report of your own extension have **Save as Excel** above the table, in Studio and in the App. Numbers add up, days sort, an account's code keeps its zeros, and the totals
 are on a second sheet. The file is made in the browser from the rows on screen.
 
+### Fixed
+
+**The audit trail of a unit no longer tells that a stranger's address has an account**: a failed sign-in at a unit names the person only when they are, or were, of that unit.
+
 ## [3.0.0-beta.156] - 2026-12-29
 
 ### Breaking

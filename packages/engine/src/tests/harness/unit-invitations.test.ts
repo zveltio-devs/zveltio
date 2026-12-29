@@ -9,7 +9,11 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { _settleAuditWrites } from '../../lib/audit.js';
 import { _internalForTests as emailInternals } from '../../lib/email.js';
-import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/index.js';
+import {
+  DEFAULT_TENANT_ID,
+  getEnforcer,
+  invalidateUserPermCache,
+} from '../../lib/tenancy/index.js';
 import {
   asAuditOwner,
   createGodSession,
@@ -264,6 +268,82 @@ d('a unit administrator invites into their own unit', () => {
       valid_to: null,
     });
     expect(await grants(u, gone.userId)).toEqual(['tenant_viewer']);
+  }, 60_000);
+
+  it('opens for a person signed in where they do not belong yet, or no longer', async () => {
+    const u = await unit();
+    const admin = await join(u, 'admin');
+    // The page may name the unit it invites into; the membership gate refused that.
+    const known = await createMemberSession(app, db);
+    await invite(u, admin, known.email);
+    const token = mailed();
+    expect(
+      (await call('GET', `/api/invitations/${token}`, { unit: u, as: known })).body.has_account,
+    ).toBe(true);
+    const joined = await call('POST', '/api/invitations/accept', {
+      unit: u,
+      as: known,
+      body: { token },
+    });
+    expect(joined.status).toBe(201);
+
+    // Withdrawn from the default unit, where a request that names none runs.
+    const gone = await createMemberSession(app, db);
+    await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role, valid_from, valid_to)
+              VALUES (${DEFAULT_TENANT_ID}::uuid, ${gone.userId}, 'member',
+                      now() - interval '2 days', now() - interval '1 day')`.execute(db);
+    await invite(u, admin, gone.email);
+    expect((await accept(mailed(), gone, {})).status).toBe(201);
+    expect((await call('GET', '/api/tenants/current/theme', { as: gone })).status).toBe(403);
+  }, 30_000);
+
+  it('leaves a membership planned for a later day as it is', async () => {
+    const u = await unit();
+    const admin = await join(u, 'admin');
+    const later = await join(u, 'owner', 'subtree');
+    await sql`UPDATE zv_tenant_users SET valid_from = now() + interval '1 day'
+               WHERE tenant_id = ${u.id}::uuid AND user_id = ${later.userId}`.execute(db);
+    await invite(u, admin, later.email, 'viewer');
+    expect((await accept(mailed(), later, {})).status).toBe(201);
+    expect(await row(u, later.userId)).toMatchObject({ role: 'owner', read_scope: 'subtree' });
+  }, 30_000);
+
+  it("a failed sign-in at the unit does not tell that a stranger's address has an account", async () => {
+    const u = await unit();
+    const [member, stranger] = [await join(u, 'member'), await createMemberSession(app, db)];
+    for (const { email } of [member, stranger]) {
+      const res = await call('POST', '/api/auth/sign-in/email', {
+        unit: u,
+        body: { email, password: 'Wrong-4821-pass' },
+      });
+      expect(res.status).toBe(401);
+    }
+    await _settleAuditWrites();
+    const rows = await asAuditOwner(
+      db,
+      sql<{ user_id: string | null }>`SELECT user_id FROM zv_audit_log
+        WHERE tenant_id = ${u.id}::uuid AND event_type = 'auth.login_failed' ORDER BY created_at`,
+    );
+    expect((rows as unknown as { rows: unknown[] }).rows).toEqual([
+      { user_id: member.userId },
+      { user_id: null },
+    ]);
+  }, 30_000);
+
+  it('a removal and a role change at once leave the grants as the membership is', async () => {
+    const u = await unit();
+    const [one, two] = [await join(u, 'admin'), await join(u, 'admin')];
+    for (let i = 0; i < 12; i++) {
+      const person = await join(u, 'member');
+      const at = `${MEMBERS}/${person.userId}`;
+      const role = i % 2 ? 'manager' : 'admin';
+      await Promise.all([
+        call('DELETE', at, { unit: u, as: one }),
+        call('PATCH', at, { unit: u, as: two, body: { role } }),
+      ]);
+      expect(await row(u, person.userId)).toBeUndefined();
+      expect(await grants(u, person.userId)).toEqual([]);
+    }
   }, 60_000);
 
   it("an administrator neither gives, changes nor ends an owner's role", async () => {
