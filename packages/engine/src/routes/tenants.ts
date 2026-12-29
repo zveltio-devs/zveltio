@@ -84,10 +84,8 @@ import {
  * global policies (migration 009); membership = "this user is <role> IN this
  * tenant", and per-tenant isolation comes from the grant's domain. */
 // Lower case, as Postgres answers a uuid: ids are compared as text below.
-const TenantIdSchema = z
-  .string()
-  .uuid()
-  .transform((s) => s.toLowerCase());
+// `guid`, not `uuid`: the default unit's id (…-000000000001) has no RFC version.
+const TenantIdSchema = z.guid().transform((s) => s.toLowerCase());
 
 // The reach rides on the assignment, never on the tenant: `scope_list` with
 // `list` only, `write_scope` `subtree` only beside read_scope `subtree` | `org`
