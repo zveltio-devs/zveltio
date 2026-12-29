@@ -74,6 +74,7 @@ import {
   type PlanStep,
   planSchema,
   SchemaFileError,
+  withFieldLinks,
 } from './plan.js';
 
 /** An op after `prepare`: its definition parsed into the shape the engine takes. */
@@ -854,7 +855,10 @@ export async function planExtensionSchema(
   // target: on a collection this extension does not declare, that is a column
   // in somebody else's table.
   for (const [path, content] of Object.entries(files)) {
-    const { fields, relations, rowRules, fieldPermits } = JSON.parse(String(content)) as {
+    const { fields, relations, rowRules, fieldPermits } = withFieldLinks(
+      undefined,
+      JSON.parse(String(content)),
+    ) as {
       fields?: Entry[];
       relations?: Entry[];
       rowRules?: Entry[];

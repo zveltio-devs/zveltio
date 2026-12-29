@@ -881,6 +881,8 @@ export interface Reply {
   status: number;
   json: Answer | null;
   text: string;
+  /** Seconds to wait, as a 429 says. */
+  retryAfter?: number;
 }
 /** `tenant` (a slug) overrides the call's default tenant for this request. */
 export type Call = (
@@ -890,8 +892,40 @@ export type Call = (
   tenant?: string,
 ) => Promise<Reply>;
 
-export function makeCall(url: string, key: string, defaultTenant?: string): Call {
-  return async (method, path, body, tenant) => {
+const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
+
+/**
+ * Waits out a 429 instead of failing: for as long as the engine says
+ * (`retryAfter`, seconds), up to 8 minutes for a caller refused again and again.
+ * `ms`: that wait, for a test.
+ */
+export async function retry429<T extends { status: number; retryAfter?: number }>(
+  f: () => Promise<T>,
+  ms?: number,
+  tries = 14,
+): Promise<T> {
+  let r = await f();
+  for (let i = 0; i < tries && r.status === 429; i++) {
+    await sleep(ms ?? (r.retryAfter || 5) * 1000);
+    r = await f();
+  }
+  return r;
+}
+
+export function makeCall(url: string, key: string, defaultTenant?: string, ms?: number): Call {
+  // Each refusal makes the next wait longer (1, 2, 4 minutes), so only the first is
+  // waited out: it says the limit, and the writes after it stay under that a minute.
+  let limit = Number.POSITIVE_INFINITY;
+  let sent: number[] = [];
+  const once: Call = async (method, path, body, tenant) => {
+    const write = method !== 'GET';
+    if (write) {
+      const since = Date.now() - 61_000;
+      sent = sent.filter((t) => t > since);
+      const last = sent[sent.length - limit];
+      if (last) await sleep(ms ?? last - since);
+      sent.push(Date.now());
+    }
     const res = await fetch(`${url}${path}`, {
       method,
       headers: {
@@ -903,13 +937,17 @@ export function makeCall(url: string, key: string, defaultTenant?: string): Call
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    if (write && res.status === 429)
+      limit = Math.min(limit, Number(res.headers.get('x-ratelimit-limit')) || limit);
     const text = await res.text();
     let json: Answer | null = null;
     try {
       json = JSON.parse(text);
     } catch {}
-    return { status: res.status, json, text };
+    const retryAfter = Number(res.headers.get('retry-after')) || undefined;
+    return { status: res.status, json, text, ...(retryAfter ? { retryAfter } : {}) };
   };
+  return (...a) => retry429(() => once(...a), ms);
 }
 export const why = (r: Reply) =>
   `${r.status} ${r.json?.detail ?? r.json?.error ?? r.text.slice(0, 200)}`.trim();

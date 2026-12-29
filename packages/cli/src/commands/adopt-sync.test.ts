@@ -8,6 +8,7 @@ import {
   deleteGone,
   type Col,
   hash64,
+  makeCall,
   mssqlSource,
   mssqlValExpr,
   mysqlSource,
@@ -1469,3 +1470,25 @@ describe.skipIf(!MS)('adopt sync and data: SQL Server source', () => {
   });
 });
 const seen_lower = (xs: string[]) => xs.every((x) => x === x.toLowerCase());
+
+describe('adopt: the rate limit', () => {
+  it('waits out a 429 instead of failing the write', async () => {
+    let asked = 0;
+    const server = Bun.serve({
+      port: 0,
+      fetch: () =>
+        ++asked === 1 ? new Response('{}', { status: 429 }) : Response.json({ id: 'x' }),
+    });
+    try {
+      const r = await makeCall(
+        `http://localhost:${server.port}`,
+        'K',
+        undefined,
+        1,
+      )('POST', '/x', {});
+      expect([r.status, r.json, asked]).toEqual([200, { id: 'x' } as never, 2]);
+    } finally {
+      server.stop(true);
+    }
+  });
+});
