@@ -122,6 +122,43 @@ d('auth single-use tokens on Valkey secondary storage', () => {
     expect(signIn.status).toBe(200);
   });
 
+  // ADR 0087, amendment 2026-12-29; the whole of it is in squatted-address.test.ts.
+  it('a reset on an address nobody confirmed ends what signs in from the cache', async () => {
+    const { userId, email } = await createMemberSession(app, db);
+    await sql`UPDATE "user" SET "emailVerified" = false WHERE id = ${userId}`.execute(db);
+    const { internalAdapter: store, baseURL } = await auth.$context;
+    const session = await store.createSession(userId);
+    const put = async (identifier: string, value: string) => {
+      const expiresAt = new Date(Date.now() + 60_000);
+      await store.createVerificationValue({ identifier, value, expiresAt });
+      return async () => (await store.findVerificationValue(identifier)) !== null;
+    };
+    const id = crypto.randomUUID();
+    const mine = [
+      await put(`trust-device-${id}`, userId),
+      await put(`state-${id}`, JSON.stringify({ callbackURL: '/', link: { email, userId } })),
+      await put(`magic-${id}`, JSON.stringify({ email })),
+      await put(`sign-in-otp-${email}`, '123456:0'),
+    ];
+    const another = await put(`trust-device-other-${id}`, crypto.randomUUID());
+    const token = id.replaceAll('-', '');
+    await put(`reset-password:${token}`, userId);
+
+    const res = await auth.handler(
+      new Request(new URL('/api/auth/reset-password', baseURL), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, newPassword: 'ResetByValkey123!' }),
+      }),
+    );
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect(await Promise.all(mine.map((there) => there()))).toEqual([false, false, false, false]);
+    expect(await another()).toBe(true);
+    expect(await store.findSession(session.token)).toBeNull();
+    const user = await store.findUserById(userId);
+    expect(user?.emailVerified).toBe(true);
+  });
+
   // ADR 0087. The rows, the gate and every way of signing in are in
   // mandatory-second-factor.test.ts; here is the proof where a session has no row.
   it('the proof of a second factor lives, survives a replacement and is withdrawn in the cache', async () => {

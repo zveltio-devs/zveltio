@@ -24,6 +24,7 @@ import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { _settleAuditWrites } from '../../lib/audit.js';
 import { getAuth } from '../../lib/auth.js';
+import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
@@ -294,6 +295,81 @@ d('signing in is one engine operation (ADR 0039 decisions 7, 8), on a worker', (
       { user_id: id, provider: 'dir', reason: 'account_disabled' },
     ]);
   }, 30_000);
+
+  // ADR 0087, amendment 2026-12-29. Registered by anybody, or imported by an
+  // administrator: the provider is the first to show whose the address is.
+  describe('to an account whose address is not confirmed', () => {
+    const PASSWORD = 'Heron-9134-lantern';
+    const auth = (path: string, body: Rec, cookie = '') =>
+      engine.request(`/api/auth${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie },
+        body: JSON.stringify(body),
+      });
+    const cookieOf = (res: Response) => (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    const stranger = async (tag: string) => {
+      const email = `${tag}-${STAMP}@sign-in.test`;
+      const id = crypto.randomUUID();
+      await sql`INSERT INTO "user" (id, email, name, "emailVerified")
+                VALUES (${id}, ${email}, ${tag}, false)`.execute(db);
+      await sql`INSERT INTO account (id, "accountId", "providerId", "userId", password, "createdAt")
+                VALUES (${crypto.randomUUID()}, ${id}, 'credential', ${id},
+                        ${await Bun.password.hash(PASSWORD)}, now() - interval '1 day')`.execute(
+        db,
+      );
+      await sql`INSERT INTO zv_api_keys (name, key_hash, key_prefix, created_by, tenant_id)
+                VALUES (${tag}, ${crypto.randomUUID()}, 'zvk_x', ${id}, ${DEFAULT_TENANT_ID})`.execute(
+        db,
+      );
+      const signedIn = await auth('/sign-in/email', { email, password: PASSWORD });
+      expect(signedIn.status).toBe(200);
+      return { id, email, cookie: cookieOf(signedIn) };
+    };
+    const left = async (id: string) =>
+      (
+        await sql<Rec>`
+          SELECT "emailVerified" AS verified,
+                 (SELECT count(*)::int FROM account WHERE "userId" = ${id}) AS accounts,
+                 (SELECT count(*)::int FROM zv_api_keys WHERE created_by = ${id} AND is_active) AS keys,
+                 (SELECT count(*)::int FROM session WHERE "userId" = ${id}) AS sessions
+            FROM "user" WHERE id = ${id}`.execute(db)
+      ).rows[0];
+
+    it('signs in, confirms it, and ends the password, the sessions and the API keys', async () => {
+      const s = await stranger('squat');
+      const res = await post(EXT, '/login', { email: s.email, password: 'ok' });
+      expect(res.status, await res.clone().text()).toBe(200);
+      const cookie = cookieOf(res);
+      expect(await sessionUser(cookie)).toBe(s.id);
+      expect((await engine.request('/api/me', { headers: { cookie } })).status).toBe(200);
+      expect(await left(s.id)).toEqual({ verified: true, accounts: 0, keys: 0, sessions: 1 });
+      expect(await sessionUser(s.cookie)).toBeUndefined();
+      expect((await auth('/sign-in/email', { email: s.email, password: PASSWORD })).status).toBe(
+        401,
+      );
+    }, 30_000);
+
+    it('with a factor, the factor is owed and the address stays unconfirmed', async () => {
+      const s = await stranger('squat-key');
+      await sql`INSERT INTO passkey (id, "publicKey", "userId", "credentialID", counter, "deviceType", "backedUp")
+                VALUES (${crypto.randomUUID()}, 'x', ${s.id}, ${crypto.randomUUID()}, 0, 'singleDevice', false)`.execute(
+        db,
+      );
+      const res = await post(EXT, '/login', { email: s.email, password: 'ok' });
+      expect(res.status, await res.clone().text()).toBe(200);
+      const me = await engine.request('/api/me', { headers: { cookie: cookieOf(res) } });
+      expect([me.status, ((await me.json()) as Rec).code]).toEqual([403, 'second_factor_required']);
+      expect(await left(s.id)).toEqual({ verified: false, accounts: 0, keys: 0, sessions: 1 });
+    }, 30_000);
+
+    it('a refused one takes nothing out', async () => {
+      const s = await stranger('squat-banned');
+      await sql`UPDATE "user" SET banned = true WHERE id = ${s.id}`.execute(db);
+      const res = await post(EXT, '/login', { email: s.email, password: 'ok' });
+      expect([res.status, ((await res.json()) as Rec).code]).toEqual([403, 'account_disabled']);
+      expect(await left(s.id)).toMatchObject({ verified: false, accounts: 1, keys: 1 });
+    }, 30_000);
+  });
 
   it("refuses an account the tenant has no claim to (the instance owner's), audited", async () => {
     const res = await post(EXT, '/login', { email: godEmail, password: 'ok' });

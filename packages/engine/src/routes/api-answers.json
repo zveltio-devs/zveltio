@@ -3456,6 +3456,23 @@
    }
   }
  },
+ "GET /api/auth/verify-email": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "status": {
+     "type": "boolean"
+    },
+    "user": {
+     "type": "null"
+    }
+   },
+   "required": [
+    "status",
+    "user"
+   ]
+  }
+ },
  "GET /api/backup": {
   "200": {
    "type": "object",
@@ -11388,6 +11405,23 @@
     "accessToken",
     "accessTokenExpiresAt",
     "scopes"
+   ]
+  }
+ },
+ "POST /api/auth/link-social": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "redirect": {
+     "type": "boolean"
+    },
+    "url": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "redirect",
+    "url"
    ]
   }
  },

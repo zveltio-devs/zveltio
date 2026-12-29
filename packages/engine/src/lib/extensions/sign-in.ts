@@ -15,10 +15,16 @@ import type { RouteIdentity, SignInInput } from '@zveltio/sdk/extension';
 import { type Database, getDb } from '../../db/index.js';
 import { publicRouteRequest } from '../../middleware/extension-auth-gate.js';
 import { auditLog } from '../audit.js';
+import { takeOverByProvider } from '../address-proof.js';
 import { getAuth } from '../auth.js';
 import { IdentityRefusedError, provisionUser } from '../identity.js';
 import { problem } from '../problem.js';
-import { clientIpForAudit, currentAuthSecret, SignInBlockedError } from '../security/index.js';
+import {
+  clientIpForAudit,
+  currentAuthSecret,
+  isSignInBlocked,
+  SignInBlockedError,
+} from '../security/index.js';
 import { withSavepoint } from '../savepoint.js';
 import {
   getCurrentDomainOrNull,
@@ -184,6 +190,9 @@ export function routeIdentity(c: Context, extName: string, access: string): Rout
           },
         );
         userId = user.id;
+        // Asked before anything of the account is taken out.
+        if (await isSignInBlocked(trx, user.id)) throw new SignInBlockedError();
+        const owed = !user.emailVerified && (await takeOverByProvider(trx, user.id));
         // The user id is the engine's answer above, never the extension's.
         const session = await createBetterAuthSession(trx, getDb(), user.id, {
           ...(ip ? { ipAddress: ip } : {}),
@@ -193,6 +202,7 @@ export function routeIdentity(c: Context, extName: string, access: string): Rout
           signInOrigin: 'sso',
           // Whether a second factor is asked is the provider's to say (ADR 0087).
           secondFactor: true,
+          secondFactorOwed: owed,
         });
         // In the request's transaction: it commits with the user it may have created.
         await auditLog(trx, {

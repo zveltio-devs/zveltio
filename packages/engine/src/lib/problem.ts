@@ -512,6 +512,8 @@ export function problemNormalizer(): MiddlewareHandler {
     if (status === 503 && /^\/api\/health(\/|$)/.test(c.req.path)) return;
     const ct = c.res.headers.get('content-type') ?? '';
     if (ct.includes('application/problem+json')) return; // already an envelope
+    // Written for whoever opened the link in their mail (lib/address-proof.ts).
+    if (c.req.path === '/api/auth/verify-email' && ct.startsWith('text/html')) return;
 
     const raw = await c.res
       .clone()

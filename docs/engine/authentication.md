@@ -356,7 +356,7 @@ Content-Type: application/json
 
 Opening the reset link leads to `redirectTo` with `?token=…`; the page there sends
 `POST /api/auth/reset-password` with `{ token, newPassword }`, which ends every session
-and API key of the account. Opening a sign-in link signs in and leads to `callbackURL`.
+and API key of the account and confirms its address. Opening a sign-in link signs in and leads to `callbackURL`.
 Nothing is sent by itself: a sign-up sends no verification mail.
 
 **They need a mail server**, in the environment or in Settings
@@ -371,6 +371,38 @@ so its request waits for the mail server and answers 500 when that fails.
 
 The links start with `BETTER_AUTH_URL`, the engine's own address. `site_url` is the App's,
 used by invitations.
+
+### An address somebody else registered first
+
+With self-registration on, anybody can make an account with another person's address. Until the
+address is confirmed (`"user"."emailVerified"`), nothing on the account is known to belong to the
+owner of the mailbox, so what proves the mailbox does not keep it:
+
+| What happens on an account not confirmed yet | Password, linked providers, sessions, API keys | Second factors | Address |
+|---|---|---|---|
+| The verification link, opened where the account is signed in | stay | stay | confirmed |
+| The verification link, opened anywhere else | stay | stay | **not** confirmed |
+| A password reset by mail | go; the new password is the only way in | **go** | confirmed |
+| A sign-in link, an e-mailed code, or an extension's sign-in provider | go | stay, and are [asked for](#after-a-sign-in-link-or-an-e-mailed-code) | confirmed; with a factor, once it is proved |
+| A social sign-in, SAML or OpenID Connect | refused, `error=account_not_linked` (`account not linked` from single sign-on) | | |
+
+On a confirmed account a reset deletes no factor: it is still asked for.
+
+**The verification link counts only where its account is signed in**: the session cookie, or the
+bearer token of a native client, of that account. A session that still owes a factor does not count.
+Anywhere else it answers 403 `sign_in_to_verify`. A browser gets a page instead of the JSON, with or
+without a `callbackURL`, in its own language: sign in and open the link again, or, for somebody who
+did not make the account, reset its password.
+
+**Whoever finds a stranger's account on their address** asks for a password reset. That leaves them the
+only one in it. The audit log says what was removed: `user.recovered_by_mail`, with the
+number of `passkeys`, `totp`, `api_keys` and `external_accounts`. What the stranger wrote, and any membership somebody gave
+them, stays; look at both.
+
+**Accounts an administrator imported** are not confirmed unless the import says `email_verified: true`.
+Their first sign-in through an extension's provider (LDAP, for example) works and confirms them, and ends the imported
+password. Through SAML, OpenID Connect or a social provider they are refused until the address is
+confirmed; import them with `email_verified: true` when the old system had confirmed it.
 
 ---
 
@@ -540,9 +572,10 @@ POST /api/auth/two-factor/disable
 An account that has a second factor is asked for it after a sign-in link or an e-mailed code too,
 whatever the instance demands: whoever can read its mail is not in yet. Such a sign-in opens
 a session that answers 403 `second_factor_required` until its owner confirms, exactly as under the setting
-below. An account without a factor signs in by the mail alone.
+below. An account without a factor signs in by the mail alone. If the factor is not yours, somebody else
+[registered your address first](#an-address-somebody-else-registered-first): reset the password.
 
-A password set by a reset link counts the same way: on an account that had a second factor, each sign-in with that
+A password set by a reset link counts the same way: on an account that had a second factor and a confirmed address, each sign-in with that
 password is asked for the factor, until its owner changes the password from inside the account.
 
 ### Make a second factor mandatory

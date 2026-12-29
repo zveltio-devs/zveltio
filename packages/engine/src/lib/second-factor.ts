@@ -133,12 +133,18 @@ async function mark(
   await store.updateSession(s.token, { ...marks, updatedAt: s.updatedAt });
 }
 
-/** The session `sessionId` of `userId` proved a second factor: a step-up, a backup code, a first enrollment. */
+/**
+ * The session `sessionId` of `userId` proved a second factor: a step-up, a backup
+ * code, a first enrollment. One that owed it was opened from the mailbox, so the
+ * account's address is confirmed too (lib/address-proof.ts).
+ */
 export async function confirmSecondFactor(userId: string, sessionId: string): Promise<void> {
   const store = (await getAuth().$context).internalAdapter;
   const s = (await store.listSessions(userId)).find((row) => row.id === sessionId);
-  if (s && (s as { secondFactor?: boolean | null }).secondFactor !== true) {
-    await mark(store, s, { secondFactor: true });
+  if (!s || (s as SecondFactorMarks).secondFactor === true) return;
+  await mark(store, s, { secondFactor: true });
+  if ((s as SecondFactorMarks).secondFactorOwed === true) {
+    await store.updateUser(userId, { emailVerified: true });
   }
 }
 

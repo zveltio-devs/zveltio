@@ -4,6 +4,25 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+**Somebody who registered another person's address first could keep a way into the account its owner then used** (ADR 0087).
+
+- **Who was affected:** instances with self-registration on (it is off by default) and a mail server set.
+- **What could be done:** register another person's address, and have them open the verification link, or wait until they signed in with a mailed link or
+  code, or reset the password. After the verification link, the stranger's password and session stayed good. After a sign-in by mail, an API key did, and a passkey of the stranger still opened
+  the account, while its owner was asked for a factor they never had; a password reset did not help.
+- **What changed:** a verification link confirms the address only where that account is signed in; opened elsewhere it says what to do. A password reset by mail confirms the address, and on
+  an account not confirmed before also deletes the passkeys, the authenticator app, the API keys and the linked providers. A sign-in by mail ends the API keys too. An
+  extension's sign-in provider (LDAP, for example) no longer leaves the old password, sessions and API keys in an account not confirmed before. Google, GitHub, SAML and OpenID Connect already refused such an account.
+- **What to do:** update. If self-registration was on, look for people who say they cannot get past a passkey or code they never set up. On an account not confirmed, a password reset by mail
+  now gives it back. On a confirmed one (`"emailVerified"`), an administrator resets its sign-in methods in Users, then the person resets the password.
+- **What behaves differently:** a front end that mails a verification link must have the person signed in, in that browser, when they open it: signed out it answers 403 `sign_in_to_verify`.
+  Whoever has a passkey or an authenticator app on an address never confirmed loses it at a password reset, and adds it again. An imported account not marked `email_verified` loses its imported
+  password at its first sign-in through an extension's provider.
+
+### Added, changed and fixed
+
 **A unit's owner or administrator can invite colleagues and manage the unit's members** (ADR 0105), through `/api/tenants/current/members` and
 `/api/tenants/current/invitations`; until now only the installation's administrator could. They give roles up to their own, in their own unit. The answer never says
 whether an address already has an account, and the link goes only into the mail, so a mail server is needed.

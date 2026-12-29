@@ -55,39 +55,39 @@ export const ACCOUNT_MAIL_TEXTS = {
   verify_email: {
     en: {
       subject: 'Verify your email',
-      body: 'Hi {email},\n\nTo confirm that this address is yours, open this link:\n\n{link}\n\nIt expires in 1 hour.',
+      body: 'Hi {email},\n\nTo confirm that this address is yours, open this link:\n\n{link}\n\nIt expires in 1 hour. Open it in a browser where you are signed in to this account; if you did not create the account, reset its password instead, and it is yours alone.',
     },
     ro: {
       subject: 'Confirmă adresa de e-mail',
-      body: 'Bună, {email},\n\nCa să confirmi că adresa este a ta, deschide acest link:\n\n{link}\n\nExpiră în o oră.',
+      body: 'Bună, {email},\n\nCa să confirmi că adresa este a ta, deschide acest link:\n\n{link}\n\nExpiră în o oră. Deschide-l într-un browser în care ești autentificat în acest cont; dacă nu tu ai creat contul, resetează-i în schimb parola, iar contul rămâne doar al tău.',
     },
     de: {
       subject: 'E-Mail-Adresse bestätigen',
-      body: 'Hallo {email},\n\nUm zu bestätigen, dass diese Adresse Ihnen gehört, öffnen Sie diesen Link:\n\n{link}\n\nEr läuft in 1 Stunde ab.',
+      body: 'Hallo {email},\n\nUm zu bestätigen, dass diese Adresse Ihnen gehört, öffnen Sie diesen Link:\n\n{link}\n\nEr läuft in 1 Stunde ab. Öffnen Sie ihn in einem Browser, in dem Sie bei diesem Konto angemeldet sind; wenn Sie das Konto nicht erstellt haben, setzen Sie stattdessen sein Passwort zurück, dann gehört es nur Ihnen.',
     },
     es: {
       subject: 'Verifica tu correo',
-      body: 'Hola, {email}:\n\nPara confirmar que esta dirección es tuya, abre este enlace:\n\n{link}\n\nCaduca en 1 hora.',
+      body: 'Hola, {email}:\n\nPara confirmar que esta dirección es tuya, abre este enlace:\n\n{link}\n\nCaduca en 1 hora. Ábrelo en un navegador donde hayas iniciado sesión en esta cuenta; si no creaste la cuenta, restablece su contraseña y será solo tuya.',
     },
     fr: {
       subject: 'Confirmez votre adresse e-mail',
-      body: 'Bonjour {email},\n\nPour confirmer que cette adresse est la vôtre, ouvrez ce lien :\n\n{link}\n\nIl expire dans 1 heure.',
+      body: 'Bonjour {email},\n\nPour confirmer que cette adresse est la vôtre, ouvrez ce lien :\n\n{link}\n\nIl expire dans 1 heure. Ouvrez-le dans un navigateur où vous êtes connecté à ce compte ; si vous n’avez pas créé ce compte, réinitialisez plutôt son mot de passe, et il ne sera qu’à vous.',
     },
     hu: {
       subject: 'E-mail-cím megerősítése',
-      body: 'Üdv, {email}!\n\nAnnak megerősítéséhez, hogy ez a cím a tiéd, nyisd meg ezt a hivatkozást:\n\n{link}\n\n1 óra múlva lejár.',
+      body: 'Üdv, {email}!\n\nAnnak megerősítéséhez, hogy ez a cím a tiéd, nyisd meg ezt a hivatkozást:\n\n{link}\n\n1 óra múlva lejár. Olyan böngészőben nyisd meg, amelyben be vagy jelentkezve ebbe a fiókba; ha nem te hoztad létre a fiókot, inkább állítsd vissza a jelszavát, és csak a tiéd lesz.',
     },
     it: {
       subject: 'Conferma il tuo indirizzo e-mail',
-      body: 'Ciao {email},\n\nPer confermare che questo indirizzo è tuo, apri questo link:\n\n{link}\n\nScade tra 1 ora.',
+      body: 'Ciao {email},\n\nPer confermare che questo indirizzo è tuo, apri questo link:\n\n{link}\n\nScade tra 1 ora. Aprilo in un browser in cui hai effettuato l’accesso a questo account; se non hai creato tu l’account, reimpostane invece la password e sarà solo tuo.',
     },
     nl: {
       subject: 'Bevestig je e-mailadres',
-      body: 'Hallo {email},\n\nOpen deze link om te bevestigen dat dit adres van jou is:\n\n{link}\n\nDe link verloopt over 1 uur.',
+      body: 'Hallo {email},\n\nOpen deze link om te bevestigen dat dit adres van jou is:\n\n{link}\n\nDe link verloopt over 1 uur. Open hem in een browser waarin je bij dit account bent ingelogd; heb je het account niet zelf gemaakt, stel dan het wachtwoord opnieuw in en het is alleen van jou.',
     },
     pl: {
       subject: 'Potwierdź adres e-mail',
-      body: 'Witaj, {email}!\n\nAby potwierdzić, że ten adres należy do Ciebie, otwórz ten link:\n\n{link}\n\nWygasa za 1 godzinę.',
+      body: 'Witaj, {email}!\n\nAby potwierdzić, że ten adres należy do Ciebie, otwórz ten link:\n\n{link}\n\nWygasa za 1 godzinę. Otwórz go w przeglądarce, w której jesteś zalogowany na to konto; jeśli to nie Ty je założyłeś, zresetuj zamiast tego hasło, a konto będzie tylko Twoje.',
     },
   },
   sign_in_link: {
@@ -458,3 +458,46 @@ export const FACTOR_CHANGES = {
 } as const satisfies Record<string, Record<MailLanguage, string>>;
 
 export type MailedFactorChange = keyof typeof FACTOR_CHANGES;
+
+/**
+ * The page a verification link opens when nobody is signed in to its account
+ * (lib/address-proof.ts). Not a mail, so not an administrator's to reword.
+ */
+export const VERIFY_LINK_PAGE: Record<MailLanguage, MailText> = {
+  en: {
+    subject: 'Your address is not confirmed yet',
+    body: 'If you created an account at {site} with this address, sign in to it in this browser, then open the link in the mail again.\n\nIf you did not create it, somebody else used your address. Do not confirm it: go to {site}, choose “Forgot your password?” and set a new one. The account is then yours alone, and whoever made it is out.\n\n{link}',
+  },
+  ro: {
+    subject: 'Adresa ta nu este încă confirmată',
+    body: 'Dacă ți-ai creat un cont la {site} cu această adresă, autentifică-te în el în acest browser, apoi deschide din nou linkul din e-mail.\n\nDacă nu tu l-ai creat, altcineva ți-a folosit adresa. Nu o confirma: mergi la {site}, alege „Ai uitat parola?” și setează una nouă. Contul rămâne atunci doar al tău, iar cel care l-a creat nu mai are acces.\n\n{link}',
+  },
+  de: {
+    subject: 'Ihre Adresse ist noch nicht bestätigt',
+    body: 'Wenn Sie mit dieser Adresse ein Konto bei {site} erstellt haben, melden Sie sich in diesem Browser dort an und öffnen Sie den Link aus der E-Mail erneut.\n\nWenn Sie es nicht erstellt haben, hat jemand anderes Ihre Adresse verwendet. Bestätigen Sie sie nicht: Gehen Sie zu {site}, wählen Sie „Passwort vergessen?“ und legen Sie ein neues fest. Das Konto gehört dann nur Ihnen, und wer es erstellt hat, hat keinen Zugang mehr.\n\n{link}',
+  },
+  es: {
+    subject: 'Tu dirección aún no está confirmada',
+    body: 'Si creaste una cuenta en {site} con esta dirección, inicia sesión en ella en este navegador y vuelve a abrir el enlace del correo.\n\nSi no la creaste, otra persona usó tu dirección. No la confirmes: ve a {site}, elige «¿Olvidaste tu contraseña?» y pon una nueva. La cuenta será entonces solo tuya, y quien la creó se queda fuera.\n\n{link}',
+  },
+  fr: {
+    subject: 'Votre adresse n’est pas encore confirmée',
+    body: 'Si vous avez créé un compte sur {site} avec cette adresse, connectez-vous à ce compte dans ce navigateur, puis ouvrez de nouveau le lien reçu par e-mail.\n\nSi vous ne l’avez pas créé, quelqu’un d’autre a utilisé votre adresse. Ne la confirmez pas : allez sur {site}, choisissez « Mot de passe oublié ? » et définissez-en un nouveau. Le compte n’est alors plus qu’à vous, et la personne qui l’a créé n’y a plus accès.\n\n{link}',
+  },
+  hu: {
+    subject: 'A címed még nincs megerősítve',
+    body: 'Ha te hoztál létre fiókot ezzel a címmel itt: {site}, jelentkezz be ebben a böngészőben, majd nyisd meg újra a levélben kapott hivatkozást.\n\nHa nem te hoztad létre, valaki más használta a címedet. Ne erősítsd meg: menj ide: {site}, válaszd az „Elfelejtetted a jelszavad?” lehetőséget, és adj meg újat. A fiók ekkor csak a tiéd lesz, és aki létrehozta, nem fér hozzá többé.\n\n{link}',
+  },
+  it: {
+    subject: 'Il tuo indirizzo non è ancora confermato',
+    body: 'Se hai creato un account su {site} con questo indirizzo, accedi a quell’account in questo browser e apri di nuovo il link ricevuto per e-mail.\n\nSe non l’hai creato tu, qualcun altro ha usato il tuo indirizzo. Non confermarlo: vai su {site}, scegli «Password dimenticata?» e impostane una nuova. L’account sarà allora solo tuo e chi l’ha creato ne resterà fuori.\n\n{link}',
+  },
+  nl: {
+    subject: 'Je adres is nog niet bevestigd',
+    body: 'Heb je met dit adres een account bij {site} gemaakt, log daar dan in deze browser op in en open de link uit de e-mail opnieuw.\n\nHeb je het niet gemaakt, dan heeft iemand anders je adres gebruikt. Bevestig het niet: ga naar {site}, kies ‘Wachtwoord vergeten?’ en stel een nieuw in. Het account is dan alleen van jou en wie het maakte heeft geen toegang meer.\n\n{link}',
+  },
+  pl: {
+    subject: 'Twój adres nie jest jeszcze potwierdzony',
+    body: 'Jeśli konto w {site} z tym adresem to Twoje konto, zaloguj się na nie w tej przeglądarce, a potem ponownie otwórz link z wiadomości.\n\nJeśli to nie Ty je założyłeś, ktoś inny użył Twojego adresu. Nie potwierdzaj go: wejdź na {site}, wybierz „Nie pamiętasz hasła?” i ustaw nowe. Konto będzie wtedy tylko Twoje, a osoba, która je założyła, straci dostęp.\n\n{link}',
+  },
+};

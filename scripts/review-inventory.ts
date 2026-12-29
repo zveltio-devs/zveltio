@@ -296,6 +296,7 @@ const SECTIONS: Section[] = [
       `${E}lib/email-code.ts`,
       `${E}lib/account-mail.ts`,
       `${E}lib/account-mail-texts.ts`,
+      `${E}lib/address-proof.ts`,
       `${E}lib/security/loggable-request.ts`,
       `${E}lib/secret-files.ts`,
       `${E}lib/session-expiry.ts`,

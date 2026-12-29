@@ -985,6 +985,50 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
     );
   });
 
+  // ADR 0087, amendment 2026-12-29: whoever made the account keeps nothing in it
+  // that its owner would share.
+  it('neither protocol joins an account whose address is not confirmed; confirmed, both do', async () => {
+    const saml = {
+      id: providers.a!,
+      serviceProvider: {
+        metadataUrl: `${ORIGIN}/api/auth/sso/saml2/sp/metadata?providerId=${providers.a}`,
+      },
+    };
+    const oidc = async (email: string) => {
+      const begin = await ba('/sign-in/sso', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ providerId: providers.o, callbackURL: '/after' }),
+      });
+      const authorize = new URL(((await begin.json()) as { url: string }).url).searchParams;
+      Object.assign(oidcNext, {
+        sub: `oidc-${email}`,
+        email,
+        nonce: authorize.get('nonce') ?? undefined,
+      });
+      return ba(
+        `/sso/callback/${providers.o}?code=c1&state=${encodeURIComponent(authorize.get('state')!)}`,
+        { headers: { cookie: cookiesOf(begin) } },
+      );
+    };
+    for (const [tag, enter] of [
+      ['squat-saml', async (email: string) => (await samlSignIn(saml, email)).res],
+      ['squat-oidc', oidc],
+    ] as const) {
+      const who = await person(tag);
+      const links = async () =>
+        (await sql`SELECT 1 FROM account WHERE "userId" = ${who.id}`.execute(db)).rows.length;
+      const confirm = (on: boolean) =>
+        sql`UPDATE "user" SET "emailVerified" = ${on} WHERE id = ${who.id}`.execute(db);
+      await confirm(false);
+      expect(refusedWith(await enter(who.email)), tag).toMatch(/^account[ _]not[ _]linked:/);
+      expect(await links()).toBe(0);
+      await confirm(true);
+      expect(await sessionUser(await enter(who.email)), tag).toBe(who.id);
+      expect(await links()).toBe(1);
+    }
+  });
+
   it('deleting a provider removes the accounts it linked, and it signs nobody in', async () => {
     const linked = async () =>
       (await sql`SELECT 1 FROM account WHERE "providerId" = ${providers.a}`.execute(db)).rows
