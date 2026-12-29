@@ -569,6 +569,19 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
               : null;
       if (why) out.push(err('MANIFEST_BAD_JOB', `job "${j.name}": scheduleFor ${why}`));
     }
+    // ADR 0107: the jobs it may queue, never in a circle.
+    for (const job of Array.isArray(j.enqueues) ? j.enqueues : []) {
+      if (!jobs.some((x) => x.name === job)) {
+        out.push(
+          err('MANIFEST_BAD_JOB', `job "${j.name}" enqueues "${job}", which is not in jobs`),
+        );
+      }
+    }
+    if (enqueuesItself(jobs, String(j.name))) {
+      out.push(
+        err('MANIFEST_BAD_JOB', `job "${j.name}" enqueues itself, directly or through another job`),
+      );
+    }
     // ADR 0092: it sends mail through the engine, behind its own capability.
     if (j.mail !== undefined && typeof j.mail !== 'boolean') {
       out.push(err('MANIFEST_BAD_JOB', `job "${j.name}": "mail" is true or false`));
@@ -822,6 +835,27 @@ function cronField(raw: string, min: number, max: number): Set<number> | null {
     for (let v = lo; v <= hi; v += step) out.add(v);
   }
   return out;
+}
+
+/** Whether the job `name` can queue itself through the jobs' `enqueues` (ADR 0107), as the engine's manifest schema reads it. */
+function enqueuesItself(
+  jobs: readonly { name?: unknown; enqueues?: unknown }[],
+  name: string,
+): boolean {
+  const next = (of: unknown): unknown[] => {
+    const listed = jobs.find((j) => j.name === of)?.enqueues;
+    return Array.isArray(listed) ? listed : [];
+  };
+  const seen = new Set<unknown>();
+  const todo = [...next(name)];
+  for (let job = todo.pop(); job !== undefined; job = todo.pop()) {
+    if (job === name) return true;
+    if (!seen.has(job)) {
+      seen.add(job);
+      todo.push(...next(job));
+    }
+  }
+  return false;
 }
 
 /**

@@ -11,6 +11,9 @@ within a day, what it posted for a document that was deleted since.
 **Exchange rates of the BNR come by themselves** (`finance/accounting` 4.10.0): **Take rates from the BNR** names the currencies and the day to start from;
 a rate typed for a day stays. It is off until chosen, and the update asks to approve the address `curs.bnr.ro`. Tried against the bank's own site: a year of euro and dollar rates.
 
+**A job of an extension may queue another** (`host.enqueue`, for the jobs its manifest entry lists in `enqueues`): one job writes several records together,
+and the one it queues sends the mail. In `testHost`, a job with `mail` keeps what it wrote before it failed, as the engine does.
+
 **New: `operations/fleet`**, the firm's vehicles, their papers that expire (inspection, insurance, vignette) and what each visit to the workshop cost.
 One e-mail each morning lists the papers whose end is near or has passed.
 

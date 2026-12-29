@@ -165,6 +165,18 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
     expect(bare.actions).toEqual([]);
   });
 
+  it('refuses a job that enqueues an undeclared job, or itself (ADR 0107)', () => {
+    const parse = (...jobs: [string, string[]][]) =>
+      ManifestSchema.safeParse({
+        name: 'x',
+        jobs: jobs.map(([name, enqueues]) => ({ name, input: { type: 'object' }, enqueues })),
+      });
+    expect(parse(['a', ['b']], ['b', []]).success).toBe(true);
+    expect(parse(['a', ['b']]).error?.issues[0]?.message).toContain('not in jobs');
+    const circle = parse(['a', ['b']], ['b', ['c']], ['c', ['b']]);
+    expect(circle.error?.issues.map((i) => i.path[1])).toEqual([1, 2]);
+  });
+
   it('refuses an action that enqueues an undeclared job', () => {
     expect(ManifestSchema.safeParse({ ...v1, jobs: [] }).success).toBe(false);
   });

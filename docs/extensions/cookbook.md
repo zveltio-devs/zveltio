@@ -234,6 +234,33 @@ POST /api/marketplace/<name>/approve-capabilities
 { "capabilities": ["data:system", "egress:api.example.com"] }
 ```
 
+### Write under a lock, then send
+
+A job with `egress` or `mail` has no transaction, so it cannot write several
+records together. Split it: one job writes, and queues the one that sends
+(ADR 0107).
+
+```json
+"jobs": [
+  { "name": "closeDay", "input": { "type": "object" }, "schedule": "0 20 * * *",
+    "reads": ["shifts"], "writes": ["shifts", "reports"], "enqueues": ["mailReport"] },
+  { "name": "mailReport", "input": { "type": "object" }, "mail": true,
+    "reads": ["reports"], "writes": ["reports"] }
+]
+```
+
+```ts
+const closeDay: ExtensionJob = async (_input, host) => {
+  const report = await host.collections.insert('reports', { status: 'due' });
+  // ... close each shift ...
+  await host.enqueue('mailReport', { id: report.id });
+};
+```
+
+`closeDay` is one transaction: when it fails, its writes and the queued job are
+both gone. The other way round, a job with `egress` or `mail` queues at once,
+and a retry queues again.
+
 **When the operator chooses the host** (a bank, a mail provider, a server of
 their own), declare a slot instead of a host:
 
