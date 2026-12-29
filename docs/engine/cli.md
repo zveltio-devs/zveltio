@@ -423,6 +423,10 @@ validation rule.
 views are listed in the report, not translated. `users`, `data`, `files` and `sync` need the `developer/byod` extension, which keeps the
 map from old keys to new ones, so each may be run again. `data`, `files` and `sync` read an administrator's API key from `ZVELTIO_API_KEY`.
 
+The data API takes 60 writes a minute, and the commands wait when they reach it. `sync` makes one for each group of rows it finds changed (at most
+4096 a table), so the first one is slow: an administrator can raise the key's limit with
+[`PUT /api/api-keys/:id/rate-limit`](./api-reference.md#put-apiapi-keysidrate-limit).
+
 Until the last `sync` the source is the one that decides: `sync` writes the whole row again when any of its columns changed, over what was
 edited in Zveltio since. The collections are yours, not an extension's. An extension may link to one with an `m2o`, and read and write it once its
 actions or jobs list it in `reads` and `writes`; it cannot declare it or show it in a view. `users` needs a `zveltio login` session of an instance administrator; `files`

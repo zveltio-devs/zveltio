@@ -635,6 +635,42 @@ const relationDefaults = (collection: string, e: Obj): Obj => ({
   metadata: e.metadata ?? {},
 });
 
+const LINK_TYPES = new Set(['m2o', 'reference', 'o2m', 'm2m']);
+
+/**
+ * The collection file with a `relations` entry for each link written on its field
+ * alone (`options.related_collection`): creating the collection registers that
+ * relation, so left out it read as one to remove, and a target created later or
+ * missing left the field without its column, unsaid. `heldOnly`: only for a
+ * relation the instance has already.
+ */
+export function withFieldLinks(cur: Obj | undefined, file: Obj, heldOnly = false): Obj {
+  if (!Array.isArray(file.fields)) return file;
+  const name = String(file.name);
+  const written = list(name, file.relations, 'relations');
+  const held = list(name, cur?.relations, 'relations');
+  const added = list(name, file.fields, 'fields').flatMap((f): Obj[] => {
+    const o = (f.options ?? {}) as Obj;
+    if (!LINK_TYPES.has(String(f.type)) || typeof o.related_collection !== 'string') return [];
+    if (written.some((r) => r.field === f.name)) return [];
+    const was = held.find((r) => r.field === f.name);
+    if (heldOnly && !was) return [];
+    const action = (v: unknown) => (typeof v === 'string' ? v.toUpperCase() : undefined);
+    return [
+      {
+        name: was?.name ?? `${name}_${f.name}`,
+        type: f.type === 'reference' ? 'm2o' : f.type,
+        field: f.name,
+        target: o.related_collection,
+        ...(f.type === 'o2m' ? { targetField: o.related_field ?? `${name}_id` } : {}),
+        ...(o.on_delete ? { onDelete: action(o.on_delete) } : {}),
+        ...(o.on_update ? { onUpdate: action(o.on_update) } : {}),
+      },
+    ];
+  });
+  return added.length ? { ...file, relations: [...written, ...added] } : file;
+}
+
 function diffCollection(name: string, cur: Obj, des: Obj, sink: Sink) {
   const owned = sink.owned.get(name) ?? new Set<string>();
   const step = (
@@ -1021,6 +1057,12 @@ export function planSchema(
 ): PlanStep[] {
   const cur = read(current);
   const des = read(desired);
+  for (const [name, file] of des.collections) {
+    des.collections.set(
+      name,
+      withFieldLinks(cur.collections.get(name), file, opts.intoSecret !== true),
+    );
+  }
   checkRequiredSetNull(des.collections);
   checkFieldPermits(des.collections);
   const steps: PlanStep[] = [];

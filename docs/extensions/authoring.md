@@ -233,6 +233,10 @@ List them in `manifest.json` and ship one file per name, in the
   opened to others until it is shared (`host.files.share(id)` in an action).
   `GET /api/data` marks such a field `ownsFile`, and a form offers only to
   upload: any other `file` field also takes a file stored before.
+- A link is a field with its target in `options`:
+  `{ "name": "book_id", "type": "m2o", "required": true, "options": { "related_collection": "books", "on_delete": "RESTRICT" } }`.
+  An entry of `relations`, which `zveltio schema pull` writes, says the same and may be left out. The target is a collection of
+  yours or one that exists already (another extension's, or the operator's own): one that does not refuses the enable and is named.
 - A required m2o field's key column is NOT NULL. A relation entry may leave out
   what the engine fills in (`targetField`, `onDelete` `SET NULL`, `onUpdate`
   `CASCADE`, `metadata`) — but a required key cannot be `SET NULL`, written or

@@ -4,6 +4,12 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Fixed: an extension whose collection file wrote a link only on its field (`options.related_collection`), with no `relations` entry, did not load again
+after a restart**, or had the field without its column when the collection it points at did not exist yet or came later in the alphabet. The field alone is now enough, and a target
+that does not exist refuses the enable and is named. Fields left without a column get it when the extension loads again. No extension of the catalogue was concerned.
+
+**Fixed: `zveltio adopt data` and `adopt sync` stopped at the write limit** (429) and had to be run again; they wait, as `adopt files` did.
+
 ## [3.0.0-beta.156] - 2026-12-29
 
 ### Breaking

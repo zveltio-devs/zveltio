@@ -888,8 +888,22 @@ export type Call = (
   tenant?: string,
 ) => Promise<Reply>;
 
-export function makeCall(url: string, key: string, defaultTenant?: string): Call {
-  return async (method, path, body, tenant) => {
+/** The write rate limit is 60 a minute: wait it out (`ms` between tries) instead of failing. */
+export async function retry429<T extends { status: number }>(
+  f: () => Promise<T>,
+  ms = 5000,
+  tries = 14,
+): Promise<T> {
+  let r = await f();
+  for (let i = 0; i < tries && r.status === 429; i++) {
+    await new Promise((ok) => setTimeout(ok, ms));
+    r = await f();
+  }
+  return r;
+}
+
+export function makeCall(url: string, key: string, defaultTenant?: string, ms?: number): Call {
+  const once: Call = async (method, path, body, tenant) => {
     const res = await fetch(`${url}${path}`, {
       method,
       headers: {
@@ -908,6 +922,7 @@ export function makeCall(url: string, key: string, defaultTenant?: string): Call
     } catch {}
     return { status: res.status, json, text };
   };
+  return (...a) => retry429(() => once(...a), ms);
 }
 export const why = (r: Reply) =>
   `${r.status} ${r.json?.detail ?? r.json?.error ?? r.text.slice(0, 200)}`.trim();
