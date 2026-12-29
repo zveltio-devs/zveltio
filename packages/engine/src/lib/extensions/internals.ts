@@ -545,10 +545,11 @@ export const actionWrites = (extName: string) => {
       return made;
     },
     update: writeAsCaller('update', extName, created),
-    delete: (...args: Parameters<typeof remove>) => {
+    delete: async (...args: Parameters<typeof remove>) => {
+      const gone = await remove(...args);
       // An `m2a` link has no foreign key to miss it.
-      created.delete(`${args[1]}:${args[2]}`);
-      return remove(...args);
+      if (gone.status === 200) created.delete(`${args[1]}:${args[2].toLowerCase()}`);
+      return gone;
     },
   };
 };
