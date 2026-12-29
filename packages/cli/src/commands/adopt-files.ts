@@ -160,7 +160,8 @@ export function makeUpload(url: string, key: string, tenant?: string, ms?: numbe
       try {
         json = JSON.parse(text);
       } catch {}
-      return { status: res.status, json, text };
+      const retryAfter = Number(res.headers.get('retry-after')) || undefined;
+      return { status: res.status, json, text, ...(retryAfter ? { retryAfter } : {}) };
     }, ms);
   };
 }
