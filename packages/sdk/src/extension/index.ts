@@ -384,9 +384,10 @@ export interface ActionHostPdf {
   render(html: string, options?: PdfRenderOptions): Promise<Uint8Array>;
 }
 
-/** Page settings of `host.pdf.render`; every field optional (A4, portrait, 60 pt). */
+/** Page settings of `host.pdf.render`; every field optional (A4, portrait, 60 pt; 12 pt on `80mm`). */
 export interface PdfRenderOptions {
-  pageSize?: 'A4' | 'A3' | 'A5' | 'Letter' | 'Legal';
+  /** `80mm`: a till printer's roll, one page as long as its text, always portrait. */
+  pageSize?: 'A4' | 'A3' | 'A5' | 'Letter' | 'Legal' | '80mm';
   orientation?: 'portrait' | 'landscape';
   /** Points, 0 to 200. */
   margin?: number;

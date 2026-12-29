@@ -152,6 +152,27 @@ describe('a rendered PDF', () => {
     expect(await size({ orientation: 'landscape' })).toEqual({ width: 841.89, height: 595.28 });
   });
 
+  it('cuts a till roll under its text, in one page', async () => {
+    const roll = async (lines: number) => {
+      const doc = await render('<p>row</p>'.repeat(lines), {
+        pageSize: '80mm',
+        orientation: 'landscape',
+      });
+      expect(doc.getPageCount()).toBe(1);
+      return doc.getPage(0).getMediaBox();
+    };
+    const [short, long] = [await roll(2), await roll(200)];
+    expect(short.width).toBe(226.77);
+    expect(short.height).toBeLessThan(80);
+    expect(long.height).toBeGreaterThan(short.height * 20);
+    // The last line stands inside what is left of the page.
+    const doc = await render('<p>one</p><p>two</p>', { pageSize: '80mm' });
+    const last = positions(doc).at(-1)!;
+    const box = doc.getPage(0).getMediaBox();
+    expect(last.y).toBeGreaterThan(box.y + 8);
+    expect(last.y).toBeLessThan(box.y + 40);
+  });
+
   it('goes on to a next page', async () => {
     expect((await render('<p>row</p>'.repeat(60))).getPageCount()).toBeGreaterThan(1);
   });

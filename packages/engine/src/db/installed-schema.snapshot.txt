@@ -10184,6 +10184,7 @@ table zvd_pos_order_lines
   col discount                       numeric NOT NULL DEFAULT 0
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col order_id                       uuid NOT NULL
+  col position                       bigint
   col product_id                     uuid
   col product_name                   text NOT NULL
   col quantity                       numeric NOT NULL
@@ -18337,6 +18338,7 @@ table zvv_pos_order_lines
   col discount                       numeric
   col id                             uuid
   col order_id                       uuid
+  col position                       bigint
   col product_id                     uuid
   col product_name                   text
   col quantity                       numeric
