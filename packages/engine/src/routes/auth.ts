@@ -182,13 +182,13 @@ export function invitationRoutes(db: Database, auth: any): Hono {
       .selectFrom('zv_tenants')
       .select('name')
       .where('id', '=', invite.tenant_id)
-      .executeTakeFirst();
+      .executeTakeFirstOrThrow();
     return c.json({
       email: invite.email,
       name: invite.name,
       role: invite.role,
       expires_at: invite.expires_at,
-      unit: unit?.name ?? null,
+      unit: unit.name,
       has_account: !!(await accountOf(invite.email)),
     });
   });

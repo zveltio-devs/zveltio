@@ -21,7 +21,7 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { withAuthorizedUserCreation } from '../../lib/auth.js';
 import { hashInvitationToken } from '../../lib/security/index.js';
-import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
+import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 
@@ -38,15 +38,18 @@ d('registration gate is enforced at user creation', () => {
 
   beforeAll(async () => {
     ({ app, db } = await getTestApp());
+    // An invitation is worth what its author is (ADR 0105).
+    await createGodSession(app, db);
     // The harness turns self-registration on so it can create its own god
     // user. Turn it off for these cases — that default is the whole point.
     previous = process.env.ZVELTIO_REGISTRATION_ENABLED;
     process.env.ZVELTIO_REGISTRATION_ENABLED = '0';
 
     await sql`
-      INSERT INTO zv_invitations (email, name, role, token, expires_at, tenant_id)
+      INSERT INTO zv_invitations (email, name, role, token, expires_at, tenant_id, invited_by)
       VALUES (${INVITED}, 'Invited', 'member', ${hashInvitationToken(TOKEN)}, NOW() + INTERVAL '7 days',
-              '00000000-0000-0000-0000-000000000001'::uuid)
+              '00000000-0000-0000-0000-000000000001'::uuid,
+              (SELECT id FROM "user" WHERE role = 'god' LIMIT 1))
     `.execute(db);
   });
 

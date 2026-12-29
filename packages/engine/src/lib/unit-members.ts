@@ -144,7 +144,11 @@ export async function memberToChange(
       .where((eb) => eb.not(userBarred('u')))
       .executeTakeFirst();
     if (!other) {
-      throw problem('tenant.last_administrator', 409, 'This is the last administrator of the unit.');
+      throw problem(
+        'tenant.last_administrator',
+        409,
+        'This is the last administrator of the unit.',
+      );
     }
   }
   return had;
@@ -168,9 +172,7 @@ export async function giveUnitRole(
   const grade: TenantRole = role === 'manager' ? 'member' : role;
   await grantTenantMembership(trx, unit, userId, grade, {
     ...opts,
-    reach: opts.reopen
-      ? { read_scope: 'self', scope_list: null, write_scope: 'self' }
-      : undefined,
+    reach: opts.reopen ? { read_scope: 'self', scope_list: null, write_scope: 'self' } : undefined,
   });
   onAfterCommit(async () => {
     const e = await getEnforcer();

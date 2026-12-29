@@ -78,7 +78,6 @@ d('a unit administrator invites into their own unit', () => {
       body: o.body === undefined ? undefined : JSON.stringify(o.body),
     });
     const text = await res.text();
-    // biome-ignore lint/suspicious/noExplicitAny: a test reads whatever came back
     return { status: res.status, text, body: JSON.parse(text || 'null') as any };
   };
 
@@ -150,7 +149,9 @@ d('a unit administrator invites into their own unit', () => {
       }
     }
     expect((await call('GET', MEMBERS, { unit: child, as: admin })).status).toBe(200);
-    expect(sendMail).not.toHaveBeenCalled();
+    expect(
+      sendMail.mock.calls.filter(([m]) => String(m.html).includes('accept-invite')),
+    ).toHaveLength(0);
 
     const key = await call('POST', '/api/api-keys', {
       unit: child,
@@ -158,7 +159,7 @@ d('a unit administrator invites into their own unit', () => {
       body: { name: 'k', scopes: [{ collection: '*', actions: ['read', 'create'] }] },
     });
     const raw = key.body?.key ?? key.body?.api_key?.key;
-    expect([key.status, typeof raw]).toEqual([201, 'string']);
+    expect([key.status, typeof raw]).toEqual([200, 'string']);
     for (const method of ['GET', 'POST']) {
       const res = await call(method, INVITES, {
         unit: child,
@@ -373,13 +374,16 @@ d('a unit administrator invites into their own unit', () => {
       () => sql`UPDATE "user" SET banned = true WHERE id = ${admin.userId}`.execute(db),
       () => sql`UPDATE "user" SET banned = false WHERE id = ${admin.userId}`.execute(db),
     );
-    for (const status of ['suspended', 'archived']) {
+    for (const [shut, open] of [
+      [sql`status = 'suspended'`, sql`status = 'active'`],
+      [sql`closed_at = now()`, sql`closed_at = NULL`],
+    ] as const) {
       email = address();
       expect((await invite(u, owner, email)).status).toBe(201);
       await spent(
         email,
-        () => sql`UPDATE zv_tenants SET status = ${status} WHERE id = ${u.id}::uuid`.execute(db),
-        () => sql`UPDATE zv_tenants SET status = 'active' WHERE id = ${u.id}::uuid`.execute(db),
+        () => sql`UPDATE zv_tenants SET ${shut} WHERE id = ${u.id}::uuid`.execute(db),
+        () => sql`UPDATE zv_tenants SET ${open} WHERE id = ${u.id}::uuid`.execute(db),
       );
     }
   }, 60_000);

@@ -4,6 +4,15 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**A unit's owner or administrator can invite colleagues and manage the unit's members** (ADR 0105), through `/api/tenants/current/members` and
+`/api/tenants/current/invitations`; until now only the installation's administrator could. They give roles up to their own, in their own unit. The answer never says
+whether an address already has an account, and the link goes only into the mail, so a mail server is needed. The Studio screen follows.
+
+**An invitation opens an existing account too**: a person who already has one signs in and accepts, where it answered 409 `email_taken`.
+
+**An invitation is worth what its author is worth when it is accepted.** One whose author was removed, banned or deleted, or could no longer give that role, answers 410,
+and so does one into a suspended or closed unit. This includes those made by the installation's administrator: invite again if a colleague who left had sent some.
+
 **Every computed report can be saved as Excel**: the trial balance, profit and loss, the balance sheet, the stock's value, leave balances, spending on purchases and any
 report of your own extension have **Save as Excel** above the table, in Studio and in the App. Numbers add up, days sort, an account's code keeps its zeros, and the totals
 are on a second sheet. The file is made in the browser from the rows on screen.
