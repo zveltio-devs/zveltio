@@ -287,7 +287,7 @@
       "displayName": "Billing & Usage",
       "description": "Usage metering and Stripe billing integration",
       "category": "billing",
-      "version": "3.0.9",
+      "version": "3.0.10",
       "author": "Zveltio",
       "tags": ["billing", "stripe", "usage", "metering"],
       "permissions": ["data:system"]
@@ -307,7 +307,7 @@
       "displayName": "Accounting",
       "description": "Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes",
       "category": "finance",
-      "version": "4.10.0",
+      "version": "4.10.1",
       "author": "Zveltio",
       "tags": ["accounting", "bookkeeping", "finance"],
       "permissions": ["data:write", "data:system", "files"]
@@ -437,7 +437,7 @@
       "displayName": "API Connector",
       "description": "No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks",
       "category": "integrations",
-      "version": "2.3.7",
+      "version": "2.3.8",
       "author": "Zveltio",
       "tags": ["integrations", "api", "http", "webhooks"],
       "permissions": ["data:system", "data:write"]
@@ -461,6 +461,26 @@
       "author": "Zveltio",
       "tags": ["partners", "customers", "suppliers", "products"],
       "permissions": []
+    },
+    {
+      "name": "operations/appointments",
+      "displayName": "Appointments",
+      "description": "Services booked in a calendar by the staff, or by clients from a website, never twice at once, with working hours, days off and reminders by e-mail",
+      "category": "operations",
+      "version": "1.0.0",
+      "author": "Zveltio",
+      "tags": ["booking", "calendar", "clients"],
+      "permissions": ["data:write", "data:system", "mail:send"]
+    },
+    {
+      "name": "operations/fleet",
+      "displayName": "Fleet",
+      "description": "Company vehicles, their papers that expire (inspection, insurance, vignette) with a warning by e-mail before they do, and what each visit to the workshop cost",
+      "category": "operations",
+      "version": "1.0.0",
+      "author": "Zveltio",
+      "tags": ["vehicles", "insurance", "inspection"],
+      "permissions": ["data:write", "data:system", "mail:send"]
     },
     {
       "name": "operations/assets",

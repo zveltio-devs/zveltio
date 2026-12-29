@@ -11,6 +11,13 @@ within a day, what it posted for a document that was deleted since.
 **Exchange rates of the BNR come by themselves** (`finance/accounting` 4.10.0): **Take rates from the BNR** names the currencies and the day to start from;
 a rate typed for a day stays. It is off until chosen, and the update asks to approve the address `curs.bnr.ro`. Not tried against the bank's own site yet.
 
+**New: `operations/fleet`**, the firm's vehicles, their papers that expire (inspection, insurance, vignette) and what each visit to the workshop cost.
+One e-mail each morning lists the papers whose end is near or has passed.
+
+**New: `operations/appointments`**, services booked with a person or a room, within working hours and days off, never two at once, with reminders by
+e-mail. A website can show the free times and book: it is off until turned on, and then two fields need the administrator's permit
+(the extension's guide says which).
+
 **Changed for authors of extensions: a refusal of the database has the same `code` everywhere** (extension API v2, entry 17). A write through
 `host.collections` that repeats a unique value threw `code: '23505'`; it now throws `unique_violation`, as `/api/data` answers, and so do the
 others (`foreign_key_violation`, `not_null_violation`, `check_violation`). `testHost` does the same. An extension that catches `'23505'` changes that word.

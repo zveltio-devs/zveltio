@@ -1,6 +1,6 @@
 # Official Extension Catalog
 
-The 57 first-party extensions, maintained in the sibling repository
+The 59 first-party extensions, maintained in the sibling repository
 `zveltio-extensions`. 52 ship engine code; the others are collections and views.
 25 categories.
 
@@ -49,7 +49,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `billing` | Billing & Usage | 3.0.9 | preview | Usage metering and Stripe billing integration |
+| `billing` | Billing & Usage | 3.0.10 | preview | Usage metering and Stripe billing integration |
 
 ## business
 
@@ -97,7 +97,7 @@ accurate counts.
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `data/export` | Data Export | 3.1.0 | preview | Export collection data as Excel, CSV, JSON or NDJSON through the data API, as the exporting user |
-| `data/import` | Data Import | 3.1.0 | preview | Import collection data from Excel, CSV, JSON or NDJSON files through the data API, as the importing user |
+| `data/import` | Data Import | 3.1.1 | preview | Import collection data from Excel, CSV, JSON or NDJSON files through the data API, as the importing user |
 
 ## developer
 
@@ -118,7 +118,7 @@ accurate counts.
 |---|---|---|---|---|
 | `finance/invoicing` | Invoicing | 4.1.0 | preview | Recurring invoices, payment tracking and overdue management |
 | `finance/purchases` | Supplier invoices | 1.0.4 | preview | Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid |
-| `finance/accounting` | Accounting | 4.10.0 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes |
+| `finance/accounting` | Accounting | 4.10.1 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes |
 | `finance/banking` | Banking Sync | 2.7.0 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 3.0.1 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 3.2.2 | preview | Employee expense reports with receipt management, categorization and approval flow |
@@ -155,7 +155,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `integrations/api-connector` | API Connector | 2.3.7 | preview | No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks |
+| `integrations/api-connector` | API Connector | 2.3.8 | preview | No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks |
 | `integrations/migrators` | Data Migrators | 3.0.8 | preview | Import your data from HubSpot, Notion and Airtable into Zveltio collections, through the data API as the importing user |
 
 ## operations
@@ -165,7 +165,9 @@ accurate counts.
 | `operations/traceability` | Trasabilitate Alimentară | 4.0.1 | preview | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
 | `operations/inventory` | Inventory | 5.1.1 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
 | `operations/pos` | Point of Sale | 4.0.4 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
+| `operations/appointments` | Appointments | 1.0.0 | preview | Services booked in a calendar by the staff, or by clients from a website, never twice at once, with working hours, days off and reminders by e-mail |
 | `operations/assets` | Fixed Assets | 3.3.0 | preview | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
+| `operations/fleet` | Fleet | 1.0.0 | preview | Company vehicles, their papers that expire (inspection, insurance, vignette) with a warning by e-mail before they do, and what each visit to the workshop cost |
 
 ## projects
 
