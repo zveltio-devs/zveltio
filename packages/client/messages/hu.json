@@ -524,5 +524,8 @@
   "invite.join_intro": "Meghívást kaptál ide: {unit}.",
   "invite.join": "Meghívó elfogadása",
   "invite.other_account": "A meghívó {email} részére szól, te viszont {current} néven vagy bejelentkezve.",
-  "invite.switch": "Bejelentkezés a másik fiókkal"
+  "invite.switch": "Bejelentkezés a másik fiókkal",
+  "confirmAddress.intro": "Először erősítsd meg a címedet: linket küldünk ide: {email}. Nyisd meg ebben a böngészőben, bejelentkezve, majd add hozzá az ellenőrzési módot.",
+  "confirmAddress.send": "Link küldése",
+  "confirmAddress.sent": "A linket elküldtük ide: {email}. Ha nem érkezik meg, kérj meg egy rendszergazdát, hogy erősítse meg a címedet."
 }

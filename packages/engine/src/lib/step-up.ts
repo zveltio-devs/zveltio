@@ -284,7 +284,8 @@ export async function stepUpOptions(c: Context): Promise<Response> {
   if (totp) return c.json({ method: 'totp', action: body.action });
   return enrollmentRequired(
     c,
-    (await addressFirst(session.user.id))
+    // Erasing the account adds no factor: `reauthenticate` asks for the password.
+    body.action !== 'account.delete' && (await addressFirst(session.user.id))
       ? CONFIRM_ADDRESS
       : await firstFactorRule(session.user.id, session.session.token),
   );

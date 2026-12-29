@@ -5365,5 +5365,15 @@
   "members.until": "valabilă până la {date}",
   "members.withdraw": "Retrage",
   "members.withdrawItem": "Retrage invitația pentru {email}",
-  "members.withdrawMsg": "Retragi invitația pentru {email}? Linkul din e-mail nu va mai funcționa."
+  "members.withdrawMsg": "Retragi invitația pentru {email}? Linkul din e-mail nu va mai funcționa.",
+  "confirmAddress.intro": "Confirmă-ți întâi adresa: trimitem un link la {email}. Deschide-l în acest browser, cât timp ești autentificat, apoi adaugă metoda de verificare.",
+  "confirmAddress.send": "Trimite linkul",
+  "confirmAddress.sent": "Linkul a fost trimis la {email}. Dacă nu ajunge, cere-i unui administrator să-ți confirme adresa.",
+  "users.confirmAddress": "Confirmă adresa",
+  "users.confirmAddressItem": "Confirmă adresa {email}",
+  "users.confirmAddressMsg": "Confirmi că {email} aparține acestei persoane? Contul are: {holds}. De acum, o resetare a parolei prin e-mail îi lasă cheile de acces, aplicația de autentificare și furnizorii legați. Dacă e posibil ca altcineva să fi făcut contul, resetează-i întâi metodele de verificare, apoi persoana își resetează parola.",
+  "users.confirmAddressDone": "{email} este confirmată",
+  "users.inviteLinkNote": "Acest link nu confirmă adresa; cel din e-mail o confirmă.",
+  "audit.event.userAddressConfirmed": "Adresă confirmată de un administrator",
+  "audit.event.userRecoveredByMail": "Cont recuperat prin resetarea parolei"
 }

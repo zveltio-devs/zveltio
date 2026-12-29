@@ -527,5 +527,8 @@
   "invite.join_intro": "Ești invitat în {unit}.",
   "invite.join": "Acceptă invitația",
   "invite.other_account": "Invitația este pentru {email}, iar tu ești autentificat ca {current}.",
-  "invite.switch": "Autentifică-te cu celălalt cont"
+  "invite.switch": "Autentifică-te cu celălalt cont",
+  "confirmAddress.intro": "Confirmă-ți întâi adresa: trimitem un link la {email}. Deschide-l în acest browser, cât timp ești autentificat, apoi adaugă metoda de verificare.",
+  "confirmAddress.send": "Trimite linkul",
+  "confirmAddress.sent": "Linkul a fost trimis la {email}. Dacă nu ajunge, cere-i unui administrator să-ți confirme adresa."
 }

@@ -2671,5 +2671,15 @@
   "members.until": "valable jusqu’au {date}",
   "members.withdraw": "Annuler l’invitation",
   "members.withdrawItem": "Annuler l’invitation de {email}",
-  "members.withdrawMsg": "Annuler l’invitation de {email} ? Le lien de l’e-mail ne fonctionnera plus."
+  "members.withdrawMsg": "Annuler l’invitation de {email} ? Le lien de l’e-mail ne fonctionnera plus.",
+  "confirmAddress.intro": "Confirmez d'abord votre adresse : nous envoyons un lien à {email}. Ouvrez-le dans ce navigateur, en étant connecté, puis ajoutez votre méthode de vérification.",
+  "confirmAddress.send": "Envoyer le lien",
+  "confirmAddress.sent": "Le lien a été envoyé à {email}. S'il n'arrive pas, demandez à un administrateur de confirmer votre adresse.",
+  "users.confirmAddress": "Confirmer l'adresse",
+  "users.confirmAddressItem": "Confirmer l'adresse {email}",
+  "users.confirmAddressMsg": "Confirmer que {email} appartient à cette personne ? Le compte contient : {holds}. Désormais, une réinitialisation du mot de passe par e-mail conserve ses clés d’accès, son application d'authentification et ses fournisseurs liés. Si quelqu'un d'autre a pu créer le compte, réinitialisez d'abord ses méthodes de vérification, puis la personne réinitialise son mot de passe.",
+  "users.confirmAddressDone": "{email} est confirmée",
+  "users.inviteLinkNote": "Ce lien ne confirme pas l'adresse ; celui de l'e-mail la confirme.",
+  "audit.event.userAddressConfirmed": "Adresse confirmée par un administrateur",
+  "audit.event.userRecoveredByMail": "Compte récupéré par réinitialisation du mot de passe"
 }

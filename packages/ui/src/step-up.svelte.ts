@@ -29,8 +29,11 @@ export class StepUpCancelled extends Error {
 
 type RequestOptions = Parameters<typeof startAuthentication>[0]['optionsJSON'];
 
-/** What enrolls a first factor (engine `firstFactorRule`). */
-export type FirstFactor = 'password' | 'recent_sign_in' | 'sign_in_again';
+/**
+ * What enrolls a first factor (engine `firstFactorRule`). `confirm_address`: nothing
+ * does until the account's address is confirmed (`ConfirmAddress.svelte`).
+ */
+export type FirstFactor = 'password' | 'recent_sign_in' | 'sign_in_again' | 'confirm_address';
 
 export interface StepUpPending {
   action: string;

@@ -524,5 +524,8 @@
   "invite.join_intro": "Te han invitado a {unit}.",
   "invite.join": "Aceptar la invitación",
   "invite.other_account": "La invitación es para {email} y has iniciado sesión como {current}.",
-  "invite.switch": "Iniciar sesión con la otra cuenta"
+  "invite.switch": "Iniciar sesión con la otra cuenta",
+  "confirmAddress.intro": "Confirma primero tu dirección: enviamos un enlace a {email}. Ábrelo en este navegador, con la sesión iniciada, y después añade tu método de verificación.",
+  "confirmAddress.send": "Enviar el enlace",
+  "confirmAddress.sent": "El enlace se envió a {email}. Si no llega, pide a un administrador que confirme tu dirección."
 }

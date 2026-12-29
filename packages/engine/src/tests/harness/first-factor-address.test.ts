@@ -235,16 +235,18 @@ d('a first factor waits for a confirmed address', () => {
 
     it('the step-up says it before anything is typed', async () => {
       const s = await signUp();
-      const first = async () => {
+      const first = async (action = 'factor.passkey.add') => {
         const res = await post(
           '/api/auth/step-up/options',
-          { action: 'factor.passkey.add' },
+          { action },
           { cookie: s.cookie, Origin: origin },
         );
         return ((await res.json()) as { errors: { first_factor: string } }).errors.first_factor;
       };
       expect(await first()).toBe('confirm_address');
-      expect(await withoutMail(first)).toBe('password');
+      expect(await withoutMail(() => first())).toBe('password');
+      // Erasing the account adds no factor.
+      expect(await first('account.delete')).toBe('password');
     });
 
     it('an account that has a factor adds another as before', async () => {

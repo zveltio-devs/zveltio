@@ -2671,5 +2671,15 @@
   "members.until": "geldig tot {date}",
   "members.withdraw": "Intrekken",
   "members.withdrawItem": "Uitnodiging van {email} intrekken",
-  "members.withdrawMsg": "De uitnodiging van {email} intrekken? De link in de e-mail werkt dan niet meer."
+  "members.withdrawMsg": "De uitnodiging van {email} intrekken? De link in de e-mail werkt dan niet meer.",
+  "confirmAddress.intro": "Bevestig eerst je adres: we sturen een link naar {email}. Open die in deze browser terwijl je bent ingelogd en voeg daarna je verificatiemethode toe.",
+  "confirmAddress.send": "Link versturen",
+  "confirmAddress.sent": "De link is naar {email} gestuurd. Komt hij niet aan, vraag dan een beheerder om je adres te bevestigen.",
+  "users.confirmAddress": "Adres bevestigen",
+  "users.confirmAddressItem": "Adres {email} bevestigen",
+  "users.confirmAddressMsg": "Bevestigen dat {email} van deze persoon is? Het account heeft: {holds}. Vanaf nu blijven passkeys, authenticator-app en gekoppelde providers staan als het wachtwoord via e-mail wordt gereset. Kan iemand anders het account hebben gemaakt, reset dan eerst de verificatiemethoden en laat de persoon het wachtwoord resetten.",
+  "users.confirmAddressDone": "{email} is bevestigd",
+  "users.inviteLinkNote": "Deze link bevestigt het adres niet; die in de e-mail wel.",
+  "audit.event.userAddressConfirmed": "Adres bevestigd door een beheerder",
+  "audit.event.userRecoveredByMail": "Account hersteld door het wachtwoord te resetten"
 }

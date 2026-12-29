@@ -524,5 +524,8 @@
   "invite.join_intro": "You are invited to join {unit}.",
   "invite.join": "Accept the invitation",
   "invite.other_account": "The invitation is for {email}, and you are signed in as {current}.",
-  "invite.switch": "Sign in with the other account"
+  "invite.switch": "Sign in with the other account",
+  "confirmAddress.intro": "Confirm your address first: we send a link to {email}. Open it in this browser, while you are signed in, then add your verification method.",
+  "confirmAddress.send": "Send the link",
+  "confirmAddress.sent": "The link was sent to {email}. If it does not arrive, ask an administrator to confirm your address."
 }
