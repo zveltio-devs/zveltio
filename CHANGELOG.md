@@ -4,6 +4,64 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Every computed report can be saved as Excel**: the trial balance, profit and loss, the balance sheet, the stock's value, leave balances, spending on purchases and any
+report of your own extension have **Save as Excel** above the table, in Studio and in the App. Numbers add up, days sort, an account's code keeps its zeros, and the totals
+are on a second sheet. The file is made in the browser from the rows on screen.
+
+**For authors of extensions, four smaller things.** A `timeline` view takes `label`, the field that names a record on it (it was the first field). `host.enqueue` refuses an input
+the job does not take with `status` 400 and `code` `invalid_input`; an action that passes one on answers 400, not 500. `host.collections.read<T>` and `list<T>` take the
+record's type. The cookbook shows how to hold a rule over several rows, such as no two bookings at once.
+
+**`zveltio extension run-job <job>`** runs a scheduled job at once while it is being written, as its clock would. Only on an engine started with
+`NODE_ENV=development`.
+
+**A job of an extension may queue another** (`host.enqueue`, for the jobs its manifest entry lists in `enqueues`): one job writes several records together,
+and the one it queues sends the mail. In `testHost`, a job with `mail` keeps what it wrote before it failed, as the engine does.
+
+**A view of an extension may show a collection of an extension it requires**, a job's customer beside the job, for example. Each person sees what their own
+rights allow, and the view cannot change those records: the other extension's actions do. `zveltio extension validate` also checks the field names there.
+
+**`zveltio adopt` brings a table into a collection an extension declares**, not only into a new one: name it in `plan.json`, and the field each column
+fills. The report says which columns found no field; before, a table renamed there was skipped without a word.
+
+## [3.0.0-beta.156] - 2026-12-29
+
+### Breaking
+
+**A job that an extension's public route queued links only to records the `public` role can read, or that its own run created** (ADR 0102), jobs in the queue at the update included. Right after
+the update, permit `plan_id` of `billing_subscriptions` if you use Billing and `webhook_id` of `connector_webhook_events` if you use the API
+connector, or the jobs of their webhooks fail.
+
+**A relation can point only at a record its writer may read** (ADR 0102). A write that links a record (an `m2o`, `reference`, `m2m` or `m2a` field) to one
+that the writer may not read is refused as if the record did not exist, 422 `foreign_key_violation`. Until now it passed, and the answer told whether an id
+exists. So a write that used to pass may be refused: an API key that may only create has to hold `read` on the collection its relation
+points at, and so does a person who creates records in it. A link the record already holds, or a removed one, is not asked about; flows and scheduled jobs are
+not affected. A bulk write that names a missing record now answers `bulk_refused`, with an entry for each such row, where it stopped at the first with
+`foreign_key_violation`. A job or a flow that links a missing record in an `m2m` field is told so; it failed on `JSON Parse error`.
+An action that catches the refusal and goes on no longer keeps the record without its links.
+What a run of an extension's action created itself, that run may link: who may only send a form, or only sell at a till, needs no `read` for it.
+
+**A `date` field reads as a day, `2026-12-28`** (extension API v2, entry 21). The data API, events, webhooks, flows and extensions got it back as
+`2026-12-28T00:00:00.000Z`, though it was written as a day. It now reads as it is written. `datetime` fields do not change. Code that
+takes the first ten characters of the value, or passes it to `new Date()`, goes on working.
+
+**For authors of extensions: a refusal of the database has the same `code` everywhere** (extension API v2, entry 17). A write through
+`host.collections` that repeats a unique value threw `code: '23505'`; it now throws `unique_violation`, as `/api/data` answers, and so do the
+others (`foreign_key_violation`, `not_null_violation`, `check_violation`). `testHost` does the same. An extension that catches `'23505'` changes that word.
+
+**For authors of extensions: `resources`, `sensitiveResources` and `ctx.checkPermission` are gone** (extension API v2, entries 3 and 4). A
+manifest that still has one of the two keys does not load, and the message says what to use: `collections`, and `"defaultGrants": false` in the
+collection's file. An action's `permission.resource` must be one of the extension's own collections. Members get `execute` by default only on a
+collection the extension owns, not on one of the same name that somebody else made. `zveltio extension validate` reports all three. No first-party
+extension used them, and the upgrade opens nothing that was closed.
+
+**For authors of extensions: an extension's jobs live in `engine/jobs.ts`, and nowhere else.** `jobs` is gone from the type
+`ZveltioExtension`, where the engine never read it, and `zveltio extension pack` and `validate` refuse a manifest that declares jobs beside no
+`engine/jobs.ts`; only the enable did. The cookbook has a job that calls an external service, from the manifest to the approval, and the
+pages that showed jobs in `engine/index.ts` are right.
+
+### Added, changed and fixed
+
 **e-Factura for firms with many invoices, and the books after a deletion.** `compliance/ro/efactura` 5.5.3 reads ANAF's message list page by page: past
 500 messages in the period ANAF answers its plain list with an error, so neither messages nor supplier invoices came in. `finance/accounting` takes back,
 within a day, what it posted for a document that was deleted since.
@@ -11,25 +69,12 @@ within a day, what it posted for a document that was deleted since.
 **Exchange rates of the BNR come by themselves** (`finance/accounting` 4.10.0): **Take rates from the BNR** names the currencies and the day to start from;
 a rate typed for a day stays. It is off until chosen, and the update asks to approve the address `curs.bnr.ro`. Tried against the bank's own site: a year of euro and dollar rates.
 
-**`zveltio adopt` brings a table into a collection an extension declares**, not only into a new one: name it in `plan.json`, and the field each column
-fills. The report says which columns found no field; before, a table renamed there was skipped without a word.
-
 **New: `operations/fleet`**, the firm's vehicles, their papers that expire (inspection, insurance, vignette) and what each visit to the workshop cost.
 One e-mail each morning lists the papers whose end is near or has passed.
 
 **New: `operations/appointments`**, services booked with a person or a room, within working hours and days off, never two at once, with reminders by
 e-mail. A website can show the free times and book: it is off until turned on, and then two fields need the administrator's permit
 (the extension's guide says which).
-
-**Changed for authors of extensions: a refusal of the database has the same `code` everywhere** (extension API v2, entry 17). A write through
-`host.collections` that repeats a unique value threw `code: '23505'`; it now throws `unique_violation`, as `/api/data` answers, and so do the
-others (`foreign_key_violation`, `not_null_violation`, `check_violation`). `testHost` does the same. An extension that catches `'23505'` changes that word.
-
-**Changed for authors of extensions: `resources`, `sensitiveResources` and `ctx.checkPermission` are gone** (extension API v2, entries 3 and 4). A
-manifest that still has one of the two keys does not load, and the message says what to use: `collections`, and `"defaultGrants": false` in the
-collection's file. An action's `permission.resource` must be one of the extension's own collections. Members get `execute` by default only on a
-collection the extension owns, not on one of the same name that somebody else made. `zveltio extension validate` reports all three. No first-party
-extension used them, and the upgrade opens nothing that was closed.
 
 **Salaries post themselves.** Accounting 4.9.0 books a month of **Payroll** when it is approved: salaries, sick leave with what the health
 fund gives back, meal vouchers, what is withheld and what the employer owes, as one entry of totals; then its payment, when it is marked as
@@ -52,7 +97,7 @@ replaced, and stops answering when the record is withdrawn. It works for visitor
 file with a permanent public address. It is off until an administrator turns it on for a field, in Studio (the collection's Schema tab) or with the field permit `open_file`, so an
 upgrade opens nothing; an API key also needs `$storage` `read`. In the SDK: `client.collection(name).fileUrl(id, field)`. An extension's action shares a file it was handed with `host.files.share(id)`, which answers its name, type and size.
 
-**A document library in Cloud Storage** (`storage/cloud` 4.1.0): a document has an address that stays the same when its file is replaced, its last 10 versions, a category,
+**A document library in Cloud Storage** (`storage/cloud` 4.1.1): a document has an address that stays the same when its file is replaced, its last 10 versions, a category,
 and is a draft, published or withdrawn. Several files at once: a file whose name is known replaces, the others are added, and the list is shown first. Visitors open published
 documents after an administrator opens the library to them ([how](https://github.com/zveltio-devs/zveltio-extensions/blob/master/storage/cloud/README.md)).
 
@@ -86,11 +131,6 @@ tax code of their rate. Until now an advance went to 419 without VAT.
 owe and what the bank and cash hold in another currency, at the rate of the month's last day, as income or expense of that month. The
 difference used to appear only when the invoice was paid.
 
-**Breaking, for extension authors: an extension's jobs live in `engine/jobs.ts`, and nowhere else.** `jobs` is gone from the type
-`ZveltioExtension`, where the engine never read it, and `zveltio extension pack` and `validate` refuse a manifest that declares jobs beside no
-`engine/jobs.ts`; only the enable did. The cookbook has a job that calls an external service, from the manifest to the approval, and the
-pages that showed jobs in `engine/index.ts` are right.
-
 **Fixed: `zveltio extension dev` says it reloaded only when the engine did.** On an engine without the reload endpoint it read the app's page as
 a success; it now stops and says why, and a signed extension with jobs no longer reloads without end. The engine answers 404, not a page, to
 a `POST`, `PUT`, `PATCH` or `DELETE` on a path that does not exist. A job whose host waits for an administrator says so, with the capability to
@@ -100,26 +140,9 @@ approve, and `host.collections.read` with an empty id finds nothing instead of f
 go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
 another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.
 
-**Breaking: a `date` field reads as a day, `2026-12-28`** (extension API v2, entry 21). The data API, events, webhooks, flows and extensions got it back as
-`2026-12-28T00:00:00.000Z`, though it was written as a day. It now reads as it is written. `datetime` fields do not change. Code that
-takes the first ten characters of the value, or passes it to `new Date()`, goes on working.
-
-**Breaking: a relation can point only at a record its writer may read** (ADR 0102). A write that links a record (an `m2o`, `reference`, `m2m` or `m2a` field) to one
-that the writer may not read is refused as if the record did not exist, 422 `foreign_key_violation`. Until now it passed, and the answer told whether an id
-exists. So a write that used to pass may be refused: an API key that may only create has to hold `read` on the collection its relation
-points at, and so does a person who creates records in it. A link the record already holds, or a removed one, is not asked about; flows and scheduled jobs are
-not affected. A bulk write that names a missing record now answers `bulk_refused`, with an entry for each such row, where it stopped at the first with
-`foreign_key_violation`. A job or a flow that links a missing record in an `m2m` field is told so; it failed on `JSON Parse error`.
-An action that catches the refusal and goes on no longer keeps the record without its links.
-What a run of an extension's action created itself, that run may link: who may only send a form, or only sell at a till, needs no `read` for it.
-
 **An administrator can permit one field to link records its writer cannot read** (ADR 0102), for a form or a key that may only create: the button on the
 field in the collection's **Schema** tab, `POST /api/admin/field-permits`, or `fieldPermits` in the schema file. Then only that the record exists is asked, so who
 writes the field can learn whether an id exists. The page that makes an API key says when the key needs it.
-
-**Breaking: a job that an extension's public route queued links only to records the `public` role can read, or that its own run created** (ADR 0102), jobs in the queue at the update included. Right after
-the update, permit `plan_id` of `billing_subscriptions` if you use Billing and `webhook_id` of `connector_webhook_events` if you use the API
-connector, or the jobs of their webhooks fail.
 
 **Fixed: `zveltio adopt plan` dropped a column's default and its rules without a word**, so an insert that worked in the old database was refused
 in the new one. Constant defaults, now, today and random keys are carried; a PostgreSQL text column checked against a list becomes a choice of those

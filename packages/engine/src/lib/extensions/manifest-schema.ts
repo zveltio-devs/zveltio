@@ -369,6 +369,12 @@ export const ManifestSchema = z
            * the event and leaves the writes to the job.
            */
           fromPublicRoutes: z.array(z.string()).default([]),
+          /**
+           * The jobs of this extension the job may queue with `host.enqueue`
+           * (ADR 0107), each run as whoever enqueued this one. No job may reach
+           * itself through them, so what one enqueue starts always ends.
+           */
+          enqueues: z.array(z.string()).default([]),
           retry: z
             .object({
               limit: z.number().int().min(0).max(10).default(2),
@@ -713,6 +719,22 @@ export const ManifestSchema = z
           });
         }
       }
+      for (const job of j.enqueues) {
+        if (!m.jobs.some((x) => x.name === job)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['jobs', i, 'enqueues'],
+            message: `job "${j.name}" enqueues "${job}", which is not in jobs`,
+          });
+        }
+      }
+      if (enqueuesItself(m.jobs, j.name)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['jobs', i, 'enqueues'],
+          message: `job "${j.name}" enqueues itself, directly or through another job`,
+        });
+      }
       if (j.mail && !m.permissions.includes('mail:send')) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -984,4 +1006,22 @@ export async function loadExtensionMessages(
     // and must not take the whole /api/extensions response down with it.
     return undefined;
   }
+}
+
+/** Whether the job `name` can queue itself through the jobs' `enqueues` (ADR 0107), as `validate` reads it. */
+function enqueuesItself(
+  jobs: readonly { name: string; enqueues: string[] }[],
+  name: string,
+): boolean {
+  const next = (of: string) => jobs.find((j) => j.name === of)?.enqueues ?? [];
+  const seen = new Set<string>();
+  const todo = [...next(name)];
+  for (let job = todo.pop(); job !== undefined; job = todo.pop()) {
+    if (job === name) return true;
+    if (!seen.has(job)) {
+      seen.add(job);
+      todo.push(...next(job));
+    }
+  }
+  return false;
 }

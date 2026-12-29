@@ -436,6 +436,7 @@ const defs: Record<string, Schema> = {
       start: ref('Name'),
       end: ref('Name'),
       groupBy: ref('Name'),
+      label: ref('Name'),
       scale: { enum: ['day', 'week', 'month', 'gantt'] },
       filter: ref('Filter'),
       move: ref('Change'),

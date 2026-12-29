@@ -391,6 +391,11 @@ export default { sendReceipt };
 - A job acts as the extension, beyond its caller: an extension with jobs lists
   `data:system` in `permissions`, or `host.enqueue`
   refuses with 500.
+- A job may queue another job of its extension with `host.enqueue(job, input)`,
+  one it lists in its own `enqueues` (ADR 0107). It runs as whoever enqueued the
+  first, with the same author, and without the `$files` handed to the first.
+  Jobs that queue each other in a circle, or themselves, are refused by
+  `extension validate` and at load. [Recipe](cookbook.md#write-under-a-lock-then-send).
 - A job may declare `"schedule": "*/5 * * * *"` (five cron fields, UTC; ADR
   0048 decision 1): at each occurrence the engine enqueues it once in every
   active tenant where the extension is active, with input `{}`, no caller and
@@ -494,6 +499,8 @@ export const stripeWebhook: RouteHandler = async (request, { host }) => {
   kept from another call, or a call left running after the answer throws.
   [`billing`](https://github.com/zveltio-devs/zveltio-extensions/blob/master/billing/engine/routes.ts)
   is the shipped example (it also claims each event id once).
+- An input the job's schema does not take throws with `status` 400 and `code`
+  `invalid_input`, so the route can answer its sender without a copy of the schema.
 - The enqueue joins the request transaction: a handler that throws afterwards
   leaves no job. The job runs in the request's tenant.
 - Needs `data:system`, as every job does; `input` must match the job's schema.

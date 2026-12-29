@@ -113,5 +113,15 @@ describe('ExtensionLoader.registerDevEndpoints', () => {
       body: JSON.stringify({ name: 'hello-ext' }),
     });
     expect(ok.status).toBe(200);
+
+    const run = (body: unknown) =>
+      app.request('/__zveltio_dev_run_job', { method: 'POST', body: JSON.stringify(body) });
+    expect((await run({ name: 'hello-ext' })).status).toBe(400);
+    const unknown = await run({ name: 'hello-ext', job: 'beat' });
+    expect(unknown.status).toBe(409);
+    expect(await unknown.json()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('not loaded'),
+    });
   });
 });

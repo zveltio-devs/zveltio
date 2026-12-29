@@ -340,6 +340,10 @@ function declaredFields(
   return out;
 }
 
+/** Where a dependency lies beside the extension: `extName` is `<category>/<name>`, so the root is that many levels up. */
+const dependencyDir = (dir: string, extName: string, dep: string) =>
+  join(dir, ...Array(extName.split('/').length).fill('..'), dep);
+
 /**
  * A file each declared dependency ships, parsed: its `studio/messages/en.json`
  * or its `manifest.json`.
@@ -361,11 +365,8 @@ export function readDependencyFiles(
   file: string,
 ): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = [];
-  // `extName` is `<category>/<name>`, so the repo root is that many levels up.
-  const depth = extName.split('/').length;
-  const root = join(dir, ...Array(depth).fill('..'));
   for (const dep of deps) {
-    const path = join(root, dep, file);
+    const path = join(dependencyDir(dir, extName, dep), file);
     if (!existsSync(path)) continue;
     try {
       out.push(JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>);
@@ -379,7 +380,7 @@ export function readDependencyFiles(
 /**
  * The manifest's `zveltio.view/2` pages against the specification (ADR 0042):
  * the schema, then what it cannot see — a collection or action the extension
- * does not own (a dependency's action is allowed), a `$selected` with no
+ * does not own (a dependency's action, and a required one's collection to show, are allowed), a `$selected` with no
  * earlier pane, a pane id used twice, a `navigate`/`open` to no view of the
  * extension, a message key its `en.json` does not ship, a field its collection
  * does not declare. A page file that is
@@ -418,6 +419,19 @@ export function checkViews(dir: string, manifest: unknown): ValidationError[] {
   const own = ownMessageKeys(dir);
   const facetFields = new Map<string, string[]>();
   const fields = declaredFields(dir, names(m.collections), facetFields);
+  // Only a required dependency is sure to be installed beside it.
+  const dependencyCollections: string[] = [];
+  if (typeof m.name === 'string') {
+    for (const dep of names(m.dependencies, 'name')) {
+      const [d] = readDependencyFiles(dir, m.name, [dep], 'manifest.json');
+      const theirs = names(d?.collections);
+      dependencyCollections.push(...theirs);
+      const facetsOf = new Map<string, string[]>();
+      const fieldsOf = declaredFields(dependencyDir(dir, m.name, dep), theirs, facetsOf);
+      for (const [name, f] of fieldsOf) if (!fields.has(name)) fields.set(name, f);
+      for (const [name, f] of facetsOf) if (!facetFields.has(name)) facetFields.set(name, f);
+    }
+  }
   const inputs = new Map(
     (Array.isArray(m.actions) ? (m.actions as { name?: unknown; input?: unknown }[]) : [])
       .filter((a) => typeof a?.name === 'string')
@@ -428,13 +442,7 @@ export function checkViews(dir: string, manifest: unknown): ValidationError[] {
     collections: names(m.collections),
     actions: names(m.actions, 'name'),
     dependencies: [...names(m.dependencies, 'name'), ...names(m.optionalDependencies, 'name')],
-    // Only a required dependency is sure to be installed beside it.
-    dependencyCollections:
-      typeof m.name === 'string'
-        ? readDependencyFiles(dir, m.name, names(m.dependencies, 'name'), 'manifest.json').flatMap(
-            (d) => names(d.collections),
-          )
-        : [],
+    dependencyCollections,
     views: views
       .map((d) => (d.doc as { id?: unknown } | null)?.id)
       .filter((x) => typeof x === 'string'),

@@ -184,9 +184,9 @@ export const MODES = {
       '(no cache, `CORS_ORIGINS=*`, …), the RLS-unenforceable refusal, the extension-runner ' +
       'requirement and edge placement, Secure session cookies, the admin gate on ' +
       '`/api/openapi.json`, the demo credentials kept off `/api/health`, and mounts the ' +
-      'unauthenticated `POST /__zveltio_dev_reload`. Every other value — unset included — is ' +
-      'production (ADR 0058, owner 2026-11-17): a hand-started engine without it boots as ' +
-      'production. Every guard asks `isProduction()`; `check:modes` refuses a direct comparison ' +
+      'unauthenticated `POST /__zveltio_dev_reload` and `POST /__zveltio_dev_run_job`. Every ' +
+      'other value — unset included — is production (ADR 0058, owner 2026-11-17): a ' +
+      'hand-started engine without it boots as production. Every guard asks `isProduction()`; `check:modes` refuses a direct comparison ' +
       "with `'production'`.",
     when: 'Set `NODE_ENV=development` (or `test`) explicitly on a machine that serves nobody.',
     removal: 'permanent',
