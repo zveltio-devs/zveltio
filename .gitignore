@@ -203,3 +203,6 @@ docs/private
 # Uploads a local engine or the harness writes with the local storage driver
 /storage/
 packages/engine/.answers/
+
+# What a local Redis or Valkey saves in the folder it was started from
+dump.rdb
