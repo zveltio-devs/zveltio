@@ -8,22 +8,6 @@ All notable changes to Zveltio will be documented in this file.
 report of your own extension have **Save as Excel** above the table, in Studio and in the App. Numbers add up, days sort, an account's code keeps its zeros, and the totals
 are on a second sheet. The file is made in the browser from the rows on screen.
 
-**For authors of extensions, four smaller things.** A `timeline` view takes `label`, the field that names a record on it (it was the first field). `host.enqueue` refuses an input
-the job does not take with `status` 400 and `code` `invalid_input`; an action that passes one on answers 400, not 500. `host.collections.read<T>` and `list<T>` take the
-record's type. The cookbook shows how to hold a rule over several rows, such as no two bookings at once.
-
-**`zveltio extension run-job <job>`** runs a scheduled job at once while it is being written, as its clock would. Only on an engine started with
-`NODE_ENV=development`.
-
-**A job of an extension may queue another** (`host.enqueue`, for the jobs its manifest entry lists in `enqueues`): one job writes several records together,
-and the one it queues sends the mail. In `testHost`, a job with `mail` keeps what it wrote before it failed, as the engine does.
-
-**A view of an extension may show a collection of an extension it requires**, a job's customer beside the job, for example. Each person sees what their own
-rights allow, and the view cannot change those records: the other extension's actions do. `zveltio extension validate` also checks the field names there.
-
-**`zveltio adopt` brings a table into a collection an extension declares**, not only into a new one: name it in `plan.json`, and the field each column
-fills. The report says which columns found no field; before, a table renamed there was skipped without a word.
-
 ## [3.0.0-beta.156] - 2026-12-29
 
 ### Breaking
