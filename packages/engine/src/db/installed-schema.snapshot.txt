@@ -4520,6 +4520,144 @@ table zvd_checklists
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('checklists'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('checklists'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('checklists'::text, 'update'::text) AS zveltio_collection_allows)
 
+table zvd_cloud_document_categories
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col name                           text NOT NULL
+  col parent_id                      uuid
+  col position                       bigint NOT NULL DEFAULT 0
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_cloud_document_categories_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_cloud_document_categories_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES zvd_cloud_document_categories(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  pk  zvd_cloud_document_categories_pkey PRIMARY KEY (id)
+  fk  zvd_cloud_document_categories_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('cloud_document_categories'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('cloud_document_categories'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('cloud_document_categories'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('cloud_document_categories'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('cloud_document_categories'::text, 'update'::text) AS zveltio_collection_allows)
+
+table zvd_cloud_document_names
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col document_id                    uuid NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col name                           text NOT NULL
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_cloud_document_names_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_cloud_document_names_document_id_fkey FOREIGN KEY (document_id) REFERENCES zvd_cloud_documents(id) ON UPDATE CASCADE ON DELETE CASCADE
+  pk  zvd_cloud_document_names_pkey PRIMARY KEY (id)
+  uq  zvd_cloud_document_names_tenant_id_name_key UNIQUE (tenant_id, name)
+  fk  zvd_cloud_document_names_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('cloud_document_names'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('cloud_document_names'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('cloud_document_names'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('cloud_document_names'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('cloud_document_names'::text, 'update'::text) AS zveltio_collection_allows)
+
+table zvd_cloud_document_uploads
+  col added                          boolean NOT NULL DEFAULT false
+  col category_id                    uuid
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col files                          jsonb NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col publish                        boolean NOT NULL DEFAULT false
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  fk  zvd_cloud_document_uploads_category_id_fkey FOREIGN KEY (category_id) REFERENCES zvd_cloud_document_categories(id) ON UPDATE CASCADE ON DELETE SET NULL
+  fk  zvd_cloud_document_uploads_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zvd_cloud_document_uploads_pkey PRIMARY KEY (id)
+  fk  zvd_cloud_document_uploads_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('cloud_document_uploads'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('cloud_document_uploads'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('cloud_document_uploads'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('cloud_document_uploads'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('cloud_document_uploads'::text, 'update'::text) AS zveltio_collection_allows)
+
+table zvd_cloud_document_versions
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col document_id                    uuid NOT NULL
+  col file                           jsonb
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col note                           text
+  col origin                         text
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  col version                        bigint NOT NULL
+  fk  zvd_cloud_document_versions_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  fk  zvd_cloud_document_versions_document_id_fkey FOREIGN KEY (document_id) REFERENCES zvd_cloud_documents(id) ON UPDATE CASCADE ON DELETE CASCADE
+  pk  zvd_cloud_document_versions_pkey PRIMARY KEY (id)
+  uq  zvd_cloud_document_versions_tenant_id_document_id_version_key UNIQUE (tenant_id, document_id, version)
+  fk  zvd_cloud_document_versions_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('cloud_document_versions'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('cloud_document_versions'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('cloud_document_versions'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('cloud_document_versions'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('cloud_document_versions'::text, 'update'::text) AS zveltio_collection_allows)
+
+table zvd_cloud_documents
+  col category_id                    uuid
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col created_by                     text
+  col description                    text
+  col document_date                  date
+  col earlier                        jsonb
+  col file                           jsonb
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col issuer                         text
+  col name                           text
+  col number                         text
+  col published_on                   date
+  col search_text                    text
+  col search_vector                  tsvector
+  col status                         text NOT NULL DEFAULT 'draft'::text
+  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
+  col title                          text NOT NULL
+  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col updated_by                     text
+  col version                        bigint
+  fk  zvd_cloud_documents_category_id_fkey FOREIGN KEY (category_id) REFERENCES zvd_cloud_document_categories(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  fk  zvd_cloud_documents_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
+  pk  zvd_cloud_documents_pkey PRIMARY KEY (id)
+  uq  zvd_cloud_documents_tenant_id_name_key UNIQUE (tenant_id, name)
+  fk  zvd_cloud_documents_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES "user"(id) ON DELETE SET NULL
+  rls enabled forced
+  pol tenant_isolation FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
+  pol tenant_own_node_delete RESTRICTIVE FOR d USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol tenant_own_node_update RESTRICTIVE FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT (NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text) IS NULL))) CHECK -
+  pol zv_coll_create RESTRICTIVE FOR a USING - CHECK ( SELECT zveltio_collection_allows('cloud_documents'::text, 'create'::text) AS zveltio_collection_allows)
+  pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('cloud_documents'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('cloud_documents'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
+  pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('cloud_documents'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('cloud_documents'::text, 'update'::text) AS zveltio_collection_allows)
+
 table zvd_cloud_favorites
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
@@ -14958,6 +15096,81 @@ table zvv_checklists
   col time_to_complete_minutes       bigint
   col updated_at                     timestamp with time zone
   col updated_by                     text
+
+table zvv_cloud_document_categories
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col id                             uuid
+  col name                           text
+  col parent_id                      uuid
+  col position                       bigint
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
+table zvv_cloud_document_names
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col document_id                    uuid
+  col id                             uuid
+  col name                           text
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
+table zvv_cloud_document_uploads
+  col added                          boolean
+  col category_id                    uuid
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col files                          jsonb
+  col id                             uuid
+  col publish                        boolean
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+
+table zvv_cloud_document_versions
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col document_id                    uuid
+  col file                           jsonb
+  col id                             uuid
+  col note                           text
+  col origin                         text
+  col search_text                    text
+  col search_vector                  tsvector
+  col tenant_id                      uuid
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+  col version                        bigint
+
+table zvv_cloud_documents
+  col category_id                    uuid
+  col created_at                     timestamp with time zone
+  col created_by                     text
+  col description                    text
+  col document_date                  date
+  col earlier                        jsonb
+  col file                           jsonb
+  col id                             uuid
+  col issuer                         text
+  col name                           text
+  col number                         text
+  col published_on                   date
+  col search_text                    text
+  col search_vector                  tsvector
+  col status                         text
+  col tenant_id                      uuid
+  col title                          text
+  col updated_at                     timestamp with time zone
+  col updated_by                     text
+  col version                        bigint
 
 table zvv_cloud_favorites
   col created_at                     timestamp with time zone

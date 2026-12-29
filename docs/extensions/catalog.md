@@ -85,7 +85,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `content/pages` | Pages | 2.18.0 | preview | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
+| `content/pages` | Pages | 2.19.0 | preview | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
 | `content/media` | Media Library | 3.0.1 | preview | Tags, favorites, curated collections and AI metadata for the engine’s media files |
 | `content/documents` | Document Generator | 3.0.5 | preview | Numbered documents generated from templates as the caller, with signatures by logged-in users |
 | `content/document-templates` | Document Templates | 3.0.4 | preview | HTML templates with {{variable}} interpolation, rendered to PDF as the caller |
@@ -165,7 +165,7 @@ accurate counts.
 | `operations/traceability` | Trasabilitate Alimentară | 4.0.1 | preview | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
 | `operations/inventory` | Inventory | 5.1.1 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
 | `operations/pos` | Point of Sale | 4.0.4 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
-| `operations/appointments` | Appointments | 1.0.0 | preview | Services booked in a calendar by the staff, or by clients from a website, never twice at once, with working hours, days off and reminders by e-mail |
+| `operations/appointments` | Appointments | 1.0.1 | preview | Services booked in a calendar by the staff, or by clients from a website, never twice at once, with working hours, days off and reminders by e-mail |
 | `operations/assets` | Fixed Assets | 3.3.0 | preview | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 | `operations/fleet` | Fleet | 1.0.0 | preview | Company vehicles, their papers that expire (inspection, insurance, vignette) with a warning by e-mail before they do, and what each visit to the workshop cost |
 
@@ -186,7 +186,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `storage/cloud` | Cloud Storage | 4.0.1 | preview | Version history, favorites and retention rules over the engine's stored files |
+| `storage/cloud` | Cloud Storage | 4.1.0 | preview | A document library with fixed addresses and versions, favorites and retention rules over the engine's stored files |
 
 ## templates
 

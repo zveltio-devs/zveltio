@@ -430,8 +430,9 @@ export function testHost(options: TestHostOptions): TestHost {
         return { ...f, size: f.bytes.length };
       },
       share: async (id) => {
-        if (!granted?.read?.some((x) => x.id === id)) notGranted();
+        const { bytes, ...f } = granted?.read?.find((x) => x.id === id) ?? notGranted();
         shared.push(id);
+        return { ...f, size: bytes.length };
       },
       put: async (bytes, o) => {
         const grant = granted?.write ?? notGranted();

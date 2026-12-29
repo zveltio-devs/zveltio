@@ -207,7 +207,7 @@
       "displayName": "Pages",
       "description": "Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules.",
       "category": "content",
-      "version": "2.18.0",
+      "version": "2.19.0",
       "author": "Zveltio",
       "tags": ["cms", "pages", "sites", "portals", "content"],
       "permissions": ["data:write"]
@@ -467,7 +467,7 @@
       "displayName": "Appointments",
       "description": "Services booked in a calendar by the staff, or by clients from a website, never twice at once, with working hours, days off and reminders by e-mail",
       "category": "operations",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "Zveltio",
       "tags": ["booking", "calendar", "clients"],
       "permissions": ["data:write", "data:system", "mail:send"]
@@ -595,9 +595,9 @@
     {
       "name": "storage/cloud",
       "displayName": "Cloud Storage",
-      "description": "Version history, favorites and retention rules over the engine's stored files",
+      "description": "A document library with fixed addresses and versions, favorites and retention rules over the engine's stored files",
       "category": "storage",
-      "version": "4.0.1",
+      "version": "4.1.0",
       "author": "Zveltio",
       "tags": ["storage", "files", "cloud", "sharing"],
       "permissions": ["data:write", "data:system", "files", "files:expire"]

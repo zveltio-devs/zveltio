@@ -2640,6 +2640,8 @@
   "pageBuilder.noSections": "Aucune section réutilisable pour l'instant. Sélectionnez un bloc et enregistrez-le comme section.",
   "pageBuilder.saveAsSection": "Enregistrer comme section réutilisable",
   "pageBuilder.saveAsSectionHint": "Ce bloc et tout son contenu pourront être placés sur d'autres pages du site et modifiés à un seul endroit.",
+  "pageBuilder.searchBox": "Recherche : texte du champ",
+  "pageBuilder.searchBoxHint": "Vide : pas de recherche",
   "pageBuilder.sectionEverywhere": "Une modification enregistrée apparaît aussitôt sur toutes les pages qui contiennent cette section.",
   "pageBuilder.sectionMissing": "Cette section a été supprimée ou vous ne pouvez pas la lire. Les visiteurs voient la page sans elle.",
   "pageBuilder.sectionName": "Nom de la section",

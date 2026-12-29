@@ -335,7 +335,11 @@ d('an action reads and writes the files its request hands it (ADR 0052)', () => 
       code: 'file_not_granted',
     });
     expect(await seen(mine)).toBe('personal');
-    expect((await share(mine, [mine])).status).toBe(200);
+    const done = await share(mine, [mine]);
+    expect(done.status).toBe(200);
+    const { ok } = done.result as { ok: Record<string, unknown> };
+    expect(ok).toMatchObject({ id: mine });
+    expect(Object.keys(ok).sort()).toEqual(['contentType', 'id', 'name', 'size']);
     expect(await seen(mine)).toBe('tenant');
 
     // A colleague's, once they may read it: still not theirs to change.

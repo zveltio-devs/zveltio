@@ -41,7 +41,13 @@ letter, are made from the registers of Assets and Inventory. ANAF's own validato
 **A record opens the file it owns to whoever may read the record.** `GET /api/data/:collection/:id/files/:field` is an address that stays the same when the file is
 replaced, and stops answering when the record is withdrawn. It works for visitors too, where the `public` role may read the record, so a published document no longer needs a
 file with a permanent public address. It is off until an administrator turns it on for a field, in Studio (the collection's Schema tab) or with the field permit `open_file`, so an
-upgrade opens nothing; an API key also needs `$storage` `read`. In the SDK: `client.collection(name).fileUrl(id, field)`. An extension's action shares a file it was handed with `host.files.share(id)`.
+upgrade opens nothing; an API key also needs `$storage` `read`. In the SDK: `client.collection(name).fileUrl(id, field)`. An extension's action shares a file it was handed with `host.files.share(id)`, which answers its name, type and size.
+
+**A document library in Cloud Storage** (`storage/cloud` 4.1.0): a document has an address that stays the same when its file is replaced, its last 10 versions, a category,
+and is a draft, published or withdrawn. Several files at once: a file whose name is known replaces, the others are added, and the list is shown first. Visitors open published
+documents after an administrator opens the library to them ([how](https://github.com/zveltio-devs/zveltio-extensions/blob/master/storage/cloud/README.md)).
+
+**A list on a page has a search box** (`content/pages` 2.19.0): in the page builder, give a data block the text of its **Search box**. It searches the whole collection, as the visitor.
 
 **Fixed: sharing with the first unit of an installation.** The unit every installation starts with was answered as unknown (404) by `/api/tenants/:id/shares`
 and `shared-with-me`, and refused (400) as a grantee, as a parent and in a member's list of units: its id was taken for a malformed one. Data Import

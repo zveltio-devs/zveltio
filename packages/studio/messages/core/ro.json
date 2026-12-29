@@ -2660,6 +2660,8 @@
   "pageBuilder.noSections": "Nicio secțiune reutilizabilă încă. Selectează un bloc și salvează-l ca secțiune.",
   "pageBuilder.saveAsSection": "Salvează ca secțiune reutilizabilă",
   "pageBuilder.saveAsSectionHint": "Blocul acesta și tot ce conține pot fi puse apoi pe alte pagini ale site-ului și editate într-un singur loc.",
+  "pageBuilder.searchBox": "Căutare: textul din casetă",
+  "pageBuilder.searchBoxHint": "Gol: fără căutare",
   "pageBuilder.sectionEverywhere": "O modificare salvată apare imediat pe toate paginile care conțin secțiunea.",
   "pageBuilder.sectionMissing": "Secțiunea a fost ștearsă sau nu ai voie să o citești. Vizitatorii văd pagina fără ea.",
   "pageBuilder.sectionName": "Numele secțiunii",

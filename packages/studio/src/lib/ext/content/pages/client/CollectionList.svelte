@@ -35,6 +35,8 @@
     sort_field = '',
     sort_dir = 'desc',
     limit = 20,
+    /** The text in the search box; without one there is no box. */
+    search_text = '',
     /**
      * How to draw one record when `view_type` is `template`.
      *
@@ -59,14 +61,21 @@
   // svelte-ignore state_referenced_locally
   let error = $state(_error);
 
+  let searched = $state('');
+  let asked = 0;
+  let typing: ReturnType<typeof setTimeout> | undefined;
+
   async function load(next: number) {
-    const url = listUrl({ collection, filters, sort_field, sort_dir, limit }, next);
-    if (!url || loading) return;
+    const url = listUrl({ collection, filters, sort_field, sort_dir, limit }, next, searched);
+    if (!url) return;
+    // Only the last request is drawn: an answer to what was typed before may come later.
+    const mine = ++asked;
     loading = true;
     error = '';
     try {
       const res = await fetchRows(url);
       const json = await res.json().catch(() => ({}));
+      if (mine !== asked) return;
       if (!res.ok) {
         error = json.detail ?? json.error ?? `HTTP ${res.status}`;
         return;
@@ -75,10 +84,19 @@
       page = json.pagination?.page ?? next;
       pages = json.pagination?.pages ?? 1;
     } catch {
-      error = 'Could not load the rows.';
+      if (mine === asked) error = 'Could not load the rows.';
     } finally {
-      loading = false;
+      if (mine === asked) loading = false;
     }
+  }
+
+  function search(text: string, now = false) {
+    clearTimeout(typing);
+    if (now && text === searched) return;
+    typing = setTimeout(() => {
+      searched = text;
+      void load(1);
+    }, now ? 0 : 300);
   }
 
   onMount(() => {
@@ -184,6 +202,13 @@
 <section class="zv-collection-list">
   {#if title}
     <h3 class="text-lg font-semibold mb-3">{title}</h3>
+  {/if}
+
+  {#if search_text}
+    <form role="search" class="mb-3" onsubmit={(e) => { e.preventDefault(); search(String(new FormData(e.currentTarget).get('q') ?? ''), true); }}>
+      <input type="search" name="q" maxlength="200" class="input input-bordered w-full max-w-sm"
+        placeholder={search_text} aria-label={search_text} oninput={(e) => search(e.currentTarget.value)} />
+    </form>
   {/if}
 
   {#if error}

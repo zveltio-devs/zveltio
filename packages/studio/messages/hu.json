@@ -3999,6 +3999,8 @@
   "pageBuilder.rowLimit": "Sorok korlátja",
   "pageBuilder.saveAsSection": "Mentés újrahasználható szakaszként",
   "pageBuilder.saveAsSectionHint": "Ez a blokk a teljes tartalmával a webhely más oldalaira is elhelyezhető, és egy helyen szerkeszthető.",
+  "pageBuilder.searchBox": "Kereső: a mező szövege",
+  "pageBuilder.searchBoxHint": "Üres: nincs kereső",
   "pageBuilder.sectionEverywhere": "A mentett módosítás azonnal megjelenik minden oldalon, amelyen ez a szakasz szerepel.",
   "pageBuilder.sectionMissing": "Ezt a szakaszt törölték, vagy Ön nem olvashatja. A látogatók nélküle látják az oldalt.",
   "pageBuilder.sectionName": "A szakasz neve",

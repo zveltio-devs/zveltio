@@ -2640,6 +2640,8 @@
   "pageBuilder.noSections": "Nog geen herbruikbare secties. Selecteer een blok en sla het op als sectie.",
   "pageBuilder.saveAsSection": "Opslaan als herbruikbare sectie",
   "pageBuilder.saveAsSectionHint": "Dit blok en alles erin kan daarna op andere pagina's van de site worden geplaatst en op één plek worden bewerkt.",
+  "pageBuilder.searchBox": "Zoekveld: de tekst",
+  "pageBuilder.searchBoxHint": "Leeg: geen zoekveld",
   "pageBuilder.sectionEverywhere": "Een opgeslagen wijziging verschijnt meteen op elke pagina met deze sectie.",
   "pageBuilder.sectionMissing": "Deze sectie is verwijderd of u mag haar niet lezen. Bezoekers zien de pagina zonder.",
   "pageBuilder.sectionName": "Naam van de sectie",

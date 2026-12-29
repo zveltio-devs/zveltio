@@ -2640,6 +2640,8 @@
   "pageBuilder.noSections": "No reusable sections yet. Select a block and save it as one.",
   "pageBuilder.saveAsSection": "Save as a reusable section",
   "pageBuilder.saveAsSectionHint": "This block and everything in it can then be placed on other pages of the site, and edited in one place.",
+  "pageBuilder.searchBox": "Search box: its text",
+  "pageBuilder.searchBoxHint": "Empty: no search box",
   "pageBuilder.sectionEverywhere": "A saved change shows at once on every page that holds this section.",
   "pageBuilder.sectionMissing": "This section was deleted, or you may not read it. Visitors see the page without it.",
   "pageBuilder.sectionName": "Section name",

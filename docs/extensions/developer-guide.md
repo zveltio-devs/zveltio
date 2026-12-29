@@ -470,7 +470,7 @@ const out = await host.files.put(bytes, { contentType: 'text/csv' }); // under w
 return { file: out.id };
 ```
 
-`await host.files.share(fileId)` lets everyone in the tenant read a handed file, for an action such as "Publish": only its
+`await host.files.share(fileId)` lets everyone in the tenant read a handed file, and answers its name, type and size, for an action such as "Publish": only its
 uploader or a tenant administrator may, else 403 `file_refused`. A record that owns the file then opens it to whoever may read
 the record, a visitor included, where an administrator opened that field ([API](../engine/api-reference.md#get-apidatacollectionidfilesfield)). Engines after 3.0.0-beta.155.
 
