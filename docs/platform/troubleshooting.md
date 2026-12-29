@@ -92,6 +92,24 @@ follows within 30 seconds:
 DELETE FROM zv_settings WHERE key = 'two_factor_enabled';
 ```
 
+### The mail server is down and a second factor is mandatory
+
+> 403 `address_not_confirmed`, or `second_factor_enrollment_required` with `first_factor: "confirm_address"`
+
+A person whose address is not confirmed adds their first passkey or authenticator app only after they open
+the link in the confirmation mail. While the mail server does not answer, no mail arrives; the engine's log
+says `[auth] mail "…" not sent`. In order:
+
+1. **Repair the mail server.** Studio, Settings, or `SMTP_HOST` and the rest in the
+   [configuration](configuration.md#mail-server). Then the person asks for the mail again.
+2. **Confirm one person by hand**: an administrator, in Studio under Users. Look at what the account holds,
+   and call the person: it says the address is theirs. It is written in the audit log as `user.address_confirmed`.
+3. **For everybody, for a while**: without a mail server set at all, nobody is asked to confirm an address first.
+
+The first administrator is not stopped: an account made by `create-god`, or by the recovery token, is
+confirmed from the start, and the instance owner adds a factor without a mail. With no
+administrator left, see [above](#nobody-can-give-the-second-factor).
+
 ### Cannot create God user
 
 > **Error:** Failed to create God user

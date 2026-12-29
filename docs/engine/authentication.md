@@ -404,6 +404,38 @@ Their first sign-in through an extension's provider (LDAP, for example) works an
 password. Through SAML, OpenID Connect or a social provider they are refused until the address is
 confirmed; import them with `email_verified: true` when the old system had confirmed it.
 
+### The first factor waits for a confirmed address
+
+Where a [mail server](../platform/configuration.md#mail-server) is set, an account whose address is not
+confirmed cannot add its **first** passkey or authenticator app: `403 address_not_confirmed`. Otherwise
+a stranger could put their own factor on another person's address. It holds for
+`passkey/generate-register-options`, `passkey/verify-registration`, `two-factor/enable`,
+`two-factor/verify-totp` and `step-up/check-password`.
+
+1. Read `emailVerified` from `get-session` or `GET /api/me`. `POST /api/auth/step-up/options` says the
+   same thing: `errors.first_factor` is `confirm_address`.
+2. `POST /api/auth/send-verification-email` with `{ email, callbackURL }`. `email` is the signed-in
+   account's own: any other is refused with 400, the same for all.
+3. The person opens the link in the browser they are signed in with, then adds the factor.
+
+Without a mail server nothing changes: the factor is added at once. An account that has a factor is not
+concerned, and neither is the instance owner (`god`).
+
+What confirms an address without that mail:
+
+| How | Confirms |
+|---|---|
+| An invitation accepted through the link **in the mail**, by a new account or by one signed in | yes. With a factor on the account, only in a session that proved it |
+| An invitation accepted through `invite_url`, the link the administrator was shown | no: whoever hands it over has not proved the mailbox |
+| An account made by single sign-on | when the address is in the provider's proven domain, or in one under it; elsewhere no |
+| An import | with `email_verified: true` |
+| An account provisioned by an extension (SCIM) | yes |
+| `zveltio create-god`, and recovery with `RECOVERY_TOKEN` | yes |
+| An administrator, in Studio or with [`POST /api/users/:id/confirm-address`](api-reference.md#post-apiusersidconfirm-address) | yes |
+
+An account an administrator imported unconfirmed signs in with its password and confirms its address by mail
+before it adds a factor.
+
 ---
 
 ## Sign-in with an e-mailed code
@@ -607,14 +639,19 @@ without the proof with 403, and its live connections are closed:
 - `second_factor_enrollment_required`: the account has no factor. Add an authenticator app
   (`/api/auth/two-factor/enable`, then `verify-totp`) or a passkey, with the password. A
   passkey must check its user (PIN, fingerprint or face): one that only feels a touch is
-  refused with 403 `step_up_user_verification_required`.
+  refused with 403 `step_up_user_verification_required`. With `errors.first_factor`
+  `confirm_address`, [the address comes first](#the-first-factor-waits-for-a-confirmed-address).
 - `second_factor_required`: confirm the one it has, with `/api/auth/step-up/options` and
   `verify` (any action) or `/api/auth/two-factor/verify-backup-code`.
 
-Such a session can also read itself (`get-session`), sign out, sign in again and read
-`GET /api/settings/public`. Studio and the App take the person to the page for it. An account
+Such a session can also read itself (`get-session`), sign out, sign in again, ask for the mail that
+confirms its address and open its link, and read `GET /api/settings/public`. Studio and the App take the person to the page for it. An account
 without a password that has no factor adds its first one within five minutes of signing in.
 [API keys](#api-key-authentication) are not asked: a key is its own credential.
+
+If the mail does not arrive, an administrator confirms the person's address by hand
+([the mail server is down](../platform/troubleshooting.md#the-mail-server-is-down-and-a-second-factor-is-mandatory)).
+The first administrator never waits for a mail.
 
 Someone who lost their only factor needs an administrator's reset, and enrolls again. For the
 last administrator, see

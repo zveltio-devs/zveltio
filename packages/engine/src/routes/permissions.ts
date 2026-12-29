@@ -201,7 +201,8 @@ export function permissionsRoutes(db: Database, auth: any): Hono {
             .execute(),
           granted: await trx
             .updateTable('user')
-            .set({ role: 'god' })
+            // Their address counts as confirmed (ADR 0087, amendment 2026-12-29).
+            .set({ role: 'god', emailVerified: true })
             .where('email', '=', account)
             .returning(['id', 'email', 'role'])
             .executeTakeFirst(),

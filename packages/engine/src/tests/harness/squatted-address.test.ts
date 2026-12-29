@@ -2,7 +2,9 @@
  * An address somebody else registered first (ADR 0087, amendment 2026-12-29):
  * the owner of the mailbox gets the account, and whoever made it is out of it.
  * The other person holds everything an account can hold: a password, a session, a
- * passkey, TOTP with a trusted device, an API key, a linked provider.
+ * passkey, TOTP with a trusted device, an API key, a linked provider. Its factors
+ * date from before a mail server was set: with one, an unconfirmed account adds
+ * none (first-factor-address.test.ts).
  */
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, mock, spyOn } from 'bun:test';
@@ -119,9 +121,17 @@ d('an address somebody else registered first', () => {
     users.push(id);
     return { email, id, cookie: cookieOf(res), bearer: res.headers.get('set-auth-token') ?? '' };
   };
+  const beforeMail = async <T>(enroll: () => Promise<T>): Promise<T> => {
+    delete process.env.SMTP_HOST;
+    try {
+      return await enroll();
+    } finally {
+      process.env.SMTP_HOST = '127.0.0.1';
+    }
+  };
   const addPasskey = async (cookie: string, password = STRANGER) => {
     const pk = await newSoftPasskey();
-    const res = await registerSoftPasskey(req, cookie, pk, origin, { password });
+    const res = await beforeMail(() => registerSoftPasskey(req, cookie, pk, origin, { password }));
     expect(res.status, await res.clone().text()).toBe(200);
     return pk;
   };
@@ -315,7 +325,7 @@ d('an address somebody else registered first', () => {
     it('gives the account to the owner of the mailbox, and nothing of the stranger stays', async () => {
       const s = await signUp();
       // TOTP first: its enrollment is what replaces the session.
-      const { cookie, totpURI } = await enrollTotp(req, s.cookie, STRANGER);
+      const { cookie, totpURI } = await beforeMail(() => enrollTotp(req, s.cookie, STRANGER));
       const held = await post('/api/auth/sign-in/email', { email: s.email, password: STRANGER });
       const trusted = await post(
         '/api/auth/two-factor/verify-totp',

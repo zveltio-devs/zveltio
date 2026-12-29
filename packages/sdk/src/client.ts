@@ -147,6 +147,8 @@ export interface Account {
   email: string;
   name: string;
   image: string | null;
+  /** False: with a mail server set, the first passkey or authenticator app waits for `sendVerificationEmail`. */
+  emailVerified: boolean;
   [key: string]: unknown;
 }
 
@@ -694,6 +696,12 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
           code,
         })
       ).token,
+    /**
+     * Mail the link that confirms the signed-in person's own address, `email`. Opened in
+     * the browser they are signed in with, it returns to `callbackURL`, a page of the app.
+     */
+    sendVerificationEmail: (email: string, callbackURL?: string) =>
+      this.request('POST', '/api/auth/send-verification-email', { email, callbackURL }),
     /** Mail a link to `redirectTo`, a page of the app, which gets `?token=…`. */
     requestPasswordReset: (email: string, redirectTo?: string) =>
       this.request('POST', '/api/auth/request-password-reset', { email, redirectTo }),

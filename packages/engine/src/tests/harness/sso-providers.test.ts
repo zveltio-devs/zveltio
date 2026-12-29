@@ -1029,6 +1029,31 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
     }
   });
 
+  it('an account a provider makes starts confirmed in its proven domain only', async () => {
+    const saml = {
+      id: providers.a!,
+      serviceProvider: {
+        metadataUrl: `${ORIGIN}/api/auth/sso/saml2/sp/metadata?providerId=${providers.a}`,
+      },
+    };
+    const made: Record<string, boolean> = {};
+    for (const host of [DOMAIN, `eu.${DOMAIN}`, `x${DOMAIN}`, 'elsewhere.test']) {
+      const email = `new-${RUN}@${host}`;
+      const { res } = await samlSignIn(saml, email);
+      const id = await sessionUser(res);
+      const row = await sql<{ id: string; yes: boolean }>`
+        DELETE FROM "user" WHERE email = ${email} RETURNING id, "emailVerified" AS yes`.execute(db);
+      expect(row.rows.map((r) => r.id)).toEqual([id!]);
+      made[host] = row.rows[0]!.yes;
+    }
+    expect(made).toEqual({
+      [DOMAIN]: true,
+      [`eu.${DOMAIN}`]: true,
+      [`x${DOMAIN}`]: false,
+      'elsewhere.test': false,
+    });
+  });
+
   it('deleting a provider removes the accounts it linked, and it signs nobody in', async () => {
     const linked = async () =>
       (await sql`SELECT 1 FROM account WHERE "providerId" = ${providers.a}`.execute(db)).rows

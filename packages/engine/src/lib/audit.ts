@@ -32,6 +32,8 @@ export type AuditEventType =
   | 'user.unbanned'
   /** A password reset took out what an account held before its address was confirmed (lib/address-proof.ts). */
   | 'user.recovered_by_mail'
+  /** An administrator confirmed an address by hand (routes/users.ts). */
+  | 'user.address_confirmed'
   /** A directory provider's act on an account it provisioned (ADR 0039 decision 9, lib/extensions/directory.ts). */
   | 'identity.provisioned'
   | 'identity.updated'

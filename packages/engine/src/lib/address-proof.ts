@@ -11,6 +11,8 @@
  *    extension's provider takes everything out but the factors. An account that
  *    has one is confirmed when it is proved, not before: a reset would then find
  *    it confirmed, and leave its owner outside a stranger's factor.
+ *  - An invitation confirms it when the token is the one only its mail carried.
+ *  - An administrator confirms it by hand, shown what the account holds.
  */
 
 import type { AuthContext } from 'better-auth';
@@ -26,7 +28,7 @@ import { asEngineRole } from './role-window.js';
 import { getCache } from './runtime/index.js';
 import type { SecondFactorMarks } from './second-factor.js';
 import { siteIdentity } from './site-identity.js';
-import { closeStepUps } from './step-up.js';
+import { closeStepUps, hasPassword, hasStepUpFactor, totpActive } from './step-up.js';
 import { revalidatePrincipalsEverywhere } from './tenancy/index.js';
 import { revokeThroughCommit } from './users.js';
 
@@ -148,6 +150,50 @@ async function confirmUnlessFactor(trx: Database, userId: string): Promise<boole
                 AND EXISTS (SELECT 1 FROM "twoFactor" t WHERE t."userId" = u.id AND t.verified))
     RETURNING u.id`.execute(trx);
   return r.rows.length > 0;
+}
+
+/** Confirm the address, in the sessions cached in Valkey too. */
+export async function markConfirmed(userId: string): Promise<void> {
+  await (await getAuth().$context).internalAdapter.updateUser(userId, { emailVerified: true });
+}
+
+/**
+ * The account an invitation was accepted for, by a token only its mailbox was sent:
+ * the one just made for it, or the one signed in (`session`). The link proves no more
+ * than a verification link does, and no less. An account with a factor this session
+ * has not proved waits for the proof, as after a sign-in by mail.
+ */
+export async function confirmByInvitation(
+  userId: string,
+  session?: SecondFactorMarks,
+): Promise<void> {
+  if (session?.secondFactor === true || !(await hasStepUpFactor(userId))) {
+    await markConfirmed(userId);
+  }
+}
+
+/** What signs in to an account, for an administrator about to vouch for it. */
+export interface AccountHoldings {
+  password: boolean;
+  passkeys: number;
+  totp: boolean;
+  /** The providers linked to it: `google`, or the id of an SSO provider. */
+  external_accounts: string[];
+}
+
+export async function accountHolds(userId: string): Promise<AccountHoldings> {
+  const pool = authPool();
+  const passkeys = await sql<{ n: number }>`
+    SELECT count(*)::int AS n FROM passkey WHERE "userId" = ${userId}`.execute(pool);
+  const linked = await sql<{ provider: string }>`
+    SELECT DISTINCT "providerId" AS provider FROM account
+     WHERE "userId" = ${userId} AND "providerId" <> 'credential' ORDER BY 1`.execute(pool);
+  return {
+    password: await hasPassword(userId),
+    passkeys: passkeys.rows[0]?.n ?? 0,
+    totp: await totpActive(userId),
+    external_accounts: linked.rows.map((r) => r.provider),
+  };
 }
 
 /** The sign-ins by mail that take an unconfirmed account over (`revokeUnprovenAccountAccess`). */

@@ -4,7 +4,9 @@
  * where either asks for it (lib/second-factor.ts `lacksSecondFactor`) is refused on
  * `/api/*`, `/ext/*` and `/files/*` with 403, naming what its owner lacks:
  * `second_factor_required` (confirm the factor you have) or
- * `second_factor_enrollment_required` (add one).
+ * `second_factor_enrollment_required` (add one). The second carries
+ * `errors.first_factor: "confirm_address"` for an account that must confirm its
+ * address before it can.
  *
  * A list of what stays open, not of what is closed: a door nobody listed is
  * shut. Open is what such a person needs to sign in again, sign out, add a
@@ -19,7 +21,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { offersSignIn } from '../lib/extensions/index.js';
 import { problem } from '../lib/problem.js';
 import { lacksSecondFactor } from '../lib/second-factor.js';
-import { hasStepUpFactor } from '../lib/step-up.js';
+import { addressFirst, CONFIRM_ADDRESS, hasStepUpFactor } from '../lib/step-up.js';
 import { isPublicKey } from '../lib/storage/index.js';
 import { publicRouteRequest } from './extension-auth-gate.js';
 import { requestSession } from './session-prefetch.js';
@@ -42,6 +44,8 @@ const OPEN = new Set([
   '/api/auth/two-factor/verify-backup-code',
   '/api/auth/request-password-reset',
   '/api/auth/reset-password',
+  // Better Auth sends it to the signed-in account's own address and refuses any other.
+  '/api/auth/send-verification-email',
   '/api/auth/verify-email',
   '/api/auth/error',
   '/api/sign-in/providers',
@@ -78,16 +82,25 @@ function publicFile(path: string): boolean {
 
 /** The 403 for `userId`'s session without the proof. */
 export async function secondFactorRefusal(userId: string): Promise<Error> {
-  return (await hasStepUpFactor(userId))
+  if (await hasStepUpFactor(userId)) {
+    return problem(
+      'second_factor_required',
+      403,
+      'Confirm it is you with your passkey or authenticator app.',
+    );
+  }
+  const needs = 'This instance asks for two-factor authentication.';
+  return (await addressFirst(userId))
     ? problem(
-        'second_factor_required',
+        'second_factor_enrollment_required',
         403,
-        'Confirm it is you with your passkey or authenticator app.',
+        `${needs} Confirm your e-mail address, then add a passkey or an authenticator app to your account.`,
+        { first_factor: CONFIRM_ADDRESS },
       )
     : problem(
         'second_factor_enrollment_required',
         403,
-        'This instance asks for two-factor authentication. Add a passkey or an authenticator app to your account.',
+        `${needs} Add a passkey or an authenticator app to your account.`,
       );
 }
 

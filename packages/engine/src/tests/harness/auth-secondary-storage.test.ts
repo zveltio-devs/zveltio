@@ -236,6 +236,17 @@ d('auth single-use tokens on Valkey secondary storage', () => {
     expect(await proof(other)).toBe(false);
   });
 
+  it('an address confirmed by hand is confirmed in the sessions the cache holds', async () => {
+    const { userId } = await createMemberSession(app, db);
+    const { internalAdapter } = await auth.$context;
+    const { token } = await internalAdapter.createSession(userId);
+    const confirmed = async () => (await internalAdapter.findSession(token))!.user.emailVerified;
+    expect(await confirmed()).toBe(false);
+    const { markConfirmed } = await import('../../lib/address-proof.js');
+    await markConfirmed(userId);
+    expect(await confirmed()).toBe(true);
+  });
+
   // Here a session has no row (`session-expiry.test.ts` reads those): only the
   // cache knows it, so shortening the setting has no table to update.
   it('session_expiry_hours bounds a session held in the cache, open ones too', async () => {

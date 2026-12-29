@@ -164,8 +164,9 @@ The client names the action, confirms it, and sends the token it gets back as
   expired or for another action/session) or `step_up_enrollment_required` (no
   passkey and no TOTP on the account; add one first). From `options`, that refusal
   carries `errors.first_factor`: `password`, `recent_sign_in` (no password, and an
-  OAuth, magic-link or SSO sign-in created this session under 5 minutes ago: nothing to ask) or
-  `sign_in_again`. A `step_up_required` refusal names the action to confirm in
+  OAuth, magic-link or SSO sign-in created this session under 5 minutes ago: nothing to ask),
+  `sign_in_again` or `confirm_address` (the first factor waits for a
+  [confirmed address](authentication.md#the-first-factor-waits-for-a-confirmed-address)). A `step_up_required` refusal names the action to confirm in
   `errors.action`.
 
 **Configuration window.** Every configuration mutation — any non-GET request under
@@ -181,7 +182,8 @@ change (403; it has no session to step up). Data, files, `/api/me`, notification
 the like are not configuration and never ask. The per-action tokens above are still
 required where they are listed.
 
-Sign-in factors are guarded the same way: the first one (passkey or TOTP) needs the
+Sign-in factors are guarded the same way: the first one (passkey or TOTP) needs, where a
+mail server is set, a confirmed address (403 `address_not_confirmed`), then the
 password (`password` in the `verify-registration` body for a passkey; 403
 `password_required`). Check it first with `POST /api/auth/step-up/check-password`
 `{ password }` — 204 when it matches, 403 `password_required` when not, 409
@@ -287,6 +289,29 @@ caller rules as ban, with a step-up for `user.unban:<id>`. Answers
 with the lifted ban's `ban_source` and `banned_until`; a lifted ban is mailed to the
 user.
 
+### POST /api/users/:id/confirm-address
+
+Marks the address of an account as confirmed, for a person no mail reaches. No body. The rest
+of `/api/users` applies: an instance administrator's session, never an API key, and a step-up
+token for `user.confirm_address:<id>` as `X-Zveltio-Step-Up`. Any account, your own and the instance owner's too.
+
+```json
+{
+  "success": true,
+  "email_verified": true,
+  "holds": { "password": true, "passkeys": 1, "totp": false, "external_accounts": ["github"] }
+}
+```
+
+`holds` is what signs in to the account: from now on a password reset by mail leaves it there.
+`GET /api/users/:id` has it as `user.holds`, beside `emailVerified`; look at it first, and call the person.
+When somebody else may have made the account, use `factors/reset` before, and have the person
+reset the password after. API keys are not in it.
+
+Answers the same for an address already confirmed. 404 for an unknown id. The change is audited once, as
+`user.address_confirmed`: the caller as actor, the user as resource, with `confirmed_by`
+and `holds`.
+
 ### POST /api/users/invite
 
 Invites a person into the request's tenant: `email`, and optionally `name`,
@@ -303,7 +328,8 @@ the mail and then of the account. Instance administrators only. Answers 201:
 ```
 
 The link is valid for 48 hours and once. Without a mail server `email_sent` is
-`false`: hand the link over yourself, as it is not shown again. An address that
+`false`: hand the link over yourself, as it is not shown again. The mail carries another
+link: accepting through that one confirms the address, through `invite_url` it does not. An address that
 already has an account is a 409.
 
 `GET /api/invitations/:token` answers whom an invitation is for (`email`, `name`,
@@ -376,7 +402,8 @@ as on every `/api/users` route).
   engine could not verify it. A bcrypt hash of a password longer than 72 bytes never
   verifies (the engine's bcrypt does not truncate).
 - `email_verified` is `false` when left out. Such an account cannot sign in through SAML, OpenID Connect or a
-  social provider until its address is confirmed, and a password reset by mail deletes its second factors.
+  social provider until its address is confirmed, a password reset by mail deletes its second factors, and
+  where a mail server is set it adds no first factor before it confirms the address.
   Send `true` when the old system had confirmed the address.
 - No role and no tenant: every account is created at the default role, never god,
   in no tenant; add memberships with `POST /api/tenants/:id/members`. Any other field
@@ -1525,7 +1552,8 @@ curl -X POST /api/permissions/bootstrap \
 
 Add `"clear_factors": true` to also delete that account's passkeys and TOTP — for a
 god who lost every device and so can no longer step up. The god then enrolls again
-(the first factor behind the password). It also ends every existing session of that
+(the first factor behind the password). The account's address is confirmed by the
+promotion, so no mail is needed. `clear_factors` also ends every existing session of that
 account — the lost device may still be signed in — so the god signs in again. Audited as
 `auth.factor_changed` (`sessions_revoked: true`). Without `clear_factors`, sessions are
 left alone.

@@ -534,6 +534,8 @@ export async function createMemberSession(
     throw new Error(`harness sign-in returned no cookie: ${signIn.status} ${await signIn.text()}`);
   }
   if (!opts.configWindow) return { cookie, userId, email };
+  // Where a suite sets a mail server, a first factor waits for it (ADR 0087).
+  await sql`UPDATE "user" SET "emailVerified" = true WHERE id = ${userId}`.execute(db);
   const { pk, req, origin, passkeyStepUp } = await openConfigWindow(app, cookie, password);
   const stepUp = async (action: string) => ({
     'X-Zveltio-Step-Up': await passkeyStepUp(req, cookie, pk, action, origin),

@@ -770,9 +770,11 @@ export async function initAuth(db: Database) {
             if (authorizedUserCreation.getStore()) return { data: user };
             // A sign-in through an SSO provider creates an account only where
             // the provider's tenant admits it (lib/auth-sso.ts).
-            await ssoAdmitAccountCreation(db, user, ctx);
+            const confirmed = await ssoAdmitAccountCreation(db, user, ctx);
             const { isRegistrationEnabled } = await import('../routes/settings.js');
-            if (await isRegistrationEnabled(db)) return { data: user };
+            if (await isRegistrationEnabled(db)) {
+              return { data: confirmed ? { ...user, emailVerified: true } : user };
+            }
             console.warn(
               `[auth] refused to create an account for ${user.email ?? 'unknown'}: ` +
                 `self-registration is disabled on this instance`,
