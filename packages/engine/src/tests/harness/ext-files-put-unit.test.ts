@@ -176,7 +176,7 @@ d('host.files.put names the unit it stores in (ADR 0075 d9)', () => {
     fx = workerFixtures(db, app);
     await fx.load(WORKER, workerEntry, {
       permissions: ['files'],
-      resources: [RES],
+      collections: [RES],
       actions: [action],
       routes: [{ method: 'POST', path: '/put', access: 'caller', handler: 'put' }],
     });

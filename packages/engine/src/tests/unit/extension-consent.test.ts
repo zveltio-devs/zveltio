@@ -373,7 +373,7 @@ describe('an action reaching any collection as its caller (ADR 0047)', () => {
 
   it('the manifest refuses it in a job, and as an action gate; it is no capability to list', () => {
     const parse = (m: Record<string, unknown>) => ManifestSchema.safeParse({ name: 'x', ...m });
-    expect(parse({ actions: [action(['*'], ['*'])], resources: ['items'] }).success).toBe(true);
+    expect(parse({ actions: [action(['*'], ['*'])], collections: ['items'] }).success).toBe(true);
     for (const kind of ['reads', 'writes']) {
       const r = parse({ jobs: [{ name: 'j', input: { type: 'object' }, [kind]: ['*'] }] });
       expect(r.success).toBe(false);

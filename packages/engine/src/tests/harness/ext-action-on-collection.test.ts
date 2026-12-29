@@ -1,15 +1,12 @@
 /**
- * Extension model v3: an extension action gated on a collection the extension
- * declares (its actions' or jobs' `reads`/`writes`), not on a manifest
- * `resources` entry.
+ * An extension action is gated on a collection the extension declares and owns
+ * (extension-api v2 entry 4).
  *
- * Before, the manifest refused it ("not in resources"), so an extension could
- * not drop the free-string `resources` before v2. Now the engine grants the
- * default `execute` on that collection as it does on a declared resource — on
- * load, on the boot reconcile, and when the collection is created after the
- * extension is installed — and only once the collection exists. The rule is the
- * collection's: the role editor offers it there, and dropping the collection
- * takes it (extension model v3: its rules live and die with it), because the name is not a non-collection object.
+ * The engine grants the default `execute` on it — on load, on the boot
+ * reconcile, and when the collection is created after the extension is
+ * installed — only once the collection exists, and only while that extension
+ * owns it. The rule is the collection's: the role editor offers it there, and
+ * dropping the collection takes it (its rules live and die with it).
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
@@ -34,7 +31,7 @@ import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
 import { getEnforcer, invalidateAllPermissionCaches } from '../../lib/tenancy/permissions.js';
-import { listDeclaredResources, recordManifest } from '../../lib/tenancy/resource-grants.js';
+import { listActionCollections, recordManifest } from '../../lib/tenancy/resource-grants.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/tenant-manager.js';
 import {
   asAuditOwner,
@@ -48,7 +45,7 @@ import {
 const d = harnessAvailable() ? describe : describe.skip;
 const STAMP = Date.now();
 const G = `actcol_${STAMP}`;
-/** Declared in `writes` and gated on, but never created: nothing is granted on it. */
+/** Declared and gated on, but never created: nothing is granted on it. */
 const GHOST = `actcol_ghost_${STAMP}`;
 const EXT = `actcol-ext-${STAMP}`;
 
@@ -56,6 +53,7 @@ const manifest = {
   name: EXT,
   version: '1.0.0',
   engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+  collections: [G, GHOST],
   actions: [
     { name: 'go', permission: { resource: G }, input: { type: 'object' }, writes: [G] },
     { name: 'haunt', permission: { resource: GHOST }, input: { type: 'object' }, writes: [GHOST] },
@@ -87,11 +85,16 @@ d('an extension action gated on a collection it declares', () => {
         WHERE ptype = 'p' AND v1 = '*' AND v2 = ${resource} AND v3 = 'execute'
       `.execute(db)
     ).rows.map((r) => r.v0);
-  const create = (name: string) =>
-    DDLManager.createCollection(db, {
-      name,
-      fields: [{ name: 'label', type: 'text', required: false, unique: false, indexed: false }],
-    } as never);
+  /** As an enable creates it, EXT its owner; `null` = an operator's own collection. */
+  const create = (name: string, owner: string | null = EXT) =>
+    DDLManager.createCollection(
+      db,
+      {
+        name,
+        fields: [{ name: 'label', type: 'text', required: false, unique: false, indexed: false }],
+      } as never,
+      owner ? { extension: owner, defaultGrants: true } : undefined,
+    );
   const install = async () => {
     await sql`
       INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled)
@@ -193,7 +196,7 @@ d('an extension action gated on a collection it declares', () => {
   });
 
   it('is the collection’s rule: reconciled and offered in the role editor', async () => {
-    const declared = await listDeclaredResources(db);
+    const declared = await listActionCollections(db);
     expect(declared).toContain(G);
     expect(declared).not.toContain(GHOST);
 
@@ -214,5 +217,14 @@ d('an extension action gated on a collection it declares', () => {
 
     await create(G);
     expect(await executeHolders(G)).toEqual(['tenant_member']);
+  });
+
+  it('a collection of that name somebody else owns gets none', async () => {
+    for (const owner of [null, 'somebody-else']) {
+      await DDLManager.dropCollection(db, G, {});
+      await create(G, owner);
+      expect(await executeHolders(G)).toEqual([]);
+      expect(await listActionCollections(db)).not.toContain(G);
+    }
   });
 });

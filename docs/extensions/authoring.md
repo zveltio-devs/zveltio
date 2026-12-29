@@ -20,7 +20,7 @@ contract; read it before building one. Task recipes are in
   transaction) or a **job** (after commit, retried). Both reach data only
   through `host.collections`, the data API with every rule applied.
 - An extension carries no authorization logic: no permission checks, no
-  invented verbs, no `resources`. The engine's grants, row and column rules
+  invented verbs. The engine's grants, row and column rules
   decide.
 - A page is a `zveltio.view/2` document in `studio/schemas/`, drawn by every
   front end. No extension code runs in a browser (ADR 0042).
@@ -180,8 +180,8 @@ List them in `manifest.json` and ship one file per name, in the
   replaces it; the operator sees it with every other row rule.
 - `"defaultGrants": false` in a collection's file withholds it from the default
   role grants, at creation and at every boot: an internal collection only the
-  extension's actions and jobs reach. It replaces `sensitiveResources` for
-  declared collections, and cannot change after creation yet. A later version
+  extension's actions and jobs reach. It replaces the removed manifest key
+  `sensitiveResources`, and cannot change after creation yet. A later version
   that leaves the key out keeps what the collection was created with: left out
   is not `true`, so a collection created with `false` still gets no default
   grant. Keep `"defaultGrants": false` in every version's file anyway, so a
@@ -313,11 +313,11 @@ export default { sendReceipt };
 - `GET /api/actions` lists the actions the caller may run, each with its
   `input` schema, so an SDK, a Studio picker or `zveltio mcp` can offer them
   typed. It asks the same check the action route does.
-- `permission.resource` names a collection the extension's actions or jobs
-  read or write. Once that collection exists, the engine grants
-  `tenant_member` `execute` on it (revocable in the role editor), and dropping
-  the collection removes the grant. A `resources` entry is still accepted, but
-  it is v1 legacy ([v2 candidate 3](v2-candidates.md)).
+- `permission.resource` names one of the extension's own `collections`; a
+  manifest naming anything else is refused. The engine grants `tenant_member`
+  `execute` on it (revocable in the role editor; not with
+  `"defaultGrants": false`), and dropping the collection removes the grant. The
+  manifest key `resources` is removed and refused.
 - `host.collections` is the only data path. It is the data API as the caller
   (a job: as the extension, scoped to its `reads`/`writes`), with permissions,
   RLS, column rules, hooks and audit. No SQL. A refused write throws with the

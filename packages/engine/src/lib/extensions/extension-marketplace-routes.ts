@@ -16,7 +16,6 @@ import { join } from 'path';
 import type { Database } from '../../db/index.js';
 import { auth } from '../auth.js';
 import {
-  forgetSensitiveResources,
   isGodUser,
   isTenantAdmin,
   readManifestObject,
@@ -1344,8 +1343,6 @@ export function registerMarketplaceRoutes(
         console.warn(`[marketplace] refusing to remove "${extDir}" — not inside extensions base`);
       }
 
-      // Its data is gone: its names are ordinary again (other replicas: syncWithRegistry).
-      forgetSensitiveResources(name);
       await recordForwardApproval(db, name, null);
 
       if (wasActive) {

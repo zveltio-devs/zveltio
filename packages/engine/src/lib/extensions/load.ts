@@ -119,6 +119,8 @@ export async function loadExtensionFromDir(
       i18nPrefixes?: string[];
       studio?: ManifestMeta['studio'];
       collections?: unknown;
+      resources?: unknown;
+      sensitiveResources?: unknown;
     } | null = null;
     if (existsSync(earlyManifestPath)) {
       try {
@@ -173,7 +175,12 @@ export async function loadExtensionFromDir(
     if (early?.contributes?.engine === false) {
       // ADR 0012: no engine code, but its declared collections are the engine's,
       // applied and refused on the same terms as below.
-      const parsed = early.collections === undefined ? undefined : ManifestSchema.parse(early);
+      // The two removed keys are refused here too, not ignored (v2 entry 3).
+      const { collections: declares, resources, sensitiveResources } = early;
+      const parsed =
+        declares === undefined && resources === undefined && sensitiveResources === undefined
+          ? undefined
+          : ManifestSchema.parse(early);
       const collections = parsed?.collections ?? [];
       if (collections.length > 0) {
         await recordManifest(ctx.db, extName, extDir).catch((err: Error) => {

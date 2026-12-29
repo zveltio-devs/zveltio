@@ -219,6 +219,8 @@ d('a worker-isolated extension’s actions run in its worker, decided by the eng
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
     await ruleObjects(db, RES);
+    // The extension's own, as an enable leaves it: members get `execute` on it.
+    await sql`UPDATE zvd_collections SET owner_extension = ${EXT} WHERE name = ${RES}`.execute(db);
     for (const name of [C, OTHER]) {
       await DDLManager.createCollection(db, {
         name,
@@ -262,14 +264,14 @@ d('a worker-isolated extension’s actions run in its worker, decided by the eng
       input,
       ...more,
     });
-    await load(DEP, depEntry, { resources: [RES], actions: [declare('echo')] });
+    await load(DEP, depEntry, { collections: [RES], actions: [declare('echo')] });
     mkdirSync(join(base, EXT, 'engine'), { recursive: true });
     writeFileSync(join(base, EXT, 'engine', 'jobs.js'), JOBS_JS);
     await load(EXT, entry, {
       integrity: { jobsSha256: createHash('sha256').update(JOBS_JS).digest('hex') },
       // `data:system`: a job acts beyond its caller (ADR 0047).
       permissions: ['data:write', 'data:system', 'files'],
-      resources: [RES],
+      collections: [RES],
       dependencies: [{ name: DEP }],
       jobs: [{ name: 'noop', input: { type: 'object' }, retry: { limit: 0 } }],
       actions: [
@@ -485,10 +487,10 @@ d('a worker-isolated extension’s actions run in its worker, decided by the eng
     const action = { name: 'go', permission: { resource: RES }, input: { type: 'object' } };
     const mod = (actions: string) =>
       `export default { name: '${BAD}', actions: { ${actions} }, async register() {} };`;
-    await expect(load(BAD, mod(''), { resources: [RES], actions: [action] })).rejects.toThrow(
+    await expect(load(BAD, mod(''), { collections: [RES], actions: [action] })).rejects.toThrow(
       'has no implementation',
     );
-    await expect(load(BAD, mod('go: async () => null'), { resources: [RES] })).rejects.toThrow(
+    await expect(load(BAD, mod('go: async () => null'), { collections: [RES] })).rejects.toThrow(
       'not declared',
     );
   });

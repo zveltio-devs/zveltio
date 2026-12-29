@@ -1059,7 +1059,7 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
              catch (e) { return { refused: e.message }; } } } };`,
         {
           permissions: ['data:write'],
-          resources: [res],
+          collections: [res],
           actions: ['link', 'insist'].map((name) => ({
             name,
             permission: { resource: res },

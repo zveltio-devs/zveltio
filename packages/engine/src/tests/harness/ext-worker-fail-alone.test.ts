@@ -215,7 +215,7 @@ d('a worker-isolated extension fails alone (ADR 0056 s2)', () => {
     });
     await load(EXT, entry, {
       permissions: ['data:write'],
-      resources: [RES],
+      collections: [RES],
       actions: [
         declare('lockThenHang', { reads: [C], writes: [C] }),
         declare('waitOnLock', { reads: [C], writes: [C] }),
@@ -224,11 +224,11 @@ d('a worker-isolated extension fails alone (ADR 0056 s2)', () => {
       ],
     });
     await load(CRASHY, crashy, {
-      resources: [RES],
+      collections: [RES],
       actions: [declare('crash'), declare('quick')],
     });
     await load(LOOPY, loopy, {
-      resources: [RES],
+      collections: [RES],
       actions: [declare('spin'), declare('quick')],
     });
     invalidateActivationCache();

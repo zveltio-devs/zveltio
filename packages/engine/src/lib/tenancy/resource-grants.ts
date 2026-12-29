@@ -15,19 +15,9 @@
  * and shown to an auditor. `('tenant_member', '*', '*', 'read')` could do none
  * of those things.
  *
- * Resources come from two namespaces that do not overlap at all:
- *
- *   - collections, which the engine knows at runtime from `zvd_collections`
- *   - extension resources, the names passed to `permissionGate(ctx, '…')`,
- *     which exist only in extension source
- *
- * The second is why `KNOWN_EXTENSION_RESOURCES` exists rather than a query.
- * Going forward an extension declares its resources in its manifest and
- * `scripts/check-extension-authorization.ts` in the extensions repo fails its
- * build if a `permissionGate`
- * call names something undeclared — the list below is the set that predates that
- * gate, kept so upgrading an existing install does not break the extensions
- * already on it.
+ * A resource here is a collection, always: a rule names one, an engine object or
+ * `$ext:<name>` (migration 116). An extension declares collections and gates its
+ * actions on them; it invents no names (extension-api v2, entries 3 and 4).
  */
 import { join } from 'node:path';
 import { sql } from 'kysely';
@@ -41,42 +31,14 @@ import {
   getEnforcer,
   invalidateAllPermissionCaches,
   isSensitiveResource,
-  listSensitiveResources,
   publishPolicyChange,
-  registerSensitiveResources,
   setWithheldCollections,
   trackPolicyWrite,
 } from './permissions.js';
 
 /**
- * Resource names owned by extensions rather than by `zvd_collections`.
- *
- * Harvested from every `permissionGate(ctx, '…')` call across the 57 extensions
- * at the time deny-by-default landed. Note that none of these is a collection
- * name: the two namespaces are disjoint, so a materialization that only walked
- * `zvd_collections` would silently close all 28 of them.
- *
- * The declarations are in the manifest and authoritative: an extension names
- * its resources in `manifest.resources`, `register.ts` materializes them as it
- * loads, and `listDeclaredResources` below reads the same field, as recorded
- * on the registry row (`recordManifest`), for everything installed.
- *
- * There used to be a frozen array here as well, holding the 28 names that
- * predate that wiring. It was removed on 2026-08-30 as an owner decision, with
- * a minimum stated: **an extension must declare `manifest.resources`**, which
- * has been the contract since 3.0.0-beta.63 (2026-08-28) and is enforced for new
- * code by `scripts/check-extension-authorization.ts` in the extensions repo. An
- * install carrying older
- * bundles no longer gets those names for free.
- *
- * Deleting a safety net silently would have been the wrong half of that
- * decision: a missing name means `materializeDefaultGrants` never opens the
- * resource, and deny-by-default then refuses access with nothing to point at.
- * So an installed extension that declares nothing is now NAMED at boot.
- */
-
-/**
- * Give the standard roles their default access to `resources`.
+ * Give the standard roles their default access to the collections `resources`,
+ * with `execute` on those `listActionCollections` answers.
  *
  * Skips anything `isSensitiveResource` withholds and any grant an operator
  * revoked (`zv_default_grant_revocations`), and is idempotent: the unique
@@ -94,8 +56,6 @@ import {
 export async function materializeDefaultGrants(
   db: Database,
   resources: readonly string[],
-  /** `resources` are an extension's `manifest.resources`, not collections. */
-  opts: { extension?: boolean } = {},
 ): Promise<number> {
   // Its rows would be announced to every instance and put into this one's
   // model before they commit — and kept there if the caller rolled back.
@@ -106,43 +66,65 @@ export async function materializeDefaultGrants(
     );
   }
   // Every caller, not only the boot reconcile: an extension load or a collection
-  // create would otherwise grant on a name an unknown claim keeps closed. Throws
-  // while one is unknown, and registers the known `sensitiveResources` first.
-  await claimsOfOthers(db);
+  // create would otherwise grant on a name an unknown record keeps closed.
+  await refuseUnrecorded(db);
   await loadWithheldCollections(db);
   const targets = [...new Set(resources)].filter((r) => r && !isSensitiveResource(r));
   if (targets.length === 0) return 0;
-  const grants = opts.extension
-    ? [...DEFAULT_ROLE_GRANTS, ...EXTENSION_RESOURCE_GRANTS]
-    : DEFAULT_ROLE_GRANTS;
-  return trackPolicyWrite(() => writeDefaultGrants(db, targets, grants));
+  const gated = new Set(await listActionCollections(db));
+  return trackPolicyWrite(() => writeDefaultGrants(db, targets, gated));
 }
 
 /**
- * Reads which collections their extension withholds from the default grants
- * (`defaultGrants: false`, ADR 0012), and which are virtual, into
- * `isSensitiveResource`: a virtual collection opens another server's records, with
- * its credential, to whoever an administrator gives access and to nobody else. The
- * boot reconcile used to grant it to every member. Every path that
- * grants reads it first, from the table, so a boot or a create never re-adds one.
+ * Throws while an extension with a registry row, installed or soft uninstalled,
+ * has no manifest on record: one from before the engine recorded them
+ * (migration 100), whose files are gone. Its v1 `sensitiveResources` are
+ * unknown, so a default written now could open what they kept closed.
+ */
+async function refuseUnrecorded(db: Database): Promise<void> {
+  const { rows } = await sql<{ name: string }>`
+    SELECT DISTINCT name FROM zv_extension_registry WHERE name NOT IN (
+      SELECT name FROM zv_extension_registry
+       WHERE tenant_id IS NULL AND jsonb_typeof(manifest) = 'object')`.execute(db);
+  if (rows.length === 0) return;
+  throw new Error(
+    `Extension(s) with no manifest on record: ${rows.map((r) => r.name).join('; ')}. What they ` +
+      'keep closed is unknown, so no default grant is written: put their files back and ' +
+      'restart the engine, or purge them.',
+  );
+}
+
+/**
+ * Reads into `isSensitiveResource` which collections get no default grant: those
+ * their extension withholds (`defaultGrants: false`, ADR 0012); the virtual ones,
+ * which open another server's records, with its credential, to whoever an
+ * administrator gives access and to nobody else; and those a recorded manifest
+ * still lists in `sensitiveResources`. No manifest with that key loads any more,
+ * but one recorded before (disabled, soft uninstalled, not updated yet) kept them
+ * closed, and an engine upgrade must not open them. Every path that grants reads
+ * it first, from the tables, so a boot or a create never re-adds one.
  */
 export async function loadWithheldCollections(db: Database): Promise<void> {
-  const rows = await db
-    .selectFrom('zvd_collections')
-    .select('name')
-    .where((eb) => eb.or([eb('default_grants', '=', false), eb('source_type', '=', 'virtual')]))
-    .execute();
+  const { rows } = await sql<{ name: string }>`
+    SELECT name FROM zvd_collections c
+     WHERE NOT c.default_grants OR c.source_type = 'virtual'
+        OR EXISTS (SELECT 1 FROM zv_extension_registry r,
+                     jsonb_path_query(r.manifest, '$.sensitiveResources[*]') s
+                    WHERE btrim(s #>> '{}') = c.name)`.execute(db);
   setWithheldCollections(rows.map((r) => r.name));
 }
 
 async function writeDefaultGrants(
   db: Database,
   targets: string[],
-  grants: typeof DEFAULT_ROLE_GRANTS,
+  gated: ReadonlySet<string>,
 ): Promise<number> {
   let written = 0;
   const rules: string[][] = [];
   for (const resource of targets) {
+    const grants = gated.has(resource)
+      ? [...DEFAULT_ROLE_GRANTS, ...EXTENSION_RESOURCE_GRANTS]
+      : DEFAULT_ROLE_GRANTS;
     for (const { role, actions } of grants) {
       for (const action of actions) {
         // RETURNING, not `numAffectedRows`. This dialect reports 0n whether or
@@ -223,24 +205,6 @@ async function writeDefaultGrants(
 }
 
 /**
- * Record the manifest on disk of every extension the registry still has a row
- * for (`syncManifestsFromDisk`), then register their `sensitiveResources` from
- * the record: installed, or soft uninstalled — whose tables, data and files
- * stay, so what it asked to keep closed stays closed. A restart forgets
- * everything else. Only a purge, which deletes the row with the data, takes
- * them away (`forgetSensitiveResources`). Resolves the ones with no manifest on
- * record: what they keep closed is unknown.
- */
-export async function registerRegisteredSensitiveResources(
-  db: Database,
-  extensionsBase: string,
-): Promise<string[]> {
-  const registered = await registeredExtensions(db);
-  await syncManifestsFromDisk(db, extensionsBase, registered);
-  return (await declaredBy(db, registered)).unreadable;
-}
-
-/**
  * Record `name`'s manifest.json in `dir` on its registry row (god's), where
  * every claim reader reads it: the claim then outlives the files, as the row
  * and the data do. Called at install, enable, update and load, and at boot.
@@ -316,7 +280,7 @@ async function pruneConsent(db: Database, name: string, manifest: unknown): Prom
 /**
  * `dir/manifest.json` as an object, or null when it cannot be read as one. An
  * install puts it in the row it creates, so the row never exists without its
- * claim — a row with no manifest stops every default grant (`claimsOfOthers`).
+ * claim — a row with no manifest stops every default grant (`refuseUnrecorded`).
  */
 export async function readManifestObject(dir: string): Promise<Record<string, unknown> | null> {
   try {
@@ -342,16 +306,15 @@ function olderVersion(a: unknown, b: unknown): boolean {
 }
 
 /**
- * `recordManifest` for each of `names` (default: every extension with a
- * registry row) from `base`. The boot backfills and refreshes the record this
- * way; a manifest that cannot be read leaves the one on record as it is.
+ * `recordManifest` from `base` for every extension with a registry row, installed
+ * or soft uninstalled (a purge deletes the row with the data). The boot backfills
+ * and refreshes the record this way; a manifest that cannot be read leaves the
+ * one on record as it is.
  */
-export async function syncManifestsFromDisk(
-  db: Database,
-  base: string,
-  names?: readonly string[],
-): Promise<void> {
-  for (const name of names ?? (await registeredExtensions(db))) {
+export async function syncManifestsFromDisk(db: Database, base: string): Promise<void> {
+  const { rows } = await sql<{ name: string }>`
+    SELECT DISTINCT name FROM zv_extension_registry`.execute(db);
+  for (const { name } of rows) {
     await recordManifest(db, name, join(base, name)).catch((err: Error) => {
       console.warn(`[resource-grants] ${name}: manifest not recorded:`, err.message);
     });
@@ -359,215 +322,23 @@ export async function syncManifestsFromDisk(
 }
 
 /**
- * Names of the extensions whose data is still there: every one with a registry
- * row, installed or soft uninstalled. A purge deletes the row with the data.
+ * The collections that get the default `execute` (v2 entry 4): one an installed
+ * extension owns (`owner_extension`, which the engine writes as it creates a
+ * declared collection) and gates an action on. Of `extension` alone when named.
+ *
+ * Read from the registry's record, never from disk, and by owner: a manifest
+ * recorded by an older engine may gate an action on a collection somebody else
+ * owns, and that one gets nothing from it.
  */
-async function registeredExtensions(db: Database): Promise<string[]> {
+export async function listActionCollections(db: Database, extension?: string): Promise<string[]> {
   const { rows } = await sql<{ name: string }>`
-    SELECT DISTINCT name FROM zv_extension_registry`.execute(db);
+    SELECT c.name FROM zvd_collections c
+      JOIN zv_extension_registry r ON r.name = c.owner_extension AND r.tenant_id IS NULL
+     WHERE EXISTS (SELECT 1 FROM zv_extension_registry i WHERE i.name = r.name AND i.is_installed)
+       AND jsonb_path_exists(r.manifest, '$.actions[*].permission.resource ? (@ == $c)',
+                             jsonb_build_object('c', c.name))
+       ${extension === undefined ? sql`` : sql`AND r.name = ${extension}`}`.execute(db);
   return rows.map((r) => r.name);
-}
-
-/** `zv_settings` key: `repairSensitiveDefaultGrants` has run on this database. */
-export const SENSITIVE_DEFAULTS_REPAIRED = 'repair:sensitive_default_grants';
-
-/**
- * Once per database: delete the default-shaped rules on every sensitive name —
- * a `DEFAULT_ROLE_GRANTS` or `EXTENSION_RESOURCE_GRANTS` (role, action) in
- * domain `*`. Until an installed but disabled extension's `sensitiveResources`
- * were registered before granting, the boot reconcile and createCollection
- * wrote its defaults on them, and every boot kept them.
- *
- * Such a row is the same triple as an operator's grant, so an identical
- * operator grant goes too (owner decision, 2026-10-25): each removed row is
- * logged, and the operator re-grants it by name. Once only, so a grant made
- * after the repair stays. No revocation is recorded: a sensitive name gets no
- * default anyway (`deleteRecordingRevokes` records none on one), and a name
- * that stops being sensitive then starts as it would on a fresh install.
- *
- * Waits, and says so, while an extension with a registry row has no manifest
- * on record (`unreadable`): the names it keeps closed are unknown, and the run
- * is not repeated. The marker is claimed in the delete's transaction: another
- * replica's claim waits on the key, then finds it taken.
- */
-export async function repairSensitiveDefaultGrants(
-  db: Database,
-  unreadable: readonly string[],
-): Promise<string[][]> {
-  if (unreadable.length > 0) {
-    console.warn(
-      `[resource-grants] default grants on sensitive names not repaired yet: ${unreadable.join('; ')}. ` +
-        'Retried on the next boot.',
-    );
-    return [];
-  }
-  const defaults = [...DEFAULT_ROLE_GRANTS, ...EXTENSION_RESOURCE_GRANTS].flatMap(
-    ({ role, actions }) => actions.map((action) => sql`(${role}, ${action})`),
-  );
-  const rules = await trackPolicyWrite(() =>
-    db.transaction().execute(async (trx) => {
-      const claimed = await sql`
-        INSERT INTO zv_settings (key, value, description)
-        VALUES (${SENSITIVE_DEFAULTS_REPAIRED}, 'true'::jsonb,
-                'Default grants on sensitive names removed once; see resource-grants.ts.')
-        ON CONFLICT (key) DO NOTHING RETURNING key`.execute(trx);
-      if (claimed.rows.length === 0) return [];
-      // No sensitive name, so nothing to repair: a fresh install, where the
-      // engine names none itself. Claimed all the same: a later one starts
-      // closed (registered before granting), and its operator grants stay.
-      const sensitive = listSensitiveResources();
-      if (sensitive.length === 0) return [];
-      const { rows } = await sql<{ v0: string; v2: string; v3: string }>`
-        DELETE FROM zvd_permissions
-         WHERE ptype = 'p' AND v1 = '*'
-           AND v2 IN (${sql.join(sensitive)})
-           AND (v0, v3) IN (${sql.join(defaults)})
-           AND COALESCE(v4, '') = '' AND COALESCE(v5, '') = ''
-        RETURNING v0, v2, v3`.execute(trx);
-      return rows.map((r) => [r.v0, '*', r.v2, r.v3]);
-    }),
-  );
-  for (const r of rules) {
-    console.warn(
-      `[resource-grants] removed default-shaped grant on sensitive name: ${r.join(', ')} ` +
-        '(re-grant it by name if it was intended)',
-    );
-  }
-  if (rules.length > 0) {
-    await forgetDeletedPolicies(rules);
-    await invalidateAllPermissionCaches({ shared: true });
-  }
-  return rules;
-}
-
-/** Names of the extensions the registry marks installed, in any tenant. */
-async function installedExtensions(db: Database): Promise<string[]> {
-  const rows = await sql<{ name: string }>`
-    SELECT name FROM zv_extension_registry WHERE is_installed = true
-  `.execute(db);
-  return rows.rows.map((r) => r.name);
-}
-
-/**
- * The collections `manifest`'s actions are gated on outside its `resources`
- * (extension model v3): the manifest schema admits those only when its actions or jobs
- * read or write them. Untyped, for a manifest read from disk.
- */
-export function actionCollections(manifest: { resources?: unknown; actions?: unknown }): string[] {
-  const resources = Array.isArray(manifest.resources) ? manifest.resources : [];
-  const actions = Array.isArray(manifest.actions) ? manifest.actions : [];
-  return actions
-    .map((a) => (a as { permission?: { resource?: unknown } } | null)?.permission?.resource)
-    .filter((r): r is string => typeof r === 'string' && r !== '' && !resources.includes(r));
-}
-
-/**
- * Which of `names` are collections now. A rule is written on a collection only
- * once it exists (extension model v3), so it is younger than the collection and
- * the drop takes it (rule 2).
- */
-export async function existingCollections(
-  db: Database,
-  names: readonly string[],
-): Promise<string[]> {
-  if (names.length === 0) return [];
-  const { rows } = await sql<{ name: string }>`
-    SELECT name FROM zvd_collections WHERE name IN (${sql.join([...new Set(names)])})
-  `.execute(db);
-  return rows.map((r) => r.name);
-}
-
-/**
- * The existing collections an installed extension's action is gated on: they
- * get `execute`, and their rules live and die with them.
- */
-export async function listActionCollections(db: Database): Promise<string[]> {
-  const { gated } = await declaredBy(db, await installedExtensions(db));
-  return existingCollections(db, gated);
-}
-
-/**
- * `manifest.resources` of `names`, the collections their actions are gated
- * on (`gated`, see `actionCollections`), their `manifest.sensitiveResources`
- * (`sensitive`), which of them declare neither resources nor gates, and
- * which of those have no manifest on record (`unreadable`, a subset of
- * `silent`: what they declare is unknown, not empty).
- *
- * Read from the registry's record (`recordManifest`), never from disk: the
- * claim must stay known once the files are gone and the row is not.
- *
- * Registers each one's `manifest.sensitiveResources` as it goes. Loading does
- * too, but a disabled extension never loads, and every path that grants on what
- * this returns — the boot reconcile, `DDLManager.createCollection` — reads it
- * first, so none of them hands out what an installed extension asked to keep
- * closed, enabled or not.
- */
-async function declaredBy(
-  db: Database,
-  names: readonly string[],
-): Promise<{
-  out: string[];
-  gated: string[];
-  sensitive: string[];
-  silent: string[];
-  unreadable: string[];
-}> {
-  const out: string[] = [];
-  const gated: string[] = [];
-  const sensitive: string[] = [];
-  const silent: string[] = [];
-  const unreadable: string[] = [];
-  const recorded = new Map<string, unknown>();
-  if (names.length > 0) {
-    const { rows } = await sql<{ name: string; manifest: unknown }>`
-      SELECT name, manifest FROM zv_extension_registry
-       WHERE tenant_id IS NULL AND name IN (${sql.join([...names])})`.execute(db);
-    for (const r of rows) recorded.set(r.name, r.manifest);
-  }
-  for (const name of names) {
-    const manifest = recorded.get(name) as
-      | { resources?: unknown; sensitiveResources?: unknown; actions?: unknown }
-      | null
-      | undefined;
-    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
-      silent.push(name);
-      unreadable.push(`${name} (no manifest on record)`);
-      continue;
-    }
-    if (Array.isArray(manifest.sensitiveResources)) {
-      const sens = manifest.sensitiveResources.filter(
-        (r): r is string => typeof r === 'string' && r !== '',
-      );
-      // Merged: this read may race a load of another version, which decides.
-      registerSensitiveResources(name, sens, { merge: true });
-      sensitive.push(...sens);
-    }
-    const declared = Array.isArray(manifest.resources)
-      ? manifest.resources.filter((r): r is string => typeof r === 'string' && r !== '')
-      : [];
-    const onCollections = actionCollections(manifest);
-    if (declared.length === 0 && onCollections.length === 0) silent.push(name);
-    out.push(...declared);
-    gated.push(...onCollections);
-  }
-  return { out, gated, sensitive, silent, unreadable };
-}
-
-/**
- * What every extension with data left (a registry row: installed or soft
- * uninstalled) claims. Throws when one has no manifest on record: what it keeps
- * closed (`sensitiveResources`) is unknown, so no default may be granted.
- */
-async function claimsOfOthers(db: Database) {
-  const claims = await declaredBy(db, await registeredExtensions(db));
-  if (claims.unreadable.length > 0) {
-    throw new Error(
-      `Extension(s) with no manifest on record: ${claims.unreadable.join('; ')}. What they ` +
-        'keep closed is unknown, so no default grant is written: put their files back and ' +
-        'restart the engine, or purge them.',
-    );
-  }
-  return claims;
 }
 
 /**
@@ -592,108 +363,31 @@ export async function deleteExtensionObjectRules(db: Database, name: string): Pr
 }
 
 /**
- * `manifest.resources` of every installed extension, as recorded, and the
- * existing collections their actions are gated on: the boot reconcile
- * materializes these with `{ extension: true }` on top of `listKnownResources`,
- * and the role editor offers `execute` on them.
- */
-export async function listDeclaredResources(db: Database): Promise<string[]> {
-  const { out, gated } = await declaredInstalled(db);
-  // A rule names an existing object (migration 116): a v1 resource that is no
-  // collection gets none.
-  return existingCollections(db, [...out, ...gated]);
-}
-
-/**
- * The boot reconcile: default grants on every collection, and on every installed
- * extension's declared resources and action-gated collections. Collections and
- * extension resources apart: only the second get `execute`, which extension
- * actions ask for. Resolves how many rows it wrote.
- *
- * The manifests are recorded from disk and read before anything is granted:
- * that read registers the `sensitiveResources` of every extension with a
- * registry row, soft uninstalled ones included
- * (`registerRegisteredSensitiveResources`), and a collection one of them names
- * must not get its defaults in the first pass. Then, once per database, the
- * defaults written on those names before that are removed
- * (`repairSensitiveDefaultGrants`). While one of them has no manifest on
- * record, nothing is granted.
+ * The boot reconcile: the default grants on every collection. The manifests are
+ * recorded from disk first: what `materializeDefaultGrants` withholds, and where
+ * it adds `execute`, is read from the record. Resolves how many rows it wrote;
+ * none while an extension has no manifest on record (`refuseUnrecorded`).
  */
 export async function reconcileDefaultGrants(
   db: Database,
   extensionsBase: string,
 ): Promise<number> {
-  const unreadable = await registerRegisteredSensitiveResources(db, extensionsBase);
-  // Non-fatal: rolled back with its marker, so the next boot tries again.
-  await repairSensitiveDefaultGrants(db, unreadable).catch((err: Error) => {
-    console.warn('[resource-grants] sensitive default-grant repair failed:', err.message);
-  });
-  // What they keep closed is unknown, and any name may be one of them: a default
-  // written now outlives the repair, which has already run on a settled install.
-  if (unreadable.length > 0) {
-    console.warn(
-      `[resource-grants] no default grants reconciled: ${unreadable.join('; ')}. ` +
-        'Put their files back and restart the engine, or purge them.',
-    );
+  await syncManifestsFromDisk(db, extensionsBase);
+  const collections = await listKnownResources(db);
+  try {
+    return await materializeDefaultGrants(db, collections);
+  } catch (err) {
+    console.warn('[resource-grants] default grants not reconciled:', (err as Error).message);
     return 0;
   }
-  const declared = await listDeclaredResources(db);
-  return (
-    (await materializeDefaultGrants(db, await listKnownResources(db))) +
-    (await materializeDefaultGrants(db, declared, { extension: true }))
-  );
 }
 
 /**
  * Every collection name, for the boot reconcile. A collection created while the
  * engine was on an older version is picked up here rather than needing its own
- * migration. Extension resources are `listDeclaredResources`.
+ * migration.
  */
 export async function listKnownResources(db: Database): Promise<string[]> {
-  const collections = await sql<{ name: string }>`
-    SELECT name FROM zvd_collections
-  `.execute(db);
-  return [...new Set(collections.rows.map((r) => r.name))];
-}
-
-/**
- * `manifest.resources` for everything installed, and the collections its actions
- * are gated on (`gated`), as recorded.
- *
- * A frozen array in engine source was once the only extension-side input this
- * reconcile had, which made it go stale by construction: an extension installed
- * but not loaded on this boot contributed nothing, and the fix was to edit engine
- * source. The declarations are in the manifests, recorded at install and boot.
- */
-async function declaredInstalled(db: Database): Promise<{ out: string[]; gated: string[] }> {
-  let installed: string[];
-  try {
-    installed = await installedExtensions(db);
-  } catch (err) {
-    // Before the registry table exists there is nothing to read. There is no
-    // longer a frozen list behind this, so the reconcile simply covers fewer
-    // resources on this boot — which is worth saying out loud rather than
-    // swallowing.
-    console.warn(
-      '[resource-grants] could not read the extension registry; extension resources ' +
-        'are not in this reconcile:',
-      (err as Error).message,
-    );
-    return { out: [], gated: [] };
-  }
-
-  const { out, gated, silent } = await declaredBy(db, installed);
-
-  // Named, not counted. Deny-by-default refuses access to a resource nobody
-  // granted, and the refusal carries no hint about why — so an operator whose
-  // extension stopped working after an upgrade needs to read the name here.
-  if (silent.length > 0) {
-    console.warn(
-      `[resource-grants] ${silent.length} installed extension(s) declare no ` +
-        `manifest.resources and gate no action on a collection, so nothing was granted ` +
-        `on them: ${silent.sort().join(', ')}. ` +
-        'Update them to a build that declares resources (required since 3.0.0-beta.63).',
-    );
-  }
-  return { out, gated };
+  const { rows } = await sql<{ name: string }>`SELECT name FROM zvd_collections`.execute(db);
+  return rows.map((r) => r.name);
 }

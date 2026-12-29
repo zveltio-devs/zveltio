@@ -129,7 +129,6 @@ export interface ExtensionContext {
   auth: any;
   fieldTypeRegistry: FieldTypeRegistry;
   events: EventBus;
-  checkPermission: (userId: string, resource: string, action: string) => Promise<boolean>;
   /**
    * Everything needed to refuse helpfully: whether the resource is
    * confidential, and who in this tenant can grant it. See lib/tenancy/denial.
@@ -771,8 +770,8 @@ function buildUnboundInternals(): ExtensionInternals {
     audit: unbound('audit'),
     enqueue: unbound('enqueue'),
     getSingleTenantId,
-    // Both resolve through the `admin` object, so a grant is fenced as
-    // `ctx.checkPermission(uid, 'admin', …)` is: a mutation needs the window.
+    // Both resolve through the `admin` object, so a grant is fenced as an
+    // action's is (`keyAwareCheckPermission`): a mutation needs the window.
     isTenantAdmin: async (userId, god) => fenceAdminGrant(await isTenantAdmin(userId, god)),
     requireInstanceAdmin: async (userId, god) =>
       fenceAdminGrant(await requireInstanceAdmin(userId, god)),

@@ -177,7 +177,11 @@ d('extension actions run as the caller, in the request transaction', () => {
 
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
-    await ruleObjects(db, RES);
+    await ruleObjects(db, RES, SENS);
+    // Each extension's own, as an enable leaves them; SENS withheld by its file.
+    await sql`UPDATE zvd_collections SET owner_extension = ${EXT} WHERE name = ${RES}`.execute(db);
+    await sql`UPDATE zvd_collections SET owner_extension = ${SENSEXT}, default_grants = false
+               WHERE name = ${SENS}`.execute(db);
     await DDLManager.createCollection(db, {
       name: C,
       fields: [{ name: 'label', type: 'text', required: false, unique: false, indexed: false }],
@@ -221,7 +225,7 @@ d('extension actions run as the caller, in the request transaction', () => {
     fx = workerFixtures(db, app);
     await load(EXT, entry, {
       permissions: ['data:write'],
-      resources: [RES],
+      collections: [RES],
       actions: [
         {
           name: 'addItem',
@@ -276,7 +280,7 @@ d('extension actions run as the caller, in the request transaction', () => {
       NOCAP,
       addItemEntry(NOCAP),
       {
-        resources: [RES],
+        collections: [RES],
         actions: [
           { name: 'addItem', permission: { resource: RES }, input: labelInput, writes: [C] },
         ],
@@ -284,8 +288,7 @@ d('extension actions run as the caller, in the request transaction', () => {
       { granted: [] },
     );
     await load(SENSEXT, goEntry(SENSEXT), {
-      resources: [SENS],
-      sensitiveResources: [SENS],
+      collections: [SENS],
       actions: [{ name: 'go', permission: { resource: SENS }, input: { type: 'object' } }],
     });
     invalidateActivationCache();
@@ -293,7 +296,7 @@ d('extension actions run as the caller, in the request transaction', () => {
 
   afterAll(async () => {
     await fx?.stop();
-    await forgetRuleObjects(db, RES);
+    await forgetRuleObjects(db, RES, SENS);
     invalidateActivationCache();
     if (!db) return;
     await sql`DELETE FROM zv_extension_registry WHERE name IN (${EXT}, ${NOCAP}, ${NOTRX}, ${SENSEXT})`.execute(
@@ -350,7 +353,7 @@ d('extension actions run as the caller, in the request transaction', () => {
 
   // The manifest's default action is `execute`: a role must hold it for any
   // action to be reachable by someone who is not an administrator.
-  it('a tenant member runs an action on a declared resource by default', async () => {
+  it('a tenant member runs an action gated on the collection of its extension by default', async () => {
     const res = await act(EXT, 'addItem', { label: 'by-tenant-member' }, tenantMember.cookie);
     expect(res.status).toBe(200);
     expect((await rowsLabelled('by-tenant-member')).map((r) => r.created_by)).toEqual([
@@ -365,7 +368,7 @@ d('extension actions run as the caller, in the request transaction', () => {
     expect(await rowsLabelled('by-tenant-viewer')).toEqual([]);
   });
 
-  it('grants execute on extension resources only, never on collections or sensitive ones', async () => {
+  it('grants execute on the gated collection only, never on others or a withheld one', async () => {
     const execute = async (resource: string) =>
       (
         await sql<{ v0: string }>`
@@ -539,7 +542,7 @@ d('extension actions run as the caller, in the request transaction', () => {
     try {
       await bareFx.load(NOTRX, addItemEntry(NOTRX), {
         permissions: ['data:write'],
-        resources: [RES],
+        collections: [RES],
         actions: [
           { name: 'addItem', permission: { resource: RES }, input: labelInput, writes: [C] },
         ],
@@ -557,17 +560,17 @@ d('extension actions run as the caller, in the request transaction', () => {
     }
   });
 
-  it('the manifest itself refuses an unusable schema and an undeclared resource', () => {
+  it('the manifest itself refuses an unusable schema and an undeclared collection', () => {
     const action = { name: 'go', permission: { resource: RES }, input: { type: 'object' } };
     expect(
       ManifestSchema.safeParse({
         name: 'act-refused',
-        resources: [RES],
+        collections: [RES],
         actions: [{ ...action, input: { type: 'bogus' } }],
       }).success,
     ).toBe(false);
     expect(
-      ManifestSchema.safeParse({ name: 'act-refused', resources: [], actions: [action] }).success,
+      ManifestSchema.safeParse({ name: 'act-refused', collections: [], actions: [action] }).success,
     ).toBe(false);
   });
 });

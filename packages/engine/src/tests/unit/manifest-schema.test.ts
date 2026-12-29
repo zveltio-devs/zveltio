@@ -142,7 +142,7 @@ describe('ManifestSchema — forwardCredentials (v2 entry 7)', () => {
 describe('ManifestSchema — extension-api v1 actions and jobs', () => {
   const v1 = {
     name: 'probe',
-    resources: ['transactions'],
+    collections: ['transactions'],
     actions: [
       {
         name: 'markPaid',
@@ -169,22 +169,31 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
     expect(ManifestSchema.safeParse({ ...v1, jobs: [] }).success).toBe(false);
   });
 
-  // Extension model v3, additive: an action may be gated on a collection the
-  // manifest's actions or jobs read or write, without `resources`.
-  it('accepts an action gated on a collection it declares, not an invented name', () => {
-    const { resources: _legacy, ...bare } = v1;
-    expect(ManifestSchema.safeParse(bare).success).toBe(true);
-    const viaJob = {
-      ...bare,
-      actions: [{ ...bare.actions[0], reads: [], writes: [] }],
-      jobs: [{ ...bare.jobs[0], writes: ['transactions'] }],
-    };
-    expect(ManifestSchema.safeParse(viaJob).success).toBe(true);
-    const invented = {
-      ...bare,
-      actions: [{ ...bare.actions[0], permission: { resource: 'approvals' } }],
-    };
-    expect(ManifestSchema.safeParse(invented).success).toBe(false);
+  // v2 entry 4: reading or writing a collection is not owning it.
+  it('refuses an action gated on a collection the extension does not declare', () => {
+    const gatedOn = (resource: string, more: Record<string, unknown> = {}) =>
+      ManifestSchema.safeParse({
+        ...v1,
+        actions: [{ ...v1.actions[0], permission: { resource }, ...more }],
+      });
+    expect(gatedOn('transactions', { reads: [], writes: [] }).success).toBe(true);
+    for (const r of [gatedOn('contacts', { writes: ['contacts'] }), gatedOn('admin')]) {
+      expect(r.error?.issues.map((i) => i.message).join()).toContain(
+        "which is not one of the extension's collections",
+      );
+    }
+  });
+
+  // v2 entry 3: refused whatever they hold, never dropped in silence.
+  it('refuses resources and sensitiveResources, naming what replaces them', () => {
+    for (const value of [[], ['transactions']]) {
+      const message = (key: string) =>
+        ManifestSchema.safeParse({ ...v1, [key]: value }).error?.issues.map((i) => i.message);
+      expect(message('resources')).toEqual([expect.stringContaining('declare the collections')]);
+      expect(message('sensitiveResources')).toEqual([
+        expect.stringContaining('"defaultGrants": false'),
+      ]);
+    }
   });
 
   it('takes a five-field cron schedule on a job of a data:system extension (ADR 0048 d1)', () => {
@@ -224,7 +233,7 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
       const r = ManifestSchema.safeParse({
         ...v1,
         permissions: ['data:system'],
-        collections: ['accounts', 'other'],
+        collections: ['accounts', 'other', 'transactions'],
         jobs: [{ ...v1.jobs[0], reads: ['accounts', 'users'], schedule: '*/5 * * * *', ...job }],
       });
       return r.success ? [] : r.error.issues.map((i) => i.message);

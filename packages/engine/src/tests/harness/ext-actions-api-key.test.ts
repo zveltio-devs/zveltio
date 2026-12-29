@@ -123,7 +123,7 @@ d('an API key runs an extension action with $ext:<name> execute', () => {
         permissions: ['data:write'],
         // Must not turn an action's gate into `create` (see the `approve` case).
         apiKeyRoutes: ['POST /actions/*'],
-        resources: [RES],
+        collections: [RES],
         routes: [{ method: 'POST', path: '/other', access: 'caller', handler: 'other' }],
         actions: [
           {

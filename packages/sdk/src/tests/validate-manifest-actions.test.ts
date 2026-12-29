@@ -8,12 +8,12 @@ const base = {
   category: 'custom',
   description: 'd',
   version: '1.0.0',
-  resources: ['ext:a'],
+  collections: ['leads'],
 };
 const input = { type: 'object' };
 const action = {
   name: 'convertLead',
-  permission: { resource: 'ext:a' },
+  permission: { resource: 'leads' },
   input,
   enqueues: ['notify'],
 };
@@ -33,7 +33,7 @@ describe('manifest actions and jobs', () => {
       'action "convertLead" enqueues "notify", which is not in jobs',
     ]);
     expect(
-      errors({ actions: [{ ...action, permission: { resource: 'ext:b' } }], jobs: [job] }),
+      errors({ actions: [{ ...action, permission: { resource: 'others' } }], jobs: [job] }),
     ).toHaveLength(1);
     expect(errors({ actions: [action, action], jobs: [job] })).toHaveLength(1);
     expect(errors({ actions: [{ ...action, name: 'Convert' }], jobs: [job] })).toHaveLength(1);
@@ -107,11 +107,21 @@ describe('manifest actions and jobs', () => {
     expect(bad('finance/invoicing.recordPayment')).toHaveLength(1);
   });
 
-  it('accepts an action gated on a collection the actions or jobs read or write', () => {
-    const gated = { ...action, permission: { resource: 'leads' } };
-    expect(errors({ actions: [{ ...gated, writes: ['leads'] }], jobs: [job] })).toEqual([]);
-    expect(errors({ actions: [gated], jobs: [{ ...job, reads: ['leads'] }] })).toEqual([]);
-    expect(errors({ actions: [gated], jobs: [job] })).toHaveLength(1);
+  it('refuses an action gated on a collection it only reads or writes (v2 entry 4)', () => {
+    const gated = { ...action, permission: { resource: 'others' }, writes: ['others'] };
+    expect(errors({ actions: [gated], jobs: [job] })).toEqual([
+      'action "convertLead": "permission.resource" must be one of the extension\'s "collections"',
+    ]);
+  });
+
+  it('refuses resources and sensitiveResources, empty too (v2 entry 3)', () => {
+    const removed = (extra: Record<string, unknown>) =>
+      validateManifest({ manifest: { ...base, ...extra } })
+        .filter((e) => e.code === 'MANIFEST_REMOVED_KEY')
+        .map((e) => e.message);
+    expect(removed({})).toEqual([]);
+    expect(removed({ resources: ['leads'] })[0]).toContain('declare the collections');
+    expect(removed({ sensitiveResources: [] })[0]).toContain('"defaultGrants": false');
   });
 });
 

@@ -27,18 +27,9 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { type Database } from '../../db/index.js';
 import { auditLog } from '../audit.js';
-import {
-  checkPermission,
-  materializeDefaultGrants,
-  registerSensitiveResources,
-  actionCollections,
-  existingCollections,
-} from '../tenancy/index.js';
+import { listActionCollections, materializeDefaultGrants } from '../tenancy/index.js';
 import type { ServiceDeps } from '../service-registry.js';
-import {
-  keyAwareCheckPermission,
-  registerExtensionPublicRoutes,
-} from '../../middleware/extension-auth-gate.js';
+import { registerExtensionPublicRoutes } from '../../middleware/extension-auth-gate.js';
 import { problemOnError } from '../problem.js';
 import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import {
@@ -79,8 +70,8 @@ import type { ExtensionLoader } from './extension-loader.js';
  * Build the per-extension context its actions and route host run in.
  *
  * Every extension is a worker (ADR 0062 step 6), so only what the engine still
- * answers on its behalf is built: the key-aware permission check, the
- * capability-gated internals and the caller-scoped route host.
+ * answers on its behalf is built: the capability-gated internals and the
+ * caller-scoped route host.
  */
 export function buildRestrictedContext(
   ctx: ExtensionContext,
@@ -96,7 +87,6 @@ export function buildRestrictedContext(
   // boundary.
   const internals = gateInternals(extName, ctx.internals, capabilities, pendingCapabilities);
   return {
-    checkPermission: keyAwareCheckPermission(extName, ctx.checkPermission ?? checkPermission),
     internals,
     // ADR 0025: as the caller.
     host: (c) => routeHost(c, extName, routes, internals),
@@ -334,53 +324,25 @@ export async function finalizeExtensionLoad(
     );
   }
 
-  // The resources this extension guards, and which of them are confidential.
-  //
-  // Both halves were documented and neither was wired. `registerSensitiveResources`
-  // was exported with a comment saying "extensions may add their own" and had no
-  // caller anywhere outside its own test — so a third-party extension holding
-  // medical records or disciplinary files had no way to say so, and the only
-  // route was editing the engine's source. And the CI gate that requires
-  // `manifest.resources` tells authors that "grants for a resource are created
-  // from this declaration", which nothing read at runtime: an extension arriving
-  // after migration 034 got no default grants at all, so under deny-by-default
-  // every one of its routes answered 403 to everyone but an administrator.
-  //
-  // Sensitive first, then materialize, because the order decides the outcome:
-  // `materializeDefaultGrants` skips what `isSensitiveResource` withholds, and
-  // doing it the other way round would hand out read access to exactly the data
-  // the extension asked to keep closed.
-  // Replaced, empty or not: the version loading now decides, one that drops a name drops it.
-  registerSensitiveResources(extName, manifest?.sensitiveResources ?? []);
-  // And the collections its actions are gated on (extension model v3), once they exist:
-  // one created later gets `execute` from `DDLManager.createCollection`.
-  const gatedCollections = manifest ? actionCollections(manifest) : [];
-  const declaredResources = manifest?.resources ?? [];
-  if (declaredResources.length > 0 || gatedCollections.length > 0) {
-    try {
-      // A rule names an existing object (migration 116): a v1 resource that is
-      // no collection gets none.
-      const targets = await existingCollections(ctx.db, [
-        ...declaredResources,
-        ...gatedCollections,
-      ]);
-      const written = await materializeDefaultGrants(ctx.db, targets, {
-        extension: true,
-      });
-      if (written > 0) {
-        console.log(`   🔑 ${extName}: default access granted on ${written} permission(s)`);
-      }
-    } catch (err) {
-      console.warn(
-        `   ⚠  ${extName}: could not grant default access to its resources — ` +
-          `they stay administrator-only until the boot reconcile grants them:`,
-        (err as Error).message,
-      );
+  // `execute` on its own collections its actions are gated on, for a version that
+  // gates a new action on a collection already there. One created by this load
+  // got it from `DDLManager.grantDefaults`.
+  try {
+    const gated = await listActionCollections(ctx.db, extName);
+    const written = gated.length > 0 ? await materializeDefaultGrants(ctx.db, gated) : 0;
+    if (written > 0) {
+      console.log(`   🔑 ${extName}: default access granted on ${written} permission(s)`);
     }
+  } catch (err) {
+    console.warn(
+      `   ⚠  ${extName}: could not grant default access to its collections — ` +
+        `they stay administrator-only until the boot reconcile grants them:`,
+      (err as Error).message,
+    );
   }
 
   // Pass a RestrictedDb proxy — extensions cannot query zv_* system tables.
-  // Also inject the full public API (checkPermission, auth, DDLManager…) and
+  // Also inject the full public API (auth, DDLManager…) and
   // ctx.internals.* so extensions never have to relative-import engine modules.
   const dependencies = (manifest?.dependencies ?? []).map((d) => d.name);
   // An optional dependency not loaded, or too old to use, is declared but absent:

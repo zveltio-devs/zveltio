@@ -35,7 +35,6 @@ import { enrichDenial } from './middleware/enrich-denial.js';
 import { initAuth } from './lib/auth.js';
 import {
   initPermissions,
-  checkPermission,
   getUserRoles,
   startPolicyReconcile,
   stopPolicyReconcile,
@@ -687,7 +686,7 @@ async function ensureDefaultExtensions(db: any): Promise<void> {
     }
 
     // With its manifest: a row without one stops every default grant
-    // (`claimsOfOthers`), so the boot would grant nothing to anyone. No
+    // (`refuseUnrecorded`), so the boot would grant nothing to anyone. No
     // manifest, no auto-activation.
     const manifest = await readManifestObject(join(extBase, def.name));
     if (!manifest) {
@@ -1476,7 +1475,6 @@ async function bootstrap() {
           auth,
           fieldTypeRegistry,
           events: engineEvents,
-          checkPermission,
           getUserRoles,
           DDLManager,
           // Each extension gets a scoped view via serviceRegistry.scope(extName) inside
@@ -1705,7 +1703,6 @@ async function bootstrap() {
       auth,
       fieldTypeRegistry,
       events: engineEvents,
-      checkPermission,
       getUserRoles,
       DDLManager,
       services: serviceRegistry.scope('engine'),

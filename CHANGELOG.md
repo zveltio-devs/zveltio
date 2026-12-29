@@ -9,7 +9,7 @@ All notable changes to Zveltio will be documented in this file.
 within a day, what it posted for a document that was deleted since.
 
 **Exchange rates of the BNR come by themselves** (`finance/accounting` 4.10.0): **Take rates from the BNR** names the currencies and the day to start from;
-a rate typed for a day stays. It is off until chosen, and the update asks to approve the address `curs.bnr.ro`. Not tried against the bank's own site yet.
+a rate typed for a day stays. It is off until chosen, and the update asks to approve the address `curs.bnr.ro`. Tried against the bank's own site: a year of euro and dollar rates.
 
 **New: `operations/fleet`**, the firm's vehicles, their papers that expire (inspection, insurance, vignette) and what each visit to the workshop cost.
 One e-mail each morning lists the papers whose end is near or has passed.
@@ -21,6 +21,12 @@ e-mail. A website can show the free times and book: it is off until turned on, a
 **Changed for authors of extensions: a refusal of the database has the same `code` everywhere** (extension API v2, entry 17). A write through
 `host.collections` that repeats a unique value threw `code: '23505'`; it now throws `unique_violation`, as `/api/data` answers, and so do the
 others (`foreign_key_violation`, `not_null_violation`, `check_violation`). `testHost` does the same. An extension that catches `'23505'` changes that word.
+
+**Changed for authors of extensions: `resources`, `sensitiveResources` and `ctx.checkPermission` are gone** (extension API v2, entries 3 and 4). A
+manifest that still has one of the two keys does not load, and the message says what to use: `collections`, and `"defaultGrants": false` in the
+collection's file. An action's `permission.resource` must be one of the extension's own collections. Members get `execute` by default only on a
+collection the extension owns, not on one of the same name that somebody else made. `zveltio extension validate` reports all three. No first-party
+extension used them, and the upgrade opens nothing that was closed.
 
 **Salaries post themselves.** Accounting 4.9.0 books a month of **Payroll** when it is approved: salaries, sick leave with what the health
 fund gives back, meal vouchers, what is withheld and what the employer owes, as one entry of totals; then its payment, when it is marked as

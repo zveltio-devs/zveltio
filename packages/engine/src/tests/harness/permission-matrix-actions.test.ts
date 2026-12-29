@@ -148,7 +148,7 @@ d('permission matrix actions match what the engine checks', () => {
     expect(bulk.status).toBe(200);
   });
 
-  it('offers a collection an installed extension declares once, with execute, and no v1 resource that is no collection', async () => {
+  it('offers a collection an installed extension gates an action on once, with execute', async () => {
     const ext = `permmatrix_ext_${Date.now()}`;
     const declared = `${ext}_res`;
     const root = mkdtempSync(join(tmpdir(), 'permmatrix-ext-'));
@@ -156,7 +156,14 @@ d('permission matrix actions match what the engine checks', () => {
     mkdirSync(join(root, ext), { recursive: true });
     writeFileSync(
       join(root, ext, 'manifest.json'),
-      JSON.stringify({ name: ext, resources: [declared, COLLECTION] }),
+      JSON.stringify({
+        name: ext,
+        collections: [declared, COLLECTION],
+        actions: [declared, COLLECTION].map((resource, i) => ({
+          name: `go${i}`,
+          permission: { resource },
+        })),
+      }),
     );
     process.env.EXTENSIONS_DIR = root;
     try {
@@ -164,13 +171,16 @@ d('permission matrix actions match what the engine checks', () => {
         INSERT INTO zv_extension_registry (name, display_name, version, is_installed, is_enabled)
         VALUES (${ext}, 'Matrix Test', '1.0.0', true, false)
       `.execute(db);
+      await sql`UPDATE zvd_collections SET owner_extension = ${ext} WHERE name = ${COLLECTION}`.execute(
+        db,
+      );
       // As the install route does: the claim is read from the row.
       await recordManifest(db, ext, join(root, ext));
       const res = await app.request('/api/admin/resources', { headers: { cookie: god } });
       const { resources } = (await res.json()) as {
         resources: Array<{ name: string; type: string; actions: string[] }>;
       };
-      // No rule can name it (migration 116), so the matrix does not offer it.
+      // Not created: no rule can name it (migration 116), so the matrix does not offer it.
       expect(resources.some((r) => r.name === declared)).toBe(false);
       // Listed once, as the collection — and with execute, which the extension's
       // actions gated on it ask for.
@@ -179,6 +189,9 @@ d('permission matrix actions match what the engine checks', () => {
       ).toEqual([['collection', ['read', 'create', 'update', 'delete', 'execute']]]);
     } finally {
       await sql`DELETE FROM zv_extension_registry WHERE name = ${ext}`.execute(db);
+      await sql`UPDATE zvd_collections SET owner_extension = NULL WHERE name = ${COLLECTION}`.execute(
+        db,
+      );
       if (saved === undefined) delete process.env.EXTENSIONS_DIR;
       else process.env.EXTENSIONS_DIR = saved;
       rmSync(root, { recursive: true, force: true });

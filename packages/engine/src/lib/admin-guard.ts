@@ -78,8 +78,8 @@ export async function refuseWithoutSession(
  *   at once. Collections through `checkAccess`; a `$` surface through
  *   `apiKeyHoldsScope`, which a `*` collection does not reach, plus whatever
  *   that surface asks a session (`$schema`: `requireInstanceAdmin`; `$rpc`: the
- *   function's `required_role`; `$ext:<name>`: the extension's own
- *   `ctx.checkPermission`; `$storage`: nothing beyond signing in). Casbin holds
+ *   function's `required_role`; `$ext:<name>`: the
+ *   action's own permission; `$storage`: nothing beyond signing in). Casbin holds
  *   no policy for the key itself.
  * - Ownership: the key owns nothing — owner rules compare `apikey:<uuid>`.
  *   Storage is the one exception: a key owns its own uploads through

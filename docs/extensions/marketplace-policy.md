@@ -175,8 +175,8 @@ A reviewer assesses a submission against:
 - [ ] No obvious credential leaks in `engine/index.ts` (regex scan
       for `BEGIN PRIVATE KEY`, `sk_live_`, …)
 - [ ] Capabilities requested match what the code actually uses
-- [ ] No authorization logic in the extension (no `resources`,
-      `checkPermission`, invented verbs)
+- [ ] No authorization logic in the extension (no permission
+      checks, no invented verbs)
 - [ ] Studio UI is declared views only (ADR 0042,
       [ui-model.md](ui-model.md)): no code pages, no framed documents
 - [ ] Worker-mode extensions don't depend on transactions or

@@ -34,9 +34,9 @@ function baseCtx(): ExtensionContext {
 }
 
 describe('buildRestrictedContext', () => {
-  it('carries only what a worker is answered with: checkPermission, internals, host', () => {
+  it('carries only what a worker is answered with: internals, host', () => {
     const ctx = buildRestrictedContext(baseCtx(), 'pub-ext');
-    expect(Object.keys(ctx).sort()).toEqual(['checkPermission', 'host', 'internals']);
+    expect(Object.keys(ctx).sort()).toEqual(['host', 'internals']);
   });
 });
 

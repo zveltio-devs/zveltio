@@ -71,9 +71,11 @@ d('an extension declares its collections; the engine creates and owns them', () 
   /** Writes the package: the manifest's `collections` and one schema file per collection (its fields, or the file). */
   const ship = async (
     collections: Record<string, { name: string; type: string }[] | Record<string, unknown>>,
+    more: Record<string, unknown> = {},
   ) => {
     const manifest = JSON.parse(readFileSync(join(FIXTURE, 'manifest.json'), 'utf8'));
     delete manifest.integrity;
+    Object.assign(manifest, more);
     manifest.collections = Object.keys(collections);
     rmSync(join(base, NAME, 'schema'), { recursive: true, force: true });
     for (const [name, file] of Object.entries(collections)) {
@@ -507,6 +509,33 @@ d('an extension declares its collections; the engine creates and owns them', () 
     expect((await post('enable')).status).toBe(200);
     expect(await rules()).toEqual([{ ...stored, role: '*' }]);
     await binds();
+  }, 60_000);
+
+  it('the removed keys, and an action gated on a collection of somebody else, refuse the load', async () => {
+    const gate = (resource: string) => ({
+      actions: [{ name: 'go', permission: { resource }, input: {}, writes: [resource] }],
+    });
+    const studioOnly = { contributes: { engine: false, studio: true } };
+    for (const [more, reason] of [
+      [{ sensitiveResources: [TASKS] }, 'sensitiveResources was removed'],
+      [{ resources: [TASKS] }, 'declare the collections'],
+      [gate(PLAIN), "which is not one of the extension's collections"],
+      // No code to load, and refused all the same.
+      [{ ...studioOnly, sensitiveResources: [] }, 'sensitiveResources was removed'],
+    ] as const) {
+      await reset(() =>
+        DDLManager.createCollection(db, { name: PLAIN, fields: [text('x')] } as never),
+      );
+      await ship({ [TASKS]: [text('title')] }, more);
+      const res = await post('enable');
+      expect([res.status, extensionLoader.isActive(NAME)]).toEqual([422, false]);
+      expect(await lastLoadError()).toContain(reason);
+      // Refused before anything is created or granted for it.
+      expect(await owner(TASKS)).toBeUndefined();
+      const { rows } = await sql`SELECT 1 FROM zvd_permissions
+                                  WHERE v2 = ${PLAIN} AND v3 = 'execute'`.execute(db);
+      expect(rows).toEqual([]);
+    }
   }, 60_000);
 
   it('defaultGrants false: no default grant at enable, nor at the boot reconcile', async () => {

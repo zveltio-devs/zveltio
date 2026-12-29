@@ -31,7 +31,9 @@ const d = harnessAvailable() ? describe : describe.skip;
 const tag = `${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 const COLL = `dgr_${tag}`;
 const DROPPED = `dgr_drop_${tag}`;
-const EXT_RES = `dgr-ext-${tag}`;
+const EXT = `dgr-ext-${tag}`;
+/** EXT's own collection, its action gated on it. */
+const EXT_RES = `dgr_ext_${tag}`;
 const LATER_RES = `dgr-later-${tag}`;
 const ROLE = `dgr_role_${tag}`;
 
@@ -68,7 +70,7 @@ d('a revoked default grant stays revoked', () => {
   /** The boot reconcile's collection half, then the extension-load call. */
   const bootAndLoad = async () => {
     await materializeDefaultGrants(db, await listKnownResources(db));
-    await materializeDefaultGrants(db, [COLL, EXT_RES], { extension: true });
+    await materializeDefaultGrants(db, [COLL, EXT_RES]);
   };
 
   beforeAll(async () => {
@@ -79,11 +81,18 @@ d('a revoked default grant stays revoked', () => {
       name: COLL,
       fields: [{ name: 'title', type: 'text' }],
     } as never);
-    await materializeDefaultGrants(db, [EXT_RES], { extension: true });
+    await sql`UPDATE zvd_collections SET owner_extension = ${EXT} WHERE name = ${EXT_RES}`.execute(
+      db,
+    );
+    const manifest = { name: EXT, actions: [{ name: 'go', permission: { resource: EXT_RES } }] };
+    await sql`INSERT INTO zv_extension_registry (name, display_name, is_installed, manifest)
+              VALUES (${EXT}, ${EXT}, true, ${JSON.stringify(manifest)}::text::jsonb)`.execute(db);
+    await materializeDefaultGrants(db, [EXT_RES]);
   });
 
   afterAll(async () => {
     if (!db) return;
+    await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db);
     await forgetRuleObjects(db, EXT_RES);
     await sql`DELETE FROM zvd_permissions WHERE v0 = ${ROLE} OR v2 IN (${COLL}, ${DROPPED}, ${EXT_RES}, ${LATER_RES})`.execute(
       db,
@@ -112,7 +121,7 @@ d('a revoked default grant stays revoked', () => {
     expect(await held('tenant_member', COLL, 'read')).toBe(true);
   });
 
-  it('an extension resource default (execute) stays revoked through extension load', async () => {
+  it('the default execute of an action-gated collection stays revoked through extension load', async () => {
     expect(await held('tenant_member', EXT_RES, 'execute')).toBe(true);
     expect((await policy('DELETE', 'tenant_member', EXT_RES, 'execute')).status).toBe(200);
     expect(await revoked('tenant_member', EXT_RES, 'execute')).toBe(true);
