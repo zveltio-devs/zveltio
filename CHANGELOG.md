@@ -6,7 +6,7 @@ All notable changes to Zveltio will be documented in this file.
 
 **A unit's owner or administrator can invite colleagues and manage the unit's members** (ADR 0105), through `/api/tenants/current/members` and
 `/api/tenants/current/invitations`; until now only the installation's administrator could. They give roles up to their own, in their own unit. The answer never says
-whether an address already has an account, and the link goes only into the mail, so a mail server is needed. The Studio screen follows.
+whether an address already has an account, and the link goes only into the mail, so a mail server is needed.
 
 **An invitation opens an existing account too**: a person who already has one signs in and accepts, where it answered 409 `email_taken`.
 
