@@ -31,7 +31,7 @@ registered another person's address could put their own factor on it.
   `errors.first_factor` = `confirm_address`, both before the person types anything; the refusal while a second factor is mandatory keeps its code, `second_factor_enrollment_required`, and
   the confirmation mail can now be asked for from there. The SDK has `client.auth.sendVerificationEmail`.
 - **Before you update**, if a second factor is mandatory and people have not added theirs yet: check that mail goes out (Settings, test message).
-- **An administrator confirms an address by hand** when no mail arrives: `POST /api/users/:id/confirm-address`, with a step-up, in the audit log as `user.address_confirmed`. The user's
+- **An administrator confirms an address by hand** when no mail arrives: `POST /api/users/:id/confirm-address`, with a step-up, in the audit log as `user.address_confirmed`, or **Confirm address** in Studio's Users. The user's
   record now says what signs in to the account (`holds`).
 - **An invitation accepted from the mail confirms the address.** The link an administrator is shown and hands over is now another one, and does not; nor do links mailed before the update,
   which still open. An account made by SAML or OpenID Connect is confirmed when its address is in the provider's proven domain.

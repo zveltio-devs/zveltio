@@ -12,7 +12,9 @@ longer or shorter than yours.
    another.
 2. Sign in. You can also ask for a **code by email** or, where your organization has
    it, sign in **with your organization's account**.
-3. If you are asked for a second factor, set up an authenticator app on your phone:
+3. If you are asked to confirm your address first, choose **Send the link** and open it from
+   your mail in the same browser. If it does not arrive, ask an administrator.
+4. If you are asked for a second factor, set up an authenticator app on your phone:
    scan the code, type the six digits, and keep the **backup codes** somewhere other
    than that phone.
 
