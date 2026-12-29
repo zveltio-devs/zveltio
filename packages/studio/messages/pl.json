@@ -5351,5 +5351,19 @@
   "workflow.checklists.ui.quarterly": "Quarterly",
   "workflow.checklists.ui.weekly": "Weekly",
   "workflow.checklists.weight": "Waga (0 usuwa pozycję)",
-  "workflow.checklists.weights": "Wagi"
+  "workflow.checklists.weights": "Wagi",
+  "nav.members": "Członkowie",
+  "members.subtitle": "Osoby w tej organizacji i ich role",
+  "members.role.owner": "Właściciel",
+  "members.role.viewer": "Tylko odczyt",
+  "members.roleOf": "Rola {email}",
+  "members.removeMsg": "Usunąć {email} z tej organizacji? Dostęp wygaśnie od razu. Konto pozostanie.",
+  "members.invite": "Zaproś współpracownika",
+  "members.inviteHint": "Otrzyma e-mail z linkiem ważnym 48 godzin i dołączy po zaakceptowaniu.",
+  "members.invited": "Zaproszenie wysłano na {email}",
+  "members.waiting": "Zaproszenia oczekujące na odpowiedź",
+  "members.until": "ważne do {date}",
+  "members.withdraw": "Wycofaj",
+  "members.withdrawItem": "Wycofaj zaproszenie dla {email}",
+  "members.withdrawMsg": "Wycofać zaproszenie dla {email}? Link z e-maila przestanie działać."
 }

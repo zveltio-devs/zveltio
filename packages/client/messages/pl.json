@@ -523,5 +523,9 @@
   "view.today": "Dziś",
   "view.tooMany": "Za dużo rekordów do zmiany naraz ({count}; najwyżej {max}).",
   "view.truncated": "Wyświetlono pierwsze {shown} z {total} rekordów.",
-  "view.unknownView": "Żadna strona nie pokazuje widoku {id}."
+  "view.unknownView": "Żadna strona nie pokazuje widoku {id}.",
+  "invite.join_intro": "Masz zaproszenie do {unit}.",
+  "invite.join": "Przyjmij zaproszenie",
+  "invite.other_account": "Zaproszenie jest dla {email}, a jesteś zalogowany jako {current}.",
+  "invite.switch": "Zaloguj się na drugie konto"
 }

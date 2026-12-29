@@ -520,5 +520,9 @@
   "view.today": "Ma",
   "view.tooMany": "Túl sok rekord egyszerre ({count}; legfeljebb {max}).",
   "view.truncated": "Az első {shown} / {total} rekord látható.",
-  "view.unknownView": "Egyetlen oldal sem mutatja a(z) {id} nézetet."
+  "view.unknownView": "Egyetlen oldal sem mutatja a(z) {id} nézetet.",
+  "invite.join_intro": "Meghívást kaptál ide: {unit}.",
+  "invite.join": "Meghívó elfogadása",
+  "invite.other_account": "A meghívó {email} részére szól, te viszont {current} néven vagy bejelentkezve.",
+  "invite.switch": "Bejelentkezés a másik fiókkal"
 }

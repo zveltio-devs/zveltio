@@ -520,5 +520,9 @@
   "view.today": "Vandaag",
   "view.tooMany": "Te veel records om tegelijk te wijzigen ({count}; hoogstens {max}).",
   "view.truncated": "De eerste {shown} van {total} records worden getoond.",
-  "view.unknownView": "Geen pagina toont de weergave {id}."
+  "view.unknownView": "Geen pagina toont de weergave {id}.",
+  "invite.join_intro": "Je bent uitgenodigd voor {unit}.",
+  "invite.join": "Uitnodiging accepteren",
+  "invite.other_account": "De uitnodiging is voor {email} en je bent ingelogd als {current}.",
+  "invite.switch": "Inloggen met het andere account"
 }

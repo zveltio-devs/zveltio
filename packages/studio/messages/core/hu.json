@@ -2657,5 +2657,19 @@
   "stepUp.notDone": "Semmi sem változott: a módosítást nem erősítették meg.",
   "audit.showReads": "Az is, amit a tulajdonosok csak megtekintettek",
   "permissions.memberHint": "Minden fiók rendelkezik ezzel a szerepkörrel: amit itt bejelölsz, azt bárki megteheti, aki bejelentkezik.",
-  "col.notFound": "Nincs {name} nevű gyűjtemény."
+  "col.notFound": "Nincs {name} nevű gyűjtemény.",
+  "nav.members": "Tagok",
+  "members.subtitle": "A szervezet tagjai és szerepköreik",
+  "members.role.owner": "Tulajdonos",
+  "members.role.viewer": "Csak olvasás",
+  "members.roleOf": "{email} szerepköre",
+  "members.removeMsg": "Eltávolítod {email} felhasználót a szervezetből? A hozzáférése azonnal megszűnik. A fiókja megmarad.",
+  "members.invite": "Munkatárs meghívása",
+  "members.inviteHint": "E-mailt kap egy 48 óráig érvényes hivatkozással, és az elfogadáskor csatlakozik.",
+  "members.invited": "A meghívó elküldve ide: {email}",
+  "members.waiting": "Válaszra váró meghívók",
+  "members.until": "érvényes eddig: {date}",
+  "members.withdraw": "Visszavonás",
+  "members.withdrawItem": "{email} meghívójának visszavonása",
+  "members.withdrawMsg": "Visszavonod {email} meghívóját? Az e-mailben lévő hivatkozás nem fog működni."
 }

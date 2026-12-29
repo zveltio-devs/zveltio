@@ -35,6 +35,9 @@ record's type. The cookbook shows how to hold a rule over several rows, such as 
 **A job of an extension may queue another** (`host.enqueue`, for the jobs its manifest entry lists in `enqueues`): one job writes several records together,
 and the one it queues sends the mail. In `testHost`, a job with `mail` keeps what it wrote before it failed, as the engine does.
 
+**Studio has a Members screen for a unit's owner or administrator**: who is in the unit, their roles, the invitations that wait, and a new invitation. The App's invitation
+page also takes someone who already has an account: they sign in and accept, without a second password.
+
 **A view of an extension may show a collection of an extension it requires**, a job's customer beside the job, for example. Each person sees what their own
 rights allow, and the view cannot change those records: the other extension's actions do. `zveltio extension validate` also checks the field names there.
 

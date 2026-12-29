@@ -520,5 +520,9 @@
   "view.today": "Today",
   "view.tooMany": "Too many records to change at once ({count}; at most {max}).",
   "view.truncated": "Showing the first {shown} of {total} records.",
-  "view.unknownView": "No page shows the view {id}."
+  "view.unknownView": "No page shows the view {id}.",
+  "invite.join_intro": "You are invited to join {unit}.",
+  "invite.join": "Accept the invitation",
+  "invite.other_account": "The invitation is for {email}, and you are signed in as {current}.",
+  "invite.switch": "Sign in with the other account"
 }
