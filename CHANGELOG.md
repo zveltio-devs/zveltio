@@ -30,6 +30,8 @@ rights allow, and the view cannot change those records: the other extension's ac
 **`zveltio adopt` brings a table into a collection an extension declares**, not only into a new one: name it in `plan.json`, and the field each column
 fills. The report says which columns found no field; before, a table renamed there was skipped without a word.
 
+**`update.sh` ends when the engine answers**, up to two minutes; it said "is running" as soon as systemd had started the service, even when the engine then died at boot.
+
 **A receipt from the till, on paper** (`operations/pos` 4.1.0): **Print receipt**, on a sale and in the list of sales, makes a PDF as wide as a till printer's 80 mm
 roll, with the firm, the goods, the VAT of each rate and how it was paid, in any of the nine languages. It is not a fiscal receipt, and says so. The update asks to approve
 `documents` and `files`. For authors of extensions: `host.pdf.render` takes `pageSize: '80mm'`, one page as long as its text.
