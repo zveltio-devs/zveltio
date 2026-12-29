@@ -5,8 +5,8 @@
  *   `@zveltio/sdk/view/schema.json`), the single source of the types below.
  * - `validateView`: what `zveltio extension validate` and `pack` run; the
  *   engine checks the same schema when it loads an extension.
- * - `viewNameIssues`: a view names only its extension's collections and
- *   actions, and a dependency's action.
+ * - `viewNameIssues`: a view names its extension's collections and actions, a
+ *   dependency's action, and a required dependency's collection to show.
  * - `view`, `$`: a typed builder that emits the JSON.
  * - `readActionResult`: an action's result, checked against `ActionResult`.
  * - `resolveValue`, `toFilter`, `matches`, `defaultView`, ...: what every
@@ -229,8 +229,10 @@ export interface ViewNames {
   /** Its `dependencies` and `optionalDependencies`: their actions are `<dep>.<action>`. */
   dependencies?: Iterable<string>;
   /**
-   * The collections its required `dependencies` declare: a `pick` may name one
-   * (the picker reads it through the data API as the user). Nothing else may.
+   * The collections its required `dependencies` declare: a view may show one, and
+   * a `pick` offer its records (both read through the data API as the user).
+   * Nothing in a view writes one: a form, `create`, `edit`, `delete` or a `patch`
+   * of it is refused, and its extension's action is the way.
    */
   dependencyCollections?: Iterable<string>;
   /** The `id`s of the extension's view files; `navigate` and `open` name one. Omit to skip. */
@@ -254,7 +256,7 @@ export interface ViewNames {
 /** Keys that name one field of the bound collection, by view kind (`*`: any). */
 const ONE_FIELD: Record<string, readonly string[]> = {
   board: ['groupBy'],
-  timeline: ['start', 'end', 'groupBy'],
+  timeline: ['start', 'end', 'groupBy', 'label'],
   tree: ['parent', 'label', 'order'],
   matrix: ['row', 'column', 'value'],
   map: ['location', 'label'],
@@ -323,7 +325,7 @@ export function viewNameIssues(view: unknown, names: ViewNames): ViewIssue[] {
   const collections = new Set(names.collections);
   const actions = new Set(names.actions);
   const deps = new Set(names.dependencies ?? []);
-  const pickable = new Set([...collections, ...(names.dependencyCollections ?? [])]);
+  const readable = new Set([...collections, ...(names.dependencyCollections ?? [])]);
   const views = names.views && new Set(names.views);
   const keys = names.messageKeys && new Set(names.messageKeys);
   const fields =
@@ -375,12 +377,20 @@ export function viewNameIssues(view: unknown, names: ViewNames): ViewIssue[] {
         }
       });
     }
+    const shown = valuesOnly ? undefined : v.collection;
+    if (typeof shown === 'string' && readable.has(shown) && !collections.has(shown)) {
+      const only = `"${shown}" is a dependency's collection, which a view shows and does not change`;
+      if (v.type === 'form') issue(`${path}/collection`, only);
+      for (const k of ['create', 'edit', 'delete', 'move']) {
+        if (v[k] === true || v[k] === 'patch') issue(`${path}/${k}`, only);
+      }
+    }
     for (const [k, x] of Object.entries(v)) {
       const at = `${path}/${k}`;
       if (k === 'pick' && !valuesOnly && isObj(x)) {
         // Input names are the caller's; each value names a collection.
         for (const [name, c] of Object.entries(x)) {
-          if (typeof c === 'string' && !pickable.has(c)) {
+          if (typeof c === 'string' && !readable.has(c)) {
             issue(
               `${at}/${name}`,
               `collection "${c}" is declared neither by this extension nor by a required dependency`,
@@ -405,8 +415,11 @@ export function viewNameIssues(view: unknown, names: ViewNames): ViewIssue[] {
         walk(x, at, scope, true);
       } else if (typeof x !== 'string') {
         walk(x, at, scope, false);
-      } else if (k === 'collection' && !collections.has(x)) {
-        issue(at, `collection "${x}" is not declared by this extension`);
+      } else if (k === 'collection' && !readable.has(x)) {
+        issue(
+          at,
+          `collection "${x}" is declared neither by this extension nor by a required dependency`,
+        );
       } else if (k === 'action') {
         const dot = x.lastIndexOf('.');
         if (dot < 0 ? !actions.has(x) : !deps.has(x.slice(0, dot))) {

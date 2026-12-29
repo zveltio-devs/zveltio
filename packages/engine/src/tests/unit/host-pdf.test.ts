@@ -31,6 +31,11 @@ describe('host.pdf.render', () => {
     expect(new TextDecoder().decode(pdf.subarray(0, 5))).toBe('%PDF-');
   });
 
+  it('takes a till roll as a page size', async () => {
+    const pdf = await hostPdf('ext-pdf').render('<p>x</p>', { pageSize: '80mm' });
+    expect(new TextDecoder().decode(pdf.subarray(0, 5))).toBe('%PDF-');
+  });
+
   it('refuses an extension without documents', async () => {
     expect(await status(hostPdf('ext-nopdf').render('<p>x</p>'))).toBe(403);
   });

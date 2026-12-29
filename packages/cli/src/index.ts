@@ -21,7 +21,7 @@ import { migrateCommand } from './commands/migrate.js';
 import { extensionCommand } from './commands/extension.js';
 import { extensionValidateCommand } from './commands/extension-validate.js';
 import { extensionPublishCommand } from './commands/extension-publish.js';
-import { extensionDevCommand } from './commands/extension-dev.js';
+import { extensionDevCommand, extensionRunJobCommand } from './commands/extension-dev.js';
 import { keysGenerateCommand, keysListCommand, keysExportCommand } from './commands/keys.js';
 import { generateTypesCommand } from './commands/generate-types.js';
 import { adoptPlanCommand, adoptSchemaCommand } from './commands/adopt.js';
@@ -588,6 +588,14 @@ ext
   .option('--name <name>', 'Extension name (default: read from manifest.json)')
   .option('--no-studio', 'Skip the Studio dev process (engine watch only)')
   .action((opts) => extensionDevCommand(opts));
+
+ext
+  .command('run-job <job>')
+  .description('Run a scheduled job now, as its clock would (a development engine only)')
+  .option('--dir <dir>', 'Extension root directory (defaults to cwd)')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
+  .option('--name <name>', 'Extension name (default: read from manifest.json)')
+  .action((job, opts) => extensionRunJobCommand(job, opts));
 
 ext
   .command('pack')

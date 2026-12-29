@@ -20,6 +20,9 @@ const PAGE_SIZES: Record<string, [number, number]> = {
   Legal: [612, 1008],
 };
 
+/** A till printer's roll, 80 mm wide: one page as long as its text, up to a PDF's longest. */
+const ROLL: [number, number] = [226.77, 14_400];
+
 const readFont = (path: string) => Bun.file(path).bytes();
 let fontFiles: Promise<[Uint8Array, Uint8Array]> | null = null;
 
@@ -29,9 +32,11 @@ export async function renderPdf(
 ): Promise<{ buffer: ArrayBuffer }> {
   const blocks = htmlToBlocks(html);
 
-  const [short, long] = PAGE_SIZES[options.pageSize as string] ?? PAGE_SIZES.A4!;
-  const [width, height] = options.orientation === 'landscape' ? [long, short] : [short, long];
-  const margin = typeof options.margin === 'number' ? options.margin : 60;
+  const roll = options.pageSize === '80mm';
+  const [short, long] = roll ? ROLL : (PAGE_SIZES[options.pageSize as string] ?? PAGE_SIZES.A4!);
+  const [width, height] =
+    options.orientation === 'landscape' && !roll ? [long, short] : [short, long];
+  const margin = typeof options.margin === 'number' ? options.margin : roll ? 12 : 60;
 
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
@@ -55,7 +60,8 @@ export async function renderPdf(
   );
 
   let page = doc.addPage([width, height]);
-  const top = height - margin;
+  // The first line hangs from here by its foot; a thin margin has no room for it.
+  const top = height - margin - (roll ? 8 : 0);
   const bottom = margin + 20;
   let y = top;
   const nextPage = () => {
@@ -151,6 +157,12 @@ export async function renderPdf(
       else draw(line, regular, 10, 15);
     }
   });
+
+  if (roll) {
+    // Cut under the last line, whose descent and the step after it are above `y`.
+    const foot = Math.max(0, y + 8 - margin);
+    page.setMediaBox(0, foot, width, height - foot);
+  }
 
   doc.setProducer('Zveltio PDF Generator');
   doc.setCreator('Zveltio');

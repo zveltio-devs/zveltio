@@ -508,8 +508,9 @@ is bold as a `th` or when all of it is in `b` or `strong`, and `align="right"` o
 cell is drawn as text. Other CSS, images and the `<head>` are left out. Its font has the Latin, Greek and Cyrillic letters; a
 character it cannot draw, such as a Chinese one, fails the render with `pdf_failed`
 and is named in it, rather than leaving a gap in the document. Options are
-`pageSize` (`A4`, `A3`, `A5`, `Letter`, `Legal`), `orientation` (`portrait`,
-`landscape`) and `margin` (points, 0 to 200); any other key is 400
+`pageSize` (`A4`, `A3`, `A5`, `Letter`, `Legal`, or `80mm`: a till printer's roll, one
+page as long as its text, always portrait, from the version after 3.0.0-beta.156), `orientation` (`portrait`,
+`landscape`) and `margin` (points, 0 to 200; left out, 60, on the roll 12); any other key is 400
 `invalid_input`, more than 5 MB of HTML 413, a failed render 502 `pdf_failed`,
 no `documents` 403 `capability_required`. Engines from 3.0.0-beta.147.
 
@@ -909,6 +910,17 @@ UTC (ADR 0048 decision 1, from 3.0.0-beta.126).
 - A disabled, uninstalled or removed extension's schedule is dropped at its
   next occurrence. A job the clock queued and the extension then turned off
   for a tenant still runs, as any queued job does.
+
+**Run it now** while you write it, instead of waiting for the clock:
+
+```bash
+zveltio extension run-job syncAll                    # from the extension's folder
+```
+
+It makes one occurrence: one run per tenant (or per person, with `scheduleFor`),
+input `{}`, the same `enqueuedBy`. The schedule itself does not move. Like
+`extension dev`, it needs an engine started with `NODE_ENV=development`, and
+takes `--url`, `--name` and `--dir`.
 
 **A job may send mail** (ADR 0092), so what the clock did reaches someone
 outside: an invoice it issued, with its PDF. Declare `"mail": true` on the job
