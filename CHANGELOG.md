@@ -49,7 +49,7 @@ replaced, and stops answering when the record is withdrawn. It works for visitor
 file with a permanent public address. It is off until an administrator turns it on for a field, in Studio (the collection's Schema tab) or with the field permit `open_file`, so an
 upgrade opens nothing; an API key also needs `$storage` `read`. In the SDK: `client.collection(name).fileUrl(id, field)`. An extension's action shares a file it was handed with `host.files.share(id)`, which answers its name, type and size.
 
-**A document library in Cloud Storage** (`storage/cloud` 4.1.0): a document has an address that stays the same when its file is replaced, its last 10 versions, a category,
+**A document library in Cloud Storage** (`storage/cloud` 4.1.1): a document has an address that stays the same when its file is replaced, its last 10 versions, a category,
 and is a draft, published or withdrawn. Several files at once: a file whose name is known replaces, the others are added, and the list is shown first. Visitors open published
 documents after an administrator opens the library to them ([how](https://github.com/zveltio-devs/zveltio-extensions/blob/master/storage/cloud/README.md)).
 
