@@ -1355,7 +1355,8 @@ export function jobData(
         body: async () => data,
         expect,
         writtenBy,
-        forPublic: created,
+        forPublic,
+        created,
       }),
     );
   };
@@ -1372,7 +1373,11 @@ export function jobData(
       return made;
     },
     update: (collection, id, data, expect) => write('update', collection, id, data, expect),
-    delete: (collection, id) => write('delete', collection, id, {}),
+    delete: (collection, id) => {
+      // An `m2a` link has no foreign key to miss it.
+      created?.delete(`${collection}:${id}`);
+      return write('delete', collection, id, {});
+    },
   };
 }
 

@@ -482,10 +482,14 @@ const unbound = (member: string) => () => {
 
 /**
  * One data API write, as the caller the `/ext/*` gate admitted for `c`.
- * `writtenBy`: the extension whose action writes (`actionWrites`), never set on
- * the members an extension calls.
+ * `writtenBy`: the extension whose action writes, `created`: what that run of it
+ * created (`actionWrites`), never set on the members an extension calls.
  */
-function writeAsCaller(op: 'create' | 'update' | 'delete', writtenBy?: string) {
+function writeAsCaller(
+  op: 'create' | 'update' | 'delete',
+  writtenBy?: string,
+  created?: ReadonlySet<string>,
+) {
   return async (
     token: unknown,
     collection: string,
@@ -514,6 +518,7 @@ function writeAsCaller(op: 'create' | 'update' | 'delete', writtenBy?: string) {
         tenantId: p.tenantId,
         expect,
         writtenBy,
+        created,
       });
     // An m2m link is refused after its row was written, and an extension that
     // catches the refusal would keep both. No other write needs the savepoint.
@@ -527,12 +532,27 @@ function writeAsCaller(op: 'create' | 'update' | 'delete', writtenBy?: string) {
  * The writes of `host.collections` for an action of `extName`, marked as its:
  * the one mark a field or collection flagged `writtenBy: "actions"` admits.
  * Engine-only — `mountActions` closes over it; extension code never holds it.
+ * Made anew for each run: the run may link what it created itself, though its
+ * caller may not read it, such as the order its lines belong to (ADR 0102 d5).
  */
-export const actionWrites = (extName: string) => ({
-  create: writeAsCaller('create', extName),
-  update: writeAsCaller('update', extName),
-  delete: writeAsCaller('delete', extName),
-});
+export const actionWrites = (extName: string) => {
+  const created = new Set<string>();
+  const create = writeAsCaller('create', extName, created);
+  const remove = writeAsCaller('delete', extName);
+  return {
+    create: async (...args: Parameters<typeof create>) => {
+      const made = await create(...args);
+      if (made.status === 201) created.add(`${args[1]}:${made.body.id}`);
+      return made;
+    },
+    update: writeAsCaller('update', extName, created),
+    delete: (...args: Parameters<typeof remove>) => {
+      // An `m2a` link has no foreign key to miss it.
+      created.delete(`${args[1]}:${args[2]}`);
+      return remove(...args);
+    },
+  };
+};
 
 const answerOf = async (res: Response): Promise<DataApiAnswer> => ({
   status: res.status,
