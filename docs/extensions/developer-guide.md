@@ -715,7 +715,10 @@ export const login: RouteHandler = async (request, { host }) => {
   `account_exists` (403); a disabled one `account_disabled` (403); a person the
   tenant does not admit — a withdrawn member, or outside the default tenant
   anyone who is not its member, whom no account is created for —
-  `not_a_member` (403). The engine
+  `not_a_member` (403). An account whose address nobody confirmed yet may be a
+  stranger's: your sign-in confirms it and ends its password, linked providers and
+  API keys, or, where it has a passkey or TOTP, asks for that factor first
+  ([authentication](../engine/authentication.md#an-address-somebody-else-registered-first)). The engine
   opens the session, ends the person's other sessions once the request commits,
   and writes `auth.login_success` with the provider and a keyed hash of the
   subject (`subject_hash`), never the subject itself.

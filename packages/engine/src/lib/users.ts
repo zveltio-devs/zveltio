@@ -488,6 +488,8 @@ export interface CreateSsoSessionOptions {
   /** The sign-in counts as a second factor (ADR 0087): the provider's own, or the
    *  step-up that approved the CLI's. */
   secondFactor?: boolean;
+  /** The account's own factor is still to be proved, whatever the provider says of the person. */
+  secondFactorOwed?: boolean;
 }
 
 /**
@@ -537,7 +539,8 @@ export async function createBetterAuthSession(
         expiresAt: new Date(Date.now() + ttl * 1000),
         ...(opts.ipAddress ? { ipAddress: opts.ipAddress } : {}),
         ...(opts.userAgent ? { userAgent: opts.userAgent } : {}),
-        ...(opts.secondFactor ? { secondFactor: true } : {}),
+        ...(opts.secondFactorOwed ? { secondFactorOwed: true } : {}),
+        ...(opts.secondFactor && !opts.secondFactorOwed ? { secondFactor: true } : {}),
       },
       true,
     );

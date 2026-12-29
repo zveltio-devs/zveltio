@@ -124,6 +124,14 @@ Sign in with a code sent by mail: `{ email, type: "sign-in" }`, then `{ email, o
 until `email_code_sign_in` is on (403 `email_code_disabled`)
 ([authentication](authentication.md#sign-in-with-an-e-mailed-code)).
 
+### GET /api/auth/verify-email, POST /api/auth/reset-password
+
+The two ends of a mailed link. The verification link confirms the address only where its account is
+signed in, by cookie or bearer token; anywhere else 403 `sign_in_to_verify`, or a page for a browser. A password reset
+confirms the address, ends every session and API key, and on an account not confirmed before also deletes its
+second factors and linked providers
+([authentication](authentication.md#an-address-somebody-else-registered-first)).
+
 ### POST /api/auth/sign-out
 
 Invalidate the current session.
@@ -367,6 +375,9 @@ as on every `/api/users` route).
   password reset). Plaintext, crypt, pbkdf2 or any other format is refused (400): the
   engine could not verify it. A bcrypt hash of a password longer than 72 bytes never
   verifies (the engine's bcrypt does not truncate).
+- `email_verified` is `false` when left out. Such an account cannot sign in through SAML, OpenID Connect or a
+  social provider until its address is confirmed, and a password reset by mail deletes its second factors.
+  Send `true` when the old system had confirmed the address.
 - No role and no tenant: every account is created at the default role, never god,
   in no tenant; add memberships with `POST /api/tenants/:id/members`. Any other field
   is refused (400), not ignored. At most 100 accounts per request.

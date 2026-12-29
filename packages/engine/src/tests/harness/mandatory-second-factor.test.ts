@@ -297,6 +297,8 @@ d('a second factor the instance demands (ADR 0087)', () => {
       const mailed = 'Pear-4821-orchard';
 
       const { email, userId, pk } = await withPasskey();
+      // An address nobody confirmed is another case (squatted-address.test.ts).
+      await sql`UPDATE "user" SET "emailVerified" = true WHERE id = ${userId}`.execute(db);
       await reset(userId, mailed);
       const byPassword = await enter(email, mailed);
       expect(await door(byPassword)).toBe(CONFIRM);

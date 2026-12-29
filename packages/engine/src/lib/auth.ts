@@ -14,6 +14,14 @@ import { parseCookies } from 'better-auth/cookies';
 import { bearer, twoFactor } from 'better-auth/plugins';
 import { magicLink } from 'better-auth/plugins';
 import { passkey } from '@better-auth/passkey';
+import {
+  emptyUnconfirmed,
+  recoverAccount,
+  refuseReplacedPassword,
+  refuseUnlessSignedIn,
+  TAKES_OVER,
+  takingOver,
+} from './address-proof.js';
 import { signInAudit } from './auth-sign-in-audit.js';
 import { mailInBackground, sendAccountMail } from './account-mail.js';
 import { MAIL_LANGUAGES } from './account-mail-texts.js';
@@ -32,6 +40,7 @@ import { BunSqlDialect } from '../db/bun-sql-dialect.js';
 import { auditLog } from './audit.js';
 import { withStoredEmailLookup } from './auth-email.js';
 import {
+  authRequestIp,
   type SsoHookCtx,
   ssoAdmitAccountCreation,
   ssoAdmitLink,
@@ -371,14 +380,14 @@ export async function revokeAllUserSessions(
  * user revoked them, and a ban merely hid them (`apiKeyUsable`) until it was
  * lifted.
  */
-export async function revokeUserApiKeys(db: Database, userId: string): Promise<void> {
+export async function revokeUserApiKeys(db: Database, userId: string): Promise<number> {
   // SECURITY DEFINER (migration 065): under the request role a plain UPDATE
   // reaches only the acting tenant's keys.
   const r = await sql<{ n: number }>`SELECT zveltio_revoke_user_api_keys(${userId}) AS n`.execute(
     db,
   );
   const count = r.rows[0]?.n ?? 0;
-  if (count === 0) return;
+  if (count === 0) return 0;
   await auditLog(db, {
     type: 'api_key.revoked',
     tenantId: null,
@@ -386,6 +395,7 @@ export async function revokeUserApiKeys(db: Database, userId: string): Promise<v
     resourceType: 'user',
     metadata: { count },
   });
+  return count;
 }
 
 export async function countLegacyScryptHashes(db: Database): Promise<number> {
@@ -679,6 +689,9 @@ export async function initAuth(db: Database) {
             message: 'This instance has no mail server configured, so it cannot send this mail.',
           });
         }
+        if (TAKES_OVER.has(ctx.path)) {
+          ctx.context.internalAdapter = takingOver(ctx.context.internalAdapter);
+        }
         const field = PASSWORD_SETTING_PATHS.get(ctx.path);
         if (!field) return;
         let resets: string | null = null;
@@ -703,6 +716,14 @@ export async function initAuth(db: Database) {
             account?.email ?? ctx.body?.email,
             account?.name ?? ctx.body?.name,
           ]);
+          // Not for a password Better Auth refuses next: the reset would not happen.
+          if (
+            resets &&
+            account &&
+            password.length <= ctx.context.password.config.maxPasswordLength
+          ) {
+            await emptyUnconfirmed(account, ctx.request ? authRequestIp(ctx.request) : null);
+          }
         }
         // A password reset ends the account's API keys (ADR 0010). Before the
         // reset, for a token that names a user: a failure refuses the reset, and
@@ -838,7 +859,8 @@ export async function initAuth(db: Database) {
               data: { ...withinSetting(session), ...(await secondFactorMarks(session, ctx)) },
             };
           },
-          after: async (session: { userId: string }, ctx: SsoHookCtx) => {
+          after: async (session: { userId: string; token: string }, ctx: SsoHookCtx) => {
+            await refuseReplacedPassword(session, ctx);
             await ssoAuditSignIn(db, session.userId, ctx);
           },
         },
@@ -856,6 +878,11 @@ export async function initAuth(db: Database) {
       // signed in. Better-Auth deletes the user's sessions itself when this is
       // set — see `revokeSessionsOnPasswordReset` in its reset-password route.
       revokeSessionsOnPasswordReset: true,
+      // Awaited: a failure fails the call, and leaves the address unconfirmed.
+      onPasswordReset: async (
+        { user }: { user: { id: string; email: string; emailVerified: boolean } },
+        request?: Request,
+      ) => recoverAccount(user, request ? authRequestIp(request) : null),
       sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) =>
         mailInBackground('reset_password', user.email, { link: url }),
       // argon2id via Bun.password (`argonMemoryCost`) instead of better-auth's
@@ -929,6 +956,7 @@ export async function initAuth(db: Database) {
 
     // Sent when asked for, never by itself: `sendOnSignUp` and `sendOnSignIn` stay off.
     emailVerification: {
+      beforeEmailVerification: refuseUnlessSignedIn,
       sendVerificationEmail: async ({ user, url }: { user: { email: string }; url: string }) =>
         mailInBackground('verify_email', user.email, { link: url }),
     },

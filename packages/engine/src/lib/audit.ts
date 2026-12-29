@@ -30,6 +30,8 @@ export type AuditEventType =
   /** An instance administrator banned or unbanned a user (ADR 0066, routes/users.ts). */
   | 'user.banned'
   | 'user.unbanned'
+  /** A password reset took out what an account held before its address was confirmed (lib/address-proof.ts). */
+  | 'user.recovered_by_mail'
   /** A directory provider's act on an account it provisioned (ADR 0039 decision 9, lib/extensions/directory.ts). */
   | 'identity.provisioned'
   | 'identity.updated'
