@@ -89,6 +89,7 @@ points at, and so does a person who creates records in it. A link the record alr
 not affected. A bulk write that names a missing record now answers `bulk_refused`, with an entry for each such row, where it stopped at the first with
 `foreign_key_violation`. A job or a flow that links a missing record in an `m2m` field is told so; it failed on `JSON Parse error`.
 An action that catches the refusal and goes on no longer keeps the record without its links.
+What a run of an extension's action created itself, that run may link: who may only send a form, or only sell at a till, needs no `read` for it.
 
 **An administrator can permit one field to link records its writer cannot read** (ADR 0102), for a form or a key that may only create: the button on the
 field in the collection's **Schema** tab, `POST /api/admin/field-permits`, or `fieldPermits` in the schema file. Then only that the record exists is asked, so who

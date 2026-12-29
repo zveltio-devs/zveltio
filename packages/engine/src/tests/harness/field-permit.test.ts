@@ -399,6 +399,99 @@ d('a field permitted to link unreadable records (ADR 0102)', () => {
     });
   });
 
+  describe("an action's own new records (d5)", () => {
+    const EXT_A = `fpma-${TAG}`;
+    let door: Hono;
+    let fx: WorkerFixtures;
+    let sender = '';
+    const act = (name: string, input: unknown) =>
+      door.request(`/ext/${EXT_A}/actions/${name}`, {
+        method: 'POST',
+        headers: { cookie: sender, 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+
+    beforeAll(async () => {
+      door = new Hono();
+      door.use('/ext/*', sessionPrefetch(getAuth(), db));
+      door.use('/ext/*', tenantMiddleware);
+      door.use('/ext/*', extensionAuthGate(getAuth() as never, db));
+      fx = workerFixtures(db, door);
+      const both = {
+        permission: { resource: ITEM, action: 'create' },
+        input: { type: 'object' },
+        writes: [ITEM, BOX],
+      };
+      await fx.load(
+        EXT_A,
+        `const link = (field, id) =>
+          ({ [field]: field === 'tags' ? [id] : field === 'about' ? [{ collection: '${BOX}', id }] : id });
+        const box = async (host) => (await host.collections.insert('${BOX}', { label: 'own' })).id;
+        export default {
+          name: '${EXT_A}',
+          actions: {
+            both: async ({ field, id }, host) => {
+              const own = await box(host);
+              const item = await host.collections.insert('${ITEM}', link(field, id ?? own));
+              if (!id) await host.collections.update('${ITEM}', item.id, link(field, await box(host)));
+              return { own };
+            },
+            gone: async (_input, host) => {
+              const own = await box(host);
+              await host.collections.delete('${BOX}', own);
+              await host.collections.insert('${ITEM}', link('about', own));
+            },
+          },
+          async register() {},
+        };`,
+        {
+          permissions: ['data:write'],
+          actions: [
+            { name: 'both', ...both },
+            { name: 'gone', ...both },
+          ],
+        },
+      );
+      invalidateActivationCache();
+      // May send, and read nothing of what it sends to.
+      sender = (
+        await createMemberSession(app, db, {
+          grants: [
+            { collection: BOX, actions: ['create', 'delete'] },
+            { collection: ITEM, actions: ['create', 'update'] },
+          ],
+        })
+      ).cookie;
+    }, 60_000);
+
+    afterAll(async () => {
+      invalidateActivationCache();
+      await fx?.stop();
+      if (db) await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT_A}`.execute(db);
+    });
+
+    it('link in the run that made them; another record, or in another run, does not', async () => {
+      for (const field of Object.keys(LINKS)) {
+        const res = await act('both', { field });
+        const said = await res.text();
+        expect({ field, status: res.status, said }).toMatchObject({ field, status: 200 });
+        const { own } = (JSON.parse(said) as { result: { own: string } }).result;
+        for (const id of [own, ghost, seen, crypto.randomUUID()]) {
+          expect({ field, status: (await act('both', { field, id })).status }).toEqual({
+            field,
+            status: 422,
+          });
+        }
+        // Nor through the data API, by the same person.
+        expect((await item({ [field]: LINKS[field]!(own) }, sender)).status).toBe(422);
+      }
+    }, 60_000);
+
+    it('not once the run deleted them, though an m2a link has no foreign key', async () => {
+      expect((await act('gone', {})).status).toBe(422);
+    });
+  });
+
   describe('how long it lasts', () => {
     const OWN = `fpm_own_${TAG}`;
     const fresh = async () => {

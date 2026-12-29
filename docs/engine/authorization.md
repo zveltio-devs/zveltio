@@ -487,6 +487,10 @@ who reads it there. A target they may not read answers exactly as one that does 
   writer who may read that row and field; the update then leaves that field alone. Of an `m2m` or `m2a` list, only the
   links the row does not hold yet are asked about, and `remove` never is. A writer who may update the row but not read it is asked
   about every link they send, since an answer that passed would tell them what the row holds.
+- **What a run of an extension's action created itself** may be linked by that run, whoever may read it: an order and
+  its lines, a form's answer sent by who may only send. Nothing else opens: the caller still cannot read the new record, nor link it in another
+  run or through the data API, nor link one that somebody else made. A record the run deleted again is not one of them,
+  nor is one that an action of another extension, run by this one, created.
 - **A key that may only create** sets no link, until it holds `read` on the target's collection or an administrator
   permits the field (below).
 - **A write with no person behind it** is asked only that the target exists: a flow or a trigger as its role, a
