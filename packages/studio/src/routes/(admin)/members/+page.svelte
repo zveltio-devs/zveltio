@@ -187,7 +187,7 @@ const askWithdraw = (i: Invitation) => {
                 <td>
                   {#if mayChange(p.role)}
                     <select
-                      class="select select-bordered select-sm"
+                      class="select select-bordered select-sm min-w-32"
                       aria-label={m['members.roleOf']({ email: p.email })}
                       value={p.role}
                       onchange={(e) => {

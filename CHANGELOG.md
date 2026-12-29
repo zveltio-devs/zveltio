@@ -8,6 +8,9 @@ All notable changes to Zveltio will be documented in this file.
 report of your own extension have **Save as Excel** above the table, in Studio and in the App. Numbers add up, days sort, an account's code keeps its zeros, and the totals
 are on a second sheet. The file is made in the browser from the rows on screen.
 
+**Studio has a Members screen for a unit's owner or administrator**: who is in the unit, their roles, the invitations that wait, and a new invitation. The App's invitation
+page also takes someone who already has an account: they sign in and accept, without a second password.
+
 ## [3.0.0-beta.156] - 2026-12-29
 
 ### Breaking
