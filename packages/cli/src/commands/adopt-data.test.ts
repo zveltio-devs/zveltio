@@ -163,6 +163,138 @@ const srcOf = (
 const run = (f: ReturnType<typeof fake>, jobs: any[], data: any, pairs?: any, batch = 2) =>
   runAdoptData({ call: f.call, src: srcOf(data, pairs), jobs, batch, log: () => {} });
 
+describe('adopt data: into a collection there is already', () => {
+  const column = (name: string, type: string | null = 'text', sourceType = 'text') => ({
+    name,
+    sourceType,
+    nullable: true,
+    generated: false,
+    mapped: { type, changes: false, note: type ? '' : `type ${sourceType} has no counterpart` },
+  });
+  const car = {
+    ...table('car'),
+    columns: [
+      column('id', 'integer', 'integer'),
+      column('plate'),
+      column('km', 'integer', 'integer'),
+      column('owner_id', 'integer', 'integer'),
+      column('shape', null, 'polygon'),
+      column('password'),
+      column('colour'),
+    ],
+    fks: [{ cols: ['owner_id'], refTable: 'owner', refCols: ['id'], onDelete: '', onUpdate: '' }],
+  } as SrcTable;
+  const owner = {
+    ...table('owner'),
+    columns: [column('id', 'integer', 'integer'), column('name')],
+  };
+  const intro = {
+    kind: 'postgres' as const,
+    tables: [car, owner as SrcTable],
+    manual: { policies: [], triggers: [], functions: [], views: [] },
+  };
+  const vehicles = {
+    name: 'fleet_vehicles',
+    fields: [
+      { name: 'plate', type: 'text', required: true },
+      { name: 'odometer', type: 'decimal' },
+      { name: 'customer', type: 'm2o', options: { related_collection: 'contacts' } },
+      { name: 'shape', type: 'json' },
+      { name: 'password', type: 'text' },
+      { name: 'state', type: 'text', required: true, defaultValue: 'active' },
+      { name: 'number', type: 'text', writtenBy: 'actions' },
+    ],
+  };
+  const contacts = { name: 'contacts', fields: [{ name: 'name', type: 'text', required: true }] };
+  const goes = (file: any, fields: [string, string][] = [], accepted: string[] = []) => ({
+    file,
+    fields: new Map(fields),
+    accepted: new Set(accepted),
+  });
+  const renamed: [string, string][] = [
+    ['km', 'odometer'],
+    ['owner_id', 'customer'],
+  ];
+
+  it('fills the fields its columns match or name, and says what is left out', async () => {
+    const into = new Map([
+      ['car', goes(vehicles, renamed)],
+      ['owner', goes(contacts)],
+    ]);
+    const { jobs, pre } = buildJobs(intro, new Map(), new Map(), into);
+    expect(pre.map((r) => r.notes)).toEqual([
+      [
+        'rows go into fleet_vehicles',
+        'not copied, fleet_vehicles has no field to fill from: shape (type polygon has no counterpart), colour',
+        'not copied, looks like a password hash and is not accepted: password',
+      ],
+      ['rows go into contacts'],
+    ]);
+    const f = fake();
+    await run(f, jobs, { car: [['7', ['B 1', '120', '3']]], owner: [['3', ['Ana']]] });
+    const sent = (name: string) => f.calls.find((c) => c.path === `/api/data/${name}/bulk`)?.body;
+    expect(sent('contacts').records).toEqual([{ name: 'Ana' }]);
+    // The value as the source holds it, the link by the key map.
+    expect(sent('fleet_vehicles').records).toEqual([
+      { plate: 'B 1', odometer: '120', customer: 'id1' },
+    ]);
+    // The key map goes by the table, so the other tables' keys and `adopt sync` find it.
+    const maps = f.calls.filter((c) => c.path === '/api/data/byod_key_map/bulk');
+    expect(maps.map((c) => c.body.records[0].collection)).toEqual(['owner', 'car']);
+    expect(f.calls.some((c) => c.path.startsWith('/api/data/car'))).toBe(false);
+  });
+
+  const refusal = (file: any, fields?: [string, string][]) => {
+    const { jobs, pre } = buildJobs(
+      intro,
+      new Map(),
+      new Map(),
+      new Map([['car', goes(file, fields)]]),
+    );
+    expect(jobs).toEqual([]);
+    expect(pre[0]!.failed).toBe(true);
+    return pre[0]!.notes.join('\n');
+  };
+  it('refuses the table before any write when its rows cannot fit', () => {
+    const needs = {
+      ...vehicles,
+      fields: [...vehicles.fields, { name: 'vin', type: 'text', required: true }],
+    };
+    expect(refusal(needs)).toContain('fleet_vehicles requires vin, which no column fills');
+    expect(refusal({ ...vehicles, writtenBy: 'actions' })).toContain(
+      "only its extension's actions",
+    );
+    expect(refusal(vehicles, [['km', 'mileage']])).toContain('km to mileage');
+    const linked = {
+      ...vehicles,
+      fields: vehicles.fields.map((f) => (f.name === 'customer' ? { ...f, required: true } : f)),
+    };
+    expect(refusal(linked, renamed)).toContain('a required field would be empty');
+  });
+
+  it('a link follows only a table that goes into the collection the field links to', () => {
+    const own = new Map([['owner', { name: 'owner', fields: [{ name: 'name', type: 'text' }] }]]);
+    const { jobs, pre } = buildJobs(
+      intro,
+      own,
+      new Map(),
+      new Map([['car', goes(vehicles, renamed)]]),
+    );
+    expect(pre.find((r) => r.table === 'car')!.notes).toContain(
+      'customer links to contacts, and owner goes into owner: not copied',
+    );
+    expect(jobs.find((j) => j.table.name === 'car')!.cols.map((c) => c.name)).toEqual([
+      'plate',
+      'km',
+    ]);
+  });
+
+  it('says that a file has no table in the source', () => {
+    const { pre } = buildJobs(intro, new Map([['fleet_vehicles', vehicles]]));
+    expect(pre[0]!.notes[0]).toContain('the source has no table fleet_vehicles: nothing copied');
+  });
+});
+
 describe('adopt data: run', () => {
   it('copies in batches, writes the key map, resolves a reference through a non-key column', async () => {
     const f = fake();

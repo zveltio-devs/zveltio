@@ -28,7 +28,8 @@ serves Studio, a React or Vue front end, a native app and an AI agent (MCP).
 2. **A view is semantic.** It names collections, fields and actions. It never
    carries a URL, an HTTP verb, a CSS class or an icon library's name. Tone is
    semantic (`danger`, `success`, `muted`). A view names only its own
-   extension's collections and actions, or a dependency's action; the engine's
+   extension's collections and actions, a dependency's action, or a collection
+   of a required dependency, to show it (below); the engine's
    permission rules decide every call.
 3. **A view does not restate the engine.** Forms derive from the collection or
    action schema; field types are the engine's field types. A view adds
@@ -171,6 +172,17 @@ What the specification holds:
       "filter": [{ "field": "folder_id", "op": "eq", "value": { "$selected": "folder" } }] }
   ] }
   ```
+- **A dependency's records** may stand beside your own: `collection` names one
+  that an extension in `dependencies` declares, in any view that shows records
+  (not one of `optionalDependencies`, which may be absent). It is read through
+  the data API as the user, so each person sees what the engine's rules let
+  them, or nothing. A view never writes it: a `form` on it, `create`, `edit`,
+  `delete` and a `patch` are refused; a button that runs the dependency's own
+  action (`"action": "crm.convertLead"`) is the way. `extension validate` reads
+  the dependency's manifest and collections from its folder beside yours
+  (`../crm`, or `../../finance/invoicing` for a `<category>/<name>`): outside
+  the first-party repository, put a copy there. Older engines draw it too; the
+  check is in the CLI.
 - **Conditions** are `{ field, op, value }` with the data API's operators
   (`eq`, `neq`, `in`, `null`, ...); `in` and `not_in` take a list, `null` and
   `not_null` take no value. A value is a literal or one of the references
@@ -285,7 +297,7 @@ Validation runs in three places, against the same schema:
 
 | Where | When | What happens to an invalid view |
 |---|---|---|
-| `zveltio extension validate` | before publishing | an error: `VIEW_INVALID` for the schema, a field and operator twice in one condition list, or a `prompt` naming a bound input, a `pick` on an input that is not a declared string property of the action's input, that the button does not `prompt` for or already binds, a `facets` entry that repeats a field or is on a field the list's own `filter` constrains; `VIEW_REFERENCE` for a collection or action the extension does not own (a `pick` collection may also be a required dependency's), a `facets` entry that is not a boolean or a single-value field with declared choices (a `multiple` select is refused: `eq` cannot select one value of a list),, a `$selected` with no earlier pane, a pane id used twice, a `navigate`/`open` to no view of the extension, a message key missing from `studio/messages/en.json`, a field (`fields`, `card`, `groupBy`, `location`, `filter`, `sort`, …) its collection file does not declare |
+| `zveltio extension validate` | before publishing | an error: `VIEW_INVALID` for the schema, a field and operator twice in one condition list, or a `prompt` naming a bound input, a `pick` on an input that is not a declared string property of the action's input, that the button does not `prompt` for or already binds, a `facets` entry that repeats a field or is on a field the list's own `filter` constrains; `VIEW_REFERENCE` for a collection or action the extension does not own (a required dependency's collection may be shown and picked from, never written), a `facets` entry that is not a boolean or a single-value field with declared choices (a `multiple` select is refused: `eq` cannot select one value of a list),, a `$selected` with no earlier pane, a pane id used twice, a `navigate`/`open` to no view of the extension, a message key missing from `studio/messages/en.json`, a field (`fields`, `card`, `groupBy`, `location`, `filter`, `sort`, …) its collection file does not declare |
 | `zveltio extension pack` | when the bundle is built | the same checks, and a page file that is missing or is not JSON; the pack stops |
 | the engine | when it loads the extension | the schema only; the page is not served and the log says why. The references and the cross-key checks above are the CLI's, and the engine's permission rules decide every call at run time |
 
@@ -371,7 +383,7 @@ values drawn together; a record the user may not read stays its id.
 | `report` | the inputs of `prompt` above the table, with a "Show" button; it runs on open when every required one has a value or none is asked for, then on "Show", only when `GET /api/actions` lists the action for the caller (else a line says so), never because another action ran; `summary` above the table; **Save as Excel** makes a workbook of the rows on screen in the browser: numbers and days as such, codes as text, the `groupBy` value in each row, the `summary` on a second sheet |
 | `split`, `tabs` | their views (a `split` side by side while each pane has 17rem, else one under the other); a pane with an `id` sets `$selected` when a row is clicked |
 | `board` | a column per `groupBy` value (its declared choices first, in order, then any other value, then none); `card` fields, else the first default ones; `move` by dragging a card or by its "Move to" menu (ADR 0042 slice 4) |
-| `timeline` | one period at a time, with previous, today and next: `day` and `week` as an agenda, `month` (the default) as a calendar, `gantt` as a bar per record over the month; the period is part of the data API filter: with an `end`, what overlaps the period and, asked apart (the data API has no OR) and merged by id, what starts in it with an empty `end`, drawn on its start day; `move` by dropping a record on a day, or by the date in its menu (the keyboard's way), moves it, and its `end`, by whole days |
+| `timeline` | one period at a time, with previous, today and next: `day` and `week` as an agenda, `month` (the default) as a calendar, `gantt` as a bar per record over the month; a record is named by the field `label` says, else by the first default one that is not a date or the `groupBy` (from the version after 3.0.0-beta.156, and an older engine refuses a view with `label`: set `zveltioMinVersion`); the period is part of the data API filter: with an `end`, what overlaps the period and, asked apart (the data API has no OR) and merged by id, what starts in it with an empty `end`, drawn on its start day; `move` by dropping a record on a day, or by the date in its menu (the keyboard's way), moves it, and its `end`, by whole days |
 | `tree` | the records under their `parent`, named by `label`, siblings in `order`; a record whose parent the caller cannot read is a root, and a cycle in the data (A under B under A) is broken at its first record, so every record is drawn once; `move` by dropping a node on another or on the root line, or by its "Move to" menu, never into its own descendants; with `order` too, "Move up" and "Move down" swap the node's `order` with its sibling's, or, when the two are equal or empty, renumber every sibling 0..n-1 in the new order (refused while a page is not read yet); with `patch` that is one bulk update of the data API (at most 500 records, all or nothing: a row the engine refuses refuses the whole move, nothing is renumbered, and the refused rows are named), with an action one run per record, stopping at the first refusal |
 | `matrix` | a grid of the `row` and `column` values the records hold (declared choices first); an axis on a relation (`m2o`, `reference`) shows the related records' labels, read by id through the data API as the user, and keeps the id of one the caller cannot read; each cell the `value`, edited in place with `edit` (a checkbox for a boolean) |
 | `map` | the records with a `location` as points on a Leaflet map and as a list under it; a point or an entry sets `$selected`. The tiles come from the instance's tile server (`map_tiles` in `GET /api/settings/public`, set by the operator with `ZVELTIO_MAP_TILES`, OpenStreetMap by default; ADR 0043), never from the view; with tiles `off` it draws the list only |

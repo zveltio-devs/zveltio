@@ -343,6 +343,13 @@
               "type": "string"
             }
           },
+          "enqueues": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "retry": {
             "default": {
               "limit": 2,

@@ -157,26 +157,34 @@ function collectEngineFiles(engineDir: string): string[] {
   return out;
 }
 
-/** What the reload endpoint answered; `body` is null when the answer was not the endpoint's. */
-export interface ReloadAnswer {
+/** What a development endpoint answered; `body` is null when the answer was not the endpoint's. */
+export interface DevAnswer {
   ok: boolean;
   /** 0: the engine could not be reached. */
   status: number;
-  body: { ok?: unknown; error?: unknown } | null;
+  body: { ok?: unknown; error?: unknown; queued?: unknown } | null;
 }
 
+/** Ask the engine to reload `name`. */
+export const postReload = (url: string, name: string): Promise<DevAnswer> =>
+  postDev(url, 'reload', { name });
+
 /**
- * Ask the engine to reload `name`. Only the endpoint's own `{ ok: true }` is a
- * reload: a server in front that answers every path with a page answers 200 too.
+ * One of the engine's development endpoints. Only its own `{ ok: true }` is a
+ * yes: a server in front that answers every path with a page answers 200 too.
  */
-export async function postReload(url: string, name: string): Promise<ReloadAnswer> {
-  const endpoint = `${url.replace(/\/$/, '')}/__zveltio_dev_reload`;
+export async function postDev(
+  url: string,
+  what: 'reload' | 'run_job',
+  payload: Record<string, string>,
+): Promise<DevAnswer> {
+  const endpoint = `${url.replace(/\/$/, '')}/__zveltio_dev_${what}`;
   let res: Response;
   try {
     res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify(payload),
     });
   } catch (e) {
     return { ok: false, status: 0, body: { error: (e as Error).message } };
@@ -323,5 +331,32 @@ export async function extensionDevCommand(opts: ExtensionDevOptions = {}): Promi
     await new Promise<void>(() => {
       /* never resolves */
     });
+  }
+}
+
+/** `zveltio extension run-job <job>`: queue a scheduled job now, as its clock would. */
+export async function extensionRunJobCommand(
+  job: string,
+  opts: { dir?: string; url?: string; name?: string } = {},
+): Promise<void> {
+  const url = engineUrlOf(opts.url);
+  try {
+    const name = readManifestName(resolve(opts.dir ?? process.cwd()), opts.name);
+    const { ok, status, body } = await postDev(url, 'run_job', { name, job });
+    if (status === 0) throw new Error(`Cannot reach engine at ${url}: ${body?.error}`);
+    if (body === null) {
+      throw new Error(
+        `The engine does not run jobs on request (HTTP ${status}): it does so only under NODE_ENV=development or test (unset is production), from the version that has this command.`,
+      );
+    }
+    if (!ok) throw new Error(String(body.error));
+    console.log(
+      body.queued === 0
+        ? `${name}: nothing queued. The extension is on in no active organization, or the job serves nobody yet.`
+        : `${name}: job "${job}" queued, runs: ${body.queued}. See them in Studio, in the job queue's list.`,
+    );
+  } catch (e) {
+    console.error(c.red((e as Error).message));
+    process.exit(1);
   }
 }
