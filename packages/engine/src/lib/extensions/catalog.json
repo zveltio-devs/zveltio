@@ -257,7 +257,7 @@
       "displayName": "Data Import",
       "description": "Import collection data from Excel, CSV, JSON or NDJSON files through the data API, as the importing user",
       "category": "data",
-      "version": "3.1.0",
+      "version": "3.1.1",
       "author": "Zveltio",
       "tags": ["import", "csv", "json", "data"],
       "permissions": ["data:write", "files"]

@@ -129,14 +129,14 @@ export const stepSchemas = {
   /** Update an existing record in a collection */
   update_record: z.object({
     collection: z.string().min(1),
-    id: z.union([z.string().uuid(), z.string().startsWith('{{')]),
+    id: z.union([z.guid(), z.string().startsWith('{{')]),
     data: z.record(z.string(), z.unknown()),
   }),
 
   /** Delete a record from a collection */
   delete_record: z.object({
     collection: z.string().min(1),
-    id: z.union([z.string().uuid(), z.string().startsWith('{{')]),
+    id: z.union([z.guid(), z.string().startsWith('{{')]),
   }),
 
   /** Run an extension's action, as `POST /ext/<extension>/actions/<action>` would for the flow's role */

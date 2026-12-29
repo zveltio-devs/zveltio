@@ -36,6 +36,10 @@ replaced, and stops answering when the record is withdrawn. It works for visitor
 file with a permanent public address. It is off until an administrator turns it on for a field, in Studio (the collection's Schema tab) or with the field permit `open_file`, so an
 upgrade opens nothing; an API key also needs `$storage` `read`. In the SDK: `client.collection(name).fileUrl(id, field)`. An extension's action shares a file it was handed with `host.files.share(id)`.
 
+**Fixed: sharing with the first unit of an installation.** The unit every installation starts with was answered as unknown (404) by `/api/tenants/:id/shares`
+and `shared-with-me`, and refused (400) as a grantee, as a parent and in a member's list of units: its id was taken for a malformed one. Data Import
+3.1.1 says in words which field of a row was refused and why.
+
 **Expense reports are posted by themselves** (`finance/accounting` 4.8.0, `compliance/ro/saft` 3.5.0): an approved report of Expenses and what is paid back on it are
 entries, with the VAT of its receipts in D300 and D406. It is off until it is chosen in **Post documents from a day on**.
 

@@ -142,6 +142,19 @@ d('unit shares through /api/tenants/:id/shares', () => {
     ]);
   });
 
+  it('answers for the default unit, whose id has no RFC version', async () => {
+    for (const path of ['shares', 'shared-with-me']) {
+      const res = await call(god, 'GET', `/api/tenants/${DEFAULT_TENANT_ID}/${path}`);
+      expect(res.status, path).toBe(200);
+    }
+    const res = await share(god, 'other', {
+      grantee_tenant_id: DEFAULT_TENANT_ID,
+      collection: COLL,
+      access: 'read',
+    });
+    expect((await json(res)).code).toBe('tenant.share_cross_tree');
+  });
+
   it('upserts: access and expiry change in one call, audited as a change', async () => {
     const soon = new Date(Date.now() + 3_600_000).toISOString();
     const res = await share(god, 'sales', {
