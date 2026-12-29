@@ -44,6 +44,20 @@ describe('manifest actions and jobs', () => {
     expect(errors({ jobs: [{ ...job, retry: { backoff: 'yes' } }] })).toHaveLength(1);
   });
 
+  it('a job enqueues declared jobs, never in a circle (ADR 0107)', () => {
+    const j = (name: string, ...enqueues: string[]) => ({ ...job, name, enqueues });
+    expect(errors({ jobs: [j('a', 'b', 'c'), j('b', 'c'), j('c')] })).toEqual([]);
+    expect(errors({ jobs: [j('a', 'nope')] })).toEqual([
+      'job "a" enqueues "nope", which is not in jobs',
+    ]);
+    const itself = (n: string) => `job "${n}" enqueues itself, directly or through another job`;
+    expect(errors({ jobs: [j('a', 'a')] })).toEqual([itself('a')]);
+    expect(errors({ jobs: [j('a', 'b'), j('b', 'c'), j('c', 'b')] })).toEqual([
+      itself('b'),
+      itself('c'),
+    ]);
+  });
+
   it('a job that sends mail needs mail:send, and may run past a minute (ADR 0092)', () => {
     const mail = { ...job, mail: true, timeoutSeconds: 300 };
     expect(errors({ permissions: ['mail:send'], jobs: [mail] })).toEqual([]);

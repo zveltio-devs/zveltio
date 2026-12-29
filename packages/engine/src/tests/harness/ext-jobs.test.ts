@@ -67,6 +67,7 @@ export default {
     queueSneak: (input, host) => host.enqueue('sneak', input),
     queueGuarded: (input, host) => host.enqueue('guarded', input),
     queueGoesOn: (input, host) => host.enqueue('goesOn', input),
+    queueRelay: (input, host) => host.enqueue('relay', input),
   },
   async register() {},
 };
@@ -77,6 +78,19 @@ const EXT_JOBS = `
 export default {
   record: async (input, host) => { await host.collections.insert('${C}', input); },
   sneak: async (input, host) => { await host.collections.insert('${C}', input); },
+  relay: async (input, host) => {
+    await host.enqueue('record', { label: input.label + '-next' });
+    if (input.fail) throw new Error('the job failed after enqueueing');
+    const said = [];
+    for (const [job, i] of [['sneak', { label: 'x' }], ['record', { label: 7 }]]) {
+      said.push(await host.enqueue(job, i).then(() => 'queued', (e) => e.message));
+    }
+    await host.collections.insert('${C}', { label: input.label + '-said ' + said.join(' | ') });
+  },
+  relayMail: async (input, host) => {
+    await host.enqueue('record', { label: input.label + '-next' });
+    throw new Error('the job failed after enqueueing');
+  },
   goesOn: async (input, host) => {
     await host.collections.insert('${C}', { label: 'on-first' });
     const said = await host.collections
@@ -227,7 +241,7 @@ d('extension jobs run after the request commits, in its tenant, as the extension
         EXT,
         EXT_CODE,
         {
-          permissions: ['data:system'],
+          permissions: ['data:system', 'mail:send'],
           collections: [RES],
           actions: [
             action('queue', ['record']),
@@ -236,10 +250,25 @@ d('extension jobs run after the request commits, in its tenant, as the extension
             action('queueSneak', ['sneak']),
             action('queueGuarded', ['guarded']),
             action('queueGoesOn', ['goesOn']),
+            action('queueRelay', ['relay']),
           ],
           jobs: [
             { name: 'record', input: labelInput, writes: [C], retry: { limit: 0 } },
             { name: 'sneak', input: labelInput, retry: { limit: 0 } },
+            {
+              name: 'relay',
+              input: { type: 'object' },
+              writes: [C],
+              enqueues: ['record'],
+              retry: { limit: 0 },
+            },
+            {
+              name: 'relayMail',
+              input: { type: 'object' },
+              enqueues: ['record'],
+              mail: true,
+              retry: { limit: 0 },
+            },
             { name: 'goesOn', input: { type: 'object' }, writes: [C], retry: { limit: 0 } },
             {
               name: 'guarded',
@@ -314,6 +343,75 @@ d('extension jobs run after the request commits, in its tenant, as the extension
     expect(await queued(EXT, 'record', 'by-job')).toBe(1);
     // And the job queued by the failed request above never ran.
     expect(await rowsLabelled('rolled-back')).toEqual([]);
+  });
+
+  it('a job queues another of its enqueues, for the same person (ADR 0107)', async () => {
+    expect((await act(EXT, 'queueRelay', { label: 'relay' })).status).toBe(200);
+    const rows = await until(
+      () => rowsLabelled('relay-next'),
+      (r) => r.length > 0,
+    );
+    expect(rows).toEqual([{ tenant_id: OTHER, created_by: member.userId }]);
+    const first = (await audits('relay'))[0]!.metadata;
+    const next = (
+      await until(
+        () => audits('record'),
+        (r) => r.some((x) => x.metadata.parentJob),
+      )
+    ).find((r) => r.metadata.parentJob)!;
+    expect(next.user_id).toBe(member.userId);
+    expect(next.metadata).toMatchObject({ parentJob: first.jobId, enqueuedBy: member.userId });
+    // Refused as an action's: a job its manifest does not list, an input the schema refuses.
+    const [said] = await asEveryTenant(
+      db,
+      async (trx) =>
+        (
+          await sql<{ label: string }>`
+            SELECT label FROM ${sql.table(`zvd_${C}`)} WHERE label LIKE 'relay-said%'
+          `.execute(trx)
+        ).rows,
+    );
+    expect(said?.label).toMatch(/sneak": its manifest does not list it.* \| .*record".*schema/);
+  });
+
+  it('what a job queues is lost with its transaction, and kept where it has none', async () => {
+    const as = { tenantId: OTHER, enqueuedBy: member.userId, author: member.userId };
+    const id = await sendRaw(EXT, 'relay', { ...as, input: { label: 'undone', fail: true } });
+    const kept = await sendRaw(EXT, 'relayMail', { ...as, input: { label: 'kept' } });
+    for (const run of [id, kept]) {
+      const [audit] = await until(
+        () => auditOf(run),
+        (r) => r.length > 0,
+      );
+      expect(audit?.metadata).toMatchObject({ outcome: 'failure' });
+    }
+    expect(await queued(EXT, 'record', 'undone-next')).toBe(0);
+    expect(await queued(EXT, 'record', 'kept-next')).toBe(1);
+  });
+
+  it('the job a job queues is bound as the first one, and gets none of its files', async () => {
+    const as = {
+      tenantId: OTHER,
+      enqueuedBy: `ext:${EXT}:route`,
+      author: member.userId,
+      servesOwn: C,
+    };
+    const id = await sendRaw(EXT, 'relay', {
+      ...as,
+      files: { read: [] },
+      input: { label: 'bound' },
+    });
+    const payload = await until(
+      async () =>
+        (
+          await sql<{ data: Record<string, unknown> }>`
+            SELECT data FROM pgboss.job WHERE name = ${jobQueueName(EXT, 'record')}
+             AND data->'input'->>'label' = 'bound-next'
+          `.execute(db)
+        ).rows[0]?.data,
+      (d) => d !== undefined,
+    );
+    expect(payload).toEqual({ ...as, parentJob: id, input: { label: 'bound-next' } });
   });
 
   it('goes on past a write PostgreSQL refuses, and keeps the others', async () => {

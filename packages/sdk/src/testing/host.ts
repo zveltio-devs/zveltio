@@ -461,6 +461,24 @@ export function testHost(options: TestHostOptions): TestHost {
     return { def, run };
   }
 
+  /** `host.enqueue` of an action or a job, held to its manifest entry. */
+  const enqueue =
+    (ext: Loaded, what: string, def: Entry) =>
+    async (job: string, jobInput: unknown): Promise<string> => {
+      if (!def.enqueues?.includes(job))
+        throw new Error(
+          `${what} could not enqueue job "${job}": its manifest does not list it in enqueues`,
+        );
+      const target = ext.declared.jobs.get(job);
+      if (!target)
+        throw new Error(
+          `${what} could not enqueue job "${job}": the manifest declares no such job`,
+        );
+      const id = newId();
+      queued.push({ id, job, input: structuredClone(parsed(`job "${job}"`, target, jobInput)) });
+      return id;
+    };
+
   async function runAction(
     ext: Loaded,
     name: string,
@@ -475,20 +493,7 @@ export function testHost(options: TestHostOptions): TestHost {
       pdf,
       collections: collections(what, def),
       files: files(handed),
-      enqueue: async (job, jobInput) => {
-        if (!def.enqueues?.includes(job))
-          throw new Error(
-            `${what} could not enqueue job "${job}": its manifest does not list it in enqueues`,
-          );
-        const target = ext.declared.jobs.get(job);
-        if (!target)
-          throw new Error(
-            `${what} could not enqueue job "${job}": the manifest declares no such job`,
-          );
-        const id = newId();
-        queued.push({ id, job, input: structuredClone(parsed(`job "${job}"`, target, jobInput)) });
-        return id;
-      },
+      enqueue: enqueue(ext, what, def),
       actions: {
         run: async (extension, action, otherInput) => {
           const call = `${extension}.${action}`;
@@ -519,6 +524,7 @@ export function testHost(options: TestHostOptions): TestHost {
           mail.push(message);
         },
       },
+      enqueue: enqueue(own, what, def),
       ...(outward && {
         fetch:
           options.fetch ??
@@ -550,7 +556,8 @@ export function testHost(options: TestHostOptions): TestHost {
 
   const job = (name: string, input: unknown = {}) => {
     const def = own.declared.jobs.get(name);
-    const outward = !!(def?.egress?.length || def?.egressSlots?.length);
+    // No transaction of its own, as in the engine: what it did before a throw stays.
+    const outward = !!(def?.egress?.length || def?.egressSlots?.length || def?.mail);
     return outward ? runJob(name, input) : undone(() => runJob(name, input));
   };
 
