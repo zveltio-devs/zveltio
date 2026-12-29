@@ -5128,7 +5128,7 @@
   "users.resetFactors": "Verificatiemethoden resetten",
   "users.resetFactorsDone": "Verificatiemethoden van {email} gereset",
   "users.resetFactorsItem": "Verificatiemethoden van {email} resetten",
-  "users.resetFactorsMsg": "Alle passkeys en authenticator-apps van {email} verwijderen en overal uitloggen? Bij de volgende keer inloggen wordt een nieuwe toegevoegd, met het wachtwoord of door opnieuw in te loggen via de provider.",
+  "users.resetFactorsMsg": "Alle passkeys en authenticator-apps van {email} verwijderen en overal uitloggen? Ook de pushmeldingen stoppen op alle apparaten, tot ze weer worden ingeschakeld. Bij de volgende keer inloggen wordt een nieuwe toegevoegd, met het wachtwoord of door opnieuw in te loggen via de provider.",
   "users.searchPlaceholder": "Gebruikers zoeken…",
   "users.selectAll": "Alle gebruikers op deze pagina selecteren",
   "users.selectItem": "{email} selecteren",

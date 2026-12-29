@@ -431,6 +431,8 @@ d('the SDK client against the engine', () => {
       auth: Buffer.from(new Uint8Array(16)).toString('base64url'),
     };
     await client.notifications.webPush.subscribe({ toJSON: () => ({ endpoint, keys }) });
+    const mine = await client.notifications.webPush.list();
+    expect(mine.subscriptions).toMatchObject([{ endpoint }]);
     await client.notifications.webPush.unsubscribe(endpoint);
 
     const { devices } = client.notifications;

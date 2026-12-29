@@ -5574,6 +5574,39 @@
    ]
   }
  },
+ "GET /api/notifications/push/subscriptions": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "subscriptions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "created_at": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "endpoint": {
+        "type": "string"
+       },
+       "user_agent": {
+        "type": "null"
+       }
+      },
+      "required": [
+       "created_at",
+       "endpoint",
+       "user_agent"
+      ]
+     }
+    }
+   },
+   "required": [
+    "subscriptions"
+   ]
+  }
+ },
  "GET /api/notifications/push/vapid-public-key": {
   "200": {
    "type": "object",
@@ -13986,6 +14019,9 @@
    "type": "object",
    "properties": {
     "passkeys": {
+     "type": "number"
+    },
+    "push_devices": {
      "type": "number"
     },
     "success": {

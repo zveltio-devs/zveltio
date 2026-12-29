@@ -5147,7 +5147,7 @@
   "users.resetFactors": "Resetează metodele de verificare",
   "users.resetFactorsDone": "Metodele de verificare pentru {email} au fost resetate",
   "users.resetFactorsItem": "Resetează metodele de verificare pentru {email}",
-  "users.resetFactorsMsg": "Elimini toate cheile de acces și aplicațiile de autentificare ale lui {email} și îl deconectezi peste tot? Va adăuga una nouă la următoarea autentificare, cu parola sau printr-o autentificare nouă la furnizorul său.",
+  "users.resetFactorsMsg": "Elimini toate cheile de acces și aplicațiile de autentificare ale lui {email} și îl deconectezi peste tot? Se opresc și notificările push pe toate dispozitivele sale, până le pornește din nou. Va adăuga una nouă la următoarea autentificare, cu parola sau printr-o autentificare nouă la furnizorul său.",
   "users.searchPlaceholder": "Caută utilizatori…",
   "users.selectAll": "Selectează toți utilizatorii de pe pagină",
   "users.selectItem": "Selectează {email}",

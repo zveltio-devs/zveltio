@@ -71,7 +71,14 @@ export async function webPushStatus(): Promise<WebPushState> {
 
   const reg = await navigator.serviceWorker.getRegistration(PUSH_SW);
   const existing = await reg?.pushManager.getSubscription();
-  return existing ? 'subscribed' : 'unsubscribed';
+  if (!existing) return 'unsubscribed';
+  // The browser's half outlives a password or factor reset, which deletes the engine's.
+  const { subscriptions } = await api.get<{ subscriptions: { endpoint: string }[] }>(
+    '/api/notifications/push/subscriptions',
+  );
+  return subscriptions.some((s) => s.endpoint === existing.endpoint)
+    ? 'subscribed'
+    : 'unsubscribed';
 }
 
 /**
@@ -93,21 +100,30 @@ export async function subscribeToWebPush(): Promise<WebPushState> {
   const reg = await navigator.serviceWorker.register(PUSH_SW);
   await navigator.serviceWorker.ready;
 
-  const sub =
-    (await reg.pushManager.getSubscription()) ??
-    (await reg.pushManager.subscribe({
+  const fresh = () =>
+    reg.pushManager.subscribe({
       // Required by every browser: a push that any server could send would be
       // a push anyone could send.
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(publicKey) as BufferSource,
-    }));
+    });
+  const tell = (sub: PushSubscription) =>
+    api.post('/api/notifications/push/subscribe', {
+      endpoint: sub.endpoint,
+      p256dh: bufferToBase64Url(sub.getKey('p256dh')),
+      auth: bufferToBase64Url(sub.getKey('auth')),
+      user_agent: navigator.userAgent,
+    });
 
-  await api.post('/api/notifications/push/subscribe', {
-    endpoint: sub.endpoint,
-    p256dh: bufferToBase64Url(sub.getKey('p256dh')),
-    auth: bufferToBase64Url(sub.getKey('auth')),
-    user_agent: navigator.userAgent,
-  });
+  const kept = await reg.pushManager.getSubscription();
+  try {
+    await tell(kept ?? (await fresh()));
+  } catch (e) {
+    // The one this browser kept is another account's, who used it before: a new one.
+    if (!kept || (e as { status?: number }).status !== 409) throw e;
+    await kept.unsubscribe();
+    await tell(await fresh());
+  }
 
   return 'subscribed';
 }

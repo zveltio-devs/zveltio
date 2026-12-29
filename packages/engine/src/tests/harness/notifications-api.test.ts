@@ -179,6 +179,14 @@ d('notifications API (in-process)', () => {
     }
   });
 
+  /** The endpoints the caller is told are theirs. */
+  const browsers = async () => {
+    const res = await app.request('/api/notifications/push/subscriptions', { headers: { cookie } });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { subscriptions: Array<{ endpoint: string }> };
+    return body.subscriptions.map((s) => s.endpoint);
+  };
+
   it('does not let a caller take over another user’s web push subscription', async () => {
     // `endpoint` is unique table-wide and the upsert used to reassign `user_id`,
     // so posting an endpoint that belongs to somebody else moved their
@@ -205,6 +213,7 @@ d('notifications API (in-process)', () => {
         SELECT user_id, p256dh FROM zv_push_subscriptions WHERE endpoint = ${endpoint}
       `.execute(db);
       expect(after.rows[0]?.user_id).toBe(victim);
+      expect(await browsers()).not.toContain(endpoint);
       expect(after.rows[0]?.p256dh).toBe(P256DH);
     } finally {
       await sql`DELETE FROM zv_push_subscriptions WHERE endpoint = ${endpoint}`
@@ -234,6 +243,7 @@ d('notifications API (in-process)', () => {
       `.execute(db);
       expect(after.rows[0]?.user_id).toBe(userId);
       expect(after.rows[0]?.p256dh).toBe(P256DH_2);
+      expect(await browsers()).toContain(endpoint);
     } finally {
       await sql`DELETE FROM zv_push_subscriptions WHERE endpoint = ${endpoint}`
         .execute(db)

@@ -5128,7 +5128,7 @@
   "users.resetFactors": "Verifizierungsmethoden zurücksetzen",
   "users.resetFactorsDone": "Verifizierungsmethoden für {email} zurückgesetzt",
   "users.resetFactorsItem": "Verifizierungsmethoden für {email} zurücksetzen",
-  "users.resetFactorsMsg": "Alle Passkeys und Authenticator-Apps von {email} entfernen und überall abmelden? Bei der nächsten Anmeldung wird eine neue hinzugefügt, mit dem Passwort oder einer neuen Anmeldung über den Anbieter.",
+  "users.resetFactorsMsg": "Alle Passkeys und Authenticator-Apps von {email} entfernen und überall abmelden? Auch die Push-Benachrichtigungen auf allen Geräten enden, bis sie wieder eingeschaltet werden. Bei der nächsten Anmeldung wird eine neue hinzugefügt, mit dem Passwort oder einer neuen Anmeldung über den Anbieter.",
   "users.searchPlaceholder": "Benutzer suchen…",
   "users.selectAll": "Alle Benutzer auf dieser Seite auswählen",
   "users.selectItem": "{email} auswählen",

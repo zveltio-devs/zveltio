@@ -190,6 +190,18 @@ export function notificationsRoutes(db: Database, auth: any): Hono {
     return c.json({ enabled: true, publicKey: config.publicKey });
   });
 
+  // GET /push/subscriptions — the caller's own browsers. A browser keeps its half
+  // of a subscription that a password or factor reset deleted here, so it has to ask.
+  app.get('/push/subscriptions', async (c) => {
+    const user = c.get('user') as { id: string };
+    const subscriptions = await reqDb(c, db)
+      .selectFrom('zv_push_subscriptions')
+      .select(['endpoint', 'user_agent', 'created_at'])
+      .where('user_id', '=', user.id)
+      .execute();
+    return c.json({ subscriptions });
+  });
+
   // POST /push/subscribe — Subscribe to web push
   app.post(
     '/push/subscribe',

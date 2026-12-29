@@ -190,6 +190,7 @@ const DOORS: Record<string, Coverage> = {
   'GET /api/notifications/push-tokens': OWN_USER,
   'POST /api/notifications/push-tokens': OWN_USER,
   'DELETE /api/notifications/push-tokens/:id': OWN_USER,
+  'GET /api/notifications/push/subscriptions': OWN_USER,
   'POST /api/notifications/push/subscribe': OWN_USER,
   'DELETE /api/notifications/push/subscribe': OWN_USER,
   'GET /api/notifications/push/vapid-public-key': exempt('the instance public key'),

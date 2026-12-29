@@ -2012,7 +2012,7 @@
   "users.removeItem": "{email} eltávolítása",
   "users.resetFactors": "Ellenőrzési módok visszaállítása",
   "users.resetFactorsItem": "{email} ellenőrzési módjainak visszaállítása",
-  "users.resetFactorsMsg": "Eltávolítod {email} összes azonosítókulcsát és hitelesítő alkalmazását, és mindenhol kijelentkezteted? A következő bejelentkezéskor újat ad hozzá, a jelszavával vagy a szolgáltatóján keresztüli új bejelentkezéssel.",
+  "users.resetFactorsMsg": "Eltávolítod {email} összes azonosítókulcsát és hitelesítő alkalmazását, és mindenhol kijelentkezteted? A push értesítések is leállnak minden eszközén, amíg újra be nem kapcsolja őket. A következő bejelentkezéskor újat ad hozzá, a jelszavával vagy a szolgáltatóján keresztüli új bejelentkezéssel.",
   "users.resetFactorsDone": "{email} ellenőrzési módjai visszaállítva",
   "users.searchPlaceholder": "Felhasználók keresése…",
   "users.selectAll": "Az oldal összes felhasználójának kijelölése",

@@ -215,8 +215,8 @@ no longer names the old value. Procedure (run on a live engine, 2026-11-13):
 4. Re-issue the API keys (`POST /api/api-keys` or `POST /api/me/api-keys`),
    deliver them, and delete the old rows (`DELETE /api/api-keys/:id`).
 5. For each user from step 1, `POST /api/users/:id/factors/reset`. This also
-   removes their passkeys and ends their sessions; they enrol again after
-   signing in.
+   removes their passkeys, ends their sessions and stops their push
+   notifications; they enrol, and turn notifications on, again after signing in.
 
 ##### Rotating with `BETTER_AUTH_SECRETS`
 
