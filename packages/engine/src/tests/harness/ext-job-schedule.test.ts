@@ -15,7 +15,12 @@ import { sql } from 'kysely';
 import { PgBoss } from 'pg-boss';
 import type { Database } from '../../db/index.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
-import { jobQueueName, SCHEDULE_QUEUE, scheduleKey } from '../../lib/extensions/jobs.js';
+import {
+  jobQueueName,
+  runScheduledJobNow,
+  SCHEDULE_QUEUE,
+  scheduleKey,
+} from '../../lib/extensions/jobs.js';
 import { DDLManager } from '../../lib/data/index.js';
 import {
   asAuditOwner,
@@ -192,10 +197,25 @@ d('jobs[].schedule enqueues the job per active tenant (ADR 0048 d1)', () => {
     expect(await queued(OFF)).toEqual([]);
   }, 35_000);
 
+  it('runs one occurrence now, for a developer, by the same rules', async () => {
+    const before = (await queued(EXT)).length;
+    // Every active tenant of the database counts, so at least the test's own.
+    expect(await runScheduledJobNow(EXT, 'beat')).toBeGreaterThan(0);
+    const after = await queued(EXT);
+    // The clock may add its own occurrence meanwhile: at least one more, all alike.
+    expect(after.length).toBeGreaterThan(before);
+    for (const j of after) {
+      expect(j).toEqual({ tenant: ON, by: `ext:${EXT}:schedule`, author: null });
+    }
+    await expect(runScheduledJobNow(EXT, 'nope')).rejects.toThrow(/declares no job "nope"; .*beat/);
+    await expect(runScheduledJobNow('sc-none', 'beat')).rejects.toThrow(/not loaded/);
+  }, 20_000);
+
   it('a job that loses its schedule on reload loses its schedule row', async () => {
     // An upgrade whose manifest drops `schedule`: the row it left would tick forever.
     await load(EXT, true, false);
     const keys = await until(schedules, (k) => k.length === 0, 10_000);
     expect(keys).toEqual([]);
+    await expect(runScheduledJobNow(EXT, 'beat')).rejects.toThrow(/has no schedule/);
   }, 15_000);
 });

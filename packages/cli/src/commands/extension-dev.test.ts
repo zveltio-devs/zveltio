@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { bundleOutputs } from '../lib/bundle-sources.js';
-import { postReload, resignSteps } from './extension-dev.js';
+import { postDev, postReload, resignSteps } from './extension-dev.js';
 
 describe('extension dev: a signed directory is packed and signed again before reload', () => {
   const withDir = (fn: (dir: string) => void) => {
@@ -77,6 +77,27 @@ describe('extension dev: only the endpoint can say that it reloaded', () => {
           body: { error: 'not loaded' },
         }),
     );
+  });
+});
+
+describe('extension run-job', () => {
+  test('posts the name and the job to its own endpoint', async () => {
+    let seen: unknown;
+    const server = Bun.serve({
+      port: 0,
+      fetch: async (req) => {
+        seen = [new URL(req.url).pathname, await req.json()];
+        return Response.json({ ok: true, queued: 2 });
+      },
+    });
+    try {
+      const url = `http://localhost:${server.port}/`;
+      const answer = await postDev(url, 'run_job', { name: 'a/b', job: 'beat' });
+      expect(answer).toEqual({ ok: true, status: 200, body: { ok: true, queued: 2 } });
+      expect(seen).toEqual(['/__zveltio_dev_run_job', { name: 'a/b', job: 'beat' }]);
+    } finally {
+      server.stop(true);
+    }
   });
 });
 

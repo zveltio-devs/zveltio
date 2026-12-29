@@ -911,6 +911,7 @@ export function hostCollections(
       toFieldErrors(a.body.errors),
     );
   };
+  // The record's type is the caller's word (`list<T>`): nothing here checks it, hence the `as never`.
   return {
     read: async (collection, id) => {
       declared('reads', collection);
@@ -918,7 +919,7 @@ export function hostCollections(
       if (a.status === 404) return null;
       const record = ok(a);
       await reveal(collection, [record]);
-      return record;
+      return record as never;
     },
     list: async (collection, query) => {
       declared('reads', collection);
@@ -927,7 +928,7 @@ export function hostCollections(
       if (Array.isArray(body.records) && body.time_travel === undefined) {
         await reveal(collection, body.records as Record<string, unknown>[]);
       }
-      return body;
+      return body as never;
     },
     insert: async (collection, data) => {
       declared('writes', collection);
@@ -1171,7 +1172,7 @@ export function ownCollections(
       reading(
         collection,
         (io) => io.read(collection, id),
-        (r) => (r ? idOf(r) : null),
+        (r) => (r ? idOf(r as Record<string, unknown>) : null),
       ),
     list: (collection, query) =>
       reading(

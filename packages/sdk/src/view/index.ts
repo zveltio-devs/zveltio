@@ -256,7 +256,7 @@ export interface ViewNames {
 /** Keys that name one field of the bound collection, by view kind (`*`: any). */
 const ONE_FIELD: Record<string, readonly string[]> = {
   board: ['groupBy'],
-  timeline: ['start', 'end', 'groupBy'],
+  timeline: ['start', 'end', 'groupBy', 'label'],
   tree: ['parent', 'label', 'order'],
   matrix: ['row', 'column', 'value'],
   map: ['location', 'label'],
