@@ -460,7 +460,13 @@ const SECTIONS: Section[] = [
     title: 'Tenant and admin routes',
     focus:
       'The privileged surface: a guard on every route, an audit entry on every privileged write.',
-    match: [`${E}routes/tenants.ts`, `${E}routes/admin.ts`, `${E}routes/admin/`],
+    match: [
+      `${E}routes/tenants.ts`,
+      `${E}routes/unit-members.ts`,
+      `${E}lib/unit-members.ts`,
+      `${E}routes/admin.ts`,
+      `${E}routes/admin/`,
+    ],
   },
   {
     id: 'A17',
