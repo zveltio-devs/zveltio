@@ -37,6 +37,7 @@ import {
   extensionFilesPresentCached,
   invalidateFilesPresent,
 } from './extension-paths.js';
+import { runScheduledJobNow } from './jobs.js';
 import { ensureExtensionCoreDeps } from './extension-deps.js';
 import { REGISTRY_URL, downloadExtension, sweepUpdateLeftovers } from './extension-download.js';
 import { registerMarketplaceRoutes } from './extension-marketplace-routes.js';
@@ -703,6 +704,8 @@ export class ExtensionLoader {
    * `zveltio extension dev` watcher POSTs `{ name }` here to ask the engine
    * to re-import an extension's source. No auth — same trust boundary as
    * the dev server itself. Unset NODE_ENV is production: not mounted (ADR 0058).
+   * Beside it, for `zveltio extension run-job`: `{ name, job }` queues a
+   * scheduled job at once, as its clock would.
    */
   registerDevEndpoints(app: Hono): void {
     if (isProduction()) return;
@@ -717,6 +720,20 @@ export class ExtensionLoader {
       if (!name) return c.json({ error: 'name is required' }, 400);
       const result = await this.reloadExtensionFromDisk(name, app);
       return c.json(result, result.ok ? 200 : 500);
+    });
+    app.post('/__zveltio_dev_run_job', async (c) => {
+      const body = (await c.req.json().catch(() => null)) as {
+        name?: unknown;
+        job?: unknown;
+      } | null;
+      if (typeof body?.name !== 'string' || typeof body.job !== 'string') {
+        return c.json({ ok: false, error: 'body must be JSON with name and job' }, 400);
+      }
+      try {
+        return c.json({ ok: true, queued: await runScheduledJobNow(body.name, body.job) });
+      } catch (err) {
+        return c.json({ ok: false, error: (err as Error).message }, 409);
+      }
     });
     console.log(
       `🛠️  Dev reload endpoint mounted at POST /__zveltio_dev_reload (NODE_ENV=${nodeEnv()})`,

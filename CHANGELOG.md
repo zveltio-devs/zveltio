@@ -11,6 +11,9 @@ within a day, what it posted for a document that was deleted since.
 **Exchange rates of the BNR come by themselves** (`finance/accounting` 4.10.0): **Take rates from the BNR** names the currencies and the day to start from;
 a rate typed for a day stays. It is off until chosen, and the update asks to approve the address `curs.bnr.ro`. Tried against the bank's own site: a year of euro and dollar rates.
 
+**`zveltio extension run-job <job>`** runs a scheduled job at once while it is being written, as its clock would. Only on an engine started with
+`NODE_ENV=development`.
+
 **New: `operations/fleet`**, the firm's vehicles, their papers that expire (inspection, insurance, vignette) and what each visit to the workshop cost.
 One e-mail each morning lists the papers whose end is near or has passed.
 

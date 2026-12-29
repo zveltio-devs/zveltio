@@ -222,7 +222,9 @@ export function startScheduleTicks(): void {
   onJobQueueStart(async (boss) => {
     await boss.createQueue(SCHEDULE_QUEUE, QUEUE_RETENTION);
     await boss.work<{ extName: string; job: string }>(SCHEDULE_QUEUE, ([j]) =>
-      runOutsideTenantContext(() => tick(boss, j!.data)),
+      runOutsideTenantContext(async () => {
+        await tick(boss, j!.data);
+      }),
     );
   });
 }
@@ -528,8 +530,12 @@ async function syncSchedules(boss: JobQueue, extName: string): Promise<void> {
  * every tenant's or none. No caller and no author: the job is the actor with
  * no identity (ADR 0040), as one a public route enqueues. With `scheduleFor`,
  * once per person it serves there instead, each its run's author (ADR 0093).
+ * Answers how many runs it queued.
  */
-async function tick(boss: JobQueue, { extName, job }: { extName: string; job: string }) {
+async function tick(
+  boss: JobQueue,
+  { extName, job }: { extName: string; job: string },
+): Promise<number> {
   const db = getDb();
   const def = registered.get(extName)?.jobs.get(job);
   // Not loaded on this replica, or this version does not schedule it: no tenant here.
@@ -539,7 +545,7 @@ async function tick(boss: JobQueue, { extName, job }: { extName: string; job: st
     if (!(await isExtensionActiveAnywhere(db, extName))) {
       await boss.unschedule(SCHEDULE_QUEUE, scheduleKey(extName, job));
     }
-    return;
+    return 0;
   }
   const refuse = (why: string): never => {
     throw new Error(`${extName}: the schedule of job "${job}" could not enqueue it: ${why}`);
@@ -554,6 +560,27 @@ async function tick(boss: JobQueue, { extName, job }: { extName: string; job: st
       await sendJob(extName, job, {}, refuse, trx, tenantId, by, author, undefined, serves);
     }
   });
+  return runs.length;
+}
+
+/**
+ * One occurrence of `job`'s schedule at once, as its clock would make it
+ * (`tick`); the clock itself is not moved. Behind the development-only endpoint
+ * of `zveltio extension run-job`. Answers how many runs were queued.
+ */
+export async function runScheduledJobNow(extName: string, job: string): Promise<number> {
+  const reg = registered.get(extName);
+  if (!reg) throw new Error(`Extension "${extName}" is not loaded, or declares no jobs`);
+  const def = reg.jobs.get(job);
+  if (!def) {
+    throw new Error(
+      `${extName} declares no job "${job}"; it declares: ${[...reg.jobs.keys()].join(', ')}`,
+    );
+  }
+  if (!def.schedule) throw new Error(`Job "${job}" of ${extName} has no schedule`);
+  const boss = jobQueue();
+  if (!boss) throw new Error('The job queue is not running');
+  return runOutsideTenantContext(() => tick(boss, { extName, job }));
 }
 
 /** Who created rows of `collection` in each of `tenantIds` and may still act there (ADR 0093). */
