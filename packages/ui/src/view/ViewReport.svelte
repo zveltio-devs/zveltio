@@ -21,7 +21,7 @@ import {
 import type { FormField } from '@zveltio/sdk/extension';
 import SchemaForm from './SchemaForm.svelte';
 import { cellText, isBlank } from './labels.js';
-import { i18n, m } from './host.js';
+import { i18n, localToday, m, toast } from './host.js';
 import {
   actionInputFields,
   actionInputLabel,
@@ -34,6 +34,7 @@ import {
   type ViewHost,
   withChoiceLabels,
 } from './engine.js';
+import { reportSheets, saveWorkbook } from './report-file.js';
 import ViewPicker from './ViewPicker.svelte';
 import ViewValue from './ViewValue.svelte';
 
@@ -128,6 +129,29 @@ $effect(() => {
   });
 });
 
+let saving = $state(false);
+async function save(shown: ReportAnswer) {
+  saving = true;
+  try {
+    const named = (cs: readonly ReportField[]) =>
+      cs.map((column) => ({ column, title: heading(column), field: field(column) }));
+    const title = host.t(view.title) || m['view.report']();
+    const names = { report: title, totals: m['view.reportTotals']() };
+    const sheets = reportSheets(
+      shown,
+      named(view.columns),
+      named(view.summary ?? []),
+      names,
+      i18n.locale,
+    );
+    await saveWorkbook(sheets, title, localToday());
+  } catch (e) {
+    toast.error((e as Error).message || m['common.failed']());
+  } finally {
+    saving = false;
+  }
+}
+
 function submit(e: SubmitEvent) {
   e.preventDefault();
   const input = JSON.parse(bound) as Record<string, unknown> | null;
@@ -181,6 +205,10 @@ function submit(e: SubmitEvent) {
       {#if answer.rows.length === 0}
         <p class="text-sm text-base-content/60">{m['common.noResults']()}</p>
       {:else}
+        {const shown = $derived(answer)}
+        <div class="flex justify-end mb-2">
+          <button type="button" class="btn btn-ghost btn-sm" disabled={saving || running} onclick={() => save(shown)}>{m['view.saveExcel']()}</button>
+        </div>
         <div class="overflow-x-auto" {@attach scrollable}>
           <table class="table table-sm">
             <thead>

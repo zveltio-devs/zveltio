@@ -10,6 +10,10 @@ that does not exist refuses the enable and is named. Fields left without a colum
 
 **Fixed: `zveltio adopt data` and `adopt sync` stopped at the write limit** (429) and had to be run again; they wait, as `adopt files` did.
 
+**Every computed report can be saved as Excel**: the trial balance, profit and loss, the balance sheet, the stock's value, leave balances, spending on purchases and any
+report of your own extension have **Save as Excel** above the table, in Studio and in the App. Numbers add up, days sort, an account's code keeps its zeros, and the totals
+are on a second sheet. The file is made in the browser from the rows on screen.
+
 ## [3.0.0-beta.156] - 2026-12-29
 
 ### Breaking
