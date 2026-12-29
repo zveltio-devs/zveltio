@@ -31,11 +31,6 @@ export const ownedFileFields = (def: CollectionDef | null | undefined): string[]
     .filter((f) => f.type === 'file' && f.ownsFile === true)
     .map((f) => f.name);
 
-/** Does `field` of `def` open the file it owns to whoever may read the record (ADR 0106)? */
-export const opensFile = (def: CollectionDef | null | undefined, field: string): boolean =>
-  normalizeFields(def).some((f) => f.name === field && f.opensFile === true) &&
-  ownedFileFields(def).includes(field);
-
 /**
  * The file ids a `file` value holds: `{ id, … }` or a list of them, or the JSON
  * text of one (a jsonb column may read back so). Null when it is neither.

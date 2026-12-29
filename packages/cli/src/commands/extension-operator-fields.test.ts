@@ -60,11 +60,5 @@ describe('checkCollectionFiles', () => {
     const out = checkCollectionFiles(dir, { collections: ['rules', 'fine', 'absent'] });
     expect(out.map((e) => e.file)).toEqual(['schema/collections/rules.json']);
     expect(out[0]?.message).toContain('There is no rule "regex"');
-    ship('open', {
-      name: 'open',
-      fields: [{ name: 'doc', type: 'file', ownsFile: true, opensFile: true }],
-    });
-    const open = checkCollectionFiles(dir, { collections: ['open'] });
-    expect(open.map((e) => e.message)).toEqual([expect.stringContaining('opensFile')]);
   });
 });

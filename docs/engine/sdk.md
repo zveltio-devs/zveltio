@@ -314,7 +314,7 @@ const thumb = await client.storage.image(file.id, { width: 200, format: 'webp' }
 img.src = client.storage.imageUrl(file.id, { width: 200 }); // a page signed in by cookie
 
 // The file a record owns: one address, whatever file it holds, for whoever may read the record,
-// where an administrator opened the field (`opensFile`)
+// where an administrator opened the field (the permit `open_file`)
 link.href = client.collection('documents').fileUrl(record.id, 'file');
 
 // Folders

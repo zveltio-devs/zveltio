@@ -4,6 +4,21 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**e-Factura for firms with many invoices, and the books after a deletion.** `compliance/ro/efactura` 5.5.3 reads ANAF's message list page by page: past
+500 messages in the period ANAF answers its plain list with an error, so neither messages nor supplier invoices came in. `finance/accounting` takes back,
+within a day, what it posted for a document that was deleted since.
+
+**Exchange rates of the BNR come by themselves** (`finance/accounting` 4.10.0): **Take rates from the BNR** names the currencies and the day to start from;
+a rate typed for a day stays. It is off until chosen, and the update asks to approve the address `curs.bnr.ro`. Not tried against the bank's own site yet.
+
+**Changed for authors of extensions: a refusal of the database has the same `code` everywhere** (extension API v2, entry 17). A write through
+`host.collections` that repeats a unique value threw `code: '23505'`; it now throws `unique_violation`, as `/api/data` answers, and so do the
+others (`foreign_key_violation`, `not_null_violation`, `check_violation`). `testHost` does the same. An extension that catches `'23505'` changes that word.
+
+**Salaries post themselves.** Accounting 4.9.0 books a month of **Payroll** when it is approved: salaries, sick leave with what the health
+fund gives back, meal vouchers, what is withheld and what the employer owes, as one entry of totals; then its payment, when it is marked as
+paid. Choose it with **Post documents from a day on**; it is off until then. D406 holds it. An accountant should look at the first month.
+
 **`ecommerce/store` 5.1.0: the courier's own price at checkout.** A delivery rate of the new type "The courier's price" is asked of Sameday,
 Cargus or FAN Courier for the buyer's cart and town, or locker. When the courier does not answer, the rate's own price stands. The site
 asks with `askDeliveryPrice` and gives the answer to `checkout`; the steps are in the extension's README. Not tried with a real account
@@ -18,8 +33,8 @@ letter, are made from the registers of Assets and Inventory. ANAF's own validato
 
 **A record opens the file it owns to whoever may read the record.** `GET /api/data/:collection/:id/files/:field` is an address that stays the same when the file is
 replaced, and stops answering when the record is withdrawn. It works for visitors too, where the `public` role may read the record, so a published document no longer needs a
-file with a permanent public address. It is off until an administrator turns it on for a field, in Studio (the collection's Schema tab) or with `opens_file`, so an upgrade
-opens nothing; an API key also needs `$storage` `read`. In the SDK: `client.collection(name).fileUrl(id, field)`. An extension's action shares a file it was handed with `host.files.share(id)`.
+file with a permanent public address. It is off until an administrator turns it on for a field, in Studio (the collection's Schema tab) or with the field permit `open_file`, so an
+upgrade opens nothing; an API key also needs `$storage` `read`. In the SDK: `client.collection(name).fileUrl(id, field)`. An extension's action shares a file it was handed with `host.files.share(id)`.
 
 **Expense reports are posted by themselves** (`finance/accounting` 4.8.0, `compliance/ro/saft` 3.5.0): an approved report of Expenses and what is paid back on it are
 entries, with the VAT of its receipts in D300 and D406. It is off until it is chosen in **Post documents from a day on**.
@@ -63,12 +78,21 @@ another machine (1.5 ms away) a create took 18 ms instead of 22; with both on on
 `2026-12-28T00:00:00.000Z`, though it was written as a day. It now reads as it is written. `datetime` fields do not change. Code that
 takes the first ten characters of the value, or passes it to `new Date()`, goes on working.
 
-**Breaking: a relation can point only at a record its writer may read** (ADR 0102). A write that sets an `m2o` or `reference` field to a record
+**Breaking: a relation can point only at a record its writer may read** (ADR 0102). A write that links a record (an `m2o`, `reference`, `m2m` or `m2a` field) to one
 that the writer may not read is refused as if the record did not exist, 422 `foreign_key_violation`. Until now it passed, and the answer told whether an id
 exists. So a write that used to pass may be refused: an API key that may only create has to hold `read` on the collection its relation
-points at, and so does a person who creates records in it. A link sent back unchanged, or removed, is not asked about; flows and scheduled jobs are
+points at, and so does a person who creates records in it. A link the record already holds, or a removed one, is not asked about; flows and scheduled jobs are
 not affected. A bulk write that names a missing record now answers `bulk_refused`, with an entry for each such row, where it stopped at the first with
-`foreign_key_violation`.
+`foreign_key_violation`. A job or a flow that links a missing record in an `m2m` field is told so; it failed on `JSON Parse error`.
+An action that catches the refusal and goes on no longer keeps the record without its links.
+
+**An administrator can permit one field to link records its writer cannot read** (ADR 0102), for a form or a key that may only create: the button on the
+field in the collection's **Schema** tab, `POST /api/admin/field-permits`, or `fieldPermits` in the schema file. Then only that the record exists is asked, so who
+writes the field can learn whether an id exists. The page that makes an API key says when the key needs it.
+
+**Breaking: a job that an extension's public route queued links only to records the `public` role can read, or that its own run created** (ADR 0102), jobs in the queue at the update included. Right after
+the update, permit `plan_id` of `billing_subscriptions` if you use Billing and `webhook_id` of `connector_webhook_events` if you use the API
+connector, or the jobs of their webhooks fail.
 
 **Fixed: `zveltio adopt plan` dropped a column's default and its rules without a word**, so an insert that worked in the old database was refused
 in the new one. Constant defaults, now, today and random keys are carried; a PostgreSQL text column checked against a list becomes a choice of those

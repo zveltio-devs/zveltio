@@ -105,6 +105,7 @@ d('an extension declares its collections; the engine creates and owns them', () 
     await sql`DELETE FROM zvd_column_permissions WHERE collection_name IN (${sql.join(ALL)})`.execute(
       db,
     );
+    await sql`DELETE FROM zv_field_permits WHERE collection_name IN (${sql.join(ALL)})`.execute(db);
     for (const c of ALL) await dropTestCollection(db, c);
   };
   /** God installed it and never enabled it; `before` runs while no row claims anything. */
@@ -403,6 +404,40 @@ d('an extension declares its collections; the engine creates and owns them', () 
     // Settled: nothing owed, so a firm's activate loads it.
     expect((await post('disable')).status).toBe(200);
     expect((await post('activate')).status).toBe(200);
+  }, 60_000);
+
+  it('an extension gives itself no field permit, and an update keeps the one an administrator gave', async () => {
+    await reset();
+    const link = { name: 'note', type: 'm2o', options: { related_collection: NOTES } };
+    const relation = { name: `${TASKS}_note`, type: 'm2o', field: 'note', target: NOTES };
+    const files = (task: Record<string, unknown>) => ({
+      [NOTES]: [text('title')],
+      [TASKS]: { fields: [text('title'), link], relations: [relation], ...task },
+    });
+    const permit = { field: 'note', permit: 'link_unreadable' };
+    const permits = async () =>
+      (
+        await sql`SELECT field_name AS field, permit FROM zv_field_permits
+                   WHERE collection_name = ${TASKS}`.execute(db)
+      ).rows;
+
+    await ship(files({ fieldPermits: [permit] }));
+    expect((await post('enable')).status).toBe(422);
+    expect(await lastLoadError()).toMatch(/fieldPermits is the instance administrator's/);
+    expect(await DDLManager.tableExists(db, TASKS)).toBe(false);
+
+    await ship(files({}));
+    expect((await post('enable')).status).toBe(200);
+    const given = await call('POST', '/api/admin/field-permits', {
+      collection_name: TASKS,
+      field_name: 'note',
+      permit: 'link_unreadable',
+    });
+    expect(given.status, await given.clone().text()).toBe(201);
+    await extensionLoader.unload(NAME);
+    await ship(files({ displayName: 'Next version' }));
+    expect((await post('enable')).status).toBe(200);
+    expect(await permits()).toEqual([permit]);
   }, 60_000);
 
   it('an extension declares only the owner-only row rule; it binds, and a new version replaces it', async () => {

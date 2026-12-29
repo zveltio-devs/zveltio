@@ -49,6 +49,7 @@ const LIST_KEYS = [
   'relations',
   'rowRules',
   'columnPermissions',
+  'fieldPermits',
   'validation',
   'validationGroups',
 ];
@@ -183,16 +184,11 @@ const fieldShape = z
     encrypted: z.boolean().default(false).optional(),
     writtenBy: z.literal('actions').optional(),
     ownsFile: z.literal(true).optional(),
-    opensFile: z.literal(true).optional(),
     translations: fieldTranslations.optional(),
   })
   .refine((f) => f.ownsFile === undefined || f.type === 'file', {
     message: 'ownsFile is a setting of a field of type "file"',
     path: ['ownsFile'],
-  })
-  .refine((f) => f.opensFile === undefined || f.ownsFile === true, {
-    message: 'opensFile is a setting of a field with ownsFile',
-    path: ['opensFile'],
   })
   .superRefine(refineChoiceLabels)
   .superRefine((f, ctx) => {
@@ -358,6 +354,8 @@ export const SCHEMA_FILE_RULES = {
     'nlp',
     'transition',
   ],
+  /** data/field-permits.ts `FIELD_PERMITS`. */
+  fieldPermits: ['link_unreadable', 'open_file'],
   /** data/ddl-manager.ts `RESERVED_FIELD_NAMES`. */
   systemColumns: [
     'id',
@@ -423,6 +421,7 @@ const ENTRY_KEYS = {
     may: { enabled: 'boolean', description: 'string' },
   },
   columnPermissions: { needs: ['role', 'column'], may: { read: 'boolean', write: 'boolean' } },
+  fieldPermits: { needs: ['field', 'permit'], may: {} },
   validation: {
     needs: ['field', 'rule'],
     may: { message: 'string', description: 'string', active: 'boolean' },
@@ -952,6 +951,10 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
         const problem = entryProblem('columnPermissions', p);
         if (problem) fail(file, `${name} column permission: ${problem}`);
       }
+      for (const p of (c.fieldPermits as Obj[] | undefined) ?? []) {
+        const problem = entryProblem('fieldPermits', p) ?? permitProblem(name, p);
+        if (problem) fail(file, `${name} field permit: ${problem}`);
+      }
       for (const v of (c.validation as Obj[] | undefined) ?? []) {
         const problem = entryProblem('validation', v) ?? ruleProblem(String(v.rule), v.config);
         if (problem) {
@@ -964,6 +967,37 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
         }
       }
     }
+  }
+
+  /** data/field-permits.ts `fieldPermitRefusal`: a known permit, on a field it applies to. */
+  function permitProblem(name: string, p: Obj): string | null {
+    if (!R.fieldPermits.includes(p.permit as string)) {
+      return `there is no permit "${p.permit}"; it is one of ${R.fieldPermits.join(', ')}`;
+    }
+    const f = (collections.get(name)?.c.fields as Obj[] | undefined)?.find(
+      (x) => x.name === p.field,
+    );
+    const type = f?.type;
+    if (type === undefined) return `"${name}" has no field "${p.field}"`;
+    if (p.permit === 'open_file') {
+      return type === 'file' && f?.ownsFile === true
+        ? null
+        : `"${p.field}" does not own its files (ownsFile), so its records cannot open them`;
+    }
+    const keyed = () =>
+      [...collections].some(([source, { c }]) =>
+        ((c.relations as Obj[] | undefined) ?? []).some((r) =>
+          r.type === 'm2o'
+            ? source === name && r.field === p.field
+            : r.type === 'o2m' &&
+              r.target === name &&
+              relationDefaults(source, r).targetField === p.field,
+        ),
+      );
+    if (['m2o', 'reference', 'm2m', 'm2a'].includes(String(type))) return null;
+    return type === 'uuid' && keyed()
+      ? null
+      : `"${p.field}" is no relation, so it makes no links to permit`;
   }
 
   /** apply.ts `checkEntry` for a row rule, then what row-rule-policy.ts refuses of the rule itself. */

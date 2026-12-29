@@ -219,14 +219,15 @@ function syncTombstoneTrigger(tableName: string): string {
 
 /**
  * The tables holding rules that name a field by its column: column permissions,
- * row rules, validation rules and their groups — as (table, collection column,
- * field column).
+ * row rules, validation rules and their groups, field permits —
+ * as (table, collection column, field column).
  */
 export const FIELD_RULE_TABLES = [
   ['zvd_column_permissions', 'collection_name', 'column_name'],
   ['zvd_rls_policies', 'collection', 'filter_field'],
   ['zv_validation_rules', 'collection', 'field_name'],
   ['zvd_validation_rule_groups', 'collection', 'field_name'],
+  ['zv_field_permits', 'collection_name', 'field_name'],
 ] as const;
 
 /** Field types whose values feed a collection's full-text search. */
@@ -488,21 +489,12 @@ export const FieldSchema = z
      * with the row or when the field no longer holds it (`data/owned-files.ts`).
      */
     ownsFile: z.literal(true).optional(),
-    /**
-     * Whoever may read the record opens the file it owns here, a visitor included
-     * (ADR 0106). An administrator's to turn on, never an extension's files.
-     */
-    opensFile: z.literal(true).optional(),
     /** ADR 0073: its label, description and choice labels per locale. */
     translations: FieldTranslationsSchema.optional(),
   })
   .refine((f) => f.ownsFile === undefined || f.type === 'file', {
     message: 'ownsFile is a setting of a field of type "file"',
     path: ['ownsFile'],
-  })
-  .refine((f) => f.opensFile === undefined || f.ownsFile === true, {
-    message: 'opensFile is a setting of a field with ownsFile',
-    path: ['opensFile'],
   })
   .superRefine(refineChoiceLabels)
   .superRefine((f, ctx) => {
@@ -513,10 +505,6 @@ export const FieldSchema = z
     const m2a = m2aShapeRefusal(f);
     if (m2a) ctx.addIssue({ code: 'custom', path: m2a[0], message: m2a[1] });
   });
-
-/** ADR 0106: why an extension's file that carries `opensFile` is refused. */
-export const opensFileNotExtensions = (name: string) =>
-  `${name}: opensFile is the administrator's setting (ADR 0106); an extension's collection cannot declare it`;
 
 /** ADR 0074: a collection's `readReach` / `writeReach`. */
 export const ReachSchema = z.enum(['member', 'tree']);
@@ -1615,7 +1603,7 @@ export class DDLManager {
     // The field another collection holds for a relation to this one with no
     // column behind it — its m2m, its o2m alias — named a junction or a table
     // that is now gone, and every read that expanded it failed. It goes too.
-    const { removeFieldFromCollection } = await import('./relations.js');
+    const { relationKey, removeFieldFromCollection } = await import('./relations.js');
     const aliases = await db
       .selectFrom('zvd_relations')
       .select(['source_collection', 'source_field'])
@@ -1625,6 +1613,17 @@ export class DDLManager {
       .execute();
     for (const a of aliases) {
       await removeFieldFromCollection(db, a.source_collection, a.source_field);
+    }
+
+    // A field that held a key to it stays, and its permit was to link this one.
+    const keyed = await DDLManager.getRelations(db, name);
+    for (const k of keyed.map((r) => relationKey(r))) {
+      if (!k || k.holder === name) continue;
+      await db
+        .deleteFrom('zv_field_permits')
+        .where('collection_name', '=', k.holder)
+        .where('field_name', '=', k.column)
+        .execute();
     }
 
     // Clean up relation metadata for both sides — the FK constraint is
@@ -1664,6 +1663,7 @@ export class DDLManager {
     await db.deleteFrom('zvd_column_permissions').where('collection_name', '=', name).execute();
     await db.deleteFrom('zv_validation_rules').where('collection', '=', name).execute();
     await sql`DELETE FROM zvd_validation_rule_groups WHERE collection = ${name}`.execute(db);
+    await db.deleteFrom('zv_field_permits').where('collection_name', '=', name).execute();
 
     DDLManager.invalidateCache(name);
     return deleted.map((r) =>

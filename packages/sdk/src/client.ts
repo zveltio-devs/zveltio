@@ -386,7 +386,7 @@ class CollectionRef<T extends Record<string, any>> {
    * The address of the file the record owns in `field`, for a link or an `<img>`:
    * it stays the same when the file is replaced, and answers whoever may read the
    * record, a visitor too where `public` may. The field is one declared `ownsFile`
-   * that an administrator opened (`opensFile`). `fileId` names one of several;
+   * that an administrator opened (the permit `open_file`). `fileId` names one of several;
    * without it, the first.
    */
   fileUrl(id: string, field: string, fileId?: string): string {

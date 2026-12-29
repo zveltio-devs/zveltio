@@ -253,8 +253,9 @@ Its value is a list of links, in order, written whole; `null` or `[]` empties it
 { "title": "Call back", "about": [{ "collection": "invoices", "id": "…" }, { "collection": "clients", "id": "…" }] }
 ```
 
-- A link to a collection the field does not name, or to a record that does not exist, is refused with `422` at its place
-  (`/about/1`). As with a foreign key, linking takes a record that exists in the unit, not the right to read it.
+- A link to a collection the field does not name, or to a record that does not exist or that the writer may not read, is
+  refused with `422` at its place (`/about/1`). Only links the record does not hold yet are asked about
+  ([Authorization](./authorization.md#a-link-needs-a-target-its-writer-can-read)).
 - `?expand=about` adds `about_expanded`, a list of `{ collection, id, record }`. Each record is read through its own
   collection's permissions, row rules and column rules; one the caller may not read is left out, and its link stays in `about`.
 - `?filter={"about":{"contains":{"collection":"invoices","id":"…"}}}` finds the comments of one invoice, served by an index.
@@ -275,12 +276,12 @@ A `file` field declared `"ownsFile": true` owns the files it holds. An administr
 field at a time: `GET /api/data/:collection/:id/files/:field` then answers with the file to whoever may read the record, a
 visitor too where the `public` role may read the collection ([API](api-reference.md#get-apidatacollectionidfilesfield)).
 
-- Off by default. In Studio it is a button beside the field, in the collection's Schema tab;
-  `PATCH /api/collections/:name/fields/:field` with `{"opens_file": true}` or `false` does the same, and is audited. A schema
-  file carries it as `"opensFile": true` on the field.
+- Off by default. An instance administrator turns it on with the button on the field in the collection's **Schema** tab, or with
+  the permit `open_file` ([`POST /api/admin/field-permits`](api-reference.md#field-permits), or `fieldPermits` in the schema
+  file). Giving it and taking it back are in the audit log, and the next request answers by it.
 - It is refused (422) on a field that does not own its files: anyone could name a stranger's file there.
-- On a collection an extension owns, the administrator turns it on too. The extension's files cannot carry it, and its
-  updates leave it as it was set.
+- On a collection an extension owns, the administrator gives it too. The extension's files cannot carry it, and its updates
+  leave it as it was. It follows the field when it is renamed, and goes when the field or the collection is dropped.
 - A file kept private (`visibility: "personal"`) stays its uploader's, and an API key needs `$storage` `read`.
 
 ## API Endpoints
@@ -374,6 +375,7 @@ A `m2o` field holds one record of another collection:
 A write that sets an `m2o` or `reference` field asks that its writer may read the record it points at, as a
 `GET` of that record would. One they may not read answers as one that does not exist: 422
 `foreign_key_violation` at the field. A link sent back unchanged is not asked about, and neither is `null`.
+An administrator may permit one field to link records its writer cannot read.
 See [A link needs a target its writer can read](./authorization.md#a-link-needs-a-target-its-writer-can-read).
 
 For many-to-many, Zveltio creates a junction table automatically:
@@ -423,8 +425,11 @@ left, and one change event goes out per write, not per link. Writing the field
 asks what writing the row asks: `create` or `update` on the collection, its row
 rules, and the column's write permission (403 otherwise). A caller who may
 create but not update sets the links of the row they create. A target id must
-exist (422 `foreign_key_violation` at `/tags/<i>`); nothing is asked of the
-target collection otherwise. `required: true` means at least one link after the
+name a record that the writer may read, else 422 `foreign_key_violation` at
+`/tags/<i>` or `/tags/add/<i>`, the same as for one that does not exist; a link
+the row holds already, or a removed one, is not asked about
+([Authorization](./authorization.md#a-link-needs-a-target-its-writer-can-read)).
+`required: true` means at least one link after the
 write (422 at `/tags`). The links live in their row's unit: a row of another
 unit (a `writeReach: "tree"` sibling, a `write_scope: "subtree"` person) gets
 them written there. A field whose relation joins through a table the engine

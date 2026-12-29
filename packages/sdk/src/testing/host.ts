@@ -335,7 +335,7 @@ export function testHost(options: TestHostOptions): TestHost {
         row[f.name] !== undefined &&
         table(collection).some(taken)
       )
-        refuse(409, '23505', `A record with this ${f.name} already exists.`);
+        refuse(409, 'unique_violation', `A record with this ${f.name} already exists.`);
     }
   }
 

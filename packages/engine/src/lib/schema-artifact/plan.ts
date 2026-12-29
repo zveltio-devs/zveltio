@@ -25,6 +25,7 @@ import {
   relationKey,
   requiredSetNull,
   vectorDimensions,
+  fieldPermitRefusal,
 } from '../data/index.js';
 import {
   ENGINE_SEEDED_ROLES,
@@ -144,8 +145,6 @@ const ALTERABLE = new Set([
   'defaultValue',
   // Metadata the data API reads; set only by an extension's apply.
   'writtenBy',
-  // Whether the record opens the file it owns (ADR 0106); refused in an extension's files.
-  'opensFile',
   // Not `ownsFile` (ADR 0061): turned on over stored values, a row would own
   // files nobody checked were its writer's. It is set when a field is created.
 ]);
@@ -168,7 +167,7 @@ const NAME = /^[a-z][a-z0-9_]*$/;
 
 /** The collection lists `apply` writes entry by entry. */
 export type EntryList =
-  'indexes' | 'rowRules' | 'columnPermissions' | 'validation' | 'validationGroups';
+  'indexes' | 'rowRules' | 'columnPermissions' | 'fieldPermits' | 'validation' | 'validationGroups';
 
 export class SchemaFileError extends Error {}
 
@@ -227,6 +226,7 @@ export const COLLECTION_KEYS = new Set([
   'relations',
   'rowRules',
   'columnPermissions',
+  'fieldPermits',
   'validation',
   'validationGroups',
 ]);
@@ -263,6 +263,13 @@ const LISTS: {
     id: (e) => `${e.role}: ${e.column}`,
   },
   {
+    // ADR 0102: an administrator's, so never in an extension's files.
+    key: 'fieldPermits',
+    entries: 'fieldPermits',
+    noun: 'field permit',
+    id: (e) => `${e.field}: ${e.permit}`,
+  },
+  {
     key: 'validation',
     entries: 'validation',
     noun: 'validation',
@@ -290,16 +297,13 @@ const LISTS: {
  * rules, column permissions and validation, only the entries `declared` (its
  * file as its last apply wrote it) holds, by natural key. The others are an
  * operator's, which a load neither changes nor removes; so are the fields
- * named with the operator prefix and their relations (amendment 2), and whether
- * a field opens its files (`opensFile`, ADR 0106).
+ * named with the operator prefix and their relations (amendment 2).
  */
 export function declaredEntriesOnly(current: string, declared: unknown): string {
   const file = JSON.parse(current) as Obj;
   const had = (declared ?? {}) as Obj;
   const theirs = (name: unknown) => !isOperatorField(String(name));
-  file.fields = list(String(file.name), file.fields, 'fields')
-    .filter((f) => theirs(f.name))
-    .map(({ opensFile: _, ...f }) => f);
+  file.fields = list(String(file.name), file.fields, 'fields').filter((f) => theirs(f.name));
   file.relations = list(String(file.name), file.relations, 'relations').filter((r) =>
     theirs(r.field),
   );
@@ -397,6 +401,32 @@ function checkRequiredSetNull(collections: Map<string, Obj>) {
       const k = relationKey(rel);
       const refusal = k && requiredSetNull(rel, fieldOf(k.holder, k.column)?.required === true);
       if (refusal) throw new SchemaFileError(`collections/${name}.json: ${refusal}`);
+    }
+  }
+}
+
+/** A permit is one the engine knows, on a field it applies to. */
+function checkFieldPermits(collections: Map<string, Obj>) {
+  const relations = [...collections].flatMap(([name, file]) =>
+    list(name, file.relations, 'relations').map((r) => ({
+      type: String(r.type),
+      source_collection: name,
+      source_field: String(r.field),
+      target_collection: String(r.target),
+      target_field: r.type === 'o2m' ? String(relationDefaults(name, r).targetField) : undefined,
+    })),
+  );
+  for (const [name, file] of collections) {
+    for (const p of list(name, file.fieldPermits, 'fieldPermits')) {
+      // A key left out is named by `apply`'s own check of the entry.
+      if (typeof p.field !== 'string' || typeof p.permit !== 'string') continue;
+      const why = fieldPermitRefusal(
+        name,
+        { field: p.field, permit: p.permit },
+        list(name, file.fields, 'fields'),
+        relations,
+      );
+      if (why) throw new SchemaFileError(`collections/${name}.json: field permit: ${why}`);
     }
   }
 }
@@ -992,6 +1022,7 @@ export function planSchema(
   const cur = read(current);
   const des = read(desired);
   checkRequiredSetNull(des.collections);
+  checkFieldPermits(des.collections);
   const steps: PlanStep[] = [];
 
   // Pending migrations first, in id order; the state diff is planned against

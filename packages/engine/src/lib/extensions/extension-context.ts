@@ -10,6 +10,7 @@
  */
 
 import { fieldErrorText } from '../problem.js';
+import { getCurrentTenantTrx } from '../tenancy/index.js';
 import type { Database } from '../../db/index.js';
 
 /**
@@ -56,7 +57,7 @@ export async function runFieldPipeline(
   /** A bulk update's matched units, for `processInput` (ADR 0075). */
   matchedUnits?: () => Promise<string[] | null>,
 ): Promise<Record<string, unknown>> {
-  const { DDLManager, processInput, normalizeFields, newRecordId } = await import(
+  const { DDLManager, linkTargets, processInput, normalizeFields, newRecordId } = await import(
     '../data/index.js'
   );
   const collection = table.replace(/^zvd_/, '');
@@ -86,12 +87,17 @@ export async function runFieldPipeline(
     partial ? undefined : null,
     undefined,
     // Extension SQL, which names no writer to ask about a link's target: the
-    // foreign key answers, as on `ctx.db`. extension-api v1 is frozen.
+    // foreign key answers, and the existence check below where there is none.
+    // extension-api v1 is frozen.
     'links',
     // ponytail: a bulk update seals nothing to a row; per-row sealing needs the matched ids first.
     sealTo ? { db, record: sealTo } : partial && record === null ? 'unbound' : undefined,
     matchedUnits,
   );
+  if (errors.length === 0) {
+    const targets = linkTargets(getCurrentTenantTrx() ?? db, collectionDef, null, [processed]);
+    errors.push(...(await targets.judge(processed)).refused);
+  }
   if (errors.length > 0) {
     throw new ExtensionSecurityError(
       `Extension "${extName}" wrote invalid data to "${table}": ${fieldErrorText(errors)}. ` +

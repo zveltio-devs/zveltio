@@ -403,6 +403,16 @@ table zv_extension_schedule_runs
   col trace_id                       text
   pk  zv_extension_schedule_runs_pkey PRIMARY KEY (id)
 
+table zv_field_permits
+  col collection_name                text NOT NULL
+  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
+  col field_name                     text NOT NULL
+  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
+  col permit                         text NOT NULL
+  uq  zv_field_permits_collection_name_field_name_permit_key UNIQUE (collection_name, field_name, permit)
+  ck  zv_field_permits_permit_check CHECK ((permit = ANY (ARRAY['link_unreadable'::text, 'open_file'::text])))
+  pk  zv_field_permits_pkey PRIMARY KEY (id)
+
 table zv_flow_dlq
   col attempt_count                  integer NOT NULL DEFAULT 1
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -9974,12 +9984,15 @@ table zvd_posting_accounts
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('posting_accounts'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('posting_accounts'::text, 'update'::text) AS zveltio_collection_allows)
 
 table zvd_posting_settings
+  col bnr_currencies                 text
+  col bnr_until                      date
   col checked_on                     date
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
   col expenses                       boolean DEFAULT false
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col month_end                      date
+  col payroll                        boolean DEFAULT false
   col post_from                      date
   col search_text                    text
   col search_vector                  tsvector
@@ -17772,12 +17785,15 @@ table zvv_posting_accounts
   col updated_by                     text
 
 table zvv_posting_settings
+  col bnr_currencies                 text
+  col bnr_until                      date
   col checked_on                     date
   col created_at                     timestamp with time zone
   col created_by                     text
   col expenses                       boolean
   col id                             uuid
   col month_end                      date
+  col payroll                        boolean
   col post_from                      date
   col search_text                    text
   col search_vector                  tsvector

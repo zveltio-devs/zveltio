@@ -112,6 +112,12 @@ export interface WriteRequest {
    * Only it may write what its collection files flag `writtenBy: "actions"`.
    */
   writtenBy?: string;
+  /**
+   * A stranger's request to a public route queued the job that writes: its new
+   * links are judged as `public` (ADR 0102). Set by the engine (`jobs.ts`). It
+   * holds what the run itself created, as `<collection>:<id>`, which it may link.
+   */
+  forPublic?: ReadonlySet<string>;
 }
 
 /**
@@ -616,9 +622,9 @@ export async function createRecord(
     unit ? { tenant_id: unit } : null,
   );
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
-  const asked = { user, authType: w.authType, canRead };
-  const judge = linkTargets(effectiveDb, collectionDef, asked, [finalInsert]);
-  const { refused } = await judge(finalInsert);
+  const asked = { user, authType: w.authType, canRead, forPublic: w.forPublic };
+  const targets = linkTargets(effectiveDb, collectionDef, asked, [finalInsert]);
+  const { refused } = await targets.judge(finalInsert);
   if (refused.length > 0) return c.json(missingTargetBody(refused), 422);
 
   const result = await handlePgErrors(c, async () => {
@@ -636,7 +642,7 @@ export async function createRecord(
       collection,
       def: collectionDef,
       requestUnit: w.tenantId,
-      canRead,
+      targets,
       created: true,
       rows: [{ id: record.id, unit: record.tenant_id, links }],
     });
@@ -796,8 +802,8 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
   );
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
   const asked = { user, authType: c.get('authType'), canRead };
-  const judge = linkTargets(effectiveDb, collectionDef, asked, [finalPatch]);
-  const { refused, held } = await judge(finalPatch, beforeRow, ownIds([beforeRow.id]));
+  const targets = linkTargets(effectiveDb, collectionDef, asked, [finalPatch]);
+  const { refused, held } = await targets.judge(finalPatch, beforeRow, ownIds([beforeRow.id]));
   if (refused.length > 0) return c.json(missingTargetBody(refused), 422);
 
   const result = await handlePgErrors(c, async () => {
@@ -827,9 +833,9 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
       collection,
       def: collectionDef,
       requestUnit: here,
-      canRead,
+      targets,
       created: false,
-      rows: [{ id, unit: rowUnit, links }],
+      rows: [{ id, unit: rowUnit, links, before: beforeRow }],
     });
     await releaseRowFiles(effectiveDb, here, rowUnit, collectionDef, [
       { before: beforeRow, after: finalPatch },
@@ -1062,9 +1068,9 @@ export async function patchRecord(
     beforeRow,
   );
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
-  const asked = { user, authType: w.authType, canRead };
-  const judge = linkTargets(effectiveDb, collectionDef, asked, [finalPatch]);
-  const { refused, held } = await judge(finalPatch, beforeRow, ownIds([beforeRow.id]));
+  const asked = { user, authType: w.authType, canRead, forPublic: w.forPublic };
+  const targets = linkTargets(effectiveDb, collectionDef, asked, [finalPatch]);
+  const { refused, held } = await targets.judge(finalPatch, beforeRow, ownIds([beforeRow.id]));
   if (refused.length > 0) return c.json(missingTargetBody(refused), 422);
 
   const result = await handlePgErrors(c, async () => {
@@ -1089,9 +1095,9 @@ export async function patchRecord(
       collection,
       def: collectionDef,
       requestUnit: w.tenantId,
-      canRead,
+      targets,
       created: false,
-      rows: [{ id, unit: rowUnit, links }],
+      rows: [{ id, unit: rowUnit, links, before: beforeRow }],
     });
     await releaseRowFiles(effectiveDb, w.tenantId, rowUnit, collectionDef, [
       { before: beforeRow, after: finalPatch },
@@ -1111,7 +1117,7 @@ export async function patchRecord(
       // for; `finalPatch` is what was written -- after column-access filtering
       // and after a `record.beforeUpdate` hook has had its say. The audit UI
       // labels this field "what changed".
-      delta: finalPatch,
+      delta: withoutHeld(finalPatch, held),
       userId: user.id,
       author: rowAuthorId(user),
       tenantId: w.tenantId,

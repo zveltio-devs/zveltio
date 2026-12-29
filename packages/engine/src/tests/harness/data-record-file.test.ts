@@ -98,8 +98,21 @@ d('the file of a record, for whoever reads the record (ADR 0106)', () => {
       body: JSON.stringify(body),
     });
   /** The administrator's switch on one field. */
-  const opens = (field: string, on: boolean, collection = C) =>
-    asGod('PATCH', `/api/collections/${collection}/fields/${field}`, { opens_file: on });
+  const opens = async (field: string, on: boolean, collection = C): Promise<Response> => {
+    const permits = '/api/admin/field-permits';
+    const permit = { collection_name: collection, field_name: field, permit: 'open_file' };
+    if (on) return asGod('POST', permits, permit);
+    const { rows } = await sql<{ id: string }>`
+      SELECT id FROM zv_field_permits
+       WHERE collection_name = ${collection} AND field_name = ${field}`.execute(db);
+    return asGod('DELETE', `${permits}/${rows[0]?.id}`, {});
+  };
+  /** The fields of `collection` that open their files. */
+  const opened = async (collection = C) =>
+    (
+      await sql<{ f: string }>`SELECT field_name AS f FROM zv_field_permits
+                                WHERE collection_name = ${collection} ORDER BY 1`.execute(db)
+    ).rows.map((x) => x.f);
   const visitors = async (on: boolean) => {
     const e = await getEnforcer();
     if (on) await e.addPolicy('public', DEFAULT_TENANT_ID, C, 'read');
@@ -125,7 +138,7 @@ d('the file of a record, for whoever reads the record (ADR 0106)', () => {
     god = await createGodSession(app, db);
     for (const field of ['doc', 'annexes']) {
       const res = await opens(field, true);
-      expect(res.status, await res.clone().text()).toBe(200);
+      expect(res.status, await res.clone().text()).toBe(201);
     }
     const rule = await sql<{ id: string }>`
       INSERT INTO zvd_rls_policies (collection, role, filter_field, filter_op, filter_value_source)
@@ -172,32 +185,40 @@ d('the file of a record, for whoever reads the record (ADR 0106)', () => {
 
   it('opens nothing until an administrator opens the field, and nothing once they close it', async () => {
     const id = await send('POST', '', { status: 'published', doc: await make('closed') });
-    const catalog = async () => {
-      const res = await app.request('/api/data', { headers: { cookie: writer.cookie } });
-      const { collections } = (await res.json()) as {
-        collections: { name: string; fields: { name: string; opensFile?: true }[] }[];
-      };
-      const mine = collections.find((c) => c.name === C)!;
-      return mine.fields.filter((f) => f.opensFile).map((f) => f.name);
-    };
-    expect(await catalog()).toEqual(['doc', 'annexes']);
     expect((await opens('doc', false)).status).toBe(200);
     // For everyone: the field is closed, not the reader refused.
     for (const cookie of ['', writer.cookie, god])
       expect((await open(id, 'doc', cookie ? { cookie } : {})).status).toBe(404);
-    expect(await catalog()).toEqual(['annexes']);
-    expect((await opens('doc', true)).status).toBe(200);
+    expect(await opened()).toEqual(['annexes']);
+    expect((await opens('doc', true)).status).toBe(201);
     expect(await follow(await open(id))).toBe('closed');
 
     // Not by a member, and only on a field that owns its files.
-    const member = await app.request(`/api/collections/${C}/fields/annexes`, {
-      method: 'PATCH',
+    const member = await app.request('/api/admin/field-permits', {
+      method: 'POST',
       headers: { 'content-type': 'application/json', cookie: writer.cookie },
-      body: JSON.stringify({ opens_file: false }),
+      body: JSON.stringify({ collection_name: C, field_name: 'doc', permit: 'open_file' }),
     });
     expect(member.status).toBe(403);
-    expect((await opens('attachment', true)).status).toBe(422);
-    expect((await opens('nothing', true)).status).toBe(404);
+    for (const field of ['attachment', 'status', 'nothing'])
+      expect((await opens(field, true)).status, field).toBe(422);
+    expect(await opened()).toEqual(['annexes', 'doc']);
+  });
+
+  it('keeps each of two changes made at the same moment', async () => {
+    for (let round = 0; round < 6; round++) {
+      const closed = await Promise.all([opens('doc', false), opens('annexes', false)]);
+      expect(closed.map((x) => x.status)).toEqual([200, 200]);
+      expect(await opened()).toEqual([]);
+      const one = await Promise.all([opens('doc', true), opens('annexes', true)]);
+      expect(one.map((x) => x.status)).toEqual([201, 201]);
+      expect(await opened()).toEqual(['annexes', 'doc']);
+      // One closes while the other is opened: neither writes the other back.
+      const both = await Promise.all([opens('doc', false), opens('annexes', true)]);
+      expect(both.map((x) => x.status)).toEqual([200, 201]);
+      expect(await opened()).toEqual(['annexes']);
+      expect((await opens('doc', true)).status).toBe(201);
+    }
   });
 
   it('asks an API key for the storage scope as well', async () => {
@@ -229,22 +250,34 @@ d('the file of a record, for whoever reads the record (ADR 0106)', () => {
       }),
     });
     const load = (f: Record<string, string>) => applySchema(db, f, undefined, { owner: EXT });
-    const isOpen = async () =>
-      (
-        (await DDLManager.getCollection(db, name))!.fields as { name: string; opensFile?: true }[]
-      ).find((f) => f.name === 'doc')!.opensFile === true;
+    const isOpen = async () => (await opened(name)).includes('doc');
     try {
-      await expect(load(files({ opensFile: true }))).rejects.toThrow('opensFile');
+      const permits = { fieldPermits: [{ field: 'doc', permit: 'open_file' }] };
+      const granting = Object.fromEntries(
+        Object.entries(files()).map(([path, f]) => [
+          path,
+          JSON.stringify({ ...JSON.parse(f), ...permits }),
+        ]),
+      );
+      await expect(load(granting)).rejects.toThrow('fieldPermits');
       await load(files());
       expect(await isOpen()).toBe(false);
+      // Asked along with a change of its structure, which is refused: nothing opens.
+      for (const extra of [{ opens_file: true }, { opensFile: true }, permits]) {
+        const refused = await asGod('PATCH', `/api/collections/${name}/fields/doc`, {
+          new_name: 'paper',
+          ...extra,
+        });
+        expect(refused.status).toBe(409);
+        expect(await isOpen()).toBe(false);
+      }
       const on = await opens('doc', true, name);
-      expect(on.status, await on.clone().text()).toBe(200);
+      expect(on.status, await on.clone().text()).toBe(201);
       expect(await isOpen()).toBe(true);
 
       expect(await planExtensionSchema(db, EXT, files())).toEqual([]);
       await load(files({ label: 'Document' }, [{ name: 'title', type: 'text' }]));
       expect(await isOpen()).toBe(true);
-      await expect(load(files({ opensFile: true, label: 'Document' }))).rejects.toThrow();
     } finally {
       await dropTestCollection(db, name);
     }
@@ -313,6 +346,55 @@ d('the file of a record, for whoever reads the record (ADR 0106)', () => {
       await sql`DELETE FROM zv_tenants WHERE id = ${B.id}::uuid`.execute(db);
     }
   });
+
+  it('follows the row across the units of one tree, and not into another tree', async () => {
+    const REG = `${C}_reg`;
+    const unit = (k: string) => ({ id: crypto.randomUUID(), slug: `recfile-${k}-${Date.now()}` });
+    const [root, a, b, far] = [unit('root'), unit('a'), unit('b'), unit('far')];
+    const units = [root, a, b, far];
+    try {
+      for (const t of units)
+        await sql`INSERT INTO zv_tenants (id, slug, name, status, parent_id)
+                  VALUES (${t.id}::uuid, ${t.slug}, 'record file', 'active',
+                          ${t === a || t === b ? root.id : null}::uuid)`.execute(db);
+      await DDLManager.createCollection(db, {
+        name: REG,
+        readReach: 'tree',
+        fields: [{ name: 'doc', type: 'file', ownsFile: true }],
+      } as never);
+      const enrol = async (t: { id: string; slug: string }, actions = ['read']) => {
+        const m = await createMemberSession(app, db, {
+          grants: actions.length ? [{ collection: REG, actions }] : [],
+        });
+        await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role)
+                  VALUES (${t.id}::uuid, ${m.userId}, 'member')`.execute(db);
+        return { cookie: m.cookie, 'x-tenant-slug': t.slug };
+      };
+      const shared = await make('of unit a', 'tenant', a.id);
+      const { rows } = await asTenant(db, a.id, (trx) =>
+        sql<{ id: string }>`
+          INSERT INTO ${sql.id(`zvd_${REG}`)} (tenant_id, doc)
+          VALUES (${a.id}::uuid, ${JSON.stringify(shared)}::jsonb) RETURNING id::text`.execute(trx),
+      );
+      const ask = (headers: Record<string, string>) =>
+        app.request(`/api/data/${REG}/${rows[0]!.id}/files/doc`, { headers });
+      const readers = [await enrol(a), await enrol(b), await enrol(root)];
+      for (const who of readers) expect((await ask(who)).status).toBe(404);
+      expect((await opens('doc', true, REG)).status).toBe(201);
+      for (const who of readers) expect(await follow(await ask(who))).toBe('of unit a');
+      expect((await ask(await enrol(far))).status).toBe(404);
+      expect((await ask(await enrol(b, []))).status).toBe(403);
+    } finally {
+      await dropTestCollection(db, REG).catch(() => {});
+      await asTenant(db, a.id, (trx) =>
+        sql`DELETE FROM zv_media_files WHERE tenant_id = ${a.id}::uuid`.execute(trx),
+      );
+      for (const t of [a, b, root, far]) {
+        await sql`DELETE FROM zv_tenant_users WHERE tenant_id = ${t.id}::uuid`.execute(db);
+        await sql`DELETE FROM zv_tenants WHERE id = ${t.id}::uuid`.execute(db);
+      }
+    }
+  }, 60_000);
 
   it('the SDK names the address', async () => {
     const [a, b] = [await make('one'), await make('two')];

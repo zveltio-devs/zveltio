@@ -1071,7 +1071,7 @@ extension still strips its own roles and uninstalling drops them
 (`revokeExtensionDbRoles`, `lib/extensions/ext-db-role.ts`).
 
 Where the request role is `zveltio_rls`, it reads but cannot
-write the rule tables — `zvd_permissions`, `zvd_column_permissions`,
+write the rule tables — `zvd_permissions`, `zvd_column_permissions`, `zv_field_permits`,
 `zvd_rls_policies`, `zv_extension_registry`, `zv_extension_forward_approvals`,
 `zv_roles`, `zv_settings` — nor `"user"`, whose `role` column is god status; the
 engine writes those as their owner, on the pool or through the Casbin triggers

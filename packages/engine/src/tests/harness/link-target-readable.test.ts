@@ -2,8 +2,6 @@
  * ADR 0102: a write that sets a relation asks that its writer may read the
  * target. The foreign key alone let a member who knew an id attach a record to
  * one they may not see, and told them whether the id exists.
- *
- * Slice 1: `m2o` and `reference` fields.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
@@ -12,6 +10,7 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth } from '../../lib/auth.js';
 import { DDLManager, processInput } from '../../lib/data/index.js';
+import { runFieldPipeline } from '../../lib/extensions/extension-context.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { extensionPrincipal, jobData } from '../../lib/extensions/jobs.js';
 import { executeFlow } from '../../lib/flows/index.js';
@@ -49,11 +48,16 @@ const d = harnessAvailable() ? describe : describe.skip;
 const TAG = `${Date.now()}`.slice(-9);
 /** The target. A member reads every row but the ones labelled `ghost`. */
 const BOX = `ltr_box_${TAG}`;
-/** The source: `box` (reference) and `parent` (m2o, itself). */
+/**
+ * The source: `box` (reference), `parent` (m2o, itself), `tags` (m2m), `pals`
+ * (m2m, itself) and `about` (m2a).
+ */
 const ITEM = `ltr_item_${TAG}`;
 const UP = { id: crypto.randomUUID(), slug: `ltr-up-${TAG}` };
 const DOWN = { id: crypto.randomUUID(), slug: `ltr-down-${TAG}` };
 const REFUSED = 'references a record that does not exist.';
+/** What a missing target of an `m2m` or `m2a` field answers, at its place in the list. */
+const NONE = (collection: string) => `no record with this id exists in "${collection}"`;
 
 type Body = Record<string, unknown>;
 interface Member {
@@ -94,6 +98,8 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
   let seen = '';
   let ghost = '';
   let below = '';
+  /** The table that holds ITEM's `tags`. */
+  let junction = '';
 
   const send = async (
     cookie: string,
@@ -124,10 +130,23 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
   /** What the row holds, whoever may read it. */
   const stored = (id: string) =>
     asEveryTenant(db, (trx) =>
-      sql<{ name: string | null; box: string | null; parent: string | null }>`
-        SELECT name, box::text AS box, parent::text AS parent
+      sql<{
+        name: string | null;
+        box: string | null;
+        parent: string | null;
+        about: { collection: string; id: string }[] | null;
+      }>`
+        SELECT name, box::text AS box, parent::text AS parent, about
           FROM ${sql.table(`zvd_${ITEM}`)} WHERE id = ${id}`.execute(trx),
     ).then((r) => r.rows[0] ?? null);
+  /** The targets of the row's `tags`, in link order. */
+  const tagsOf = (id: string) =>
+    asEveryTenant(db, (trx) =>
+      sql<{ t: string }>`
+        SELECT ${sql.id(`${BOX}_id`)}::text AS t FROM ${sql.table(junction)}
+         WHERE ${sql.id(`${ITEM}_id`)} = ${id} ORDER BY created_at, id`.execute(trx),
+    ).then((r) => r.rows.map((x) => x.t));
+  const to = (id: string) => ({ collection: BOX, id });
   const named = (name: string) =>
     asEveryTenant(db, (trx) =>
       sql`SELECT 1 FROM ${sql.table(`zvd_${ITEM}`)} WHERE name = ${name}`.execute(trx),
@@ -141,7 +160,7 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
     const missing = await answer(await write(crypto.randomUUID()));
     const hidden = await answer(await write(unreadable));
     expect(hidden).toBe(missing);
-    expect(hidden).toContain(REFUSED);
+    expect(hidden).toMatch(/references a record that does not exist|no record with this id/);
     expect(hidden).not.toContain(unreadable);
     expect(JSON.parse(hidden).status).toBe(status);
   };
@@ -196,8 +215,17 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
           type: 'm2o',
           options: { related_collection: ITEM, on_delete: 'SET NULL' },
         },
+        { ...text('tags'), type: 'm2m', options: { related_collection: BOX } },
+        { ...text('pals'), type: 'm2m', options: { related_collection: ITEM } },
+        { ...text('about'), type: 'm2a' },
       ],
     } as never);
+    junction = String(
+      (
+        await sql<{ t: string }>`SELECT junction_table AS t FROM zvd_relations
+          WHERE source_collection = ${ITEM} AND source_field = 'tags'`.execute(db)
+      ).rows[0]!.t,
+    );
     const all = ['read', 'create', 'update', 'delete'];
     const grants = [BOX, ITEM].map((collection) => ({ collection, actions: all }));
     member = await createMemberSession(app, db, { grants });
@@ -317,6 +345,13 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
       off();
     }
     expect(await stored(id)).toMatchObject({ name: 'raced', box: null });
+    // The revision names what this write changed, not the link it left alone.
+    const { rows } = await asEveryTenant(db, (trx) =>
+      sql<{ delta: Body }>`SELECT delta FROM zv_revisions WHERE collection = ${ITEM}
+         AND record_id = ${id} ORDER BY created_at DESC, id DESC LIMIT 1`.execute(trx),
+    );
+    expect(rows[0]!.delta.name).toBe('raced');
+    expect(Object.keys(rows[0]!.delta)).not.toContain('box');
   });
 
   it('update: a writer who may not read the row does not learn what it holds', async () => {
@@ -580,6 +615,304 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
     await sameRefusal((box) => update(blind.cookie, { box }), 200);
   });
 
+  it('m2m: a new link is refused as a missing one, at its place, however it is written', async () => {
+    const id = await made(item({ name: 'm2m', tags: [seen] }));
+    expect(await tagsOf(id)).toEqual([seen]);
+    await sameRefusal((t) => item({ name: 'm2m-no', tags: [seen, t] }));
+    expect(await named('m2m-no')).toBe(0);
+    for (const method of ['PATCH', 'PUT']) {
+      const write = (tags: unknown) =>
+        send(member.cookie, method, `/api/data/${ITEM}/${id}`, { name: 'no', tags });
+      await sameRefusal((t) => write([seen, t]));
+      await sameRefusal((t) => write({ add: [t], remove: [seen] }));
+    }
+    expect(await tagsOf(id)).toEqual([seen]);
+    expect((await stored(id))?.name).toBe('m2m');
+    // The answer of today for a missing one, word for word.
+    const places: [unknown, string][] = [
+      [[seen, ghost], '/tags/1'],
+      [{ add: [ghost] }, '/tags/add/0'],
+    ];
+    for (const [tags, pointer] of places) {
+      expect(await (await patch(id, { tags })).json()).toMatchObject({
+        code: 'foreign_key_violation',
+        detail: `A linked record does not exist in "${BOX}"`,
+        errors: [{ pointer, detail: NONE(BOX), code: 'foreign_key_violation' }],
+      });
+    }
+    // One of each kind: both are named.
+    const both = await patch(id, { tags: [ghost, seen, crypto.randomUUID()] });
+    expect(((await both.json()) as { errors: Body[] }).errors.map((e) => e.pointer)).toEqual([
+      '/tags/0',
+      '/tags/2',
+    ]);
+  });
+
+  it('m2m: a held link may be sent back and removed, not made again', async () => {
+    const id = await made(item({ tags: [ghost, seen] }, god));
+    const other = await made(send(god, 'POST', `/api/data/${BOX}`, { label: 'other' }));
+    expect((await patch(id, { tags: [ghost, seen] })).status).toBe(200);
+    expect((await patch(id, { tags: { add: [ghost, other] } })).status).toBe(200);
+    expect(await tagsOf(id)).toEqual([ghost, seen, other]);
+    // Beside a missing one, the held link is not the one refused.
+    const res = await patch(id, { tags: [ghost, crypto.randomUUID()] });
+    expect(((await res.json()) as { errors: Body[] }).errors.map((e) => e.pointer)).toEqual([
+      '/tags/1',
+    ]);
+    expect((await patch(id, { tags: { remove: [ghost] } })).status).toBe(200);
+    expect(await tagsOf(id)).toEqual([seen, other]);
+    await sameRefusal((t) => patch(id, { tags: { add: [t] } }));
+    expect((await patch(id, { tags: [] })).status).toBe(200);
+  });
+
+  it('m2a: a new link is refused as a missing one, at its place, however it is written', async () => {
+    const id = await made(item({ name: 'm2a', about: [to(seen)] }));
+    await sameRefusal((t) => item({ name: 'm2a-no', about: [to(seen), to(t)] }));
+    expect(await named('m2a-no')).toBe(0);
+    for (const method of ['PATCH', 'PUT']) {
+      await sameRefusal((t) =>
+        send(member.cookie, method, `/api/data/${ITEM}/${id}`, { about: [to(seen), to(t)] }),
+      );
+    }
+    expect((await stored(id))?.about).toEqual([to(seen)]);
+    const res = await patch(id, { about: [to(seen), to(ghost)] });
+    expect(await res.json()).toMatchObject({
+      code: 'validation_failed',
+      errors: [{ pointer: '/about/1', detail: NONE(BOX), code: 'foreign_key_violation' }],
+    });
+    // A collection the writer may not read at all, and a row a rule refuses to show.
+    await sameRefusal((t) => item({ about: [to(t)] }, blind.cookie), 422, seen);
+    entityAccessRegistry.registerAs(`ltr-${TAG}`, `zvd_${BOX}`, () => 'deny');
+    try {
+      await sameRefusal((t) => item({ about: [to(t)] }), 422, seen);
+    } finally {
+      entityAccessRegistry.unregisterAll(`ltr-${TAG}`);
+    }
+    // A collection that is not there, or is not one, answers as before.
+    for (const collection of ['user', `ltr_none_${TAG}`, 'No name"']) {
+      const none = await item({ about: [{ collection, id: seen }] });
+      expect({ status: none.status, body: await none.json() }).toMatchObject({
+        status: 422,
+        body: { errors: [{ pointer: '/about/0', detail: NONE(collection) }] },
+      });
+    }
+  });
+
+  it('m2a: a held link may be sent back, kept beside a new one and removed, not made again', async () => {
+    const id = await made(item({ about: [to(ghost), to(seen)] }, god));
+    const about = (...ids: string[]) => patch(id, { about: ids.map(to) });
+    expect((await about(ghost, seen)).status).toBe(200);
+    expect((await about(ghost)).status).toBe(200);
+    expect((await about(ghost, seen)).status).toBe(200);
+    expect((await stored(id))?.about).toEqual([to(ghost), to(seen)]);
+    expect((await about(seen)).status).toBe(200);
+    await sameRefusal((t) => about(seen, t));
+    expect((await patch(id, { about: null })).status).toBe(200);
+  });
+
+  it('m2m and m2a: who may not see the row does not learn what it holds', async () => {
+    const id = await made(item({ name: 'mm-held', tags: [ghost], about: [to(ghost)] }, god));
+    const writes = [
+      (t: string, cookie: string) => patch(id, { tags: [t] }, cookie),
+      (t: string, cookie: string) => patch(id, { tags: { add: [t] } }, cookie),
+      (t: string, cookie: string) => patch(id, { about: [to(t)] }, cookie),
+      (t: string, cookie: string) => patch(id, { about: [to(t), to(seen)] }, cookie),
+    ];
+    for (const write of writes) await sameRefusal((t) => write(t, blind.cookie));
+    entityAccessRegistry.registerAs(`ltr-${TAG}`, `zvd_${ITEM}`, (_row, _user, op) =>
+      op === 'view' ? 'deny' : 'allow',
+    );
+    try {
+      for (const write of writes) await sameRefusal((t) => write(t, member.cookie));
+      await sameRefusal(
+        (t) =>
+          push(member.cookie, [
+            { operation: 'update', recordId: id, payload: { name: 'n', tags: [t] } },
+          ]),
+        200,
+      );
+    } finally {
+      entityAccessRegistry.unregisterAll(`ltr-${TAG}`);
+    }
+    for (const write of writes) expect((await write(ghost, member.cookie)).status).toBe(200);
+    // Taking a link away asks nothing, and tells nothing.
+    expect((await patch(id, { tags: { remove: [ghost] } }, blind.cookie)).status).toBe(200);
+    expect((await patch(id, { tags: [], about: null }, blind.cookie)).status).toBe(200);
+  });
+
+  it('m2m and m2a: a link taken away meanwhile is not put back', async () => {
+    let id = '';
+    const off = engineEvents.onBefore('record.beforeUpdate', async (p) => {
+      if (p.collection === ITEM && p.id === id) {
+        await asDefaultTenant(db, async (trx) => {
+          await sql`DELETE FROM ${sql.table(junction)}`.execute(trx);
+          await sql`UPDATE ${sql.table(`zvd_${ITEM}`)} SET about = NULL WHERE id = ${id}`.execute(
+            trx,
+          );
+        });
+      }
+      return p;
+    });
+    const held = { tags: [ghost], about: [to(ghost)] };
+    try {
+      const row = () => made(item(held, god));
+      id = await row();
+      expect((await patch(id, { tags: [ghost] })).status).toBe(422);
+      id = await row();
+      expect((await patch(id, { about: [to(ghost), to(seen)] })).status).toBe(422);
+      id = await row();
+      expect((await patch(id, { about: [to(ghost)] })).status).toBe(200);
+      expect((await stored(id))?.about).toBeNull();
+    } finally {
+      off();
+    }
+  });
+
+  it('m2m and m2a: what a hook leaves is what is judged', async () => {
+    let left: Body = {};
+    const offs = (['record.beforeInsert', 'record.beforeUpdate'] as const).map((e) =>
+      engineEvents.onBefore(e, async (p) => {
+        const row = 'patch' in p ? p.patch : p.data;
+        if (p.collection === ITEM && row.name === 'hooked') Object.assign(row, left);
+        return p;
+      }),
+    );
+    try {
+      const id = await made(item({}));
+      for (const set of [(t: string) => ({ tags: [t] }), (t: string) => ({ about: [to(t)] })]) {
+        await sameRefusal((t) => {
+          left = set(t);
+          return item({ name: 'hooked' });
+        });
+        await sameRefusal((t) => {
+          left = set(t);
+          return patch(id, { name: 'hooked' });
+        });
+      }
+      left = { about: 'no list' };
+      const bad = await item({ name: 'hooked' });
+      expect({ status: bad.status, body: await bad.json() }).toMatchObject({
+        status: 422,
+        body: { errors: [{ pointer: '/about' }] },
+      });
+    } finally {
+      for (const off of offs) off();
+    }
+  });
+
+  it('m2m and m2a: in a batch, an upsert and a transaction, at their places', async () => {
+    const bulk = (method: string, records: Body[]) =>
+      send(member.cookie, method, `/api/data/${ITEM}/bulk`, { records });
+    const at = async (res: Response) =>
+      ((await res.json()) as { errors: Body[] }).errors.map((e) => e.pointer);
+    const ids = [await made(item({ tags: [ghost] }, god)), await made(item({}))];
+    for (const [links, pointer] of [
+      [(t: string) => ({ tags: [seen, t] }), 'tags/1'],
+      [(t: string) => ({ about: [to(seen), to(t)] }), 'about/1'],
+    ] as const) {
+      const create = (t: string) => bulk('POST', [{ name: 'mm-b' }, {}, {}, links(t)]);
+      await sameRefusal(create);
+      expect(await at(await create(ghost))).toEqual([`/records/3/${pointer}`]);
+      const update = (t: string) =>
+        bulk('PATCH', [
+          { id: ids[0], tags: [ghost] },
+          { id: ids[1], ...links(t) },
+        ]);
+      await sameRefusal(update);
+      expect(await at(await update(ghost))).toEqual([`/records/1/${pointer}`]);
+      const code = `mm-${pointer.length}-${TAG}`;
+      const upsert = (body: Body) => send(member.cookie, 'POST', `/api/data/${ITEM}?on=code`, body);
+      await sameRefusal((t) => upsert({ code, ...links(t) }));
+      expect((await upsert({ code, ...links(seen) })).status).toBeLessThan(300);
+      await sameRefusal((t) => upsert({ code, ...links(t) }));
+      await sameRefusal((t) =>
+        send(member.cookie, 'POST', '/api/data', {
+          operations: [
+            { op: 'create', collection: ITEM, data: { name: 'mm-b' } },
+            { op: 'create', collection: ITEM, data: links(t) },
+          ],
+        }),
+      );
+    }
+    expect(await named('mm-b')).toBe(0);
+    // However the row's own id is spelled, its new link is a new link.
+    const loud = ids[1]!.toUpperCase();
+    expect((await bulk('PATCH', [{ id: loud, tags: [ghost] }])).status).toBe(422);
+    expect((await patch(loud, { tags: [ghost] })).status).toBe(422);
+    expect((await patch(loud, { tags: [seen] })).status).toBe(200);
+  });
+
+  it('m2m and m2a: a sync push refuses the operation at fault alone', async () => {
+    const upd = await made(item({ tags: [ghost], about: [to(ghost)] }, god));
+    for (const links of [(t: string) => ({ tags: [t] }), (t: string) => ({ about: [to(t)] })]) {
+      const [good, bad] = [crypto.randomUUID(), crypto.randomUUID()];
+      await sameRefusal(
+        (t) =>
+          push(member.cookie, [{ operation: 'create', recordId: bad, payload: { ...links(t) } }]),
+        200,
+      );
+      const res = await push(member.cookie, [
+        { operation: 'create', recordId: good, payload: links(seen) },
+        { operation: 'create', recordId: bad, payload: links(ghost) },
+        { operation: 'update', recordId: upd, payload: links(ghost) },
+        { operation: 'update', recordId: good, payload: links(ghost) },
+      ]);
+      const { results } = (await res.json()) as { results: { status: string; errors?: Body[] }[] };
+      expect(results.map((r) => r.status)).toEqual(['ok', 'error', 'ok', 'error']);
+      const field = Object.keys(links(''))[0];
+      expect(results[1]!.errors).toMatchObject([
+        { pointer: `/operations/1/payload/${field}/0`, code: 'foreign_key_violation' },
+      ]);
+      expect(results[3]!.errors).toMatchObject([
+        { pointer: `/operations/3/payload/${field}/0`, code: 'foreign_key_violation' },
+      ]);
+      expect(await stored(bad)).toBeNull();
+    }
+    // Rows of one push point at each other.
+    const [a, b] = [crypto.randomUUID(), crypto.randomUUID()];
+    const res = await push(member.cookie, [
+      { operation: 'create', recordId: a, payload: { pals: [b, a] } },
+      { operation: 'create', recordId: b, payload: { about: [{ collection: ITEM, id: a }] } },
+    ]);
+    expect(((await res.json()) as { results: Body[] }).results).toMatchObject([
+      { status: 'ok' },
+      { status: 'ok' },
+    ]);
+  });
+
+  it('m2m and m2a: a target in another unit is linked by who reads there', async () => {
+    const at = (who: Member, links: (t: string) => Body) => (t: string) =>
+      send(who.cookie, 'POST', `/api/data/${ITEM}`, links(t), UP.slug);
+    for (const links of [(t: string) => ({ tags: [t] }), (t: string) => ({ about: [to(t)] })]) {
+      await made(at(wide, links)(below));
+      await sameRefusal(at(narrow, links), 422, below);
+    }
+  });
+
+  it('all kinds of link to one collection are read once, and not without a new one', async () => {
+    const [x, y, z] = await Promise.all(
+      ['x', 'y', 'z'].map((label) => made(send(god, 'POST', `/api/data/${BOX}`, { label }))),
+    );
+    const all = { box: x, tags: [y, seen], about: [to(z!), to(seen)] };
+    const bulk = (records: Body[]) =>
+      send(member.cookie, 'POST', `/api/data/${ITEM}/bulk`, { records }).then((r) =>
+        expect(r.status).toBe(201),
+      );
+    expect(await reads(BOX, () => bulk([all, { tags: [x, z] }, { about: [to(y!)] }]))).toBe(1);
+    const id = await made(item(all));
+    const none: Body[] = [
+      all,
+      { tags: { add: [y], remove: [seen] } },
+      { tags: [y] },
+      { tags: { remove: [y] }, about: null },
+    ];
+    for (const body of none) {
+      expect(await reads(BOX, async () => expect((await patch(id, body)).status).toBe(200))).toBe(
+        0,
+      );
+    }
+  });
+
   it('revert: a link to a record the person can no longer read stays refused', async () => {
     const gone = await made(send(god, 'POST', `/api/data/${BOX}`, { label: 'gone' }));
     const id = await made(item({ name: 'rev', box: gone }));
@@ -605,6 +938,28 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
     expect((await stored(id))?.box).toBe(gone);
   });
 
+  it('revert: nor a set or a list that names one', async () => {
+    for (const links of [(t: string) => ({ tags: [t] }), (t: string) => ({ about: [to(t)] })]) {
+      const gone = await made(send(god, 'POST', `/api/data/${BOX}`, { label: 'gone' }));
+      const id = await made(item(links(gone)));
+      await made(patch(id, links(seen)), 200);
+      const { rows } = await asEveryTenant(db, (trx) =>
+        sql<{ id: string }>`SELECT id FROM zv_revisions WHERE collection = ${ITEM}
+           AND record_id = ${id} ORDER BY created_at, id LIMIT 1`.execute(trx),
+      );
+      const revert = () => send(god, 'POST', `/api/revisions/${rows[0]!.id}/revert`);
+      entityAccessRegistry.registerAs(`ltr-${TAG}`, `zvd_${BOX}`, (row: Body) =>
+        row.label === 'gone' ? 'deny' : 'allow',
+      );
+      try {
+        expect((await revert()).status).toBe(422);
+      } finally {
+        entityAccessRegistry.unregisterAll(`ltr-${TAG}`);
+      }
+      expect((await revert()).status).toBe(200);
+    }
+  });
+
   it('a job with no person asks for existence only; one with a person asks theirs', async () => {
     const run = (author: string | null, body: Body) =>
       withTenantIsolation(DEFAULT_TENANT_ID, async (trx) => {
@@ -622,6 +977,12 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
       });
     expect((await run(null, { box: ghost })).status).toBe(201);
     await expect(run(null, { box: crypto.randomUUID() }).then((r) => r.status)).resolves.toBe(422);
+    for (const links of [(t: string) => ({ tags: [t] }), (t: string) => ({ about: [to(t)] })]) {
+      expect((await run(null, links(ghost))).status).toBe(201);
+      expect((await run(null, links(crypto.randomUUID()))).status).toBe(422);
+      expect((await run(member.userId, links(seen))).status).toBe(201);
+      expect((await run(member.userId, links(ghost))).status).toBe(422);
+    }
     expect((await run(member.userId, { box: seen })).status).toBe(201);
     const refused = await run(member.userId, { box: ghost });
     expect(refused).toMatchObject({ status: 422 });
@@ -635,6 +996,20 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
     const { errors } = await processInput({ box: seen }, def);
     expect(errors).toMatchObject([{ pointer: '/box' }]);
     expect((await processInput({ name: 'x', box: null }, def)).errors).toEqual([]);
+    for (const row of [{ tags: [seen] }, { about: [to(seen)] }]) {
+      expect((await processInput(row, def, true)).errors).toMatchObject([
+        { pointer: `/${Object.keys(row)[0]}` },
+      ]);
+    }
+  });
+
+  it("an inline extension's own insert asks an m2a link for existence only", async () => {
+    const shape = (id: string) =>
+      withTenantIsolation(DEFAULT_TENANT_ID, (trx) =>
+        runFieldPipeline(trx, `zvd_${ITEM}`, 'ltr', { about: [to(id)] }, false),
+      );
+    expect(await shape(ghost)).toMatchObject({ about: [to(ghost)] });
+    await expect(shape(crypto.randomUUID())).rejects.toThrow(/no record with this id exists/);
   });
 
   it('a flow writes as its role: existence only', async () => {
@@ -651,7 +1026,8 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
       )
     ).rows[0]!.id;
     try {
-      const config = JSON.stringify({ collection: ITEM, data: { name: role, box: ghost } });
+      const links = { box: ghost, tags: [ghost], about: [to(ghost)] };
+      const config = JSON.stringify({ collection: ITEM, data: { name: role, ...links } });
       await sql`INSERT INTO zv_flow_steps (flow_id, step_order, name, type, config, on_error)
                 VALUES (${flow}, 0, 's0', 'create_record', ${config}::jsonb, 'stop')`.execute(db);
       await executeFlow(db, flow, {});
@@ -677,32 +1053,44 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
       await fx.load(
         ext,
         `export default { name: '${ext}', async register() {}, actions: {
-           link: (input, host) => host.collections.insert('${ITEM}', input) } };`,
+           link: (input, host) => host.collections.insert('${ITEM}', input),
+           insist: async (input, host) => {
+             try { return await host.collections.insert('${ITEM}', input); }
+             catch (e) { return { refused: e.message }; } } } };`,
         {
           permissions: ['data:write'],
           resources: [res],
-          actions: [
-            {
-              name: 'link',
-              permission: { resource: res },
-              input: { type: 'object', properties: { box: { type: 'string' } } },
-              writes: [ITEM],
-            },
-          ],
+          actions: ['link', 'insist'].map((name) => ({
+            name,
+            permission: { resource: res },
+            input: { type: 'object' },
+            writes: [ITEM],
+          })),
         },
       );
       invalidateActivationCache();
       const e = await getEnforcer();
       await e.addPolicy(member.userId, '*', res, 'execute');
       await invalidateAllPermissionCaches();
-      const link = async (box: string) =>
-        actions.request(`/ext/${ext}/actions/link`, {
+      const link = async (row: Body, action = 'link') =>
+        actions.request(`/ext/${ext}/actions/${action}`, {
           method: 'POST',
           headers: { cookie: member.cookie, 'content-type': 'application/json' },
-          body: JSON.stringify({ box }),
+          body: JSON.stringify(row),
         });
-      expect((await link(seen)).status).toBe(200);
-      await sameRefusal(link);
+      for (const row of [
+        (box: string) => ({ box }),
+        (t: string) => ({ tags: [t] }),
+        (t: string) => ({ about: [to(t)] }),
+      ]) {
+        expect((await link(row(seen))).status).toBe(200);
+        await sameRefusal((t) => link(row(t)));
+      }
+      // An action that catches the refusal and answers: nothing of the write stays.
+      const caught = await link({ name: 'insisted', tags: [ghost] }, 'insist');
+      expect(caught.status).toBe(200);
+      expect(await caught.text()).toContain('A linked record does not exist');
+      expect(await named('insisted')).toBe(0);
     } finally {
       await fx.stop();
       await forgetRuleObjects(db, res);

@@ -43,6 +43,7 @@ import {
   dataApiRead,
   DDLManager,
   dataApiWriteDetached,
+  undoneIfRefused,
   type JobQueue,
   jobQueue,
   onJobQueueStart,
@@ -124,7 +125,11 @@ export interface CompiledJob {
 /** What a queued job carries: everything it runs as, recorded at enqueue. */
 interface JobPayload {
   tenantId: string;
-  /** The enqueuing principal — a user id, `apikey:<uuid>`, or `ext:<name>:route` (ADR 0018). */
+  /**
+   * The enqueuing principal — a user id, `apikey:<uuid>`, `ext:<name>:schedule`,
+   * or `ext:<name>:route` (ADR 0018), which also says whose links the run makes
+   * (`fromRoute`). Kept across retries; a job cannot queue another.
+   */
   enqueuedBy: string;
   /** The `"user"` row the job's writes are authored by (`rowAuthorId` of the enqueuer). */
   author: string | null;
@@ -622,6 +627,9 @@ export async function enqueueJob(
   );
 }
 
+/** Who enqueues from a public route: the extension, for whoever sent the request. */
+const fromRoute = (extName: string): string => `ext:${extName}:route`;
+
 /**
  * `ctx.internals.enqueue`: queue `job` for `extName` from a request to one of
  * its `publicRoutes`, in that request's transaction and tenant (ADR 0018).
@@ -659,7 +667,7 @@ export async function enqueueFromPublicRoute(
   });
   if (!beforeRequestTransactionEnds(() => held)) refuse('its request is over');
   try {
-    const enqueuedBy = `ext:${extName}:route`;
+    const enqueuedBy = fromRoute(extName);
     // No user, so no files (ADR 0032): nobody handed any.
     const id = await sendJob(extName, job, input, refuse, req.trx, req.tenantId, enqueuedBy, null);
     const { trx } = req;
@@ -813,6 +821,7 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
       }
     }
     const user = jobPrincipal(extName, def, data.author);
+    const forPublic = data.enqueuedBy === fromRoute(extName);
     // On the pool, as the status above: the job's transaction runs as the tenant.
     const timezone = await effectiveTimeZone(getDb(), tenantId);
     // Whom its row rules' `user_id`/`user_email` resolve to (ADR 0028): the
@@ -842,7 +851,7 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
               def,
               servesOwn && servedAuthor
                 ? ownRowsOf(servesOwn, servedAuthor, jobData(user, trx, tenantId, extName))
-                : jobData(user, trx, tenantId, extName),
+                : jobData(user, trx, tenantId, extName, forPublic),
               secretReveal(trx, tenantId, extName),
             ),
             files: jobFiles({
@@ -1314,16 +1323,21 @@ function txEffects() {
 
 /**
  * The data API as `user`, an extension's principal, in `trx`. Writes carry
- * `writtenBy` (a job's: its extension's mark; a route's: none).
+ * `writtenBy` (a job's: its extension's mark; a route's: none). `forPublic`: a
+ * public route queued the job, so a new link needs a target `public` may read
+ * (ADR 0102): the route writes nothing itself, and the ids may be a stranger's.
+ * Or one this run created, such as the order its lines belong to.
  */
 export function jobData(
   user: RequestUser,
   trx: Database,
   tenantId: string,
   writtenBy: string | undefined,
+  forPublic = false,
 ): DataIo {
   const db = createRequestScopedDb(getDb());
   const who = { user, authType: 'api_key' as const, trx, tenantId, fresh: true };
+  const created = forPublic ? new Set<string>() : undefined;
   const write = async (
     op: 'create' | 'update' | 'delete',
     collection: string,
@@ -1331,35 +1345,18 @@ export function jobData(
     data: Record<string, unknown>,
     expect?: UpdateExpect,
   ) => {
-    // In a savepoint: a write PostgreSQL itself refuses (a date that is none, a
-    // unique key) aborts the transaction, so a job that lists the document it
-    // could not store and goes on would lose the whole run, at every run. Any
-    // other refusal keeps what it holds: a precondition's row lock, to the end.
-    let refused: DataApiAnswer | undefined;
-    return withSavepoint(
-      trx,
-      'ext_data_write',
-      async () => {
-        const res = await dataApiWriteDetached(op, db, {
-          ...who,
-          collection,
-          id,
-          body: async () => data,
-          expect,
-          writtenBy,
-        });
-        const answer = {
-          status: res.status,
-          body: (await res.json()) as Record<string, unknown>,
-        };
-        if (answer.status < 500 && answer.body.sqlstate === undefined) return answer;
-        refused = answer;
-        throw new Error('refused');
-      },
-      (err) => {
-        if (refused) return refused;
-        throw err;
-      },
+    // Undone when refused: a job that lists the document it could not store and
+    // goes on would lose the whole run, at every run.
+    return undoneIfRefused(trx, () =>
+      dataApiWriteDetached(op, db, {
+        ...who,
+        collection,
+        id,
+        body: async () => data,
+        expect,
+        writtenBy,
+        forPublic: created,
+      }),
     );
   };
   const read = async (collection: string, id: string | null, query?: object) => {
@@ -1369,7 +1366,11 @@ export function jobData(
   return {
     read: (collection, id) => read(collection, id),
     list: (collection, query) => read(collection, null, query),
-    create: (collection, data) => write('create', collection, '', data),
+    create: async (collection, data) => {
+      const made = await write('create', collection, '', data);
+      if (made.status === 201) created?.add(`${collection}:${made.body.id}`);
+      return made;
+    },
     update: (collection, id, data, expect) => write('update', collection, id, data, expect),
     delete: (collection, id) => write('delete', collection, id, {}),
   };

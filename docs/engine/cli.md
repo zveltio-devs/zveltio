@@ -372,7 +372,7 @@ step-up window; when it is closed the CLI asks for an authenticator code (`--tot
 checks, kept equal to the engine's by a parity test, ADR 0071): malformed or
 unknown files and keys, the format version, duplicate fields and roles, a
 field or collection the collection API refuses (name, system column,
-`ownsFile`, `opensFile`, `on_delete`), relations, indexes, validation groups, a required
+`ownsFile`, `on_delete`), relations, indexes, validation groups, a required
 key whose relation sets it NULL, row rules (operator, value source such as
 `user_id` or `static:…`), column permissions, validation entries,
 `revokedDefaults` that are no default grant, migration files and their ops

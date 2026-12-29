@@ -1276,6 +1276,60 @@ function specBody() {
           responses: { '200': { description: 'Reset to defaults' } },
         },
       },
+      '/admin/field-permits': {
+        get: {
+          tags: ['Admin'],
+          summary: 'List what is permitted per field',
+          parameters: [
+            {
+              name: 'collection',
+              in: 'query',
+              schema: { type: 'string' },
+              description: 'Filter by collection name',
+            },
+          ],
+          responses: { '200': { description: 'Field permits' } },
+        },
+        post: {
+          tags: ['Admin'],
+          summary: 'Permit something on one field',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['collection_name', 'field_name', 'permit'],
+                  properties: {
+                    collection_name: { type: 'string' },
+                    field_name: { type: 'string' },
+                    permit: {
+                      type: 'string',
+                      enum: ['link_unreadable', 'open_file'],
+                      description:
+                        '`link_unreadable`: a new link of the field asks only that the record exists, not that its writer may read it. `open_file`: a record opens the file it owns in the field to whoever may read the record',
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '201': { description: 'Permitted' },
+            '422': { description: 'No such field, or the permit does not apply to it' },
+          },
+        },
+      },
+      '/admin/field-permits/{id}': {
+        delete: {
+          tags: ['Admin'],
+          summary: 'Take a field permit back',
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          ],
+          responses: { '200': { description: 'Removed' }, '404': { description: 'Not found' } },
+        },
+      },
       '/admin/column-permissions': {
         get: {
           tags: ['Admin'],

@@ -10,7 +10,7 @@ import {
   Languages,
   Calculator,
   Link2,
-  FileLock,
+  EyeOff,
   FileSymlink,
 } from '@lucide/svelte';
 import { api, collectionsApi } from '#lib/api.js';
@@ -118,29 +118,61 @@ async function saveTargets(chosen: string[]) {
   await onSchemaChanged();
 }
 
-// ADR 0106: whether a record opens the file it owns to whoever may read it. The
-// administrator's on every collection, an extension's included.
-async function setOpensFile(field: CollectionField, on: boolean) {
+// What an administrator permits on one field, by the id of the permit: to link
+// records its writer cannot see (ADR 0102), to open the file its record owns
+// (ADR 0106). An instance administrator's to read and to give, so for anyone else
+// there is none here and no button.
+type Permit = 'link_unreadable' | 'open_file';
+const PERMITS = '/api/admin/field-permits';
+const PERMIT_TEXT = {
+  link_unreadable: 'fields.linkPermit',
+  open_file: 'fields.filePermit',
+} as const;
+let permits = $state<Record<string, string> | null>(null);
+const permitOn = (field: string, permit: Permit) => permits?.[`${permit} ${field}`];
+async function loadPermits(collection: string) {
   try {
-    await api.patch(`/api/collections/${collectionName}/fields/${field.name}`, { opens_file: on });
-    await onSchemaChanged();
-    toast.success(on ? m['fields.opensFile.on']() : m['fields.opensFile.off']());
-  } catch (e) {
-    toast.error(e instanceof Error ? e.message : m['fields.opensFile.failed']());
+    const { field_permits } = await api.get<{
+      field_permits: { id: string; field_name: string; permit: string }[];
+    }>(`${PERMITS}?collection=${encodeURIComponent(collection)}`);
+    if (collection !== collectionName) return;
+    permits = Object.fromEntries(field_permits.map((p) => [`${p.permit} ${p.field_name}`, p.id]));
+  } catch {
+    if (collection === collectionName) permits = null;
   }
 }
-const opensFileLabel = (field: CollectionField) =>
-  field.opensFile ? m['fields.opensFile.close']() : m['fields.opensFile.open']();
-function toggleOpensFile(field: CollectionField) {
-  if (field.opensFile === true) return setOpensFile(field, false);
+$effect(() => {
+  void loadPermits(collectionName);
+});
+const makesLinks = (f: CollectionField): boolean =>
+  ['m2o', 'reference', 'm2m', 'm2a'].includes(f.type) || !!m2oTargetMap[f.name];
+/** The one permit that applies to the field, if any does. */
+const permitOf = (f: CollectionField): Permit | null =>
+  makesLinks(f) ? 'link_unreadable' : f.type === 'file' && f.ownsFile === true ? 'open_file' : null;
+
+function togglePermit(field: string, permit: Permit) {
+  const id = permitOn(field, permit);
+  const text = PERMIT_TEXT[permit];
   confirmState = {
     open: true,
-    title: m['fields.opensFile.open'](),
-    message: m['fields.opensFile.warning']({ field: field.name }),
-    confirmLabel: m['fields.opensFile.open'](),
+    title: m[text](),
+    message: (id ? m[`${text}.takeMsg`] : m[`${text}.giveMsg`])({ field }),
+    confirmLabel: id ? m[`${text}.take`]() : m[`${text}.give`](),
     onconfirm: async () => {
       confirmState.open = false;
-      await setOpensFile(field, true);
+      try {
+        if (id) await api.delete(`${PERMITS}/${id}`);
+        else {
+          await api.post(PERMITS, {
+            collection_name: collectionName,
+            field_name: field,
+            permit,
+          });
+        }
+      } catch (err) {
+        toast.error((err as Error).message);
+      }
+      await loadPermits(collectionName);
     },
   };
 }
@@ -532,6 +564,7 @@ let confirmState = $state<{
       {:else}
         <div class="space-y-1.5">
           {#each customFields as field (field.name)}
+            {const permit = $derived(permitOf(field))}
             <div class="flex items-center gap-3 px-4 py-2.5 rounded-lg bg-base-100
                         border border-base-200 hover:border-base-300 group transition-colors">
               <code class="font-mono text-sm font-semibold min-w-0 truncate flex-1">
@@ -563,16 +596,20 @@ let confirmState = $state<{
                 {#if field.required}<span class="badge badge-xs badge-warning">{m['common.required']()}</span>{/if}
                 {#if field.unique}<span class="badge badge-xs badge-info">{m['fields.unique']()}</span>{/if}
                 {#if field.indexed}<span class="badge badge-xs badge-ghost">{m['fields.indexed']()}</span>{/if}
-                {#if field.opensFile}<span class="badge badge-xs badge-warning">{m['fields.opensFile.badge']()}</span>{/if}
+                {#if permit && permitOn(field.name, permit)}
+                  <span class="badge badge-xs badge-warning">{m[`${PERMIT_TEXT[permit]}.badge`]()}</span>
+                {/if}
               </div>
-              {#if field.type === 'file' && field.ownsFile === true}
+              <!-- On an extension's collection too: the permit is the administrator's, not its schema. -->
+              {#if permits && permit}
                 <button
-                  onclick={() => toggleOpensFile(field)}
+                  onclick={() => togglePermit(field.name, permit)}
                   class="btn btn-ghost btn-xs opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0"
-                  title={opensFileLabel(field)}
-                  aria-label={opensFileLabel(field)}
+                  title={m[PERMIT_TEXT[permit]]()}
+                  aria-label={`${m[PERMIT_TEXT[permit]]()}: ${field.name}`}
+                  aria-pressed={!!permitOn(field.name, permit)}
                 >
-                  {#if field.opensFile}<FileLock size={13} />{:else}<FileSymlink size={13} />{/if}
+                  {#if permit === 'open_file'}<FileSymlink size={13} />{:else}<EyeOff size={13} />{/if}
                 </button>
               {/if}
               {#if field.type === 'm2a' && !ownerExtension}

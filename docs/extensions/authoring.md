@@ -227,9 +227,9 @@ List them in `manifest.json` and ship one file per name, in the
   An administrator may let whoever reads the row open its file at
   `GET /api/data/:collection/:id/files/:field` (ADR 0106), a visitor too when the
   `public` role may read the row: the address stays the same when the file is
-  replaced. It is off until they turn it on for that field, and a collection file
-  that carries `opensFile` is refused; say in your extension's guide which field to
-  open. `GET /api/data` marks an open field `opensFile`. An upload starts private and is not
+  replaced. It is off until they give that field the permit `open_file`, which a
+  collection file cannot carry; say in your extension's README which field to
+  open ([how](../engine/collections.md#files-a-record-opens)). An upload starts private and is not
   opened to others until it is shared (`host.files.share(id)` in an action).
   `GET /api/data` marks such a field `ownsFile`, and a form offers only to
   upload: any other `file` field also takes a file stored before.
@@ -321,7 +321,8 @@ export default { sendReceipt };
 - `host.collections` is the only data path. It is the data API as the caller
   (a job: as the extension, scoped to its `reads`/`writes`), with permissions,
   RLS, column rules, hooks and audit. No SQL. A refused write throws with the
-  data API's status and `code`, and the request fails with it.
+  data API's status and `code`, and the request fails with it. What the
+  database refuses has its slug too: catch `err.code === 'unique_violation'`.
 - An action whose `writes` is not empty asks for `data:write` by that fact
   (ADR 0081): the engine derives it, shows it at install like any capability,
   and the action writes once an administrator has approved it. You need not
@@ -499,6 +500,11 @@ export const stripeWebhook: RouteHandler = async (request, { host }) => {
   The job has no author (`created_by` stays null); its run records
   `enqueuedBy: "ext:<name>:route"`, and each enqueue is audited as
   `extension.job.enqueued` on the same transaction.
+- **Its links are a stranger's.** A record the job writes may link (`m2o`, `reference`, `m2m`, `m2a`) only to
+  one that the tenant's `public` role can read, else the insert is refused as if the record did not exist (ADR 0102),
+  even when the job found or made that record itself. An administrator permits the field
+  ([how](../engine/authorization.md#permit-a-field-to-link-records-its-writer-cannot-read)); the extension
+  cannot, so name such fields in its README. A link the row already holds may be sent back.
 - A provider retries and an attacker replays: store the event id, and skip an
   id already stored, before enqueueing.
 - The tenant is the request's: `X-Tenant-Slug`, the tenant's subdomain, or the

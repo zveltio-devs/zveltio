@@ -36,22 +36,42 @@ export function queueRoleWindow<T>(trx: object, run: () => Promise<T>): Promise<
  * A window `run` opens on the same transaction runs inside this one.
  */
 export function asEngineRole<T>(db: Database, run: () => Promise<T>): Promise<T> {
+  return settingWindow(db, 'role', 'none', run);
+}
+
+/**
+ * Run the engine's own read past the row rules (`row-rule-policy.ts`), for one
+ * that answers whether records exist and nothing of what they hold (ADR 0102
+ * d4). Still in the transaction's units, and a read exemption only.
+ */
+export function withoutRowRules<T>(db: Database, run: () => Promise<T>): Promise<T> {
+  return settingWindow(db, 'zveltio.rls_bypass', 'on', run);
+}
+
+/** `run` with one setting changed on `db`'s own transaction, whichever it is, and put back. */
+function settingWindow<T>(
+  db: Database,
+  name: string,
+  value: string,
+  run: () => Promise<T>,
+): Promise<T> {
   const window = async (): Promise<T> => {
-    const set = await sql<{ prev: string }>`
-      SELECT current_setting('role') AS prev, set_config('role', 'none', true)`.execute(db);
+    const set = await sql<{ prev: string | null }>`
+      SELECT current_setting(${name}, true) AS prev, set_config(${name}, ${value}, true)`.execute(
+      db,
+    );
     const restore = () =>
-      sql`SELECT set_config('role', ${set.rows[0]?.prev ?? 'none'}, true)`.execute(db);
+      sql`SELECT set_config(${name}, ${set.rows[0]?.prev ?? ''}, true)`.execute(db);
     try {
       const out = await run();
       await restore();
       return out;
     } catch (err) {
       // A failed statement aborted the transaction (or the savepoint around
-      // it), whose rollback restores the role; a JavaScript refusal did not.
+      // it), whose rollback restores the setting; a JavaScript refusal did not.
       await restore().catch(() => undefined);
       throw err;
     }
   };
-  // On `db`'s own transaction, whichever it is.
   return db.isTransaction ? queueRoleWindow(db, window) : run();
 }

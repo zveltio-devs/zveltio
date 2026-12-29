@@ -31,11 +31,13 @@ import {
   type CollectionDefinition,
   CollectionSchema,
   DDLManager,
+  type FIELD_PERMITS,
   FieldSchema,
   fieldTypeRegistry,
+  hasWrittenBy,
+  putFieldPermit,
   isOperatorField,
   OPERATOR_FIELD_PREFIX,
-  opensFileNotExtensions,
   reachNotExtensions,
   ReachRefusal,
   runAddField,
@@ -169,21 +171,18 @@ function parsed<T>(
   throw new SchemaFileError(`${target}: ${issue.path.join('.') || 'value'}: ${issue.message}`);
 }
 
-/** Does `op` add, change or remove the setting `key` on a field, or on its collection? */
-function sets(op: ApplyOp, key: 'writtenBy' | 'opensFile'): boolean {
-  const flagged = (f?: Record<string, unknown>) => f?.[key] !== undefined;
+/** Does `op` add, change or remove a `writtenBy` flag? */
+function setsWrittenBy(op: ApplyOp): boolean {
+  const flagged = (f?: Record<string, unknown>) => f?.writtenBy !== undefined;
   switch (op.kind) {
     case 'createCollection':
-      return (
-        flagged(op.definition) ||
-        ((op.definition.fields as Record<string, unknown>[] | undefined) ?? []).some(flagged)
-      );
+      return hasWrittenBy(op.definition);
     case 'addField':
       return flagged(op.field);
     case 'alterField':
-      return op.keys.includes(key);
+      return op.keys.includes('writtenBy');
     case 'setCollection':
-      return op.key === key;
+      return op.key === 'writtenBy';
     case 'putRelation':
       return flagged(op.fields.source) || flagged(op.fields.target);
     default:
@@ -207,11 +206,9 @@ async function prepare(
 ): Promise<Prepared> {
   const target = `${step.target} ${step.action}`;
   // An extension's setting, from its own collection files only.
-  if (!owner && sets(op, 'writtenBy')) throw new SchemaFileError(writtenByNeedsOwner(target));
+  if (!owner && setsWrittenBy(op)) throw new SchemaFileError(writtenByNeedsOwner(target));
   // ADR 0074 decision 2: the instance's setting, never an extension's files.
   if (owner && setsReach(op)) throw new SchemaFileError(reachNotExtensions(target));
-  // ADR 0106: an administrator opens a field's files, on an extension's collection too.
-  if (owner && sets(op, 'opensFile')) throw new SchemaFileError(opensFileNotExtensions(target));
   switch (op.kind) {
     case 'createCollection': {
       // A file whose every field is a relation's (an m2o closing a cycle,
@@ -397,6 +394,7 @@ const ENTRY_KEYS = {
     may: { enabled: 'boolean', description: 'string' },
   },
   columnPermissions: { needs: ['role', 'column'], may: { read: 'boolean', write: 'boolean' } },
+  fieldPermits: { needs: ['field', 'permit'], may: {} },
   validation: {
     needs: ['field', 'rule'],
     may: { message: 'string', description: 'string', active: 'boolean' },
@@ -557,6 +555,13 @@ async function putEntry(
       can_read: e.read !== false,
       can_write: e.write !== false,
     });
+  } else if (list === 'fieldPermits') {
+    await putFieldPermit(db, {
+      collection_name: collection,
+      field_name: String(e.field),
+      // The plan refused any other.
+      permit: e.permit as (typeof FIELD_PERMITS)[number],
+    });
   } else {
     const values = {
       error_message: (e.message as string | undefined) ?? null,
@@ -622,6 +627,13 @@ async function removeEntry(db: Database, collection: string, list: string, e: En
   } else if (list === 'columnPermissions') {
     const id = await findColumnPermission(db, collection, e);
     if (id) await deleteColumnPermission(db, id);
+  } else if (list === 'fieldPermits') {
+    await db
+      .deleteFrom('zv_field_permits')
+      .where('collection_name', '=', collection)
+      .where('field_name', '=', String(e.field))
+      .where('permit', '=', String(e.permit))
+      .execute();
   } else {
     const id = await findValidation(db, collection, e);
     if (id) await db.deleteFrom('zv_validation_rules').where('id', '=', id).execute();
@@ -842,11 +854,19 @@ export async function planExtensionSchema(
   // target: on a collection this extension does not declare, that is a column
   // in somebody else's table.
   for (const [path, content] of Object.entries(files)) {
-    const { fields, relations, rowRules } = JSON.parse(String(content)) as {
+    const { fields, relations, rowRules, fieldPermits } = JSON.parse(String(content)) as {
       fields?: Entry[];
       relations?: Entry[];
       rowRules?: Entry[];
+      fieldPermits?: unknown;
     };
+    // ADR 0102 d8: an extension declares its fields and grants itself nothing on them.
+    if (fieldPermits !== undefined) {
+      throw new SchemaFileError(
+        `${path}: fieldPermits is the instance administrator's, through ` +
+          '/api/admin/field-permits; an extension declares none (ADR 0102)',
+      );
+    }
     // ADR 0058 amendment (amends ADR 0016 point 2): an extension declares one
     // row rule, the owner-only one, which only narrows. `created_by` is engine
     // written (`RESERVED` in db/dynamic.ts), so no caller forges it. Any other

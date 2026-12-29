@@ -196,7 +196,6 @@ export function checkCollectionFiles(dir: string, manifest: unknown): Validation
     'zveltio-schema.json': JSON.stringify({ format: SCHEMA_FILE_RULES.format }),
     'roles.json': '{}',
   };
-  const opened: string[] = [];
   for (const name of Array.isArray(declared) ? declared : []) {
     const rel = `collections/${String(name)}.json`;
     const path = join(dir, 'schema', rel);
@@ -204,12 +203,6 @@ export function checkCollectionFiles(dir: string, manifest: unknown): Validation
     const text = readFileSync(path, 'utf8');
     try {
       const { defaultGrants: _, ...file } = JSON.parse(text);
-      if (
-        Array.isArray(file.fields) &&
-        file.fields.some((f: { opensFile?: unknown } | null) => f?.opensFile)
-      ) {
-        opened.push(rel);
-      }
       // On the collection, and on a field of it.
       files[rel] = JSON.stringify(file, (key, value) => (key === 'writtenBy' ? undefined : value));
     } catch {
@@ -224,13 +217,6 @@ export function checkCollectionFiles(dir: string, manifest: unknown): Validation
   });
   return [
     ...errors.map(report),
-    ...opened.map((f) =>
-      report({
-        file: f,
-        message:
-          "opensFile is the administrator's setting; an extension's collection cannot declare it",
-      }),
-    ),
     // That an expression is compiled only at load asks nothing of the author.
     ...warnings
       .filter((w) => !w.message.includes('(CEL)'))

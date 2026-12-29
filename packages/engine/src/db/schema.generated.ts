@@ -337,6 +337,14 @@ export interface ZvExtensionScheduleRunsTable {
   trace_id: string | null;
 }
 
+export interface ZvFieldPermitsTable {
+  id: Generated<string>;
+  collection_name: string;
+  field_name: string;
+  permit: 'link_unreadable' | 'open_file';
+  created_at: Generated<Date>;
+}
+
 export interface ZvFlowDlqTable {
   id: Generated<string>;
   flow_id: string;
@@ -1196,6 +1204,7 @@ export interface DbSchema {
   zv_extension_forward_approvals: ZvExtensionForwardApprovalsTable;
   zv_extension_registry: ZvExtensionRegistryTable;
   zv_extension_schedule_runs: ZvExtensionScheduleRunsTable;
+  zv_field_permits: ZvFieldPermitsTable;
   zv_flow_dlq: ZvFlowDlqTable;
   zv_flow_runs: ZvFlowRunsTable;
   zv_flow_steps: ZvFlowStepsTable;

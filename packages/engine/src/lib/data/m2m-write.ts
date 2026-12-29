@@ -21,6 +21,7 @@ import { sqlState } from '../../db/bun-sql-quirks.js';
 import { type FieldError, fieldError, problem } from '../problem.js';
 import { withSavepoint } from '../savepoint.js';
 import { inRowUnit, withCollectionGrant, withCollectionRead } from '../tenancy/index.js';
+import { type LinkTargets, noRecord, recordId } from './link-targets.js';
 import { attachLinks, m2mFields, type M2mField } from './m2m-read.js';
 import { normalizeFields } from './shape.js';
 import type { CollectionDef, CollectionField } from './types.js';
@@ -112,6 +113,8 @@ export interface LinkRow {
   /** The row's `tenant_id`. */
   unit: unknown;
   links: Record<string, LinkValue>;
+  /** The stored row an update found, which says whether its links may be told. */
+  before?: Record<string, unknown>;
   /** The row's path in the request body (`['records', 3]`); `[]` for a single write. */
   at?: PropertyKey[];
 }
@@ -135,9 +138,12 @@ export interface LinkRow {
  *   and a caller who may create but not update sets the links of what they
  *   create; that grant covers only these rows' ids, never the junction at large.
  *
- * A target id that does not exist is a 422 at its pointer (`/tags/1`), found by
- * probing each id after the insert failed: the database names no key under RLS.
- * Every refusal is thrown, so the row written before it rolls back.
+ * A new link needs a target its writer can read (ADR 0102): asked of `targets`
+ * once the statements above are done, outside their windows, and only for the
+ * links the insert made. An unreadable target is refused as a missing one is, a
+ * 422 at its pointer (`/tags/1`). Where nobody is asked, a missing one is found
+ * by probing each id after the insert failed: the database names no key under
+ * RLS. Every refusal is thrown, so the row written before it rolls back.
  */
 export async function writeLinks(
   db: Database,
@@ -145,7 +151,7 @@ export async function writeLinks(
     collection: string;
     def: CollectionDef | null | undefined;
     requestUnit: string | null | undefined;
-    canRead: boolean;
+    targets: LinkTargets;
     created: boolean;
     rows: LinkRow[];
   },
@@ -169,6 +175,8 @@ export async function writeLinks(
     throw problem('relation_not_served', 422, 'A relation field cannot be written', refused);
   }
   const required = new Set(declared.filter((f) => f.required).map((f) => f.name));
+  // A row this request made, or the one it changes, needs no asking.
+  const made = new Set(opts.created ? opts.rows.map((r) => recordId(r.id)) : []);
 
   const byUnit = new Map<string, LinkRow[]>();
   for (const r of rows) {
@@ -178,29 +186,68 @@ export async function writeLinks(
     else byUnit.set(u, [r]);
   }
   for (const [unit, group] of byUnit) {
-    const statements = async () => {
-      for (const [name, f] of served) {
-        const these = group.filter((r) => r.links[name] !== undefined);
-        if (these.length > 0)
-          await writeField(db, f, these, name, opts.created, required.has(name));
-      }
+    const inWindow = <T>(run: () => Promise<T>): Promise<T> => {
+      const read = () =>
+        opts.targets.canRead ? run() : withCollectionRead(db, opts.collection, run);
+      return inRowUnit(db, opts.requestUnit, unit || null, () =>
+        opts.created ? withCollectionGrant(db, opts.collection, 'update', read) : read(),
+      );
     };
-    const read = () =>
-      opts.canRead ? statements() : withCollectionRead(db, opts.collection, statements);
-    await inRowUnit(db, opts.requestUnit, unit || null, () =>
-      opts.created ? withCollectionGrant(db, opts.collection, 'update', read) : read(),
-    );
+    for (const [name, f] of served) {
+      const these = group.filter((r) => r.links[name] !== undefined);
+      if (these.length === 0) continue;
+      const written = await inWindow(() => writeField(db, f, these, name, opts.created));
+      const self = f.targetCollection === opts.collection;
+      const refused = await refusedLinks(
+        opts.targets,
+        f,
+        these,
+        name,
+        written.fresh,
+        ([row, target]) => self && (made.has(target) || recordId(row) === target),
+      );
+      if (refused.size > 0) refuseTargets(f, these, name, refused);
+      if (written.failed) await inWindow(() => refuseMissingTargets(db, f, these, name));
+      if (opts.created || !required.has(name)) continue;
+      // A `remove` may have taken the field's last link.
+      const cut = these.filter((r) => (r.links[name] as { remove?: string[] }).remove?.length);
+      if (cut.length > 0) await inWindow(() => refuseEmptied(db, f, cut, name));
+    }
   }
 }
 
+type Pair = readonly [row: string, target: string];
+/** One link, whichever way its row's id was spelled. */
+const pairKey = ([row, target]: Pair) => `${recordId(row)}:${target}`;
+
+/** Every link the rows' values name, in the order sent. */
+const pairsOf = (rows: LinkRow[], name: string): Pair[] =>
+  rows.flatMap((r) => added(r.links[name]!).map((t) => [r.id, t] as const));
+
+const insertLinks = (f: M2mField, p: Pair[]) => {
+  const [j, src, tgt] = [sql.table(f.junction), sql.id(f.sourceColumn), sql.id(f.targetColumn)];
+  // In the order sent: one statement's rows share `now()`, and link order is
+  // `created_at, id` — so each takes a microsecond more than the one before.
+  return sql<{ s: string; t: string }>`
+      INSERT INTO ${j} (${src}, ${tgt}, created_at)
+      SELECT p.s, p.t, now() + p.o * interval '1 microsecond'
+        FROM unnest(${p.map((x) => x[0])}::uuid[], ${p.map((x) => x[1])}::uuid[])
+             WITH ORDINALITY AS p(s, t, o)
+      ON CONFLICT (${src}, ${tgt}) DO NOTHING
+      RETURNING ${src}::text AS s, ${tgt}::text AS t`;
+};
+
+/**
+ * One field's deletes and its insert. `fresh`: the links that were not there.
+ * `failed`: some target does not exist, so none was inserted.
+ */
 async function writeField(
   db: Database,
   f: M2mField,
   rows: LinkRow[],
   name: string,
   created: boolean,
-  required: boolean,
-): Promise<void> {
+): Promise<{ fresh: Set<string>; failed: boolean }> {
   const j = sql.table(f.junction);
   const src = sql.id(f.sourceColumn);
   const tgt = sql.id(f.targetColumn);
@@ -230,90 +277,82 @@ async function writeField(
     }
   }
 
-  // In the order sent: one statement's rows share `now()`, and link order is
-  // `created_at, id` — so each takes a microsecond more than the one before.
-  const pairs = rows.flatMap((r) => added(value(r)).map((t) => [r.id, t] as const));
-  if (pairs.length > 0) {
-    const insert = (p: readonly (readonly [string, string])[]) => sql`
-      INSERT INTO ${j} (${src}, ${tgt}, created_at)
-      SELECT p.s, p.t, now() + p.o * interval '1 microsecond'
-        FROM unnest(${p.map((x) => x[0])}::uuid[], ${p.map((x) => x[1])}::uuid[])
-             WITH ORDINALITY AS p(s, t, o)
-      ON CONFLICT (${src}, ${tgt}) DO NOTHING`;
-    const failed = await withSavepoint(
-      db,
-      'zv_links_insert',
-      async () => {
-        await insert(pairs).execute(db);
-        return null;
-      },
-      (err) => {
-        if (sqlState(err) !== '23503') throw err;
-        return err;
-      },
-    );
-    if (failed) await refuseMissingTargets(db, f, rows, name, pairs, insert);
-  }
-
-  if (required && !created) {
-    const emptied = rows.filter(
-      (r) => !Array.isArray(value(r)) && (value(r) as { remove: string[] }).remove.length > 0,
-    );
-    if (emptied.length === 0) return;
-    const left = await sql<{ s: string }>`
-      SELECT DISTINCT ${src}::text AS s FROM ${j}
-       WHERE ${src} = ANY(${emptied.map((r) => r.id)}::uuid[])`.execute(db);
-    const still = new Set(left.rows.map((r) => r.s));
-    const errors = emptied
-      .filter((r) => !still.has(r.id))
-      .map((r) => fieldError([...(r.at ?? []), name], 'needs at least one link', 'required'));
-    if (errors.length > 0) {
-      throw problem('validation_failed', 422, 'A required relation would have no link', errors);
-    }
-  }
+  const pairs = pairsOf(rows, name);
+  if (pairs.length === 0) return { fresh: new Set(), failed: false };
+  const inserted = await withSavepoint(
+    db,
+    'zv_links_insert',
+    async () => (await insertLinks(f, pairs).execute(db)).rows,
+    (err) => {
+      if (sqlState(err) !== '23503') throw err;
+      return null;
+    },
+  );
+  if (inserted) return { fresh: new Set(inserted.map((r) => pairKey([r.s, r.t]))), failed: false };
+  const held = await sql<{ s: string; t: string }>`
+    SELECT ${src}::text AS s, ${tgt}::text AS t FROM ${j}
+     WHERE ${src} = ANY(${rows.map((r) => r.id)}::uuid[])
+       AND ${tgt} = ANY(${pairs.map((p) => p[1])}::uuid[])`.execute(db);
+  const fresh = new Set(pairs.map(pairKey));
+  for (const r of held.rows) fresh.delete(pairKey([r.s, r.t]));
+  return { fresh, failed: true };
 }
 
-/** Which target ids do not exist, each probed alone; thrown as 422 at their pointers. */
-async function refuseMissingTargets(
+/** The links of `rows` whose target the writer may not link to, as `pairKey`s. */
+async function refusedLinks(
+  targets: LinkTargets,
+  f: M2mField,
+  rows: LinkRow[],
+  name: string,
+  fresh: Set<string>,
+  isOwn: (p: Pair) => boolean,
+): Promise<Set<string>> {
+  const asked: Pair[] = [];
+  for (const r of rows) {
+    const all = pairsOf([r], name);
+    const news = all.filter((p) => fresh.has(pairKey(p)));
+    // Only one who may see the row is told which links it holds already.
+    const told = news.length === all.length || (await targets.shows(r.before));
+    asked.push(...(told ? news : all).filter((p) => !isOwn(p)));
+  }
+  if (asked.length === 0) return new Set();
+  const no = new Set(
+    await targets.unlinkable(name, f.targetCollection, [...new Set(asked.map((p) => p[1]))]),
+  );
+  return new Set(asked.filter((p) => no.has(p[1])).map(pairKey));
+}
+
+/** Refuse those of `rows` that a `remove` left with no link, in a required field. */
+async function refuseEmptied(
   db: Database,
   f: M2mField,
   rows: LinkRow[],
   name: string,
-  pairs: readonly (readonly [string, string])[],
-  insert: (p: readonly (readonly [string, string])[]) => {
-    execute(db: Database): Promise<unknown>;
-  },
-): Promise<never> {
-  const missing = new Set<string>();
-  const firstPair = new Map<string, readonly [string, string]>();
-  for (const p of pairs) if (!firstPair.has(p[1])) firstPair.set(p[1], p);
-  for (const [t, p] of firstPair) {
-    await withSavepoint(
-      db,
-      'zv_links_probe',
-      async () => {
-        await insert([p]).execute(db);
-      },
-      (err) => {
-        if (sqlState(err) !== '23503') throw err;
-        missing.add(t);
-      },
-    );
+): Promise<void> {
+  const src = sql.id(f.sourceColumn);
+  const left = await sql<{ s: string }>`
+      SELECT DISTINCT ${src}::text AS s FROM ${sql.table(f.junction)}
+       WHERE ${src} = ANY(${rows.map((r) => r.id)}::uuid[])`.execute(db);
+  const still = new Set(left.rows.map((r) => r.s));
+  const errors = rows
+    .filter((r) => !still.has(recordId(r.id)!))
+    .map((r) => fieldError([...(r.at ?? []), name], 'needs at least one link', 'required'));
+  if (errors.length > 0) {
+    throw problem('validation_failed', 422, 'A required relation would have no link', errors);
   }
+}
+
+/** The 422 of links whose target does not exist, or is not the writer's to read. */
+function refuseTargets(
+  f: M2mField,
+  rows: LinkRow[],
+  name: string,
+  refused: ReadonlySet<string>,
+): never {
   const errors = rows.flatMap((r) => {
-    const v = r.links[name]!;
-    const list = Array.isArray(v) ? v : v.add;
-    const path = Array.isArray(v) ? [name] : [name, 'add'];
-    return list.flatMap((t, i) =>
-      missing.has(t)
-        ? [
-            fieldError(
-              [...(r.at ?? []), ...path, i],
-              `no record with this id exists in "${f.targetCollection}"`,
-              'foreign_key_violation',
-            ),
-          ]
-        : [],
+    const path = [...(r.at ?? []), name, ...(Array.isArray(r.links[name]) ? [] : ['add'])];
+    return pairsOf([r], name).flatMap((p, i) =>
+      refused.has(pairKey(p)) ? [noRecord([...path, i], f.targetCollection)] : [],
     );
   });
   throw problem(
@@ -322,6 +361,33 @@ async function refuseMissingTargets(
     `A linked record does not exist in "${f.targetCollection}"`,
     errors.length > 0 ? errors : [fieldError([name], 'a linked record does not exist')],
   );
+}
+
+/** Which target ids do not exist, each probed alone; thrown as 422 at their pointers. */
+async function refuseMissingTargets(
+  db: Database,
+  f: M2mField,
+  rows: LinkRow[],
+  name: string,
+): Promise<never> {
+  const pairs = pairsOf(rows, name);
+  const missing = new Set<string>();
+  const firstPair = new Map<string, Pair>();
+  for (const p of pairs) if (!firstPair.has(p[1])) firstPair.set(p[1], p);
+  for (const [t, p] of firstPair) {
+    await withSavepoint(
+      db,
+      'zv_links_probe',
+      async () => {
+        await insertLinks(f, [p]).execute(db);
+      },
+      (err) => {
+        if (sqlState(err) !== '23503') throw err;
+        missing.add(t);
+      },
+    );
+  }
+  refuseTargets(f, rows, name, new Set(pairs.filter((p) => missing.has(p[1])).map(pairKey)));
 }
 
 /**
