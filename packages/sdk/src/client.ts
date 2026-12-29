@@ -717,12 +717,22 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
     },
     /** What an invitation says, by the token in its link. Public. */
     invitation: (token: string) =>
-      this.request<{ email: string; name: string | null; role: string; expires_at: string }>(
-        'GET',
-        `/api/invitations/${encodeURIComponent(token)}`,
-      ),
-    /** Make the invited account. It is not signed in: `login` follows. */
-    acceptInvitation: (input: { token: string; password: string; name?: string }) =>
+      this.request<{
+        email: string;
+        name: string | null;
+        role: string;
+        expires_at: string;
+        /** The unit it opens. */
+        unit: string;
+        /** The address has an account: that person signs in and accepts with the token alone. */
+        has_account: boolean;
+      }>('GET', `/api/invitations/${encodeURIComponent(token)}`),
+    /**
+     * With a password, make the invited account; it is not signed in: `login`
+     * follows. With the token alone, join as the person signed in, whose address
+     * must be the invited one.
+     */
+    acceptInvitation: (input: { token: string; password?: string; name?: string }) =>
       this.request('POST', '/api/invitations/accept', input),
     /**
      * The API key this client was made with: its scopes, tenant, expiry and RLS

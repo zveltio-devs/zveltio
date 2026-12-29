@@ -576,6 +576,32 @@
    ]
   }
  },
+ "DELETE /api/tenants/current/invitations/:id": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "success": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "success"
+   ]
+  }
+ },
+ "DELETE /api/tenants/current/members/:userId": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "success": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "success"
+   ]
+  }
+ },
  "DELETE /api/tenants/current/rate-limits/:tier": {
   "200": {
    "type": "object",
@@ -4550,10 +4576,16 @@
          "type": "object",
          "properties": {
           "description": {
-           "type": ["string", "null"]
+           "type": [
+            "string",
+            "null"
+           ]
           },
           "label": {
-           "type": ["string", "null"]
+           "type": [
+            "string",
+            "null"
+           ]
           },
           "name": {
            "type": "string"
@@ -5018,6 +5050,9 @@
      "type": "string",
      "format": "date-time"
     },
+    "has_account": {
+     "type": "boolean"
+    },
     "name": {
      "type": [
       "string",
@@ -5025,6 +5060,9 @@
      ]
     },
     "role": {
+     "type": "string"
+    },
+    "unit": {
      "type": "string"
     }
    },
@@ -7371,6 +7409,107 @@
    },
    "required": [
     "shares"
+   ]
+  }
+ },
+ "GET /api/tenants/current/invitations": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "invitations": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "created_at": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "email": {
+        "type": "string"
+       },
+       "expires_at": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "id": {
+        "type": "string"
+       },
+       "invited_by": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "invited_by_name": {
+        "type": ["string", "null"]
+       },
+       "name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "role": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "created_at",
+       "email",
+       "expires_at",
+       "id",
+       "invited_by",
+       "invited_by_name",
+       "name",
+       "role"
+      ]
+     }
+    }
+   },
+   "required": [
+    "invitations"
+   ]
+  }
+ },
+ "GET /api/tenants/current/members": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "members": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "email": {
+        "type": "string"
+       },
+       "joined_at": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "name": {
+        "type": "string"
+       },
+       "role": {
+        "type": "string"
+       },
+       "user_id": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "email",
+       "joined_at",
+       "name",
+       "role",
+       "user_id"
+      ]
+     }
+    }
+   },
+   "required": [
+    "members"
    ]
   }
  },
@@ -9779,6 +9918,27 @@
    },
    "required": [
     "tenant"
+   ]
+  }
+ },
+ "PATCH /api/tenants/current/members/:userId": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "role": {
+     "type": "string"
+    },
+    "success": {
+     "type": "boolean"
+    },
+    "user_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "role",
+    "success",
+    "user_id"
    ]
   }
  },
@@ -13650,6 +13810,19 @@
    },
    "required": [
     "share"
+   ]
+  }
+ },
+ "POST /api/tenants/current/invitations": {
+  "201": {
+   "type": "object",
+   "properties": {
+    "success": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "success"
    ]
   }
  },

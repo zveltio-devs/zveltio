@@ -22,6 +22,8 @@ export type AuditEventType =
   | 'api_key.revoked'
   | 'user.role_changed'
   | 'user.invited'
+  /** A unit's administrator took back an invitation that waited (ADR 0105). */
+  | 'invitation.withdrawn'
   | 'user.deleted'
   | 'user.created'
   | 'user.profile_updated'

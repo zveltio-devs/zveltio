@@ -299,10 +299,51 @@ The link is valid for 48 hours and once. Without a mail server `email_sent` is
 already has an account is a 409.
 
 `GET /api/invitations/:token` answers whom an invitation is for (`email`, `name`,
-`role`, `expires_at`), and `POST /api/invitations/accept` with `token`, `password`
-(12 characters or more) and optionally `name` creates the account and its
-membership (201). Neither asks for a session. 404 for an unknown token, 410 for a
-used or expired one, 409 `email_taken` when the address got an account meanwhile.
+`role`, `expires_at`), the name of the `unit` it opens, and `has_account`: whether
+the address already has an account. `POST /api/invitations/accept` (201) then does
+one of two things:
+
+- without an account, `token`, `password` (12 characters or more) and optionally
+  `name` create the account and its membership. No session is asked for or made;
+- with one, `token` alone, sent by the person signed in to that account, adds the
+  membership.
+
+404 for an unknown token, 410 for a used, replaced, withdrawn or expired one, 400
+`password_required`, 409 `email_taken` when the address has an account and nobody
+is signed in, 409 `wrong_account` when somebody else is.
+
+An invitation is worth what its author is worth when it is accepted: it answers 410
+as well when its author was removed or banned, or could no longer give that role,
+and when the unit is suspended or closed. This holds for both ways of inviting.
+
+### Members and invitations of a unit: `/api/tenants/current/…`
+
+A unit's owner or administrator manages the people of the unit the request runs in
+(ADR 0105). A session only, never an API key; changes ask for the step-up, as every
+change of configuration does. Administering the parent of a unit gives nothing in it.
+
+| Route | What |
+|---|---|
+| `GET /api/tenants/current/members` | `members`: `user_id`, `name`, `email`, `role`, `joined_at` |
+| `PATCH /api/tenants/current/members/:userId` | `{ "role": … }` |
+| `DELETE /api/tenants/current/members/:userId` | ends the membership and every role in the unit; the account stays |
+| `GET /api/tenants/current/invitations` | `invitations` that wait: `id`, `email`, `name`, `role`, `invited_by`, `invited_by_name`, `created_at`, `expires_at` |
+| `POST /api/tenants/current/invitations` | `{ "email", "role", "name"?, "language"? }` |
+| `DELETE /api/tenants/current/invitations/:id` | withdraws one |
+
+`role` is `owner`, `admin`, `manager`, `member` or `viewer`. An owner gives any; an
+administrator any but `owner`, and touches no owner's membership or invitation (403
+`tenant.owner_required`). The unit's last administrator can be neither lowered nor
+removed (409 `tenant.last_administrator`). A member whose access goes beyond the unit
+keeps their role here (409 `tenant.reach_beyond_unit`); ending the membership is allowed.
+
+`POST` answers `{ "success": true }` (201) for every address, with an account or
+without: it does not say which, and the link is only in the mail. So it needs a mail
+server: 409 `email_not_configured` without one, 502 `email_not_sent` when the server
+refuses it. A second invitation to an address replaces the first. A unit sends at most
+20 an hour (429 `tenant.invitations_too_many`) and has at most 100 waiting (409
+`tenant.invitations_full`). A member who accepts gets the invited role only when it is
+higher than theirs; a membership that had ended starts again at the invited role.
 
 ### POST /api/users/import
 

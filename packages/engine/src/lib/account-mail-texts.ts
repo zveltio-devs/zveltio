@@ -169,39 +169,39 @@ export const ACCOUNT_MAIL_TEXTS = {
   invitation: {
     en: {
       subject: 'You have been invited to {site}',
-      body: 'You have been invited to join {site}. To accept and choose your password, open this link:\n\n{link}\n\nIt expires in 48 hours.',
+      body: 'You have been invited to join {site}. To accept, open this link:\n\n{link}\n\nIt expires in 48 hours.',
     },
     ro: {
       subject: 'Ai fost invitat în {site}',
-      body: 'Ai primit o invitație în {site}. Ca să o accepți și să îți alegi parola, deschide acest link:\n\n{link}\n\nExpiră în 48 de ore.',
+      body: 'Ai primit o invitație în {site}. Ca să o accepți, deschide acest link:\n\n{link}\n\nExpiră în 48 de ore.',
     },
     de: {
       subject: 'Einladung zu {site}',
-      body: 'Sie wurden zu {site} eingeladen. Um die Einladung anzunehmen und Ihr Passwort zu wählen, öffnen Sie diesen Link:\n\n{link}\n\nEr läuft in 48 Stunden ab.',
+      body: 'Sie wurden zu {site} eingeladen. Um die Einladung anzunehmen, öffnen Sie diesen Link:\n\n{link}\n\nEr läuft in 48 Stunden ab.',
     },
     es: {
       subject: 'Invitación a {site}',
-      body: 'Has recibido una invitación a {site}. Para aceptarla y elegir tu contraseña, abre este enlace:\n\n{link}\n\nCaduca en 48 horas.',
+      body: 'Has recibido una invitación a {site}. Para aceptarla, abre este enlace:\n\n{link}\n\nCaduca en 48 horas.',
     },
     fr: {
       subject: 'Invitation à rejoindre {site}',
-      body: 'Vous avez reçu une invitation à rejoindre {site}. Pour l’accepter et choisir votre mot de passe, ouvrez ce lien :\n\n{link}\n\nIl expire dans 48 heures.',
+      body: 'Vous avez reçu une invitation à rejoindre {site}. Pour l’accepter, ouvrez ce lien :\n\n{link}\n\nIl expire dans 48 heures.',
     },
     hu: {
       subject: 'Meghívó: {site}',
-      body: 'Meghívót kaptál ide: {site}. Az elfogadáshoz és a jelszavad megadásához nyisd meg ezt a hivatkozást:\n\n{link}\n\n48 óra múlva lejár.',
+      body: 'Meghívót kaptál ide: {site}. Az elfogadáshoz nyisd meg ezt a hivatkozást:\n\n{link}\n\n48 óra múlva lejár.',
     },
     it: {
       subject: 'Invito a {site}',
-      body: 'Hai ricevuto un invito a {site}. Per accettarlo e scegliere la password, apri questo link:\n\n{link}\n\nScade tra 48 ore.',
+      body: 'Hai ricevuto un invito a {site}. Per accettarlo, apri questo link:\n\n{link}\n\nScade tra 48 ore.',
     },
     nl: {
       subject: 'Uitnodiging voor {site}',
-      body: 'Je bent uitgenodigd voor {site}. Open deze link om de uitnodiging te accepteren en je wachtwoord te kiezen:\n\n{link}\n\nDe link verloopt over 48 uur.',
+      body: 'Je bent uitgenodigd voor {site}. Open deze link om de uitnodiging te accepteren:\n\n{link}\n\nDe link verloopt over 48 uur.',
     },
     pl: {
       subject: 'Zaproszenie do {site}',
-      body: 'Masz zaproszenie do {site}. Aby je przyjąć i ustawić hasło, otwórz ten link:\n\n{link}\n\nWygasa za 48 godzin.',
+      body: 'Masz zaproszenie do {site}. Aby je przyjąć, otwórz ten link:\n\n{link}\n\nWygasa za 48 godzin.',
     },
   },
   factor_changed: {

@@ -561,7 +561,8 @@ d('the SDK client against the engine', () => {
           role: 'member',
           token: hashInvitationToken(raw),
           expires_at: new Date(Date.now() + 60_000),
-          invited_by: me.userId,
+          // An invitation is worth what its author is (ADR 0105).
+          invited_by: sql`(SELECT id FROM "user" WHERE role = 'god' LIMIT 1)`,
           tenant_id: DEFAULT_TENANT_ID,
         } as never)
         .execute(),

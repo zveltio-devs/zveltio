@@ -76,9 +76,10 @@ d('audit events reach the tenant they act on', () => {
       await sql<{ id: string }>`SELECT id FROM "user" WHERE email = ${MEMBER_EMAIL}`.execute(db)
     ).rows[0]!.id;
     await sql`
-      INSERT INTO zv_invitations (email, name, role, token, expires_at, tenant_id)
+      INSERT INTO zv_invitations (email, name, role, token, expires_at, tenant_id, invited_by)
       VALUES (${INVITEE}, 'Invitee', 'member', ${hashInvitationToken(TOKEN)},
-              NOW() + INTERVAL '1 day', ${A}::uuid)`.execute(db);
+              NOW() + INTERVAL '1 day', ${A}::uuid,
+              (SELECT id FROM "user" WHERE role = 'god' LIMIT 1))`.execute(db);
   });
 
   afterAll(async () => {

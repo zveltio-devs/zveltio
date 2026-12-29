@@ -232,9 +232,10 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
     expect((await signIn(address, 'Quince-4821-orchard')).status).toBe(403);
     // An invitation to the address cannot hand it a second, unbarred account.
     const invite = crypto.randomUUID();
-    await sql`INSERT INTO zv_invitations (email, name, role, token, expires_at, tenant_id)
+    await sql`INSERT INTO zv_invitations (email, name, role, token, expires_at, tenant_id, invited_by)
               VALUES (${address.toLowerCase()}, 'Barred', 'member', ${hashInvitationToken(invite)},
-                      NOW() + INTERVAL '1 day', ${ROOT}::uuid)`.execute(db);
+                      NOW() + INTERVAL '1 day', ${ROOT}::uuid,
+                      (SELECT id FROM "user" WHERE role = 'god' LIMIT 1))`.execute(db);
     try {
       const accept = await app.request('/api/invitations/accept', {
         method: 'POST',

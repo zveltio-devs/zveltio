@@ -147,7 +147,8 @@ function scan(file: string, label: string): Finding[] {
   for (const part of src.split(HANDLER_SPLIT).slice(1)) {
     const writes = countWrites(part);
     if (writes < 2) continue;
-    if (/\.transaction\s*\(/.test(part)) continue;
+    // `inUnit` (lib/unit-members.ts) opens the transaction its callback writes in.
+    if (/(?:\.transaction|\binUnit)\s*\(/.test(part)) continue;
     const m = HANDLER_NAME.exec(part);
     const on = m ? null : HANDLER_ON.exec(part);
     const fn = m || on ? null : FUNCTION_NAME.exec(part);

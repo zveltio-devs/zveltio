@@ -160,6 +160,19 @@ A Casbin rule covers a whole collection. What it lets through is narrowed elsewh
 | The fields a role reads or writes | A [column permission](#column-read-permissions-in-the-database) |
 | The units a person works in | Their unit assignment ([multi-tenancy.md](../platform/multi-tenancy.md)) |
 
+### Who manages the people of a unit
+
+A unit's owner or administrator invites into that unit, changes a member's role and
+ends a membership, through `/api/tenants/current/members` and
+`/api/tenants/current/invitations`
+([api-reference.md](api-reference.md#members-and-invitations-of-a-unit-apitenantscurrent)).
+They act in the unit the request runs in and nowhere else, not in the units below it,
+and give roles up to their own. An invitation gives no access beyond the unit.
+
+Accounts belong to the installation: `/api/users` and `/api/tenants/:id/members` stay
+with its administrator. An invitation makes a new account also where self-registration
+is off. To approve each account yourself, give nobody the administrator's role in a unit.
+
 ### Role Assignment
 
 Assign Casbin roles and policies via the API:

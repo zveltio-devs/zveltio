@@ -4,6 +4,15 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**A unit's owner or administrator can invite colleagues and manage the unit's members** (ADR 0105), through `/api/tenants/current/members` and
+`/api/tenants/current/invitations`; until now only the installation's administrator could. They give roles up to their own, in their own unit. The answer never says
+whether an address already has an account, and the link goes only into the mail, so a mail server is needed.
+
+**An invitation opens an existing account too**: a person who already has one signs in and accepts, where it answered 409 `email_taken`.
+
+**An invitation is worth what its author is worth when it is accepted.** One whose author was removed, banned or deleted, or could no longer give that role, answers 410,
+and so does one into a suspended or closed unit. This includes those made by the installation's administrator: invite again if a colleague who left had sent some.
+
 **Fixed: an extension whose collection file wrote a link only on its field (`options.related_collection`), with no `relations` entry, did not load again
 after a restart**, or had the field without its column when the collection it points at did not exist yet or came later in the alphabet. The field alone is now enough, and a target
 that does not exist refuses the enable and is named. Fields left without a column get it when the extension loads again. No extension of the catalogue was concerned.
@@ -13,6 +22,8 @@ that does not exist refuses the enable and is named. Fields left without a colum
 **Every computed report can be saved as Excel**: the trial balance, profit and loss, the balance sheet, the stock's value, leave balances, spending on purchases and any
 report of your own extension have **Save as Excel** above the table, in Studio and in the App. Numbers add up, days sort, an account's code keeps its zeros, and the totals
 are on a second sheet. The file is made in the browser from the rows on screen.
+
+**The audit trail of a unit no longer tells that a stranger's address has an account**: a failed sign-in at a unit names the person only when they are, or were, of that unit.
 
 **For authors of extensions, four smaller things.** A `timeline` view takes `label`, the field that names a record on it (it was the first field). `host.enqueue` refuses an input
 the job does not take with `status` 400 and `code` `invalid_input`; an action that passes one on answers 400, not 500. `host.collections.read<T>` and `list<T>` take the
