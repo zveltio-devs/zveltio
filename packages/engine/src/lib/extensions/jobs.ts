@@ -1383,10 +1383,11 @@ export function jobData(
       return made;
     },
     update: (collection, id, data, expect) => write('update', collection, id, data, expect),
-    delete: (collection, id) => {
+    delete: async (collection, id) => {
+      const gone = await write('delete', collection, id, {});
       // An `m2a` link has no foreign key to miss it.
-      created?.delete(`${collection}:${id}`);
-      return write('delete', collection, id, {});
+      if (gone.status === 200) created?.delete(`${collection}:${id.toLowerCase()}`);
+      return gone;
     },
   };
 }
