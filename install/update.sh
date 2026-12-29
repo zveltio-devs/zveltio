@@ -377,12 +377,25 @@ if [[ -f "${ZVELTIO_DIR}/zveltio" ]] && "${ZVELTIO_DIR}/zveltio" ext-runner setu
   systemctl daemon-reload
 fi
 systemctl start zveltio
-sleep 2
 
-if systemctl is-active --quiet zveltio; then
+# systemd calls the unit active before the engine answers, and again at each
+# restart of one that dies at boot: the update is done when the engine answers.
+ENGINE_PORT="$(sed -nE 's/^PORT="?([0-9]+).*/\1/p' "${ZVELTIO_DIR}/.env" | tail -1)"
+ENGINE_HOST="$(sed -nE 's/^HOST="?([^"[:space:]]+).*/\1/p' "${ZVELTIO_DIR}/.env" | tail -1)"
+case "$ENGINE_HOST" in "" | 0.0.0.0 | ::) ENGINE_HOST=127.0.0.1 ;; *:*) ENGINE_HOST="[${ENGINE_HOST}]" ;; esac
+HEALTH_URL="http://${ENGINE_HOST}:${ENGINE_PORT:-3000}/api/health"
+info "Waiting for Zveltio to answer (up to 2 minutes)..."
+ANSWERS=""
+WAIT_UNTIL=$((SECONDS + 120))
+while (( SECONDS < WAIT_UNTIL )); do
+  if curl -fsS --noproxy '*' --max-time 5 -o /dev/null "$HEALTH_URL" 2>/dev/null; then ANSWERS=1; break; fi
+  sleep 1
+done
+
+if [[ -n "$ANSWERS" ]]; then
   success "Zveltio ${ZVELTIO_VERSION} is running"
 else
-  error "Zveltio failed to start after update."
+  error "Zveltio does not answer at ${HEALTH_URL} after the update."
   error "Check logs: journalctl -u zveltio -n 50"
   error "Rollback:   cp -r ${BACKUP_DIR}/. ${ZVELTIO_DIR}/ && systemctl start zveltio"
   exit 1

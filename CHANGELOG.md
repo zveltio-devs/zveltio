@@ -8,6 +8,8 @@ All notable changes to Zveltio will be documented in this file.
 report of your own extension have **Save as Excel** above the table, in Studio and in the App. Numbers add up, days sort, an account's code keeps its zeros, and the totals
 are on a second sheet. The file is made in the browser from the rows on screen.
 
+**`update.sh` ends when the engine answers**, up to two minutes; it said "is running" as soon as systemd had started the service, even when the engine then died at boot.
+
 ## [3.0.0-beta.156] - 2026-12-29
 
 ### Breaking

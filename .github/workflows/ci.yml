@@ -790,6 +790,8 @@ jobs:
           echo v0.0.0-old > /opt/zveltio/.version
           ZVELTIO_VERSION=v0.0.0-ci ZVELTIO_RELEASE_BASE=http://127.0.0.1:8765 \
             bash /opt/zveltio/update.sh | tee /tmp/update.log
+          # It ends when the engine answers, not when systemd started it.
+          curl -fsS -o /dev/null http://127.0.0.1:3000/api/health
           grep -q 'update.sh is now the one of v0.0.0-ci' /tmp/update.log
           cmp /src/install/update.sh /opt/zveltio/update.sh
           test "$(grep -c '^BACKUP_DB_' /opt/zveltio/.env)" = 2
