@@ -384,9 +384,10 @@ export interface ActionHostPdf {
   render(html: string, options?: PdfRenderOptions): Promise<Uint8Array>;
 }
 
-/** Page settings of `host.pdf.render`; every field optional (A4, portrait, 60 pt). */
+/** Page settings of `host.pdf.render`; every field optional (A4, portrait, 60 pt; 12 pt on `80mm`). */
 export interface PdfRenderOptions {
-  pageSize?: 'A4' | 'A3' | 'A5' | 'Letter' | 'Legal';
+  /** `80mm`: a till printer's roll, one page as long as its text, always portrait. */
+  pageSize?: 'A4' | 'A3' | 'A5' | 'Letter' | 'Legal' | '80mm';
   orientation?: 'portrait' | 'landscape';
   /** Points, 0 to 200. */
   margin?: number;
@@ -516,7 +517,7 @@ export type ExtensionJob = (input: unknown, host: JobHost) => Promise<void>;
  * exactly the job's declared `reads` (read) and `writes` (create, update,
  * delete) — the data API's checks, as for an API key holding those scopes — in
  * the tenant it was enqueued in, in a transaction of its own. Rows it writes are
- * authored by the user whose action enqueued it.
+ * authored by the user whose action enqueued it, or enqueued the job that did.
  *
  * A worker-isolated extension's jobs run in the engine's job runner (ADR 0022,
  * ADR 0062 d6): a fresh process per run that the kernel lets open no socket,
@@ -573,6 +574,16 @@ export interface JobHost {
   pdf: ActionHostPdf;
   /** For a job that declares `mail` (ADR 0092). */
   mail: JobMail;
+  /**
+   * Queue another job of this extension, one this job's manifest entry lists in
+   * `enqueues`, with an `input` its schema accepts (ADR 0107); anything else
+   * throws. It runs as whoever enqueued this job, with the same author, and
+   * without this job's `$files`. Written in this job's transaction, so it exists
+   * only if the job commits; a job with `egress` or `mail` has none, so there it
+   * is queued at once and a retry queues it again: claim the record first.
+   * Resolves to the queued job's id.
+   */
+  enqueue(job: string, input: unknown): Promise<string>;
 }
 
 /** The engine's own mail server, as a job reaches it through `host.mail`. */

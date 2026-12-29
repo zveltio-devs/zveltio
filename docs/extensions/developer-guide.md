@@ -508,8 +508,9 @@ is bold as a `th` or when all of it is in `b` or `strong`, and `align="right"` o
 cell is drawn as text. Other CSS, images and the `<head>` are left out. Its font has the Latin, Greek and Cyrillic letters; a
 character it cannot draw, such as a Chinese one, fails the render with `pdf_failed`
 and is named in it, rather than leaving a gap in the document. Options are
-`pageSize` (`A4`, `A3`, `A5`, `Letter`, `Legal`), `orientation` (`portrait`,
-`landscape`) and `margin` (points, 0 to 200); any other key is 400
+`pageSize` (`A4`, `A3`, `A5`, `Letter`, `Legal`, or `80mm`: a till printer's roll, one
+page as long as its text, always portrait, from the version after 3.0.0-beta.156), `orientation` (`portrait`,
+`landscape`) and `margin` (points, 0 to 200; left out, 60, on the roll 12); any other key is 400
 `invalid_input`, more than 5 MB of HTML 413, a failed render 502 `pdf_failed`,
 no `documents` 403 `capability_required`. Engines from 3.0.0-beta.147.
 
