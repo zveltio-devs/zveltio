@@ -42,7 +42,9 @@ async function open(mine = 'admin') {
     };
   });
   const r = render(Page);
-  await waitFor(() => expect(document.querySelector('.loading')).toBeNull());
+  await waitFor(() =>
+    fixture.refused ? r.getByText(/do not administer/) : r.getByText('ana@test.invalid'),
+  );
   return r;
 }
 

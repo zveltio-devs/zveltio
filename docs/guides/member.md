@@ -6,7 +6,8 @@ longer or shorter than yours.
 
 ## The first time
 
-1. Open the link from your invitation and choose a password of at least 12
+1. Open the link from your invitation. If you already have an account here, sign in to
+   it and accept. If not, choose a password of at least 12
    characters. The link works once and until the date in it; if it expired, ask for
    another.
 2. Sign in. You can also ask for a **code by email** or, where your organization has
