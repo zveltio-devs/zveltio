@@ -5331,5 +5331,19 @@
   "workflow.checklists.ui.quarterly": "Quarterly",
   "workflow.checklists.ui.weekly": "Weekly",
   "workflow.checklists.weight": "Gewicht (0 haalt het item eruit)",
-  "workflow.checklists.weights": "Gewichten"
+  "workflow.checklists.weights": "Gewichten",
+  "nav.members": "Leden",
+  "members.subtitle": "De mensen van deze organisatie en hun rollen",
+  "members.role.owner": "Eigenaar",
+  "members.role.viewer": "Alleen lezen",
+  "members.roleOf": "Rol van {email}",
+  "members.removeMsg": "{email} uit deze organisatie verwijderen? De toegang vervalt meteen. Het account blijft bestaan.",
+  "members.invite": "Collega uitnodigen",
+  "members.inviteHint": "Die persoon krijgt een e-mail met een link die 48 uur geldig is, en wordt lid na het accepteren.",
+  "members.invited": "De uitnodiging is verstuurd naar {email}",
+  "members.waiting": "Openstaande uitnodigingen",
+  "members.until": "geldig tot {date}",
+  "members.withdraw": "Intrekken",
+  "members.withdrawItem": "Uitnodiging van {email} intrekken",
+  "members.withdrawMsg": "De uitnodiging van {email} intrekken? De link in de e-mail werkt dan niet meer."
 }

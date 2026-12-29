@@ -2657,5 +2657,19 @@
   "stepUp.notDone": "Rien n'a été modifié : la modification n'a pas été confirmée.",
   "audit.showReads": "Aussi ce que les propriétaires ont seulement consulté",
   "permissions.memberHint": "Chaque compte a ce rôle : ce que vous cochez ici, toute personne connectée peut le faire.",
-  "col.notFound": "Il n'existe aucune collection nommée {name}."
+  "col.notFound": "Il n'existe aucune collection nommée {name}.",
+  "nav.members": "Membres",
+  "members.subtitle": "Les personnes de cette organisation et leurs rôles",
+  "members.role.owner": "Propriétaire",
+  "members.role.viewer": "Lecture seule",
+  "members.roleOf": "Rôle de {email}",
+  "members.removeMsg": "Retirer {email} de cette organisation ? L’accès est perdu immédiatement. Le compte est conservé.",
+  "members.invite": "Inviter un collègue",
+  "members.inviteHint": "La personne reçoit un e-mail avec un lien valable 48 heures et rejoint l’organisation quand elle accepte.",
+  "members.invited": "L’invitation a été envoyée à {email}",
+  "members.waiting": "Invitations en attente",
+  "members.until": "valable jusqu’au {date}",
+  "members.withdraw": "Annuler l’invitation",
+  "members.withdrawItem": "Annuler l’invitation de {email}",
+  "members.withdrawMsg": "Annuler l’invitation de {email} ? Le lien de l’e-mail ne fonctionnera plus."
 }

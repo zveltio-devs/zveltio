@@ -5331,5 +5331,19 @@
   "workflow.checklists.ui.quarterly": "Quarterly",
   "workflow.checklists.ui.weekly": "Weekly",
   "workflow.checklists.weight": "Súly (0 kiveszi a tételt)",
-  "workflow.checklists.weights": "Súlyok"
+  "workflow.checklists.weights": "Súlyok",
+  "nav.members": "Tagok",
+  "members.subtitle": "A szervezet tagjai és szerepköreik",
+  "members.role.owner": "Tulajdonos",
+  "members.role.viewer": "Csak olvasás",
+  "members.roleOf": "{email} szerepköre",
+  "members.removeMsg": "Eltávolítod {email} felhasználót a szervezetből? A hozzáférése azonnal megszűnik. A fiókja megmarad.",
+  "members.invite": "Munkatárs meghívása",
+  "members.inviteHint": "E-mailt kap egy 48 óráig érvényes hivatkozással, és az elfogadáskor csatlakozik.",
+  "members.invited": "A meghívó elküldve ide: {email}",
+  "members.waiting": "Válaszra váró meghívók",
+  "members.until": "érvényes eddig: {date}",
+  "members.withdraw": "Visszavonás",
+  "members.withdrawItem": "{email} meghívójának visszavonása",
+  "members.withdrawMsg": "Visszavonod {email} meghívóját? Az e-mailben lévő hivatkozás nem fog működni."
 }

@@ -520,5 +520,9 @@
   "view.today": "Heute",
   "view.tooMany": "Zu viele Datensätze auf einmal ({count}; höchstens {max}).",
   "view.truncated": "Die ersten {shown} von {total} Datensätzen werden angezeigt.",
-  "view.unknownView": "Keine Seite zeigt die Ansicht {id}."
+  "view.unknownView": "Keine Seite zeigt die Ansicht {id}.",
+  "invite.join_intro": "Du bist zu {unit} eingeladen.",
+  "invite.join": "Einladung annehmen",
+  "invite.other_account": "Die Einladung gilt für {email}, du bist aber als {current} angemeldet.",
+  "invite.switch": "Mit dem anderen Konto anmelden"
 }

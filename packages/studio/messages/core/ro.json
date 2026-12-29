@@ -2677,5 +2677,19 @@
   "stepUp.notDone": "Nu s-a schimbat nimic: modificarea nu a fost confirmată.",
   "audit.showReads": "Și ce au vizualizat proprietarii",
   "permissions.memberHint": "Orice cont are acest rol: ce bifezi aici poate face oricine se autentifică.",
-  "col.notFound": "Nu există nicio colecție cu numele {name}."
+  "col.notFound": "Nu există nicio colecție cu numele {name}.",
+  "nav.members": "Membri",
+  "members.subtitle": "Oamenii din această organizație și rolurile lor",
+  "members.role.owner": "Proprietar",
+  "members.role.viewer": "Doar citire",
+  "members.roleOf": "Rolul lui {email}",
+  "members.removeMsg": "Scoți {email} din această organizație? Pierde accesul imediat. Contul rămâne.",
+  "members.invite": "Invită un coleg",
+  "members.inviteHint": "Primește un e-mail cu un link valabil 48 de ore și intră în organizație când acceptă.",
+  "members.invited": "Invitația a fost trimisă la {email}",
+  "members.waiting": "Invitații care așteaptă răspuns",
+  "members.until": "valabilă până la {date}",
+  "members.withdraw": "Retrage",
+  "members.withdrawItem": "Retrage invitația pentru {email}",
+  "members.withdrawMsg": "Retragi invitația pentru {email}? Linkul din e-mail nu va mai funcționa."
 }

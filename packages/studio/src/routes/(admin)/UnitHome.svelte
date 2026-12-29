@@ -52,6 +52,7 @@ const figures = $derived(
 );
 
 const ACTIONS = [
+  { href: resolve(`members`), icon: Users, label: () => m['nav.members']() },
   { href: resolve(`settings`), icon: Settings, label: () => m['nav.settings']() },
   { href: resolve(`api-keys`), icon: Key, label: () => m['nav.apiKeys']() },
   { href: resolve(`flows`), icon: Workflow, label: () => m['nav.flows']() },
