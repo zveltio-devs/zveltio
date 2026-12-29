@@ -53,7 +53,7 @@ writeFileSync(
       { name: 'calls', calls: ['thost.typed'], reads: [] },
     ],
     jobs: [
-      { name: 'later', input: id, writes: [C], mail: true },
+      { name: 'later', input: id, writes: [C], mail: true, enqueues: ['out'] },
       { name: 'out', writes: [C], egress: ['api.example.com'] },
     ],
   }),
@@ -236,6 +236,11 @@ describe('testHost', () => {
         later: async (input, h) => {
           await h.collections.insert(C, { title: String((input as { n: number }).n) });
           await h.mail.send({ to: ['a@example.com'], subject: 's', text: 't' });
+          await h.enqueue('out', {});
+          expect(h.enqueue('later', { n: 1 })).rejects.toThrow('does not list it in enqueues');
+        },
+        out: async (_, h) => {
+          await h.collections.insert(C, { title: 'out' });
         },
       },
       beforeWrite: ({ op, rows }) => {
@@ -244,7 +249,7 @@ describe('testHost', () => {
     });
     await t.action('do');
     await t.runQueued();
-    expect(t.rows(C).map((r) => r.title)).toEqual(['Ana', '7']);
+    expect(t.rows(C).map((r) => r.title)).toEqual(['Ana', '7', 'out']);
     expect(t.mail).toHaveLength(1);
     raced = true;
     expect(t.action('do')).rejects.toMatchObject({ status: 409, code: 'precondition_failed' });

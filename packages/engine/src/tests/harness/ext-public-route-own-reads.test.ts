@@ -366,6 +366,15 @@ d('a public declared route reads its own collections as the extension (ADR 0062)
     expect(JSON.stringify(mine.metadata)).not.toContain(TOKEN);
   }, 30_000);
 
+  it('an input its job does not take is refused with a status, for the sender', async () => {
+    const r = await call(EXT, '/hook', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ label: 7 }),
+    });
+    expect((r.json as { status: number }).status).toBe(400);
+  }, 30_000);
+
   it('an enqueue rolls back with the request; the read stays audited', async () => {
     const before = (await reads()).length;
     const r = await call(EXT, '/hook/throws', { method: 'POST' });

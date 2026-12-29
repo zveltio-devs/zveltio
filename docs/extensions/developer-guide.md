@@ -911,6 +911,17 @@ UTC (ADR 0048 decision 1, from 3.0.0-beta.126).
   next occurrence. A job the clock queued and the extension then turned off
   for a tenant still runs, as any queued job does.
 
+**Run it now** while you write it, instead of waiting for the clock:
+
+```bash
+zveltio extension run-job syncAll                    # from the extension's folder
+```
+
+It makes one occurrence: one run per tenant (or per person, with `scheduleFor`),
+input `{}`, the same `enqueuedBy`. The schedule itself does not move. Like
+`extension dev`, it needs an engine started with `NODE_ENV=development`, and
+takes `--url`, `--name` and `--dir`.
+
 **A job may send mail** (ADR 0092), so what the clock did reaches someone
 outside: an invoice it issued, with its PDF. Declare `"mail": true` on the job
 and `mail:send` (and `documents` for the PDF) in `permissions`:

@@ -355,6 +355,20 @@ describe('pick and facets (DR-45)', () => {
     expect(viewNameIssues(odd, names)).toEqual([]);
   });
 
+  it('a dependency collection is moved by an action, never patched', () => {
+    const board = (move: unknown) => ({
+      spec: VIEW_SPEC,
+      type: 'board',
+      collection: 'employees',
+      groupBy: 'team',
+      move,
+    });
+    const deps = { ...names, dependencyCollections: ['employees'] };
+    expect(viewNameIssues(board({ action: 'assign' }), deps)).toEqual([]);
+    expect(viewNameIssues(board('patch'), deps).map((i) => i.path)).toEqual(['/move']);
+    expect(viewNameIssues(board('patch'), names).map((i) => i.path)).toEqual(['/collection']);
+  });
+
   it('a `pick` input must be a string property of its action input', () => {
     const inputs = new Map<string, unknown>([
       [

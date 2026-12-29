@@ -477,7 +477,7 @@
       "displayName": "Fleet",
       "description": "Company vehicles, their papers that expire (inspection, insurance, vignette) with a warning by e-mail before they do, and what each visit to the workshop cost",
       "category": "operations",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "Zveltio",
       "tags": ["vehicles", "insurance", "inspection"],
       "permissions": ["data:write", "data:system", "mail:send"]
@@ -597,7 +597,7 @@
       "displayName": "Cloud Storage",
       "description": "A document library with fixed addresses and versions, favorites and retention rules over the engine's stored files",
       "category": "storage",
-      "version": "4.1.0",
+      "version": "4.1.1",
       "author": "Zveltio",
       "tags": ["storage", "files", "cloud", "sharing"],
       "permissions": ["data:write", "data:system", "files", "files:expire"]

@@ -465,6 +465,9 @@
         "groupBy": {
           "$ref": "#/$defs/Name"
         },
+        "label": {
+          "$ref": "#/$defs/Name"
+        },
         "scale": {
           "enum": [
             "day",
@@ -2080,6 +2083,9 @@
           "$ref": "#/$defs/Name"
         },
         "groupBy": {
+          "$ref": "#/$defs/Name"
+        },
+        "label": {
           "$ref": "#/$defs/Name"
         },
         "scale": {

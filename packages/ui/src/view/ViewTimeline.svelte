@@ -54,11 +54,13 @@ const data = readRows(() => {
   };
 });
 
-/** What names a record on the axis: its first listed field that is not a date of the axis. */
+/** What names a record on the axis: the view's `label`, else its first listed field that is not a date of the axis. */
 const labelField = $derived(
-  (viewFields(undefined, data.schema, 'list') as string[]).find(
-    (f) => f !== view.start && f !== view.end && f !== view.groupBy,
-  ) ?? 'id',
+  view.label ??
+    (viewFields(undefined, data.schema, 'list') as string[]).find(
+      (f) => f !== view.start && f !== view.end && f !== view.groupBy,
+    ) ??
+    'id',
 );
 
 const typeOf = (field: string) => data.schema.find((f) => f.name === field)?.type;
