@@ -227,7 +227,7 @@
       "displayName": "Form Builder",
       "description": "Forms, checklists and inspections: public one-shot forms and responses attached to records, filled field by field, with completion, scoring and recurrence",
       "category": "forms",
-      "version": "4.0.0",
+      "version": "4.0.1",
       "author": "Zveltio",
       "tags": ["forms", "submissions", "builder"],
       "permissions": ["data:write", "data:system"]
