@@ -38,6 +38,7 @@ import {
   asGatePrincipal,
   gateAdmitsAction,
   gatePrincipal,
+  keyAwareCheckPermission,
   publicRouteRequest,
 } from '../../middleware/extension-auth-gate.js';
 import { afterRequestSettles } from '../../middleware/tenant.js';
@@ -55,6 +56,7 @@ import { admitFileGrant, type FileGrant } from './file-grants.js';
 import { callerFiles, grantedFiles, type HandedFiles } from './caller-files.js';
 import {
   asIdentityOn,
+  checkPermission,
   DEFAULT_TENANT_ID,
   effectiveTimeZone,
   encodeApiKeyScopes,
@@ -171,7 +173,7 @@ export function mountActions(
     // Without the request transaction each write would commit on its own, and a
     // throw half-way would keep the first half.
     if (!p.trx) throw new Error(`action ${extName}/${def.name}: this request holds no transaction`);
-    if (!(await mayRunAction(p.user, extName, def, ctx))) {
+    if (!(await mayRunAction(p.user, extName, def))) {
       const { resource, action } = def.permission;
       return c.json({ error: 'Forbidden', code: 'permission_required', resource, action }, 403);
     }
@@ -265,7 +267,7 @@ export function redirectAllowed(
 }
 
 /** What an extension's actions and route host run on: the engine's answers, nothing else. */
-export type WorkerContext = Pick<ExtensionContext, 'checkPermission' | 'internals'> & {
+export type WorkerContext = Pick<ExtensionContext, 'internals'> & {
   host: (c: unknown) => RouteHost;
 };
 
@@ -285,7 +287,7 @@ export function forgetActions(extName: string): void {
 /**
  * May `user` run `extName`'s action `def`: the extension gate admits them to its
  * route (for a key, `$ext:<extName>` for the action's permission action or naming
- * the action, `actionKeyActions`) and `ctx.checkPermission` grants
+ * the action, `actionKeyActions`) and `keyAwareCheckPermission` grants
  * `def.permission` to them (for a key, to its issuer). THE one answer — the
  * action route, a called action and `GET /api/actions` all ask this, so the list
  * cannot drift from what the route admits (ADR 0029).
@@ -294,7 +296,6 @@ export async function mayRunAction(
   user: RequestUser,
   extName: string,
   def: Pick<CompiledAction, 'name' | 'permission'>,
-  ctx: Pick<ExtensionContext, 'checkPermission'>,
 ): Promise<boolean> {
   if (!gateAdmitsAction(extName, def.name, user)) return false;
   const { resource, action } = def.permission;
@@ -304,7 +305,8 @@ export async function mayRunAction(
   // without the permission action; what is left is its issuer's permission now,
   // as `keyAwareCheckPermission` asks it — a key never exceeds its issuer.
   const who = isApiKeyPrincipal(user) ? user.authorUserId : user.id;
-  const granted = !!who && (await ctx.checkPermission(who, resource, action));
+  const granted =
+    !!who && (await keyAwareCheckPermission(extName, checkPermission)(who, resource, action));
   // On the route, `fenceAdminGrant` throws first: an `admin` grant needs a
   // session's step-up window, which a key never has. Off it, refuse the key here.
   return granted && !(resource === 'admin' && isApiKeyPrincipal(user));
@@ -317,11 +319,11 @@ export async function listRunnableActions(
   db: Database,
 ): Promise<{ extension: string; name: string; input: Record<string, unknown> }[]> {
   const out: { extension: string; name: string; input: Record<string, unknown> }[] = [];
-  for (const [extension, { actions, ctx }] of served) {
+  for (const [extension, { actions }] of served) {
     // A switched-off extension answers 404 on the route, as one never installed.
     if (!(await activeForRequest(c, extension, db))) continue;
     for (const def of actions.values()) {
-      if (await mayRunAction(user, extension, def, ctx)) {
+      if (await mayRunAction(user, extension, def)) {
         out.push({ extension, name: def.name, input: def.inputSchema });
       }
     }
@@ -461,7 +463,7 @@ async function callAction(
   // The same checks as `POST /ext/<extension>/actions/<action>`, for the same
   // caller, through the called extension's own context.
   const { resource, action: verb } = called.permission;
-  if (!(await mayRunAction(p.user, extension, called, target.ctx))) {
+  if (!(await mayRunAction(p.user, extension, called))) {
     throw problem(
       'permission_required',
       403,

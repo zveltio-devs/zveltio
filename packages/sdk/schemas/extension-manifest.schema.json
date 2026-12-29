@@ -230,18 +230,10 @@
       }
     },
     "resources": {
-      "default": [],
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
+      "not": {}
     },
     "sensitiveResources": {
-      "default": [],
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
+      "not": {}
     },
     "actions": {
       "default": [],

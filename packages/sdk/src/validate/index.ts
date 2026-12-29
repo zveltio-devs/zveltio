@@ -392,26 +392,15 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
       }
     }
   }
-  const resources = Array.isArray(obj.resources) ? obj.resources : [];
   const actions = entries('actions', 'MANIFEST_BAD_ACTION');
-  // A collection the actions or jobs read or write may gate an action too (extension
-  // model v3); `"*"` names none.
-  const collections = [...actions, ...jobs]
-    .flatMap((e) =>
-      ['reads', 'writes'].flatMap((k) => (Array.isArray(e[k]) ? (e[k] as unknown[]) : [])),
-    )
-    .filter((c) => c !== '*');
+  const collections = Array.isArray(obj.collections) ? obj.collections : [];
   for (const a of actions) {
     const p = a.permission;
-    if (
-      !isObject(p) ||
-      typeof p.resource !== 'string' ||
-      !(resources.includes(p.resource) || collections.includes(p.resource))
-    ) {
+    if (!isObject(p) || typeof p.resource !== 'string' || !collections.includes(p.resource)) {
       out.push(
         err(
           'MANIFEST_BAD_ACTION',
-          `action "${a.name}": "permission.resource" must be in resources or a collection the actions or jobs read or write`,
+          `action "${a.name}": "permission.resource" must be one of the extension's "collections"`,
         ),
       );
     } else if (p.action !== undefined && (typeof p.action !== 'string' || !p.action)) {
@@ -616,6 +605,19 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
         '"forwardCredentials" moved onto the declared route: routes[].forwardCredentials',
       ),
     );
+  }
+
+  // v2 entry 3: the engine refuses the manifest over either key, whatever it holds.
+  for (const [key, instead] of [
+    ['resources', 'declare the collections in "collections" and gate each action on one of them'],
+    [
+      'sensitiveResources',
+      'put "defaultGrants": false in the collection\'s file, schema/collections/<name>.json',
+    ],
+  ] as const) {
+    if (obj[key] !== undefined) {
+      out.push(err('MANIFEST_REMOVED_KEY', `"${key}" was removed: ${instead}`));
+    }
   }
 
   if (typeof obj.category === 'string' && !KNOWN_CATEGORIES.has(obj.category)) {

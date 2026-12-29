@@ -10,19 +10,19 @@
  * This gate inverts the default: a request under `/ext/<name>/*` must carry a
  * valid session UNLESS the owning extension's manifest declares that sub-path in
  * `publicRoutes`. So a forgotten guard now yields 401 (safe) instead of silent
- * exposure. Authorization stays the extension's job — this only enforces
- * AUTHENTICATION; `permissionGate(ctx, name)` still does per-resource RBAC.
+ * exposure. This only enforces AUTHENTICATION: an action's `permission` is
+ * checked by `mayRunAction`, and data by the data API's own rules.
  *
  * API keys: a route the manifest declares in `apiKeyRoutes` (`"POST /invoices"`)
  * also admits a key holding `$ext:<name>` for the method's action — GET read,
- * POST create, PUT/PATCH update, DELETE delete, as `permissionGate` derives it.
+ * POST create, PUT/PATCH update, DELETE delete.
  * A declared action (`POST /actions/<action>`) admits a key holding `$ext:<name>`
  * for the action's own permission action (`execute` by default) or naming the
  * action itself (`actionKeyActions`) — never `create`, which would open every
  * POST route the extension declares for keys.
  * The key principal is set as `user` and, for the rest of the request,
- * `admittedApiKey()` answers the extension's `ctx.checkPermission` from that
- * scope instead of Casbin (lib/extensions/register.ts). Every other route
+ * `admittedApiKey()` answers `keyAwareCheckPermission` from that scope instead
+ * of Casbin. Every other route
  * refuses a key exactly as before: 403 EXT_SESSION_REQUIRED.
  *
  * There is no switch to turn it off: a route meant to be anonymous is declared
@@ -98,7 +98,7 @@ const registry = new Map<
 /** `POST /actions/<name>`: the engine's action route, mounted ahead of every declared route. */
 const ACTION_ROUTE = /^\/actions\/[^/]+$/;
 
-/** The action `permissionGate` derives from a method — the one a key's scope must carry. */
+/** The action a key's scope must carry for a method. */
 const METHOD_ACTION: Record<string, string> = {
   GET: 'read',
   POST: 'create',
@@ -117,8 +117,8 @@ function compileKeyRoute(entry: string): KeyRoute {
 }
 
 /**
- * The key principal the gate admitted for this request, if any. An extension's
- * `ctx.checkPermission` answers an `apikey:` id from this and never from Casbin,
+ * The key principal the gate admitted for this request, if any.
+ * `keyAwareCheckPermission` answers an `apikey:` id from this and never from Casbin,
  * which holds no policy for a key and would refuse it on every call.
  */
 const admitted = new AsyncLocalStorage<AdmittedKey>();
@@ -238,11 +238,11 @@ export function publicRouteRequest(c: unknown): PublicRouteRequest | undefined {
 }
 
 /**
- * An extension's `ctx.checkPermission`, answering an API key from its scope.
+ * The permission check of an extension's action (`mayRunAction`), answering an
+ * API key from its scope.
  *
  * Casbin holds no policy for `apikey:<uuid>`, so asking it refused every key
- * the gate had just admitted — `permissionGate` would 403 each `apiKeyRoutes`
- * route. A key is answered by `$ext:<extName>` for the asked action, and only
+ * the gate had just admitted. A key is answered by `$ext:<extName>` for the asked action, and only
  * while it is the key this gate admitted for this request (the scope is per
  * extension) — AND by `base` asking the key's issuer for the resource itself: a
  * key never exceeds the person it acts for, so a demoted issuer's key loses what

@@ -162,7 +162,7 @@ d('a flow step that writes', () => {
     const input = { type: 'object', properties: { title: { type: 'string' } } };
     const manifest = {
       permissions: ['data:write', 'data:system'],
-      resources: [RES, 'admin'],
+      collections: [RES, 'admin'],
       jobs: [{ name: 'add', input, writes: [TASKS], retry: { limit: 0 } }],
       actions: [
         { name: 'queue', permission: { resource: RES }, input, enqueues: ['add'] },

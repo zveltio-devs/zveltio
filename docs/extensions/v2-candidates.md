@@ -96,7 +96,7 @@ action's permission. A name spelled like a key verb (`read`, `create`,
 minted before its extension is installed. Proof:
 `tests/harness/ext-actions-api-key.test.ts`.
 
-## 3. Free-string extension objects — breaking
+## 3. Free-string extension objects — breaking, shipped (ADR 0063)
 
 **What happened.** Collections and extension objects share one bare Casbin
 namespace. Manifest `resources` let an extension invent object names, so a
@@ -133,15 +133,17 @@ manifest to collections and actions. Ownership then becomes a column the
 engine writes when it creates a declared collection, so nothing has to infer
 it from a manifest. Entry 4 ships with it.
 
-**Status 2026-11-10.** The wave is done. The engine refuses a rule on
-anything that is not `*`, an engine object, a registered extension's
+**Shipped (ADR 0063).** First the rules (ADR 0002 step 5): the engine refuses
+a rule on anything that is not `*`, an engine object, a registered extension's
 `$ext:<name>` or an existing collection (migration 116), a drop deletes all of
 the collection's rules, and `since`, `keepGrants`, `nonCollectionObjects` and
-`adopt_rules` are deleted (ADR 0002 step 5). Still open: the manifest schema
-still accepts `resources` and `sensitiveResources` (a `resources` entry that is
-no collection now gets no grant), and entry 4's refusal.
+`adopt_rules` are deleted. Then the surface: a manifest with `resources` or
+`sensitiveResources`, empty too, does not load, and the refusal says what
+replaces the key; `ctx.checkPermission` is gone. A collection that a manifest
+already on record lists in `sensitiveResources` still gets no default grant,
+so an engine upgrade opens nothing.
 
-## 4. An action gated on a collection the extension does not own — breaking
+## 4. An action gated on a collection the extension does not own — breaking, shipped (ADR 0063)
 
 **What happened.** Entry 3's additive rule lets an action's
 `permission.resource` name any collection the manifest's actions or jobs read
@@ -162,6 +164,12 @@ collections through schema-as-code and the engine creates them, so the engine
 knows the owner. Require an action's `permission.resource` to be a collection
 the extension declares, refuse the manifest otherwise, and grant the default
 `execute` only there.
+
+**Shipped (ADR 0063).** A manifest with an action gated on a name outside its
+`collections` does not load. The default `execute` goes only to a collection
+the extension owns (`zvd_collections.owner_extension`), whatever the manifest
+on record says: a collection of the same name that an operator or another
+extension made gets none.
 
 ## 5. `storage` hands an extension the instance's S3 keys — breaking, shipped
 

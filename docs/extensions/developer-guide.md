@@ -1645,8 +1645,8 @@ Ask, in this order:
 
 ### Don't
 
-- **Don't check permissions in code**, invent verbs, or declare `resources`.
-  The engine's grants, row and column rules decide (ADR 0002).
+- **Don't check permissions in code** or invent verbs. The engine's grants, row
+  and column rules decide (ADR 0002).
 - **Don't write SQL or reach a table.** `host.collections` is the only data
   path.
 - **Don't add a route a Zveltio client calls.** A front end calls the data

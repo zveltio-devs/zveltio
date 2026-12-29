@@ -112,7 +112,7 @@ d("an extension's update turns its text field secret (ADR 0024 §6)", () => {
         async register() {},
       };`,
       {
-        resources: [RES],
+        collections: [RES],
         actions: [
           {
             name: 'all',

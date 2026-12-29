@@ -1390,14 +1390,8 @@ export class DDLManager {
     try {
       // Under an engine object's name, the defaults would grant on that.
       if (await this.reservedName(name)) return;
-      const { materializeDefaultGrants, listActionCollections } = await import(
-        '../tenancy/index.js'
-      );
+      const { materializeDefaultGrants } = await import('../tenancy/index.js');
       await materializeDefaultGrants(db, [name]);
-      // An installed extension's action gated on it asks `execute` (extension model v3).
-      if ((await listActionCollections(db)).includes(name)) {
-        await materializeDefaultGrants(db, [name], { extension: true });
-      }
     } catch (err) {
       console.warn(`   ⚠  default grants for collection '${name}' failed:`, (err as Error).message);
     }

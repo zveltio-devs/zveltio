@@ -93,7 +93,7 @@ d('a worker extension starts on use and stops when idle (ADR 0062 d3)', () => {
     const parsed = ManifestSchema.parse({
       name,
       version: '1.0.0',
-      resources: [RES],
+      collections: [RES],
       ...manifest,
       engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
     });

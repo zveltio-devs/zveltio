@@ -68,15 +68,15 @@ Every manifest carries `name`, `displayName`, `category`, `description`,
 and `contributes`; one with pages carries `studio`, one with code `engine`.
 Optional: `permissions`, `collections`, `actions`, `jobs`, `routes`, `signInProviders`,
 `dependencies`, `optionalDependencies`, `peerDependencies`, `requires`; legacy
-(v1, not for new work): `resources`, `publicRoutes`, `apiKeyRoutes`,
-`sensitiveResources`, `globalRoutes`.
+(v1, not for new work): `publicRoutes`, `apiKeyRoutes`, `globalRoutes`. Removed,
+and refused: `resources`, `sensitiveResources`.
 
 JSON Schema: [`../manifest-v2.schema.json`](../manifest-v2.schema.json).
 Field-by-field reference: [developer-guide.md §4](developer-guide.md).
 
-**`manifest.resources` is not `manifest.permissions`.** `permissions` are
-capabilities the host grants (`data:write`, `files`, `net:<host>`, …), approved
-at install; `resources` belongs to the legacy v1 surface.
+`permissions` are capabilities the host grants (`data:write`, `files`,
+`net:<host>`, …), approved at install. They are not permissions of users: those
+are the engine's rules on the extension's collections.
 
 ---
 
@@ -107,8 +107,8 @@ public — not inline comments, some of which still describe an older design.
 
 Beyond authentication, an extension carries **no authorization logic**: it
 declares collections and actions, and the engine's rules decide who may read,
-write or execute them (ADR 0002). `manifest.resources` and invented verbs are
-v1 leftovers and not for new work. See
+write or execute them (ADR 0002). An action is gated on one of the extension's
+own collections; anything else is refused. See
 [../platform/security-model.md](../platform/security-model.md).
 
 ---

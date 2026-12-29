@@ -230,7 +230,7 @@ d('the SDK client against the engine', () => {
         async register() {},
       };`,
       {
-        resources: [RES],
+        collections: [RES],
         actions: [{ name: 'greet', permission: { resource: RES }, input: { type: 'object' } }],
       },
     );

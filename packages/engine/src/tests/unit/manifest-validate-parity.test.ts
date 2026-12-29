@@ -16,6 +16,7 @@ const base = (): M => ({
   description: 'd',
   version: '1.0.0',
   permissions: ['data:system'],
+  collections: ['things'],
   actions: [
     {
       name: 'doIt',
@@ -66,6 +67,25 @@ const cases: Record<string, [boolean, (m: M) => void]> = {
     true,
     (m) => {
       m.actions[0].input = { type: 'nonsense' };
+    },
+  ],
+  'the removed resources key': [
+    true,
+    (m) => {
+      m.resources = ['things'];
+    },
+  ],
+  'the removed sensitiveResources key, empty': [
+    true,
+    (m) => {
+      m.sensitiveResources = [];
+    },
+  ],
+  'action gated on a collection it writes but does not declare': [
+    true,
+    (m) => {
+      m.actions[0].permission.resource = 'others';
+      m.actions[0].writes = ['others'];
     },
   ],
   'job input not a schema': [true, job({ input: { type: 'nonsense' } })],

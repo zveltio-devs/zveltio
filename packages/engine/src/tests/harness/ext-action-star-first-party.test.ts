@@ -24,6 +24,7 @@ import * as extensionDownload from '../../lib/extensions/extension-download.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
 import { _resetWorkerHostForTests, getWorkerHost } from '../../lib/worker-extension-host.js';
 import {
+  dropTestCollection,
   forgetInstalled,
   forgetRuntimeSettings,
   getTestApp,
@@ -31,6 +32,7 @@ import {
   markInstalled,
   setRuntimeSetting,
 } from '../../testing/app-harness.js';
+import { putDeclaredExtension } from '../../testing/declared-extension.js';
 import { signAsOperator } from '../../testing/operator-signed.js';
 
 const SIGN = join(import.meta.dir, '../../../../../scripts/sign-as-registry.ts');
@@ -59,21 +61,18 @@ d('"*" in an action is first-party only (ADR 0053 d5)', () => {
   const app = new Hono();
 
   /** No `engine.isolation`: the manifest does not choose where it runs (ADR 0062 d1). */
-  function write(name: string, reads: string[], migration: boolean): void {
-    const dir = join(base, name);
-    mkdirSync(join(dir, 'engine', 'migrations'), { recursive: true });
-    writeFileSync(
-      join(dir, 'manifest.json'),
-      JSON.stringify({
-        name,
-        version: '1.0.0',
-        resources: [name],
-        engine: { entry: 'engine/index.js', bundled: true },
+  async function write(name: string, reads: string[], migration: boolean): Promise<void> {
+    await putDeclaredExtension(base, name, {
+      collections: [name],
+      entry: entry(name),
+      sign: false,
+      manifest: {
         actions: [{ name: 'peek', permission: { resource: name }, input: {}, reads }],
-      }),
-    );
-    writeFileSync(join(dir, 'engine', 'index.js'), entry(name));
+      },
+    });
     if (migration) {
+      const dir = join(base, name);
+      mkdirSync(join(dir, 'engine', 'migrations'), { recursive: true });
       writeFileSync(
         join(dir, 'engine', 'migrations', '001_items.sql'),
         `CREATE TABLE IF NOT EXISTS zv_${name}_items (id serial PRIMARY KEY);\n` +
@@ -143,12 +142,13 @@ d('"*" in an action is first-party only (ADR 0053 d5)', () => {
       await sql`DELETE FROM zv_migrations WHERE name LIKE ${`ext:${name}:%`}`.execute(db);
       await revokeExtensionDbRoles(db, name, true).catch(() => {});
       await forgetInstalled(db, name);
+      await dropTestCollection(db, name).catch(() => {});
     }
     rmSync(base, { recursive: true, force: true });
   });
 
   it('refuses an operator-signed extension listing "*" (level 3)', async () => {
-    write(WORKER, ['*'], true);
+    await write(WORKER, ['*'], true);
     // An operator key: level 3, never first-party (ADR 0056 d1).
     await signAsOperator(join(base, WORKER), WORKER);
     await markInstalled(db, WORKER);
@@ -160,7 +160,7 @@ d('"*" in an action is first-party only (ADR 0053 d5)', () => {
   }, 60_000);
 
   it('refuses "*" from an extension the registry signed as another tier, whatever the catalogue says', async () => {
-    write(LEVEL2, ['*'], false);
+    await write(LEVEL2, ['*'], false);
     signAsRegistry('community', LEVEL2);
     await markInstalled(db, LEVEL2);
     const error = await load(LEVEL2);
@@ -169,7 +169,7 @@ d('"*" in an action is first-party only (ADR 0053 d5)', () => {
   }, 60_000);
 
   it('refuses "*" when the signature states no tier, and says how to get one that does', async () => {
-    write(NO_TIER, ['*'], false);
+    await write(NO_TIER, ['*'], false);
     signAsRegistry('first-party', NO_TIER);
     // As every archive.sig a registry from before the signed tier served.
     const { publisher: _, ...old } = readSig(NO_TIER);
@@ -181,7 +181,7 @@ d('"*" in an action is first-party only (ADR 0053 d5)', () => {
   }, 60_000);
 
   it('refuses a tier edited in the kept signature', async () => {
-    write(EDITED, ['*'], false);
+    await write(EDITED, ['*'], false);
     signAsRegistry('community', EDITED);
     const sig = readSig(EDITED);
     writeSig(EDITED, { ...sig, publisher: { ...sig.publisher, tier: 'first-party' } });
@@ -197,8 +197,8 @@ d('"*" in an action is first-party only (ADR 0053 d5)', () => {
       const manifest = JSON.parse(readFileSync(file, 'utf8'));
       writeFileSync(file, JSON.stringify({ ...manifest, version: v }));
     };
-    write(MOVED, ['*'], false);
-    write(EDITED, ['*'], false);
+    await write(MOVED, ['*'], false);
+    await write(EDITED, ['*'], false);
     // One key signs both: only what each was signed for tells them apart.
     signAsRegistry('first-party', EDITED, MOVED);
     await markInstalled(db, MOVED);
@@ -216,7 +216,7 @@ d('"*" in an action is first-party only (ADR 0053 d5)', () => {
   }, 60_000);
 
   it('loads a first-party extension listing "*" as a worker: level 0, from the signature (ADR 0062 d2)', async () => {
-    write(FIRST_PARTY, ['*'], false);
+    await write(FIRST_PARTY, ['*'], false);
     signAsRegistry('first-party', FIRST_PARTY);
     await markInstalled(db, FIRST_PARTY);
     // The catalogue does not know it, and is not asked.
@@ -238,7 +238,7 @@ d('"*" in an action is first-party only (ADR 0053 d5)', () => {
   }, 60_000);
 
   it('reads the tier again at a respawn: a signature that no longer states it starts nothing', async () => {
-    write(RESPAWN, ['*'], false);
+    await write(RESPAWN, ['*'], false);
     signAsRegistry('first-party', RESPAWN);
     await markInstalled(db, RESPAWN);
     await setRuntimeSetting(db, { alwaysOn: true }, RESPAWN);

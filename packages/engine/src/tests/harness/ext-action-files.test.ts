@@ -169,7 +169,7 @@ d('an action reads and writes the files its request hands it (ADR 0052)', () => 
     });
     await fx.load(DEP, depEntry, {
       permissions: ['files'],
-      resources: [RES],
+      collections: [RES],
       actions: [action('read'), action('go')],
     });
     await fx.load(
@@ -177,7 +177,7 @@ d('an action reads and writes the files its request hands it (ADR 0052)', () => 
       extEntry,
       {
         permissions: ['data:system', 'files'],
-        resources: [RES],
+        collections: [RES],
         dependencies: [{ name: DEP }],
         actions: [
           action('read'),

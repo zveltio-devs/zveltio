@@ -271,20 +271,6 @@ export const ManifestSchema = z
      */
     globalRoutesDynamic: z.boolean().default(false),
     /**
-     * Authorization resource names this extension guards with
-     * `permissionGate(ctx, '<name>')`.
-     *
-     * Read at load time to create the default grants for the standard roles, so
-     * an extension installed after migration 034 is usable by ordinary staff
-     * rather than answering 403 to everyone but an administrator. A CI gate in
-     * the extensions repository fails the build when a `permissionGate` call
-     * names something absent from here.
-     *
-     * NOT `permissions`, which is the capability list the HOST grants to the
-     * extension. This is the list an OPERATOR grants to their people. Same word
-     * in English, opposite directions.
-     */
-    /**
      * Message-key namespaces this extension owns, e.g. `["invoicing",
      * "finance.invoice"]`.
      *
@@ -312,24 +298,28 @@ export const ManifestSchema = z
      * (interface verbs), which every extension may reference and none owns.
      */
     i18nPrefixes: z.array(z.string().regex(/^[a-z][a-zA-Z0-9-]*(\.[a-zA-Z0-9_-]+)*$/)).default([]),
-    resources: z.array(z.string()).default([]),
     /**
-     * Which of `resources` are withheld from the automatic default grant.
-     *
-     * Core withholds `employees`, `payroll`, `leave` and `banking` on the view
-     * that some data an employer holds because the law requires it, not because
-     * colleagues should read it. Core cannot make that judgement about an
-     * extension it has never seen — only the extension knows it stores medical
-     * records or disciplinary files — so it declares them and they stay closed
-     * until a role is granted them by name.
+     * Refused (extension-api v2 entry 3), never stripped: dropping
+     * `sensitiveResources` in silence would open what its author kept closed.
      */
-    sensitiveResources: z.array(z.string()).default([]),
+    resources: z
+      .never({
+        error:
+          'resources was removed: declare the collections in "collections" and gate each action on one of them',
+      })
+      .optional(),
+    sensitiveResources: z
+      .never({
+        error:
+          'sensitiveResources was removed: put "defaultGrants": false in the collection\'s file, schema/collections/<name>.json',
+      })
+      .optional(),
     /**
      * Synchronous business logic the engine serves at `POST /ext/<name>/actions/<action>`
-     * (RFC v3 "Actions"): the caller must hold `permission` on one of `resources`
-     * or on a collection the actions or jobs read or write,
-     * the body must match `input` (JSON Schema), and the implementation reaches
-     * only the collections in `reads` and `writes`, inside the request transaction.
+     * (RFC v3 "Actions"): the caller must hold `permission` on one of the
+     * extension's own `collections`, the body must match `input` (JSON Schema), and
+     * the implementation reaches only the collections in `reads` and `writes`,
+     * inside the request transaction.
      * `"*"` in either list reaches any collection, only as the caller (ADR 0047):
      * the data API with the caller's grants, row and column rules, never as the
      * system; consented as `collections:any:read` / `collections:any:write`.
@@ -552,11 +542,6 @@ export const ManifestSchema = z
       });
     }
     const names = new Set<string>();
-    // `"*"` (ADR 0047) names no collection, and is no Casbin object to gate on.
-    const collections = new Set(
-      [...m.actions, ...m.jobs].flatMap((e) => [...e.reads, ...e.writes]),
-    );
-    collections.delete('*');
     m.actions.forEach((a, i) => {
       if (names.has(a.name)) {
         ctx.addIssue({
@@ -566,15 +551,13 @@ export const ManifestSchema = z
         });
       }
       names.add(a.name);
-      // Granted and refused per resource: one this manifest does not declare
-      // gets no default grants and no place in the role editor. A collection
-      // its actions or jobs read or write is declared (extension model v3): the engine
-      // grants `execute` on it once it exists.
-      if (!m.resources.includes(a.permission.resource) && !collections.has(a.permission.resource)) {
+      // v2 entry 4: reading or writing a collection is not owning it, and the
+      // default `execute` goes to the owner's alone (`materializeDefaultGrants`).
+      if (!m.collections.includes(a.permission.resource)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['actions', i, 'permission', 'resource'],
-          message: `action "${a.name}" is gated on "${a.permission.resource}", which is neither in resources nor a collection the actions or jobs read or write`,
+          message: `action "${a.name}" is gated on "${a.permission.resource}", which is not one of the extension's collections`,
         });
       }
       inputSchemaIssue(ctx, ['actions', i, 'input'], `action "${a.name}"`, a.input);

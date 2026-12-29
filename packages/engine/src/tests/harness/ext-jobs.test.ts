@@ -228,7 +228,7 @@ d('extension jobs run after the request commits, in its tenant, as the extension
         EXT_CODE,
         {
           permissions: ['data:system'],
-          resources: [RES],
+          collections: [RES],
           actions: [
             action('queue', ['record']),
             action('queueThenThrow', ['record']),
@@ -257,7 +257,7 @@ d('extension jobs run after the request commits, in its tenant, as the extension
       NOSYS,
       NOSYS_CODE,
       {
-        resources: [RES],
+        collections: [RES],
         actions: [action('queue', ['record'])],
         jobs: [{ name: 'record', input: labelInput, writes: [C] }],
       },
@@ -482,7 +482,7 @@ d('extension jobs run after the request commits, in its tenant, as the extension
     expect(
       ManifestSchema.safeParse({
         name: REFUSED,
-        resources: [RES],
+        collections: [RES],
         actions: [{ name: 'a', permission: { resource: RES }, input: {}, enqueues: ['nope'] }],
       }).success,
     ).toBe(false);

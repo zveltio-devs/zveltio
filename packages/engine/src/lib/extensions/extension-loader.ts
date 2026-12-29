@@ -43,7 +43,7 @@ import { registerMarketplaceRoutes } from './extension-marketplace-routes.js';
 import { DEFAULT_QUOTAS, QuotaExceededError, DownMissingError } from './extension-errors.js';
 import { timeoutSetting } from '../../db/migrations/index.js';
 import { purgeExtensionData } from './migration-runner.js';
-import { registerRegisteredSensitiveResources } from '../tenancy/index.js';
+import { syncManifestsFromDisk } from '../tenancy/index.js';
 import type { ManifestMeta } from './manifest-schema.js';
 import type { ServiceDeps } from '../service-registry.js';
 import { isSupportedLocaleName, loadExtensionMessages } from './manifest-schema.js';
@@ -185,7 +185,7 @@ async function triggerReload(reason: string): Promise<void> {
 }
 
 // ── Engine-internal access for extensions ────────────────────────────────────
-// Extensions receive engine internals (`auth`, `checkPermission`, `DDLManager`,
+// Extensions receive engine internals (`auth`, `DDLManager`,
 // `aiProviderManager`, etc.) via the `ctx.*` object passed into `register()`.
 // They never import these directly — the SDK type `ExtensionContext` is the
 // authoritative public surface. See `EXTENSION-AUTHORING.md`.
@@ -378,10 +378,10 @@ export class ExtensionLoader {
 
     const extBase = resolveExtensionsBase();
     await sweepUpdateLeftovers(ctx.db, extBase);
-    // Before any load grants defaults on its resources: a name another extension
-    // with a registry row (disabled, soft uninstalled) keeps closed stays closed.
-    await registerRegisteredSensitiveResources(ctx.db, extBase).catch((err: Error) => {
-      console.warn('[extensions] sensitive resources not read before load:', err.message);
+    // Before any load grants: what a record withholds (`loadWithheldCollections`)
+    // is read from every row, a disabled or soft-uninstalled extension's too.
+    await syncManifestsFromDisk(ctx.db, extBase).catch((err: Error) => {
+      console.warn('[extensions] manifests not recorded before load:', err.message);
     });
     await ensureExtensionCoreDeps(extBase).catch((err: Error) => {
       console.warn('[extensions] Core dep install failed (non-fatal):', err.message);
