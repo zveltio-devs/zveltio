@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Every computed report can be saved as Excel**: the trial balance, profit and loss, the balance sheet, the stock's value, leave balances, spending on purchases and any
+report of your own extension have **Save as Excel** above the table, in Studio and in the App. Numbers add up, days sort, an account's code keeps its zeros, and the totals
+are on a second sheet. The file is made in the browser from the rows on screen.
+
 ## [3.0.0-beta.156] - 2026-12-29
 
 ### Breaking
