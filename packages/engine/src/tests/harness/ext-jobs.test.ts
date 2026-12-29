@@ -462,8 +462,11 @@ d('extension jobs run after the request commits, in its tenant, as the extension
   });
 
   it('refuses an input the job schema does not accept, at enqueue', async () => {
+    // The request's fault, so 400: a public route answers its sender with it (proof of 2026-12-28, A4).
     for (const body of [{}, { label: '' }, { label: 7 }, { label: 'x', extra: true }]) {
-      expect((await act(EXT, 'queue', body)).status).toBe(500);
+      const res = await act(EXT, 'queue', body);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { code: string }).code).toBe('invalid_input');
     }
     expect(await queued(EXT, 'record', 'x')).toBe(0);
   });

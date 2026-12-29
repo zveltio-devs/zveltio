@@ -228,7 +228,9 @@ export function startScheduleTicks(): void {
   onJobQueueStart(async (boss) => {
     await boss.createQueue(SCHEDULE_QUEUE, QUEUE_RETENTION);
     await boss.work<{ extName: string; job: string }>(SCHEDULE_QUEUE, ([j]) =>
-      runOutsideTenantContext(() => tick(boss, j!.data)),
+      runOutsideTenantContext(async () => {
+        await tick(boss, j!.data);
+      }),
     );
   });
 }
@@ -535,8 +537,12 @@ async function syncSchedules(boss: JobQueue, extName: string): Promise<void> {
  * every tenant's or none. No caller and no author: the job is the actor with
  * no identity (ADR 0040), as one a public route enqueues. With `scheduleFor`,
  * once per person it serves there instead, each its run's author (ADR 0093).
+ * Answers how many runs it queued.
  */
-async function tick(boss: JobQueue, { extName, job }: { extName: string; job: string }) {
+async function tick(
+  boss: JobQueue,
+  { extName, job }: { extName: string; job: string },
+): Promise<number> {
   const db = getDb();
   const def = registered.get(extName)?.jobs.get(job);
   // Not loaded on this replica, or this version does not schedule it: no tenant here.
@@ -546,7 +552,7 @@ async function tick(boss: JobQueue, { extName, job }: { extName: string; job: st
     if (!(await isExtensionActiveAnywhere(db, extName))) {
       await boss.unschedule(SCHEDULE_QUEUE, scheduleKey(extName, job));
     }
-    return;
+    return 0;
   }
   const refuse = (why: string): never => {
     throw new Error(`${extName}: the schedule of job "${job}" could not enqueue it: ${why}`);
@@ -563,6 +569,27 @@ async function tick(boss: JobQueue, { extName, job }: { extName: string; job: st
       });
     }
   });
+  return runs.length;
+}
+
+/**
+ * One occurrence of `job`'s schedule at once, as its clock would make it
+ * (`tick`); the clock itself is not moved. Behind the development-only endpoint
+ * of `zveltio extension run-job`. Answers how many runs were queued.
+ */
+export async function runScheduledJobNow(extName: string, job: string): Promise<number> {
+  const reg = registered.get(extName);
+  if (!reg) throw new Error(`Extension "${extName}" is not loaded, or declares no jobs`);
+  const def = reg.jobs.get(job);
+  if (!def) {
+    throw new Error(
+      `${extName} declares no job "${job}"; it declares: ${[...reg.jobs.keys()].join(', ')}`,
+    );
+  }
+  if (!def.schedule) throw new Error(`Job "${job}" of ${extName} has no schedule`);
+  const boss = jobQueue();
+  if (!boss) throw new Error('The job queue is not running');
+  return runOutsideTenantContext(() => tick(boss, { extName, job }));
 }
 
 /** Who created rows of `collection` in each of `tenantIds` and may still act there (ADR 0093). */
@@ -605,6 +632,10 @@ async function mayStillAct<T extends { tenantId: string; author: string }>(
   return people.filter((p) => open.has(p.author) && inTenant(conn(p)));
 }
 
+/** Why a job was not queued: 400 for an input that came from the request, else a fault of the extension or the instance. */
+const unqueued = (message: string, badInput?: true): Error =>
+  badInput ? problem('invalid_input', 400, message) : new Error(message);
+
 /**
  * `ActionHost.enqueue`: queue `job` for `extName` in the request transaction.
  * Refused unless the action lists the job in `enqueues`, the extension holds
@@ -619,8 +650,8 @@ export async function enqueueJob(
   input: unknown,
   files?: FileGrant,
 ): Promise<string> {
-  const refuse = (why: string): never => {
-    throw new Error(`action "${action.name}" could not enqueue job "${job}": ${why}`);
+  const refuse = (why: string, badInput?: true): never => {
+    throw unqueued(`action "${action.name}" could not enqueue job "${job}": ${why}`, badInput);
   };
   if (!action.enqueues.has(job)) refuse('its manifest does not list it in enqueues');
   return sendJob(extName, job, input, refuse, p.trx, p.tenantId, p.user.id, rowAuthorId(p.user), {
@@ -645,8 +676,11 @@ export async function enqueueFromPublicRoute(
   job: string,
   input: unknown,
 ): Promise<string> {
-  const refuse = (why: string): never => {
-    throw new Error(`ext:${extName}: ctx.internals.enqueue could not enqueue "${job}": ${why}`);
+  const refuse = (why: string, badInput?: true): never => {
+    throw unqueued(
+      `ext:${extName}: ctx.internals.enqueue could not enqueue "${job}": ${why}`,
+      badInput,
+    );
   };
   const req = publicRouteRequest(c);
   if (!req || req.extName !== extName) {
@@ -698,7 +732,7 @@ async function sendJob(
   extName: string,
   job: string,
   input: unknown,
-  refuse: (why: string) => never,
+  refuse: (why: string, badInput?: true) => never,
   trx: Database | undefined,
   tenantId: string | null,
   enqueuedBy: string,
@@ -711,7 +745,10 @@ async function sendJob(
   if (!reg.system) refuse('a job acts beyond its caller, which needs the data:system capability');
   const parsed = def.input.safeParse(input);
   if (!parsed.success) {
-    refuse(`its input does not match the job's schema (${JSON.stringify(parsed.error.issues)})`);
+    refuse(
+      `its input does not match the job's schema (${JSON.stringify(parsed.error.issues)})`,
+      true,
+    );
   }
   if (!trx) return refuse('this request holds no transaction');
   if (!tenantId) return refuse('this request runs in no tenant');
@@ -1399,10 +1436,11 @@ export function jobData(
       return made;
     },
     update: (collection, id, data, expect) => write('update', collection, id, data, expect),
-    delete: (collection, id) => {
+    delete: async (collection, id) => {
+      const gone = await write('delete', collection, id, {});
       // An `m2a` link has no foreign key to miss it.
-      created?.delete(`${collection}:${id}`);
-      return write('delete', collection, id, {});
+      if (gone.status === 200) created?.delete(`${collection}:${id.toLowerCase()}`);
+      return gone;
     },
   };
 }

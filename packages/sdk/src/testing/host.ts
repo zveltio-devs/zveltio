@@ -353,11 +353,11 @@ export function testHost(options: TestHostOptions): TestHost {
     return {
       read: async (c, id) => {
         declared('reads', c);
-        return structuredClone(table(c).find((r) => r.id === id) ?? null);
+        return structuredClone(table(c).find((r) => r.id === id) ?? null) as never;
       },
       list: async (c, query) => {
         declared('reads', c);
-        return list(c, query);
+        return list(c, query) as never;
       },
       insert: async (c, data) => {
         declared('writes', c);
