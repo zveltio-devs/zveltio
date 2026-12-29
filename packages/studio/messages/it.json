@@ -3999,6 +3999,8 @@
   "pageBuilder.rowLimit": "Limite righe",
   "pageBuilder.saveAsSection": "Salva come sezione riutilizzabile",
   "pageBuilder.saveAsSectionHint": "Questo blocco e tutto il suo contenuto potranno essere inseriti in altre pagine del sito e modificati in un solo posto.",
+  "pageBuilder.searchBox": "Ricerca: testo del campo",
+  "pageBuilder.searchBoxHint": "Vuoto: nessuna ricerca",
   "pageBuilder.sectionEverywhere": "Una modifica salvata appare subito in tutte le pagine che contengono questa sezione.",
   "pageBuilder.sectionMissing": "Questa sezione è stata eliminata o non puoi leggerla. I visitatori vedono la pagina senza.",
   "pageBuilder.sectionName": "Nome della sezione",

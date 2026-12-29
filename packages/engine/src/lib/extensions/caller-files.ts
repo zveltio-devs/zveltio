@@ -221,6 +221,7 @@ export function grantedFiles(
         changeFile(who.trx, actor, id, { visibility: 'tenant' }),
       );
       if (!('file' in r)) throw refused('share', r);
+      return hostFile(r.file);
     },
     read: async (id) => {
       const { who, grant } = take('read', 'read');

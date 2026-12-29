@@ -407,10 +407,11 @@ export interface ActionHostFiles {
    * /api/storage/:id` with `visibility: "tenant"` does for the same caller: its
    * uploader or a tenant admin, else 403. A record that owns the file then opens
    * it to whoever may read the record, a visitor included, from a field an
-   * administrator opened (`GET /api/data/:collection/:id/files/:field`). In the request transaction. Engines
-   * after 3.0.0-beta.155.
+   * administrator opened (`GET /api/data/:collection/:id/files/:field`). In the request transaction. Resolves
+   * to the file without its bytes: its name and size, which `read` gives only with them. Engines after
+   * 3.0.0-beta.155.
    */
-  share(id: string): Promise<void>;
+  share(id: string): Promise<HostFile>;
   /**
    * Store the one file of `ActionFiles.write`: under its name, private, the
    * caller's own upload, counted against their quota. `contentType` is used

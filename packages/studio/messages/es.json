@@ -3999,6 +3999,8 @@
   "pageBuilder.rowLimit": "Límite de filas",
   "pageBuilder.saveAsSection": "Guardar como sección reutilizable",
   "pageBuilder.saveAsSectionHint": "Este bloque y todo su contenido se podrán colocar en otras páginas del sitio y editar en un solo lugar.",
+  "pageBuilder.searchBox": "Búsqueda: texto del campo",
+  "pageBuilder.searchBoxHint": "Vacío: sin búsqueda",
   "pageBuilder.sectionEverywhere": "Un cambio guardado aparece al instante en todas las páginas que contienen esta sección.",
   "pageBuilder.sectionMissing": "Esta sección se eliminó o no puedes leerla. Los visitantes ven la página sin ella.",
   "pageBuilder.sectionName": "Nombre de la sección",
