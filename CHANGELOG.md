@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Every computed report can be saved as Excel**: the trial balance, profit and loss, the balance sheet, the stock's value, leave balances, spending on purchases and any
+report of your own extension have **Save as Excel** above the table, in Studio and in the App. Numbers add up, days sort, an account's code keeps its zeros, and the totals
+are on a second sheet. The file is made in the browser from the rows on screen.
+
 **e-Factura for firms with many invoices, and the books after a deletion.** `compliance/ro/efactura` 5.5.3 reads ANAF's message list page by page: past
 500 messages in the period ANAF answers its plain list with an error, so neither messages nor supplier invoices came in. `finance/accounting` takes back,
 within a day, what it posted for a document that was deleted since.

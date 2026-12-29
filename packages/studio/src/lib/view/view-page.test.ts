@@ -563,6 +563,67 @@ describe('view/2 renderer', () => {
     expect(post.mock.calls[1]).toEqual(['/ext/notes/actions/archive', { reason: 'year end' }]);
   }, 60_000);
 
+  it('a report on screen is saved as an Excel workbook, its numbers numbers and its codes text', async () => {
+    const { default: ViewPage } = await import('./ViewPage.svelte');
+    post.mockImplementation(async () => ({
+      result: {
+        rows: [
+          { status: 'open', code: '0512', on: '2026-12-29', balance: '1207.05', share: 0.125 },
+          { status: 'done', code: '704', on: null, balance: -307.1, share: 0.07 },
+        ],
+        totals: { net: 900 },
+      },
+    }));
+    // jsdom's Blob has no `stream`, which every browser's has.
+    vi.stubGlobal('Blob', (await import('node:buffer')).Blob);
+    const saved: { name: string; blob: Blob }[] = [];
+    let last: Blob | undefined;
+    const made = vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => {
+      last = b as Blob;
+      return 'blob:x';
+    });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push({ name: this.download, blob: last as Blob });
+    });
+    const { getByText } = render(ViewPage, {
+      props: {
+        ext: 'notes',
+        view: {
+          type: 'report',
+          title: 'Balance: 2026/12',
+          action: 'archive',
+          columns: [
+            { field: 'status', collection: 'notes' },
+            { field: 'code', label: 'Account' },
+            { field: 'on', label: 'On', format: 'date' as const },
+            { field: 'balance', label: 'Balance', format: 'money' as const },
+            { field: 'share', label: 'Share', format: 'percent' as const },
+          ],
+          groupBy: 'status',
+          summary: [{ field: 'net', label: 'Net', format: 'money' as const }],
+        },
+      },
+    });
+    await waitFor(() => getByText('Save as Excel'));
+    await fireEvent.click(getByText('Save as Excel'));
+    await waitFor(() => expect(saved).toHaveLength(1), { timeout: 10_000 });
+    made.mockRestore();
+    click.mockRestore();
+    expect(saved[0].name).toMatch(/^Balance 2026 12 \d{4}-\d\d-\d\d\.xlsx$/);
+    const { readXlsx } = await import('@zveltio/sdk/xlsx');
+    const book = await readXlsx(new Uint8Array(await saved[0].blob.arrayBuffer()), {
+      maxBytes: 1_000_000,
+    });
+    expect(book).toEqual([
+      ['Status', 'Account', 'On', 'Balance', 'Share (%)'],
+      ['open', '0512', { date: '2026-12-29' }, 1207.05, 12.5],
+      ['done', '704', null, -307.1, 7],
+    ]);
+    vi.unstubAllGlobals();
+  }, 60_000);
+
   it('a tab chosen on one view does not index past the next, shorter one', async () => {
     const { default: ViewPage } = await import('./ViewPage.svelte');
     const list = { type: 'list' as const, collection: 'notes' };
