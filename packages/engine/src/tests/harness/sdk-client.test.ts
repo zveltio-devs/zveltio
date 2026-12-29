@@ -104,6 +104,8 @@ const OTHER_GROUPS: Record<string, string> = {
 const NOT_IN_CLIENT: Record<string, string> = {
   'GET /api/data': 'the list of collections, for tools that read the schema',
   'PUT /api/data/:collection/:id': 'the same update as PATCH',
+  'GET /api/data/:collection/:id/files/:field':
+    'collection().fileUrl gives its address (data-record-file.test.ts)',
   'POST /api/notifications/broadcast': ADMIN,
   'GET /api/realtime/stream': 'server-sent events; ZveltioRealtime uses the socket',
   'POST /api/realtime/broadcast/:channel': ADMIN,

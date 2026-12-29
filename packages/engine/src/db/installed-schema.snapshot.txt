@@ -410,7 +410,7 @@ table zv_field_permits
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
   col permit                         text NOT NULL
   uq  zv_field_permits_collection_name_field_name_permit_key UNIQUE (collection_name, field_name, permit)
-  ck  zv_field_permits_permit_check CHECK ((permit = 'link_unreadable'::text))
+  ck  zv_field_permits_permit_check CHECK ((permit = ANY (ARRAY['link_unreadable'::text, 'open_file'::text]))) NOT VALID
   pk  zv_field_permits_pkey PRIMARY KEY (id)
 
 table zv_flow_dlq

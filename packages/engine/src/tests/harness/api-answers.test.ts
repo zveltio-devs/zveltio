@@ -22,6 +22,7 @@ const LEFT_OUT: Record<string, string> = {
   'GET /api/admin/audit/export': 'a CSV file, or lines of JSON',
   'GET /api/admin/types': 'TypeScript',
   'GET /api/admin/types/:collection': 'TypeScript',
+  'GET /api/data/:collection/:id/files/:field': 'a redirect to the file',
   'GET /api/openapi.json': 'the document that shows the answers',
   'GET /api/realtime/stream': 'a stream of events',
   'GET /api/storage/:id/transform': 'an image',

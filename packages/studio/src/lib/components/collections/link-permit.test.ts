@@ -85,3 +85,42 @@ describe('CollectionSchemaPanel: links to unseen records (ADR 0102)', () => {
     expect(button('customer')).toBeNull();
   });
 });
+
+describe('CollectionSchemaPanel: the file a record opens (ADR 0106)', () => {
+  const files = {
+    ownerExtension: 'storage/cloud',
+    customFields: [
+      { ...field('doc', 'file'), ownsFile: true },
+      field('scan', 'file'),
+      field('customer', 'm2o'),
+    ],
+  };
+  const opener = (name: string) =>
+    screen.queryByRole('button', { name: `${m['fields.filePermit']()}: ${name}` });
+
+  it('is offered only where the record owns the file, and warns before it opens', async () => {
+    open(files);
+    await waitFor(() => expect(opener('doc')).toBeTruthy());
+    expect(opener('scan')).toBeNull();
+    expect(opener('customer')).toBeNull();
+    expect(button('doc')).toBeNull();
+
+    await fireEvent.click(opener('doc')!);
+    expect(screen.getByText(m['fields.filePermit.giveMsg']({ field: 'doc' }))).toBeTruthy();
+    expect(api.post).not.toHaveBeenCalled();
+    api.get.mockResolvedValue({
+      field_permits: [{ id: 'p2', field_name: 'doc', permit: 'open_file' }],
+    });
+    await confirm(m['fields.filePermit.give']());
+    await waitFor(() => expect(screen.getByText(m['fields.filePermit.badge']())).toBeTruthy());
+    expect(api.post).toHaveBeenCalledWith('/api/admin/field-permits', {
+      collection_name: 'orders',
+      field_name: 'doc',
+      permit: 'open_file',
+    });
+
+    await fireEvent.click(opener('doc')!);
+    await confirm(m['fields.filePermit.take']());
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/admin/field-permits/p2'));
+  });
+});

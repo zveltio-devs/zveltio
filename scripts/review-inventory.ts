@@ -383,6 +383,7 @@ const SECTIONS: Section[] = [
       `${E}lib/data/handlers/list.ts`,
       `${E}lib/data/handlers/aggregate.ts`,
       `${E}lib/data/handlers/collections.ts`,
+      `${E}lib/data/handlers/record-file.ts`,
       `${E}lib/data/query-parse.ts`,
       `${E}lib/data/projection.ts`,
       `${E}lib/data/vector-near.ts`,

@@ -355,7 +355,7 @@ export const SCHEMA_FILE_RULES = {
     'transition',
   ],
   /** data/field-permits.ts `FIELD_PERMITS`. */
-  fieldPermits: ['link_unreadable'],
+  fieldPermits: ['link_unreadable', 'open_file'],
   /** data/ddl-manager.ts `RESERVED_FIELD_NAMES`. */
   systemColumns: [
     'id',
@@ -969,15 +969,21 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
     }
   }
 
-  /** data/field-permits.ts `fieldPermitRefusal`: a known permit, on a relation of these files. */
+  /** data/field-permits.ts `fieldPermitRefusal`: a known permit, on a field it applies to. */
   function permitProblem(name: string, p: Obj): string | null {
     if (!R.fieldPermits.includes(p.permit as string)) {
       return `there is no permit "${p.permit}"; it is one of ${R.fieldPermits.join(', ')}`;
     }
-    const type = (collections.get(name)?.c.fields as Obj[] | undefined)?.find(
-      (f) => f.name === p.field,
-    )?.type;
+    const f = (collections.get(name)?.c.fields as Obj[] | undefined)?.find(
+      (x) => x.name === p.field,
+    );
+    const type = f?.type;
     if (type === undefined) return `"${name}" has no field "${p.field}"`;
+    if (p.permit === 'open_file') {
+      return type === 'file' && f?.ownsFile === true
+        ? null
+        : `"${p.field}" does not own its files (ownsFile), so its records cannot open them`;
+    }
     const keyed = () =>
       [...collections].some(([source, { c }]) =>
         ((c.relations as Obj[] | undefined) ?? []).some((r) =>

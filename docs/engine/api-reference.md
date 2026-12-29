@@ -431,7 +431,7 @@ references with it.
 
 Every route takes a session or an API key. The read routes
 (`GET /api/data`, `GET /api/data/:collection`, `GET /api/data/:collection/aggregate`,
-`GET /api/data/:collection/:id`)
+`GET /api/data/:collection/:id`, `GET /api/data/:collection/:id/files/:field`)
 also answer a request with neither, as the tenant's `public` role: its grants,
 row rules and column permissions decide, as for any role, and it holds none
 until an operator grants it `read` on a collection (403 until then). Writes
@@ -787,6 +787,27 @@ See [collections](./collections.md#relationships) for the rules.
 Get a single record by ID. Supports `?as_of=<ISO8601>` for historical data.
 `?as_of=` (here and on the list) answers 403 when an extension's query alter
 restricts which rows of the collection you can read.
+
+### GET /api/data/:collection/:id/files/:field
+
+The file a record holds in `field`, for whoever may read the record, once an administrator has opened that field
+([how](collections.md#files-a-record-opens)): a 302 to a link that works for 15 minutes. Without a
+credential it asks the `public` role, as every read here does, so this is the address to put on a public page. It stays the same
+when the file is replaced, and answers 404 once a row rule no longer admits the record to its reader. A link already given works
+until its 15 minutes are over.
+
+`?file=<id>` names one of several files; without it, the first. 404 for:
+
+- a record or a field the caller may not read, or a file the record does not hold;
+- a field no administrator opened. It is off by default, whoever asks, and can be on only where the field is declared
+  `ownsFile` ([authoring](../extensions/authoring.md));
+- a private file (`visibility: "personal"`) of someone else. An upload starts private: share it with
+  `PATCH /api/storage/:id`, or from an extension's action with `host.files.share(id)`.
+
+An API key also needs `read` on `$storage`, as on `/api/storage`: 403 without it.
+
+A file uploaded with `public=true` also has an address of its own, which keeps working while the file exists, whatever becomes
+of the record. Leave `public` out for a document that may be withdrawn.
 
 ### PATCH /api/data/:collection/:id
 
@@ -2057,7 +2078,8 @@ At runtime, `GET /api/data/:collection` and `GET /api/data/:collection/:id` stri
 
 A write that links a record needs a target its writer can read
 ([why](./authorization.md#a-link-needs-a-target-its-writer-can-read)). A field permit lets one field link records
-its writer cannot read: only that the record exists is asked.
+its writer cannot read: only that the record exists is asked. Another lets records
+[open the file they own](./collections.md#files-a-record-opens).
 
 > All `/api/admin/field-permits` endpoints require an instance administrator.
 
@@ -2070,14 +2092,15 @@ POST /api/admin/field-permits
 {
   "collection_name": "orders",
   "field_name": "customer_id",
-  "permit": "link_unreadable"
+  "permit": "link_unreadable"   # or "open_file", on a file field with ownsFile
 }
 
 # Take it back. The links already made stay.
 DELETE /api/admin/field-permits/:id
 ```
 
-`POST` answers `422 validation_failed` at `/field_name` for a field that does not exist or that makes no links.
+`POST` answers `422 validation_failed` at `/field_name` for a field that does not exist or that the permit does not apply to:
+`link_unreadable` is for a field that makes links, `open_file` for a `file` field with `ownsFile`.
 Giving a permit and taking it back are in the audit log (`permission.granted`, `permission.revoked`).
 
 ---

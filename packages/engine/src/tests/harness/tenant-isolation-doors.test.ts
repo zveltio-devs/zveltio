@@ -84,6 +84,7 @@ const DOORS: Record<string, Coverage> = {
   'GET /api/data/:collection': here,
   'GET /api/data/:collection/aggregate': at('data-aggregate.test.ts'),
   'GET /api/data/:collection/:id': here,
+  'GET /api/data/:collection/:id/files/:field': at('data-record-file.test.ts'),
   'POST /api/data': here,
   'POST /api/data/:collection': here,
   'PATCH /api/data/:collection/:id': here,

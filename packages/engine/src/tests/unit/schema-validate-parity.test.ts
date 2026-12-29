@@ -401,6 +401,26 @@ const fresh: Record<string, [boolean, Edit]> = {
       post.fieldPermits[0].field = 'title';
     },
   ],
+  'open_file on a file the record owns': [
+    false,
+    ({ post }) => {
+      post.fields.push({ name: 'doc', type: 'file', ownsFile: true });
+      post.fieldPermits.push({ field: 'doc', permit: 'open_file' });
+    },
+  ],
+  'open_file on a file the record does not own': [
+    true,
+    ({ post }) => {
+      post.fields.push({ name: 'doc', type: 'file' });
+      post.fieldPermits.push({ field: 'doc', permit: 'open_file' });
+    },
+  ],
+  'open_file on a relation': [
+    true,
+    ({ post }) => {
+      post.fieldPermits[0].permit = 'open_file';
+    },
+  ],
   'a field permit on a uuid field a relation is keyed on': [
     false,
     ({ post, tag }) => {

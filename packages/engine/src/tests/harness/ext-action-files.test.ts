@@ -71,6 +71,11 @@ export default {
   name: '${EXT}',
   actions: {
     read: (input, host) => outcome(() => read(input, host)),
+    share: (input, host) => outcome(() => host.files.share(input.id)),
+    shareThenFail: async (input, host) => {
+      await host.files.share(input.id);
+      throw new Error('refused after its share');
+    },
     put: async (input, host) => {
       const out = [];
       for (const n of input.sizes) out.push(await outcome(() => host.files.put(new Uint8Array(n).fill(66))));
@@ -177,6 +182,8 @@ d('an action reads and writes the files its request hands it (ADR 0052)', () => 
         actions: [
           action('read'),
           action('put'),
+          action('share'),
+          action('shareThenFail'),
           action('putThenFail'),
           action('readThenEnqueue', { enqueues: ['noop'] }),
           action('enqueueThenRead', { enqueues: ['noop'] }),
@@ -303,6 +310,46 @@ d('an action reads and writes the files its request hands it (ADR 0052)', () => 
     expect(await rowsNamed(name)).toHaveLength(0);
     expect(paths).toHaveLength(1);
     expect(await stored(paths[0]!)).toBeNull();
+  });
+
+  it('opens a handed file to the tenant when the caller may, and follows the request', async () => {
+    const mine = await make(user.userId, 44);
+    const theirs = await make(colleague.userId, 55);
+    const seen = async (id: string) =>
+      (
+        await asEveryTenant(db, (trx) =>
+          trx
+            .selectFrom('zv_media_files')
+            .select('visibility')
+            .where('id', '=', id)
+            .executeTakeFirstOrThrow(),
+        )
+      ).visibility;
+    const share = (id: string, read: string[], name = 'share') =>
+      act(EXT, name, { id, $files: { read } });
+
+    expect((await share(mine, [mine], 'shareThenFail')).status).toBe(500);
+    expect(await seen(mine)).toBe('personal');
+    expect((await share(mine, [made.handed])).result).toMatchObject({
+      status: 403,
+      code: 'file_not_granted',
+    });
+    expect(await seen(mine)).toBe('personal');
+    expect((await share(mine, [mine])).status).toBe(200);
+    expect(await seen(mine)).toBe('tenant');
+
+    // A colleague's, once they may read it: still not theirs to change.
+    await asTenant(db, DEFAULT_TENANT_ID, (trx) =>
+      trx
+        .updateTable('zv_media_files')
+        .set({ visibility: 'tenant' })
+        .where('id', '=', theirs)
+        .execute(),
+    );
+    expect((await share(theirs, [theirs])).result).toMatchObject({
+      status: 403,
+      code: 'file_refused',
+    });
   });
 
   it('gives the grant to one consumer: the action or a job, not both', async () => {

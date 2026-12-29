@@ -405,7 +405,7 @@ function checkRequiredSetNull(collections: Map<string, Obj>) {
   }
 }
 
-/** A permit is one the engine knows, on a relation of the same files. */
+/** A permit is one the engine knows, on a field it applies to. */
 function checkFieldPermits(collections: Map<string, Obj>) {
   const relations = [...collections].flatMap(([name, file]) =>
     list(name, file.relations, 'relations').map((r) => ({

@@ -178,6 +178,7 @@ import m159 from './sql/165_first_run.sql' with { type: 'text' };
 import m160 from './sql/166_password_by_mail.sql' with { type: 'text' };
 import m161 from './sql/167_write_in_fewer_trips.sql' with { type: 'text' };
 import m162 from './sql/168_field_permits.sql' with { type: 'text' };
+import m163 from './sql/169_open_file_permit.sql' with { type: 'text' };
 
 /** Sorted map of filename → SQL content, embedded at compile time. */
 export const EMBEDDED_MIGRATIONS: Record<string, string> = {
@@ -344,4 +345,5 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '166_password_by_mail.sql': m160,
   '167_write_in_fewer_trips.sql': m161,
   '168_field_permits.sql': m162,
+  '169_open_file_permit.sql': m163,
 };

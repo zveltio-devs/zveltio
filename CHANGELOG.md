@@ -31,6 +31,11 @@ accidents confirmed by the pension house. ANAF's own validator accepts the file.
 **D406 for fixed assets and for stocks** (`compliance/ro/saft` 3.6.0, `operations/assets` 3.3.0): the yearly file of assets, and the file of stocks that ANAF asks for by
 letter, are made from the registers of Assets and Inventory. ANAF's own validator accepts both.
 
+**A record opens the file it owns to whoever may read the record.** `GET /api/data/:collection/:id/files/:field` is an address that stays the same when the file is
+replaced, and stops answering when the record is withdrawn. It works for visitors too, where the `public` role may read the record, so a published document no longer needs a
+file with a permanent public address. It is off until an administrator turns it on for a field, in Studio (the collection's Schema tab) or with the field permit `open_file`, so an
+upgrade opens nothing; an API key also needs `$storage` `read`. In the SDK: `client.collection(name).fileUrl(id, field)`. An extension's action shares a file it was handed with `host.files.share(id)`.
+
 **Expense reports are posted by themselves** (`finance/accounting` 4.8.0, `compliance/ro/saft` 3.5.0): an approved report of Expenses and what is paid back on it are
 entries, with the VAT of its receipts in D300 and D406. It is off until it is chosen in **Post documents from a day on**.
 

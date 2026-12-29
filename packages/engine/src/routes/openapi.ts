@@ -1292,7 +1292,7 @@ function specBody() {
         },
         post: {
           tags: ['Admin'],
-          summary: 'Permit something on one relation field',
+          summary: 'Permit something on one field',
           requestBody: {
             required: true,
             content: {
@@ -1305,9 +1305,9 @@ function specBody() {
                     field_name: { type: 'string' },
                     permit: {
                       type: 'string',
-                      enum: ['link_unreadable'],
+                      enum: ['link_unreadable', 'open_file'],
                       description:
-                        '`link_unreadable`: a new link of the field asks only that the record exists, not that its writer may read it',
+                        '`link_unreadable`: a new link of the field asks only that the record exists, not that its writer may read it. `open_file`: a record opens the file it owns in the field to whoever may read the record',
                     },
                   },
                 },
@@ -1316,7 +1316,7 @@ function specBody() {
           },
           responses: {
             '201': { description: 'Permitted' },
-            '422': { description: 'No such field, or no relation' },
+            '422': { description: 'No such field, or the permit does not apply to it' },
           },
         },
       },

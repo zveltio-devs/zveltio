@@ -11,20 +11,26 @@ import { relationKey, type RelationKeyed } from './relations.js';
 import { normalizeFields } from './shape.js';
 import type { CollectionDef } from './types.js';
 
-/** `link_unreadable`: a new link of the field asks only that its target exists. */
-export const FIELD_PERMITS = ['link_unreadable'] as const;
+/**
+ * `link_unreadable`: a new link of the field asks only that its target exists.
+ * `open_file`: the record opens the file it owns there to whoever may read the
+ * record (ADR 0106, `handlers/record-file.ts`).
+ */
+export const FIELD_PERMITS = ['link_unreadable', 'open_file'] as const;
+export type FieldPermit = (typeof FIELD_PERMITS)[number];
 
 const LINK_TYPES = new Set(['m2o', 'reference', 'm2m', 'm2a']);
 
 /**
  * Why `permit` cannot be given on `field` of `collection`, or null. `fields` and
  * `relations` are the collection's own: a plain `uuid` field links only when a
- * relation is keyed on it.
+ * relation is keyed on it. A file opens only where the row owns it (ADR 0061):
+ * elsewhere its writer may have named a stranger's.
  */
 export function fieldPermitRefusal(
   collection: string,
   { field, permit }: { field: string; permit: string },
-  fields: { name?: unknown; type?: unknown }[],
+  fields: { name?: unknown; type?: unknown; ownsFile?: unknown }[],
   relations: RelationKeyed[],
 ): string | null {
   if (!(FIELD_PERMITS as readonly string[]).includes(permit)) {
@@ -32,6 +38,11 @@ export function fieldPermitRefusal(
   }
   const f = fields.find((x) => x.name === field);
   if (!f) return `"${collection}" has no field "${field}"`;
+  if (permit === 'open_file') {
+    return f.type === 'file' && f.ownsFile === true
+      ? null
+      : `"${field}" does not own its files (ownsFile), so its records cannot open them`;
+  }
   const keyed = () =>
     relations.map(relationKey).some((k) => k?.holder === collection && k.column === field);
   if (LINK_TYPES.has(String(f.type)) || (f.type === 'uuid' && keyed())) return null;
@@ -44,7 +55,7 @@ export class FieldPermitError extends Error {}
 /** Gives a permit; one that is there already stays. On the pool, as the tables' owner. */
 export async function putFieldPermit(
   db: Database,
-  p: { collection_name: string; field_name: string; permit: (typeof FIELD_PERMITS)[number] },
+  p: { collection_name: string; field_name: string; permit: FieldPermit },
 ) {
   return db.transaction().execute(async (trx) => {
     // The row is held so that the field is still there when the permit is stored:
@@ -77,18 +88,19 @@ export async function putFieldPermit(
   });
 }
 
-/** Whether an administrator permits new links of `field` to records their writer may not read. */
-export async function mayLinkUnreadable(
+/** Whether an administrator gave `permit` on `field`. */
+export async function hasFieldPermit(
   db: Database,
   collection: string,
   field: string,
+  permit: FieldPermit,
 ): Promise<boolean> {
   const row = await db
     .selectFrom('zv_field_permits')
     .select('id')
     .where('collection_name', '=', collection)
     .where('field_name', '=', field)
-    .where('permit', '=', 'link_unreadable')
+    .where('permit', '=', permit)
     .executeTakeFirst();
   return row !== undefined;
 }

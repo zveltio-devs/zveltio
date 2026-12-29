@@ -166,7 +166,10 @@ The file holds everything that belongs to one collection:
   link records their writer cannot read
   ([authorization](authorization.md#permit-a-field-to-link-records-its-writer-cannot-read)).
   `plan`, `apply` and `zveltio schema validate` refuse a field that does not
-  exist or makes no links. Pull writes the list only when it holds one, and a
+  exist or makes no links. The permit `open_file` (ADR 0106) lets records open
+  the file they own in the field
+  ([collections](collections.md#files-a-record-opens)), and is refused on a field
+  without `ownsFile`. Pull writes the list only when it holds one, and a
   file that leaves it out has none: removing it takes the permits back. An
   extension's collection file may not carry it.
 - **Validation rules are the instance's.** A tenant's own rule (migration 092)

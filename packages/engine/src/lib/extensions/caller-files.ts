@@ -20,6 +20,7 @@ import { problem } from '../problem.js';
 import { withSavepoint } from '../savepoint.js';
 import { getStorage } from '../storage/index.js';
 import {
+  changeFile,
   fileActorOf,
   type FileRefusal,
   fileUnitOf,
@@ -44,7 +45,7 @@ function callerOf(
   c: unknown,
   extName: string,
   member: string,
-  action: 'read' | 'create' | 'delete',
+  action: 'read' | 'create' | 'update' | 'delete',
 ): Caller {
   if (!holdsCapability(extName, 'files')) {
     throw problem(
@@ -190,7 +191,7 @@ export function grantedFiles(
   handed: HandedFiles | undefined,
   none: string,
 ): ActionHostFiles {
-  const take = (member: string, action: 'read' | 'create') => {
+  const take = (member: string, action: 'read' | 'create' | 'update') => {
     const who = callerOf(c, extName, member, action);
     if (!handed) throw problem('file_not_granted', 403, `host.files.${member}: ${none}`);
     if (handed.to === 'job') {
@@ -203,16 +204,27 @@ export function grantedFiles(
     handed.to = 'action';
     return { who, grant: handed.grant };
   };
+  const mustHand = (member: string, grant: FileGrant, id: unknown) => {
+    if (typeof id === 'string' && grant.read.includes(id)) return;
+    throw problem(
+      'file_not_granted',
+      403,
+      `host.files.${member}(${String(id)}): the request did not hand this action that file`,
+    );
+  };
   return {
+    share: async (id) => {
+      const { who, grant } = take('share', 'update');
+      mustHand('share', grant, id);
+      const actor = await fileActorOf(who.user, who.tenantId);
+      const r = await inSavepoint(who.trx, () =>
+        changeFile(who.trx, actor, id, { visibility: 'tenant' }),
+      );
+      if (!('file' in r)) throw refused('share', r);
+    },
     read: async (id) => {
       const { who, grant } = take('read', 'read');
-      if (typeof id !== 'string' || !grant.read.includes(id)) {
-        throw problem(
-          'file_not_granted',
-          403,
-          `host.files.read(${String(id)}): the request did not hand this action that file`,
-        );
-      }
+      mustHand('read', grant, id);
       const file = await readableFile(who.trx, await fileActorOf(who.user, who.tenantId), id);
       if (!file) throw problem('file_not_found', 404, `host.files.read: file not found: ${id}`);
       // The bytes are held whole in the engine: one action reads at most one

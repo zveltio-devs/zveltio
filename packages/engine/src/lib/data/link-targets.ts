@@ -8,7 +8,7 @@
  * values (`judge`), an `m2m` field's links by `writeLinks`, which knows which
  * of them are new (`unlinkable`).
  *
- * A field an administrator permits (`mayLinkUnreadable`) is asked for existence
+ * A field an administrator permits (`link_unreadable`) is asked for existence
  * only. The permit is read when a target is refused, so a write whose targets
  * its writer reads never pays for it.
  */
@@ -27,7 +27,7 @@ import {
   withCollectionRead,
 } from '../tenancy/index.js';
 import { DDLManager } from './ddl-manager.js';
-import { mayLinkUnreadable } from './field-permits.js';
+import { hasFieldPermit } from './field-permits.js';
 import type { FieldConfig } from './field-type-registry.js';
 import { type AnyLink, existing, parseAnyLinks } from './m2a.js';
 import { readableRows } from './read-scope.js';
@@ -216,7 +216,7 @@ export function linkTargets(
     if (!person || ids.length === 0) return ids;
     let permit = permits.get(field);
     if (!permit) {
-      permit = mayLinkUnreadable(db, def!.name!, field);
+      permit = hasFieldPermit(db, def!.name!, field, 'link_unreadable');
       permits.set(field, permit);
     }
     if (!(await permit)) return ids;

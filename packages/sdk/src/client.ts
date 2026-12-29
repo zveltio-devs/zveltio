@@ -382,6 +382,19 @@ class CollectionRef<T extends Record<string, any>> {
     return this.get(id, params);
   }
 
+  /**
+   * The address of the file the record owns in `field`, for a link or an `<img>`:
+   * it stays the same when the file is replaced, and answers whoever may read the
+   * record, a visitor too where `public` may. The field is one declared `ownsFile`
+   * that an administrator opened (the permit `open_file`). `fileId` names one of several;
+   * without it, the first.
+   */
+  fileUrl(id: string, field: string, fileId?: string): string {
+    const one = fileId === undefined ? '' : `?file=${encodeURIComponent(fileId)}`;
+    const record = `${this.path}/${encodeURIComponent(id)}`;
+    return `${this.client['baseUrl']}${record}/files/${encodeURIComponent(field)}${one}`;
+  }
+
   /** One record as it was at `when`, an ISO 8601 date and time. */
   getAsOf(
     id: string,

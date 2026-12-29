@@ -341,7 +341,7 @@ export interface ZvFieldPermitsTable {
   id: Generated<string>;
   collection_name: string;
   field_name: string;
-  permit: 'link_unreadable';
+  permit: 'link_unreadable' | 'open_file';
   created_at: Generated<Date>;
 }
 
