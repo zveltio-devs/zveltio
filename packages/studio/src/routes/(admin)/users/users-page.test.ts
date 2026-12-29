@@ -30,7 +30,13 @@ const { usersApi } = vi.hoisted(() => {
       delete: vi.fn(),
       get: vi.fn(async () => ({
         user: {
-          holds: { password: true, passkeys: 2, totp: false, external_accounts: ['google'] },
+          holds: {
+            password: true,
+            passkeys: 2,
+            totp: false,
+            api_keys: 1,
+            external_accounts: ['google'],
+          },
         },
       })),
       update: vi.fn(),
@@ -78,7 +84,9 @@ describe('users page', () => {
     await waitFor(() => getByText('u2@test.invalid'));
     expect(queryByLabelText('Confirm the address u1@test.invalid')).toBeNull();
     await fireEvent.click(getByLabelText('Confirm the address u2@test.invalid'));
-    await waitFor(() => getByText(/The account holds: Password, Passkeys \(2\), google\./));
+    await waitFor(() =>
+      getByText(/The account holds: Password, Passkeys \(2\), API Keys \(1\), google\./),
+    );
   });
 
   it('offers no delete for your own account, which the engine refuses', async () => {

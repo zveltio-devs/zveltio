@@ -299,14 +299,16 @@ token for `user.confirm_address:<id>` as `X-Zveltio-Step-Up`. Any account, your 
 {
   "success": true,
   "email_verified": true,
-  "holds": { "password": true, "passkeys": 1, "totp": false, "external_accounts": ["github"] }
+  "holds": { "password": true, "passkeys": 1, "totp": false, "api_keys": 1, "external_accounts": ["github"] }
 }
 ```
 
-`holds` is what signs in to the account: from now on a password reset by mail leaves it there.
+`holds` is what signs in to the account: from now on a password reset by mail leaves its passkeys, its
+authenticator app and its linked providers there. `api_keys` counts the working keys: a password reset ends
+them on any account, a sign-in link only on one not confirmed.
 `GET /api/users/:id` has it as `user.holds`, beside `emailVerified`; look at it first, and call the person.
 When somebody else may have made the account, use `factors/reset` before, and have the person
-reset the password after. API keys are not in it.
+reset the password after.
 
 Answers the same for an address already confirmed. 404 for an unknown id. The change is audited once, as
 `user.address_confirmed`: the caller as actor, the user as resource, with `confirmed_by`

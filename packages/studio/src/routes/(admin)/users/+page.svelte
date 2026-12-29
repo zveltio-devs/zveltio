@@ -279,7 +279,13 @@ function resetFactors(id: string, email: string) {
 // For a person no mail reaches (ADR 0087). What the account holds is shown first:
 // once confirmed, a password reset by mail no longer takes it out.
 async function confirmAddress(id: string, email: string) {
-  let holds: { password: boolean; passkeys: number; totp: boolean; external_accounts: string[] };
+  let holds: {
+    password: boolean;
+    passkeys: number;
+    totp: boolean;
+    api_keys: number;
+    external_accounts: string[];
+  };
   try {
     holds = (await usersApi.get(id)).user.holds;
   } catch (e) {
@@ -290,6 +296,7 @@ async function confirmAddress(id: string, email: string) {
     ...(holds.password ? [m['common.col.password']()] : []),
     ...(holds.passkeys ? [`${m['passkeys.title']()} (${holds.passkeys})`] : []),
     ...(holds.totp ? [m['totp.title']()] : []),
+    ...(holds.api_keys ? [`${m['nav.apiKeys']()} (${holds.api_keys})`] : []),
     ...holds.external_accounts,
   ];
   confirmState = {

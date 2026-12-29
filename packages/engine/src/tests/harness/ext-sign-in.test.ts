@@ -321,6 +321,10 @@ d('signing in is one engine operation (ADR 0039 decisions 7, 8), on a worker', (
                 VALUES (${tag}, ${crypto.randomUUID()}, 'zvk_x', ${id}, ${DEFAULT_TENANT_ID})`.execute(
         db,
       );
+      await sql`INSERT INTO zv_push_subscriptions (user_id, endpoint, p256dh, auth)
+                VALUES (${id}, ${`https://93.184.216.34/${id}`}, 'x', 'x')`.execute(db);
+      await sql`INSERT INTO zvd_push_tokens (user_id, token, platform)
+                VALUES (${id}, ${id}, 'fcm')`.execute(db);
       const signedIn = await auth('/sign-in/email', { email, password: PASSWORD });
       expect(signedIn.status).toBe(200);
       return { id, email, cookie: cookieOf(signedIn) };
@@ -331,18 +335,26 @@ d('signing in is one engine operation (ADR 0039 decisions 7, 8), on a worker', (
           SELECT "emailVerified" AS verified,
                  (SELECT count(*)::int FROM account WHERE "userId" = ${id}) AS accounts,
                  (SELECT count(*)::int FROM zv_api_keys WHERE created_by = ${id} AND is_active) AS keys,
+                 ((SELECT count(*) FROM zv_push_subscriptions WHERE user_id = ${id})
+                  + (SELECT count(*) FROM zvd_push_tokens WHERE user_id = ${id}))::int AS devices,
                  (SELECT count(*)::int FROM session WHERE "userId" = ${id}) AS sessions
             FROM "user" WHERE id = ${id}`.execute(db)
       ).rows[0];
 
-    it('signs in, confirms it, and ends the password, the sessions and the API keys', async () => {
+    it('signs in, confirms it, and ends the password, the sessions, the API keys and the push devices', async () => {
       const s = await stranger('squat');
       const res = await post(EXT, '/login', { email: s.email, password: 'ok' });
       expect(res.status, await res.clone().text()).toBe(200);
       const cookie = cookieOf(res);
       expect(await sessionUser(cookie)).toBe(s.id);
       expect((await engine.request('/api/me', { headers: { cookie } })).status).toBe(200);
-      expect(await left(s.id)).toEqual({ verified: true, accounts: 0, keys: 0, sessions: 1 });
+      expect(await left(s.id)).toEqual({
+        verified: true,
+        accounts: 0,
+        keys: 0,
+        devices: 0,
+        sessions: 1,
+      });
       expect(await sessionUser(s.cookie)).toBeUndefined();
       expect((await auth('/sign-in/email', { email: s.email, password: PASSWORD })).status).toBe(
         401,
@@ -359,7 +371,13 @@ d('signing in is one engine operation (ADR 0039 decisions 7, 8), on a worker', (
       expect(res.status, await res.clone().text()).toBe(200);
       const me = await engine.request('/api/me', { headers: { cookie: cookieOf(res) } });
       expect([me.status, ((await me.json()) as Rec).code]).toEqual([403, 'second_factor_required']);
-      expect(await left(s.id)).toEqual({ verified: false, accounts: 0, keys: 0, sessions: 1 });
+      expect(await left(s.id)).toEqual({
+        verified: false,
+        accounts: 0,
+        keys: 0,
+        devices: 0,
+        sessions: 1,
+      });
     }, 30_000);
 
     it('a refused one takes nothing out', async () => {
@@ -367,7 +385,12 @@ d('signing in is one engine operation (ADR 0039 decisions 7, 8), on a worker', (
       await sql`UPDATE "user" SET banned = true WHERE id = ${s.id}`.execute(db);
       const res = await post(EXT, '/login', { email: s.email, password: 'ok' });
       expect([res.status, ((await res.json()) as Rec).code]).toEqual([403, 'account_disabled']);
-      expect(await left(s.id)).toMatchObject({ verified: false, accounts: 1, keys: 1 });
+      expect(await left(s.id)).toMatchObject({
+        verified: false,
+        accounts: 1,
+        keys: 1,
+        devices: 2,
+      });
     }, 30_000);
   });
 

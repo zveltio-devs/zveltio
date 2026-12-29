@@ -11,14 +11,18 @@ All notable changes to Zveltio will be documented in this file.
 - **Who was affected:** instances with self-registration on (it is off by default) and a mail server set.
 - **What could be done:** register another person's address, and have them open the verification link, or wait until they signed in with a mailed link or
   code, or reset the password. After the verification link, the stranger's password and session stayed good. After a sign-in by mail, an API key did, and a passkey of the stranger still opened
-  the account, while its owner was asked for a factor they never had; a password reset did not help.
+  the account, while its owner was asked for a factor they never had; a password reset did not help. The stranger's browser or phone went on receiving the owner's notifications.
 - **What changed:** a verification link confirms the address only where that account is signed in; opened elsewhere it says what to do. A password reset by mail confirms the address, and on
-  an account not confirmed before also deletes the passkeys, the authenticator app, the API keys and the linked providers. A sign-in by mail ends the API keys too. An
-  extension's sign-in provider (LDAP, for example) no longer leaves the old password, sessions and API keys in an account not confirmed before. Google, GitHub, SAML and OpenID Connect already refused such an account.
+  an account not confirmed before also deletes the passkeys, the authenticator app, the API keys, the linked providers and the devices that receive push notifications. A sign-in by mail ends the API keys and those devices too. An
+  extension's sign-in provider (LDAP, for example) no longer leaves the old password, sessions, API keys and devices in an account not confirmed before. Google, GitHub, SAML and OpenID Connect already refused such an account.
+- **The update confirms the accounts you invited**, since nobody could have registered those addresses first, and the instance owner. A password reset leaves their passkey or authenticator app
+  in place and still asks for it. An invited account whose address was changed since stays not confirmed, and so do accounts people registered themselves, imported ones not marked `email_verified`, and
+  those made by single sign-on, until their owner, or you, confirm them.
 - **What to do:** update. If self-registration was on, look for people who say they cannot get past a passkey or code they never set up. On an account not confirmed, a password reset by mail
   now gives it back. On a confirmed one (`"emailVerified"`), an administrator resets its sign-in methods in Users, then the person resets the password.
 - **What behaves differently:** a front end that mails a verification link must have the person signed in, in that browser, when they open it: signed out it answers 403 `sign_in_to_verify`.
-  Whoever has a passkey or an authenticator app on an address never confirmed loses it at a password reset, and adds it again. An imported account not marked `email_verified` loses its imported
+  Whoever registered themselves, was imported, or came in by single sign-on, and has a passkey or an authenticator app on an address never confirmed, loses it at a password reset, and adds it again; to keep it,
+  confirm the address first. Push notifications are turned on again after the first sign-in by mail or password reset of such an account. An imported account not marked `email_verified` loses its imported
   password at its first sign-in through an extension's provider.
 
 ### Added, changed and fixed
@@ -30,9 +34,9 @@ registered another person's address could put their own factor on it.
   first, from the mail. Without a mail server, and for an account that has a factor, nothing changes. A front end of yours: read `emailVerified`, and
   `errors.first_factor` = `confirm_address`, both before the person types anything; the refusal while a second factor is mandatory keeps its code, `second_factor_enrollment_required`, and
   the confirmation mail can now be asked for from there. The SDK has `client.auth.sendVerificationEmail`.
-- **Before you update**, if a second factor is mandatory and people have not added theirs yet: check that mail goes out (Settings, test message).
+- **Before you update**, if a second factor is mandatory and people who registered themselves or were imported have not added theirs yet: check that mail goes out (Settings, test message). Accounts you invited are confirmed by the update.
 - **An administrator confirms an address by hand** when no mail arrives: `POST /api/users/:id/confirm-address`, with a step-up, in the audit log as `user.address_confirmed`, or **Confirm address** in Studio's Users. The user's
-  record now says what signs in to the account (`holds`).
+  record now says what signs in to the account (`holds`), its working API keys included.
 - **An invitation accepted from the mail confirms the address.** The link an administrator is shown and hands over is now another one, and does not; nor do links mailed before the update,
   which still open. An account made by SAML or OpenID Connect is confirmed when its address is in the provider's proven domain.
 - **The first administrator is never stopped**: `create-god` and recovery confirm their address, and the instance owner adds a factor without a mail.

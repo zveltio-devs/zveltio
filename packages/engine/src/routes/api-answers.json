@@ -8103,6 +8103,9 @@
       "holds": {
        "type": "object",
        "properties": {
+        "api_keys": {
+         "type": "number"
+        },
         "external_accounts": {
          "type": "array",
          "items": {
@@ -8120,6 +8123,7 @@
         }
        },
        "required": [
+        "api_keys",
         "external_accounts",
         "passkeys",
         "password",
@@ -13939,6 +13943,9 @@
     "holds": {
      "type": "object",
      "properties": {
+      "api_keys": {
+       "type": "number"
+      },
       "external_accounts": {
        "type": "array",
        "items": {
@@ -13956,6 +13963,7 @@
       }
      },
      "required": [
+      "api_keys",
       "external_accounts",
       "passkeys",
       "password",
