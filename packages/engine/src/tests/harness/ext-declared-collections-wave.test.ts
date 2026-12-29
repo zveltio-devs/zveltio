@@ -142,8 +142,9 @@ d('ADR 0012 pilot gaps: seeded names, required keys, relation defaults, Studio-o
       }>`SELECT owner_extension FROM zvd_collections WHERE name = ${name}`.execute(db)
     ).rows[0];
   const forget = async () => {
-    await sql`DELETE FROM zvd_relations WHERE source_collection IN (${sql.join(ALL)})`.execute(db);
+    // The drop first: it finds an m2m's junction table by its relation row.
     for (const c of ALL) await dropTestCollection(db, c);
+    await sql`DELETE FROM zvd_relations WHERE source_collection IN (${sql.join(ALL)})`.execute(db);
   };
   const reset = async () => {
     await extensionLoader.unload(NAME).catch(() => undefined);
