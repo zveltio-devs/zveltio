@@ -386,7 +386,12 @@ owner of the mailbox, so what proves the mailbox does not keep it:
 | A sign-in link, an e-mailed code, or an extension's sign-in provider | go | stay, and are [asked for](#after-a-sign-in-link-or-an-e-mailed-code) | confirmed; with a factor, once it is proved |
 | A social sign-in, SAML or OpenID Connect | refused, `error=account_not_linked` (`account not linked` from single sign-on) | | |
 
-On a confirmed account a reset deletes no factor: it is still asked for.
+On a confirmed account a reset deletes no factor: it is still asked for. It ends the sessions, the API keys
+and the push notifications.
+
+**Push notifications stop on every device** of the account, browsers and phones, when its password is reset
+by mail and when its factors are reset (by an administrator, or by recovery with `clear_factors`): a lost or
+stolen device would go on showing them. After signing in, the person turns them on again on each device.
 
 **Accounts from before 3.0.0-beta.157.** Accepting an invitation did not confirm the address then, so the
 update confirms the accounts invitations made, unless their address was changed since, and the instance

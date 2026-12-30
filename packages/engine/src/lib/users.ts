@@ -437,11 +437,24 @@ export async function revokeThroughCommit(
   onAfterCommit(() => revokeAllUserSessions(poolDb, userId));
 }
 
-/** Delete `userId`'s passkeys and TOTP on `db`'s transaction; how many of each went. */
-export async function clearUserFactors(
-  db: Database,
-  userId: string,
-): Promise<{ passkeys: number; totp: number }> {
+/** The browsers and phones the account's notifications are pushed to, forgotten. */
+export async function forgetDevices(trx: Database, userId: string): Promise<number> {
+  const r = await sql<{ n: number }>`
+    WITH web AS (DELETE FROM zv_push_subscriptions WHERE user_id = ${userId} RETURNING 1),
+         mobile AS (DELETE FROM zvd_push_tokens WHERE user_id = ${userId} RETURNING 1)
+    SELECT ((SELECT count(*) FROM web) + (SELECT count(*) FROM mobile))::int AS n`.execute(trx);
+  return r.rows[0]?.n ?? 0;
+}
+
+/** What a reset of a user's factors took away, and how many of each. */
+export interface ClearedFactors {
+  passkeys: number;
+  totp: number;
+  push_devices: number;
+}
+
+/** Delete `userId`'s passkeys and TOTP, and their push devices, on `db`'s transaction. */
+export async function clearUserFactors(db: Database, userId: string): Promise<ClearedFactors> {
   return asEngineRole(db, async () => {
     const passkeys = await sql<{ id: string }>`
       DELETE FROM passkey WHERE "userId" = ${userId} RETURNING id`.execute(db);
@@ -452,7 +465,8 @@ export async function clearUserFactors(
     );
     // On the auth pool, so it holds even if this transaction rolls back: closed is safe.
     await closeStepUps(userId);
-    return { passkeys: passkeys.rows.length, totp: totp.rows.length };
+    const push_devices = await forgetDevices(db, userId);
+    return { passkeys: passkeys.rows.length, totp: totp.rows.length, push_devices };
   });
 }
 
@@ -465,9 +479,15 @@ export async function resetUserFactors(
   db: Database,
   poolDb: Database,
   userId: string,
-): Promise<{ passkeys: number; totp: number }> {
+): Promise<ClearedFactors> {
   const cleared = await clearUserFactors(db, userId);
   await revokeThroughCommit(db, poolDb, userId);
+  // As the sessions: one alive until the commit could have added its device back.
+  if (getCurrentTenantTrx()) {
+    onAfterCommit(async () => {
+      await forgetDevices(poolDb, userId);
+    });
+  }
   return cleared;
 }
 

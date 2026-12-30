@@ -16,7 +16,9 @@ import {
   DEFAULT_TENANT_ID,
   getEnforcer,
   invalidateUserPermCache,
+  withTenantIsolation,
 } from '../../lib/tenancy/index.js';
+import { resetUserFactors } from '../../lib/users.js';
 import {
   asEveryTenant,
   createMemberSession,
@@ -90,6 +92,33 @@ d('admin factor reset', () => {
                (SELECT "twoFactorEnabled" FROM "user" WHERE id = ${userId}) AS enabled`.execute(db)
     ).rows[0];
 
+  const ownBrowser = async (cookie: string, endpoint: string) => {
+    const bytes = (n: number, first = 1) =>
+      Buffer.from([first, ...new Array(n - 1).fill(1)]).toString('base64url');
+    const res = await req('/api/notifications/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({ endpoint, p256dh: bytes(65, 4), auth: bytes(16) }),
+    });
+    expect(res.status, await res.clone().text()).toBe(201);
+  };
+  const ownPhone = async (cookie: string) => {
+    const res = await req('/api/notifications/push-tokens', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({ token: crypto.randomUUID(), platform: 'fcm' }),
+    });
+    expect(res.status, await res.clone().text()).toBe(200);
+  };
+  const devicesOf = async (userId: string) =>
+    (
+      await sql<{ n: number }>`
+        SELECT ((SELECT count(*) FROM zv_push_subscriptions WHERE user_id = ${userId})
+              + (SELECT count(*) FROM zvd_push_tokens WHERE user_id = ${userId}))::int AS n`.execute(
+        db,
+      )
+    ).rows[0]?.n;
+
   const reset = (id: string, cookie: string, headers: Record<string, string> = {}) =>
     req(`/api/users/${id}/factors/reset`, { method: 'POST', headers: { cookie, ...headers } });
   const action = (id: string) => `user.factors.reset:${id}`;
@@ -128,6 +157,53 @@ d('admin factor reset', () => {
       passkeys: 1,
       totp: 1,
     });
+  });
+
+  it("ends the target's push notifications, nobody else's, until they turn them on again", async () => {
+    const target = await createMemberSession(app, db);
+    const other = await createMemberSession(app, db);
+    const endpoint = `https://93.184.216.34/${crypto.randomUUID()}`;
+    await ownBrowser(target.cookie, endpoint);
+    await ownPhone(target.cookie);
+    await ownBrowser(other.cookie, `https://93.184.216.34/${crypto.randomUUID()}`);
+    await ownPhone(other.cookie);
+
+    const res = await reset(target.userId, god.cookie, await god.stepUp(action(target.userId)));
+    expect(await res.json()).toEqual({ success: true, passkeys: 0, totp: 0, push_devices: 2 });
+    expect(await devicesOf(target.userId)).toBe(0);
+    expect(await devicesOf(other.userId)).toBe(2);
+    const audit = await asEveryTenant(
+      db,
+      sql<{ metadata: Record<string, unknown> }>`
+      SELECT metadata FROM zv_audit_log
+       WHERE event_type = 'auth.factor_changed' AND resource_id = ${target.userId}`,
+    );
+    expect(audit.rows[0]?.metadata).toMatchObject({ push_devices: 2 });
+
+    // The same browser, which kept its half of the subscription.
+    const signIn = await req('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: target.email, password: MEMBER_PASSWORD }),
+    });
+    const cookie = signIn.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0])
+      .join('; ');
+    await ownBrowser(cookie, endpoint);
+    await ownPhone(cookie);
+    expect(await devicesOf(target.userId)).toBe(2);
+  });
+
+  it('a device added while the reset commits goes too', async () => {
+    const target = await createMemberSession(app, db);
+    await withTenantIsolation(DEFAULT_TENANT_ID, async (trx) => {
+      await resetUserFactors(trx, db, target.userId);
+      // On another connection, by the session that ends with this commit.
+      await sql`INSERT INTO zvd_push_tokens (user_id, token, platform)
+                VALUES (${target.userId}, ${crypto.randomUUID()}, 'fcm')`.execute(db);
+    });
+    expect(await devicesOf(target.userId)).toBe(0);
   });
 
   it('an instance admin resets a member', async () => {

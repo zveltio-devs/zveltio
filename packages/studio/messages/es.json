@@ -5128,7 +5128,7 @@
   "users.resetFactors": "Restablecer métodos de verificación",
   "users.resetFactorsDone": "Métodos de verificación restablecidos para {email}",
   "users.resetFactorsItem": "Restablecer métodos de verificación de {email}",
-  "users.resetFactorsMsg": "¿Eliminar todas las claves de acceso y aplicaciones de autenticación de {email} y cerrar todas sus sesiones? Añadirá una nueva en su próximo inicio de sesión, con su contraseña o un nuevo inicio de sesión con su proveedor.",
+  "users.resetFactorsMsg": "¿Eliminar todas las claves de acceso y aplicaciones de autenticación de {email} y cerrar todas sus sesiones? Las notificaciones push también se detienen en todos sus dispositivos hasta que las vuelva a activar. Añadirá una nueva en su próximo inicio de sesión, con su contraseña o un nuevo inicio de sesión con su proveedor.",
   "users.searchPlaceholder": "Buscar usuarios…",
   "users.selectAll": "Seleccionar todos los usuarios de la página",
   "users.selectItem": "Seleccionar {email}",

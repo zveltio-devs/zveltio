@@ -5128,7 +5128,7 @@
   "users.resetFactors": "Réinitialiser les méthodes de vérification",
   "users.resetFactorsDone": "Méthodes de vérification réinitialisées pour {email}",
   "users.resetFactorsItem": "Réinitialiser les méthodes de vérification de {email}",
-  "users.resetFactorsMsg": "Supprimer toutes les clés d'accès et applications d'authentification de {email} et le déconnecter partout ? Il en ajoutera une nouvelle à sa prochaine connexion, avec son mot de passe ou une nouvelle connexion via son fournisseur.",
+  "users.resetFactorsMsg": "Supprimer toutes les clés d'accès et applications d'authentification de {email} et le déconnecter partout ? Les notifications push s'arrêtent aussi sur tous ses appareils, jusqu'à ce qu'il les réactive. Il en ajoutera une nouvelle à sa prochaine connexion, avec son mot de passe ou une nouvelle connexion via son fournisseur.",
   "users.searchPlaceholder": "Rechercher des utilisateurs…",
   "users.selectAll": "Sélectionner tous les utilisateurs de la page",
   "users.selectItem": "Sélectionner {email}",

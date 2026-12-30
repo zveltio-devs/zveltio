@@ -241,6 +241,7 @@ the instance owner (`god`): transfer or demote the role first.
 
 Deletes a user's passkeys and TOTP, for a user who lost them, and ends every session
 the user has (as deactivation does: a reset usually follows a lost or stolen device).
+Push notifications stop on every browser and phone of the user, until they turn them on again there.
 The user then enrolls again under the first-factor rule above: the password, or a
 fresh OAuth, magic-link or SSO sign-in.
 
@@ -250,7 +251,7 @@ fresh OAuth, magic-link or SSO sign-in.
 - The caller sends a step-up token for `user.factors.reset:<id>` as
   `X-Zveltio-Step-Up` (403 `step_up_required`, or `step_up_enrollment_required` when
   the caller has no factor of its own).
-- Answers `{ success: true, passkeys, totp }`, the counts deleted; 404 for an unknown
+- Answers `{ success: true, passkeys, totp, push_devices }`, the counts deleted; 404 for an unknown
   id. Audited as `auth.factor_changed` (`change: "admin.reset"`, the caller as actor,
   the user as resource, the counts) and, with SMTP configured, mailed to the user.
 
@@ -1556,8 +1557,9 @@ Add `"clear_factors": true` to also delete that account's passkeys and TOTP — 
 god who lost every device and so can no longer step up. The god then enrolls again
 (the first factor behind the password). The account's address is confirmed by the
 promotion, so no mail is needed. `clear_factors` also ends every existing session of that
-account — the lost device may still be signed in — so the god signs in again. Audited as
-`auth.factor_changed` (`sessions_revoked: true`). Without `clear_factors`, sessions are
+account — the lost device may still be signed in — so the god signs in again, and stops push
+notifications on every device of the account. Audited as `auth.factor_changed`
+(`sessions_revoked: true`, and the counts deleted). Without `clear_factors`, sessions are
 left alone.
 
 ---
@@ -2224,6 +2226,8 @@ A push, mobile or browser, goes out once the request that raised the notificatio
 
 A device token identifies a device, so it has one owner: registering a token that another account holds moves it to the caller rather than creating a second row.
 
+A password reset by mail, and a reset of the account's factors, delete every token and browser subscription of the account. Register the token after each sign-in, not only when it changes: the device's token stays the same, and the engine no longer has it.
+
 ---
 
 ## Web Push (browser notifications)
@@ -2251,6 +2255,10 @@ POST /api/notifications/push/subscribe
 # 201 on success; 409 if that endpoint already belongs to another account;
 # 400 if the endpoint is not a public URL or the keys are the wrong size.
 
+# List own subscriptions
+GET /api/notifications/push/subscriptions
+# Response: { "subscriptions": [{ "endpoint": "...", "user_agent": "...", "created_at": "..." }] }
+
 # Unsubscribe this browser
 DELETE /api/notifications/push/subscribe
 { "endpoint": "https://push.example.org/..." }
@@ -2258,7 +2266,9 @@ DELETE /api/notifications/push/subscribe
 
 Web Push is delivered alongside in-app notifications by the same `sendNotification()` call as FCM/APNS, and is gated on its own keys alone — you can run it without any mobile push configuration, or both together. The notification's `action_url` travels as `data.url`, which is where a click takes the user.
 
-A subscription is removed automatically only when the push service reports it gone (`404`/`410`). Transient failures never unsubscribe a browser.
+A subscription is removed automatically when the push service reports it gone (`404`/`410`), and when the account's password or factors are reset. Transient failures never unsubscribe a browser.
+
+After a reset the browser still has its half: `pushManager.getSubscription()` answers it although nothing is sent any more. So show notifications as on only when the list above has that endpoint, and to turn them on, send the subscription the browser has again. On `409` it is another account's, who used this browser before: `unsubscribe()` it and subscribe anew.
 
 The Studio ships the service worker (`/push-sw.js`) and a toggle on the notifications page, so an end user turns this on for themselves and nothing else has to be built.
 

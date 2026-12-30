@@ -264,7 +264,10 @@ if (applicationServerKey) {
   );
 }
 
-// In a native app
+// Is this browser on? After a password or factor reset it is not, although it kept its half.
+const { subscriptions } = await client.notifications.webPush.list();
+
+// In a native app, after each sign-in
 await client.notifications.devices.add({ token, platform: 'fcm', device_name: 'Pixel' });
 ```
 

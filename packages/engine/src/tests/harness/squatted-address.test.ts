@@ -443,7 +443,7 @@ d('an address somebody else registered first', () => {
       expect(await door(headers)).toBe(OUT);
     });
 
-    it('takes nothing out of an account whose address was confirmed', async () => {
+    it('of a confirmed account takes out its push devices, and nothing else that opens it', async () => {
       const s = await signUp();
       const pk = await addPasskey(s.cookie);
       expect((await github_({ id: `gh-${s.id}`, email: s.email }, s.cookie)).location).toBe(
@@ -456,10 +456,24 @@ d('an address somebody else registered first', () => {
         passkeys: 1,
         links: 1,
         sessions: 0,
-        devices: 2,
+        devices: 0,
       });
       expect(await byPassword(s.email, OWNER)).toBe(OWED);
       expect(await byPasskey(pk)).toBe('in');
+    });
+
+    it('leaves the devices of others, and the account turns its own on again', async () => {
+      const s = await signUp();
+      const other = await signUp();
+      await addDevices(s.cookie);
+      await addDevices(other.cookie);
+      await sql`UPDATE "user" SET "emailVerified" = true WHERE id = ${s.id}`.execute(db);
+      await reset(s.email);
+      expect((await state(s.email)).devices).toBe(0);
+      expect((await state(other.email)).devices).toBe(2);
+      const again = await post('/api/auth/sign-in/email', { email: s.email, password: OWNER });
+      await addDevices(cookieOf(again));
+      expect((await state(s.email)).devices).toBe(2);
     });
 
     it('what is added between its two halves goes as well', async () => {

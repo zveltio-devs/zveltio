@@ -27,7 +27,12 @@ import {
 import { auditLog } from '../lib/audit.js';
 import { modeValue } from '../lib/operational-modes.js';
 import { asEngineRole } from '../lib/role-window.js';
-import { clearUserFactors, revokeUserSessions } from '../lib/users.js';
+import {
+  type ClearedFactors,
+  clearUserFactors,
+  forgetDevices,
+  revokeUserSessions,
+} from '../lib/users.js';
 import { storedEmail } from '../lib/auth-email.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { clientIpForAudit } from '../lib/security/index.js';
@@ -209,7 +214,7 @@ export function permissionsRoutes(db: Database, auth: any): Hono {
         }));
         if (!granted) return null;
 
-        let clearedFactors: { passkeys: number; totp: number } | undefined;
+        let clearedFactors: ClearedFactors | undefined;
         if (clearFactors) {
           clearedFactors = await clearUserFactors(trx, granted.id);
           // Factors are cleared because a device was lost or stolen; a session
@@ -302,6 +307,9 @@ export function permissionsRoutes(db: Database, auth: any): Hono {
     if (clearFactors) {
       await revokeUserSessions(db, result.id).catch((err: Error) => {
         console.error('[permissions] post-commit session revocation failed:', err.message);
+      });
+      await forgetDevices(db, result.id).catch((err: Error) => {
+        console.error('[permissions] post-commit removal of push devices failed:', err.message);
       });
     }
     return c.json({

@@ -25,6 +25,13 @@ All notable changes to Zveltio will be documented in this file.
   confirm the address first. Push notifications are turned on again after the first sign-in by mail or password reset of such an account. An imported account not marked `email_verified` loses its imported
   password at its first sign-in through an extension's provider.
 
+**A password reset and a reset of the sign-in methods now stop push notifications on every device of the account.**
+
+- **What could happen:** after either reset, by the person, by an administrator or by recovery with `clear_factors`, a lost or stolen browser or phone went on receiving the account's notifications, although it was signed out.
+- **What changed:** both delete every browser and phone the account registered. `POST /api/users/:id/factors/reset` and the audit log say how many (`push_devices`).
+- **What behaves differently:** the person turns notifications on again on each device, after signing in. Studio shows them as off there, from the new `GET /api/notifications/push/subscriptions` (`client.notifications.webPush.list()`).
+  A native app or a front end of yours: register the device after each sign-in, and do not take the browser's own `getSubscription()` as proof that notifications are on.
+
 ### Added, changed and fixed
 
 **A first passkey or authenticator app now waits for a confirmed address, where a mail server is set** (ADR 0087). Until now whoever

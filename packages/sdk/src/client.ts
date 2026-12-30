@@ -963,6 +963,14 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
             '/api/notifications/push/vapid-public-key',
           )
         ).publicKey,
+      /**
+       * The person's browsers. A password or factor reset empties it while each browser
+       * keeps its half, so whether one is on is asked here, not of `getSubscription()`.
+       */
+      list: () =>
+        this.request<{
+          subscriptions: Array<{ endpoint: string; user_agent: string | null; created_at: string }>;
+        }>('GET', '/api/notifications/push/subscriptions'),
       /** What the browser's `pushManager.subscribe()` gave. */
       subscribe: (subscription: Pick<PushSubscription, 'toJSON'>) => {
         const { endpoint, keys } = subscription.toJSON();

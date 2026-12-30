@@ -30,7 +30,7 @@ import type { SecondFactorMarks } from './second-factor.js';
 import { siteIdentity } from './site-identity.js';
 import { closeStepUps, hasPassword, hasStepUpFactor, totpActive } from './step-up.js';
 import { revalidatePrincipalsEverywhere } from './tenancy/index.js';
-import { revokeThroughCommit } from './users.js';
+import { forgetDevices, revokeThroughCommit } from './users.js';
 
 type Store = AuthContext['internalAdapter'];
 
@@ -72,15 +72,6 @@ async function dropSingleUse(user: { id: string; email: string }): Promise<void>
   // The one that names its account in the identifier, which is stored hashed.
   const store = (await getAuth().$context).internalAdapter;
   await store.deleteVerificationByIdentifier(`sign-in-otp-${user.email.toLowerCase()}`);
-}
-
-/** The browsers and phones the account's notifications are pushed to, forgotten. */
-async function forgetDevices(trx: Database, userId: string): Promise<number> {
-  const r = await sql<{ n: number }>`
-    WITH web AS (DELETE FROM zv_push_subscriptions WHERE user_id = ${userId} RETURNING 1),
-         mobile AS (DELETE FROM zvd_push_tokens WHERE user_id = ${userId} RETURNING 1)
-    SELECT ((SELECT count(*) FROM web) + (SELECT count(*) FROM mobile))::int AS n`.execute(trx);
-  return r.rows[0]?.n ?? 0;
 }
 
 /**
@@ -142,10 +133,16 @@ export async function emptyUnconfirmed(user: Account, ip: string | null): Promis
 
 /**
  * After it, `user` being the account as the reset found it: emptied once more of
- * what was added meanwhile, and confirmed.
+ * what was added meanwhile, and confirmed. One confirmed already keeps its factors,
+ * and only its push devices go: a stolen one would go on showing its notifications.
  */
 export async function recoverAccount(user: Account, ip: string | null): Promise<void> {
-  if (user.emailVerified) return;
+  if (user.emailVerified) {
+    // The sessions first (Better Auth ends them after this): none is left to add one back.
+    await (await getAuth().$context).internalAdapter.deleteUserSessions(user.id);
+    await forgetDevices(authPool(), user.id);
+    return;
+  }
   await dropSingleUse(user);
   await takeOut(user, true, ip);
 }

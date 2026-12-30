@@ -5128,7 +5128,7 @@
   "users.resetFactors": "Reset verification methods",
   "users.resetFactorsDone": "Verification methods reset for {email}",
   "users.resetFactorsItem": "Reset verification methods for {email}",
-  "users.resetFactorsMsg": "Remove every passkey and authenticator app from {email} and sign them out everywhere? They add a new one at their next sign-in, with their password or a fresh sign-in through their provider.",
+  "users.resetFactorsMsg": "Remove every passkey and authenticator app from {email} and sign them out everywhere? Push notifications also stop on all their devices, until they turn them on again. They add a new one at their next sign-in, with their password or a fresh sign-in through their provider.",
   "users.searchPlaceholder": "Search users…",
   "users.selectAll": "Select all users on this page",
   "users.selectItem": "Select {email}",
