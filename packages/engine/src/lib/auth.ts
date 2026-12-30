@@ -746,6 +746,12 @@ export async function initAuth(db: Database) {
           !(ctx.context.returned instanceof APIError)
         ) {
           await revokeUserApiKeys(db, ended);
+          // Not on "everywhere else": a device belongs to no session, so the browser
+          // in use would go quiet too.
+          if (ctx.path === '/revoke-sessions') {
+            const { forgetDevices } = await import('./users.js');
+            await forgetDevices(db, ended);
+          }
         }
         if (SESSION_ENDING_PATHS.has(ctx.path)) revalidatePrincipalsEverywhere();
         // A step-up proved the factors the account had; one is gone or the

@@ -375,7 +375,7 @@ export async function setUserActive(
            WHERE u.id = ${userId} AND (u.banned IS NOT TRUE OR u.banned_until IS NOT NULL)
         `.execute(db),
   );
-  if (!active) await revokeThroughCommit(db, poolDb, userId);
+  if (!active) await shutOut(db, poolDb, userId);
 }
 
 /**
@@ -383,7 +383,7 @@ export async function setUserActive(
  * null. Unlike `setUserActive` it replaces whatever ban stands — end, time and
  * source become the administrator's — because the source decides who may lift
  * it: an extension's ban kept under an administrator's would still be lifted by
- * that extension's `liftOwnBan`. The sessions end at commit.
+ * that extension's `liftOwnBan`. The sessions and the push devices end at commit.
  */
 export async function banUser(
   db: Database,
@@ -399,7 +399,7 @@ export async function banUser(
        WHERE id = ${userId}
     `.execute(db),
   );
-  await revokeThroughCommit(db, poolDb, userId);
+  await shutOut(db, poolDb, userId);
 }
 
 /**
@@ -437,13 +437,34 @@ export async function revokeThroughCommit(
   onAfterCommit(() => revokeAllUserSessions(poolDb, userId));
 }
 
-/** The browsers and phones the account's notifications are pushed to, forgotten. */
-export async function forgetDevices(trx: Database, userId: string): Promise<number> {
+/**
+ * The browsers and phones the account's notifications are pushed to, forgotten.
+ *
+ * The user's row is locked first. A registration under way holds it through its
+ * foreign key, so it commits before the deletion, which then finds its row.
+ */
+export async function forgetDevices(db: Database, userId: string): Promise<number> {
+  if (!db.isTransaction) return db.transaction().execute((trx) => forgetDevices(trx, userId));
+  await sql`SELECT 1 FROM "user" WHERE id = ${userId} FOR UPDATE`.execute(db);
   const r = await sql<{ n: number }>`
     WITH web AS (DELETE FROM zv_push_subscriptions WHERE user_id = ${userId} RETURNING 1),
          mobile AS (DELETE FROM zvd_push_tokens WHERE user_id = ${userId} RETURNING 1)
-    SELECT ((SELECT count(*) FROM web) + (SELECT count(*) FROM mobile))::int AS n`.execute(trx);
+    SELECT ((SELECT count(*) FROM web) + (SELECT count(*) FROM mobile))::int AS n`.execute(db);
   return r.rows[0]?.n ?? 0;
+}
+
+/**
+ * The account's sessions and push devices, now and again once the request commits:
+ * a session alive until then could have added its device back.
+ */
+async function shutOut(db: Database, poolDb: Database, userId: string): Promise<void> {
+  await revokeThroughCommit(db, poolDb, userId);
+  await asEngineRole(db, () => forgetDevices(db, userId));
+  if (getCurrentTenantTrx()) {
+    onAfterCommit(async () => {
+      await forgetDevices(poolDb, userId);
+    });
+  }
 }
 
 /** What a reset of a user's factors took away, and how many of each. */
@@ -481,13 +502,7 @@ export async function resetUserFactors(
   userId: string,
 ): Promise<ClearedFactors> {
   const cleared = await clearUserFactors(db, userId);
-  await revokeThroughCommit(db, poolDb, userId);
-  // As the sessions: one alive until the commit could have added its device back.
-  if (getCurrentTenantTrx()) {
-    onAfterCommit(async () => {
-      await forgetDevices(poolDb, userId);
-    });
-  }
+  await shutOut(db, poolDb, userId);
   return cleared;
 }
 

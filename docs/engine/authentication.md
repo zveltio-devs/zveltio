@@ -390,8 +390,12 @@ On a confirmed account a reset deletes no factor: it is still asked for. It ends
 and the push notifications.
 
 **Push notifications stop on every device** of the account, browsers and phones, when its password is reset
-by mail and when its factors are reset (by an administrator, or by recovery with `clear_factors`): a lost or
+by mail, when its factors are reset (by an administrator, or by recovery with `clear_factors`), when it is
+banned or deactivated, and when the person signs out everywhere (`POST /api/auth/revoke-sessions`): a lost or
 stolen device would go on showing them. After signing in, the person turns them on again on each device.
+"Sign out everywhere else" (`POST /api/auth/revoke-other-sessions`) leaves them on: a device is not tied to a
+session, so the browser in use would stop too. To stop one device, delete it
+([push tokens](api-reference.md#push-notifications), [browsers](api-reference.md#web-push-browser-notifications)).
 
 **Accounts from before 3.0.0-beta.157.** Accepting an invitation did not confirm the address then, so the
 update confirms the accounts invitations made, unless their address was changed since, and the instance

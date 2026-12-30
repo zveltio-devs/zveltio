@@ -264,7 +264,7 @@ if (applicationServerKey) {
   );
 }
 
-// Is this browser on? After a password or factor reset it is not, although it kept its half.
+// Is this browser on? After a password or factor reset, a ban or a sign-out everywhere it is not, although it kept its half.
 const { subscriptions } = await client.notifications.webPush.list();
 
 // In a native app, after each sign-in

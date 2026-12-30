@@ -258,8 +258,8 @@ fresh OAuth, magic-link or SSO sign-in.
 ### POST /api/users/:id/ban
 
 Bars a user from signing in by any method (ADR 0066), for good or until a date, and
-ends at commit every session the user has and every API key the user issued; lifting
-the ban brings neither back.
+ends at commit every session the user has and every API key the user issued, and stops
+push notifications on every browser and phone of the user; lifting the ban brings none back.
 
 ```json
 { "until": "2027-01-01T00:00:00Z", "reason": "laptop reported stolen" }
@@ -2226,7 +2226,7 @@ A push, mobile or browser, goes out once the request that raised the notificatio
 
 A device token identifies a device, so it has one owner: registering a token that another account holds moves it to the caller rather than creating a second row.
 
-A password reset by mail, and a reset of the account's factors, delete every token and browser subscription of the account. Register the token after each sign-in, not only when it changes: the device's token stays the same, and the engine no longer has it.
+A password reset by mail, a reset of the account's factors, a ban or deactivation, and signing out everywhere (`POST /api/auth/revoke-sessions`) delete every token and browser subscription of the account. Register the token after each sign-in, not only when it changes: the device's token stays the same, and the engine no longer has it.
 
 ---
 
@@ -2266,9 +2266,9 @@ DELETE /api/notifications/push/subscribe
 
 Web Push is delivered alongside in-app notifications by the same `sendNotification()` call as FCM/APNS, and is gated on its own keys alone — you can run it without any mobile push configuration, or both together. The notification's `action_url` travels as `data.url`, which is where a click takes the user.
 
-A subscription is removed automatically when the push service reports it gone (`404`/`410`), and when the account's password or factors are reset. Transient failures never unsubscribe a browser.
+A subscription is removed automatically when the push service reports it gone (`404`/`410`), and when the account's password or factors are reset, when it is banned or deactivated, or signs out everywhere. Transient failures never unsubscribe a browser.
 
-After a reset the browser still has its half: `pushManager.getSubscription()` answers it although nothing is sent any more. So show notifications as on only when the list above has that endpoint, and to turn them on, send the subscription the browser has again. On `409` it is another account's, who used this browser before: `unsubscribe()` it and subscribe anew.
+After any of these the browser still has its half: `pushManager.getSubscription()` answers it although nothing is sent any more. So show notifications as on only when the list above has that endpoint, and to turn them on, send the subscription the browser has again. On `409` it is another account's, who used this browser before: `unsubscribe()` it and subscribe anew.
 
 The Studio ships the service worker (`/push-sw.js`) and a toggle on the notifications page, so an end user turns this on for themselves and nothing else has to be built.
 

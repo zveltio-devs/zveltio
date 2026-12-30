@@ -786,7 +786,8 @@ export const createUser: RouteHandler = async (request, { host }) => {
   an account — whoever holds it — is `account_exists` (409): an existing
   account joins a tenant by invitation, which proves control of the address.
 - **`setActive(subject, false)`**: on a single-tenant instance it blocks sign-in
-  by every method and ends the sessions; on a multi-tenant one it ends the
+  by every method, ends the sessions and stops push notifications on every
+  device; on a multi-tenant one it ends the
   membership here, and blocks sign-in only when no tenant is left in force.
   `true` undoes what your `false` did, never an administrator's block or end
   date. **`remove`** removes the membership, ends the sessions when no tenant

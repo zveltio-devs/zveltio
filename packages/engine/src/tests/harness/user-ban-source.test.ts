@@ -38,6 +38,23 @@ d('ban provenance', () => {
       await sql<{ banned: boolean | null; ban_source: string | null; banned_at: Date | null }>`
         SELECT banned, ban_source, banned_at FROM "user" WHERE id = ${id}`.execute(db)
     ).rows[0]!;
+  const addDevices = async (userId: string) => {
+    await sql`INSERT INTO zv_push_subscriptions (user_id, endpoint, p256dh, auth)
+              VALUES (${userId}, ${`https://push.example.com/${crypto.randomUUID()}`}, 'x', 'x')`.execute(
+      db,
+    );
+    await sql`INSERT INTO zvd_push_tokens (user_id, token, platform)
+              VALUES (${userId}, ${crypto.randomUUID()}, 'fcm')`.execute(db);
+  };
+  const devicesOf = async (userId: string) =>
+    (
+      await sql<{ n: number }>`
+        SELECT ((SELECT count(*) FROM zv_push_subscriptions WHERE user_id = ${userId})
+              + (SELECT count(*) FROM zvd_push_tokens WHERE user_id = ${userId}))::int AS n`.execute(
+        db,
+      )
+    ).rows[0]?.n;
+
   const member = async () => (await createMemberSession(app, db)).userId;
 
   beforeAll(async () => {
@@ -60,6 +77,39 @@ d('ban provenance', () => {
     expect(await ban(id)).toEqual({ banned: false, ban_source: null, banned_at: null });
     // Nothing left to lift.
     expect(await asRequest((trx) => scim.liftOwnBan(trx, id))).toBe(false);
+  });
+
+  it('deactivating stops push on every device, one added until the commit too; activating does not', async () => {
+    const id = await member();
+    await addDevices(id);
+    await asRequest((trx) => scim.setUserActive(trx, id, true));
+    expect(await devicesOf(id)).toBe(2);
+    let within: number | undefined;
+    let late: Promise<void> | undefined;
+    await asRequest(async (trx) => {
+      await scim.setUserActive(trx, id, false);
+      const left = await sql<{ n: number }>`
+        SELECT count(*)::int AS n FROM zvd_push_tokens WHERE user_id = ${id}`.execute(trx);
+      within = left.rows[0]?.n;
+      // A request of a session that ends with this commit: it waits for the user's
+      // row, which the ban holds, and commits after it.
+      late = db.transaction().execute(async (other) => {
+        await sql`INSERT INTO zvd_push_tokens (user_id, token, platform)
+                  VALUES (${id}, ${crypto.randomUUID()}, 'fcm')`.execute(other);
+        await new Promise((r) => setTimeout(r, 200));
+      });
+      await new Promise((r) => setTimeout(r, 100));
+    });
+    await late;
+    expect(within).toBe(0);
+    expect(await devicesOf(id)).toBe(0);
+  });
+
+  it('a deleted account takes its push devices with it', async () => {
+    const id = await member();
+    await addDevices(id);
+    await sql`DELETE FROM "user" WHERE id = ${id}`.execute(db);
+    expect(await devicesOf(id)).toBe(0);
   });
 
   it('the first ban stands: a second extension banning keeps the source', async () => {
