@@ -30,7 +30,7 @@ All notable changes to Zveltio will be documented in this file.
 - **What could happen:** after a password reset, a reset of the sign-in methods (by an administrator or by recovery with `clear_factors`), a block or deactivation (by an administrator or an identity provider), or "sign out everywhere", a lost or stolen browser or phone went on receiving the account's notifications, although it was signed out.
 - **What changed:** each deletes every browser and phone the account registered. `POST /api/users/:id/factors/reset` and the audit log say how many (`push_devices`).
 - **What behaves differently:** the person turns notifications on again on each device, after signing in; lifting a block does not bring them back. "Sign out everywhere else" (`/api/auth/revoke-other-sessions`) leaves them on, the browser in use included. Studio shows them as off there, from the new `GET /api/notifications/push/subscriptions` (`client.notifications.webPush.list()`).
-  A deleted account's phones are deleted with it; migration 171 removes those left from before.
+  A deleted account's phones are deleted with it; migrations 171 and 172 remove those left from before.
   A native app or a front end of yours: register the device after each sign-in, and do not take the browser's own `getSubscription()` as proof that notifications are on.
 
 ### Added, changed and fixed
