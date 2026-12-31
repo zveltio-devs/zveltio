@@ -27,7 +27,7 @@ import type {
   StudioRoute,
   StudioFieldType,
   AssetPreviewHandler,
-} from '../extension/index.js';
+} from './types.js';
 
 interface FormProxy extends FormAlterAPI {
   /** Commit the mutated schema after all hooks ran. */
@@ -252,4 +252,4 @@ export type {
   FormAlterAPI,
   FormSchema,
   FormField,
-} from '../extension/index.js';
+} from './types.js';

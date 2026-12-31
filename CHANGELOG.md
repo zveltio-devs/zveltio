@@ -14,6 +14,8 @@ All notable changes to Zveltio will be documented in this file.
 - **What to do:** in an extension of yours, take the name out, pack it and install the new version. A route that needs no session has `"access": "public"` in `routes`; a job names its hosts in `egress`. The current versions of the extensions in the catalogue have none of these names; update an older one.
 - An extension without engine code (`contributes.engine: false`) now has its whole manifest checked when it loads, as every other extension does. `extension validate` also refuses a permission that does not exist, which only the engine did.
 
+**`@zveltio/sdk/extension` has only what an extension's engine code uses** (ADR 0108; extension-api v2 entry 26). `ZveltioExtension` no longer has `name`, `category`, `mountStrategy` and `register`, which the engine did not read: take them out of `engine/index.ts`. The types of Studio's own registries (`FormSchema`, `FormField`, `SlotContribution`, `StudioRoute` and the others) are imported from `@zveltio/sdk/studio`. An extension already packed keeps loading.
+
 ### Fixed
 
 **`@zveltio/sdk/page` can be imported by a program that runs on Bun.** The published package named a source file for Bun that it did not contain.

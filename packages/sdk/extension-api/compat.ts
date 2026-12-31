@@ -67,13 +67,9 @@ ok<
 >();
 ok<Assignable<typeof liveTodayIn, typeof V1.todayIn>>();
 
-// A whole v1 extension still compiles: no member of `ZveltioExtension` became required.
-export const v1Extension: Live.ZveltioExtension = {
-  name: 'v1',
-  category: 'custom',
-  register: async () => {},
-  actions: {},
-};
+// No member of `ZveltioExtension` became required. `name`, `category` and
+// `register` are gone from it (v2-candidates.md, 26): the engine read none.
+export const v1Extension: Live.ZveltioExtension = { actions: {} };
 
 // `read` and `list` take the record's type, an interface (no index signature) included.
 interface Room {

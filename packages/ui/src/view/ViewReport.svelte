@@ -18,7 +18,7 @@ import {
   type SchemaField,
   type ViewScope,
 } from '@zveltio/sdk/view';
-import type { FormField } from '@zveltio/sdk/extension';
+import type { FormField } from '@zveltio/sdk/studio';
 import SchemaForm from './SchemaForm.svelte';
 import { cellText, isBlank } from './labels.js';
 import { i18n, localToday, m, toast } from './host.js';

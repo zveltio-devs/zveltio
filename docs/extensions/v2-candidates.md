@@ -520,11 +520,9 @@ from `@zveltio/sdk/extension`: `ExtensionContext`, `ExtensionInternals`,
 `toJsonb`, and every type only they used; `@zveltio/sdk/ddl`; the mock `ctx`,
 `createTestApp` and `withTestDb` of `@zveltio/sdk/testing` (`testHost` stays);
 and `zveltio extension types`. The old capability names stay declarable and
-unlock nothing. `register`, `name`, `category` and `mountStrategy` stay as
-optional members nobody needs, because engines up to 3.0.0-beta.154 refuse a
-module without `register`: the engine takes a module without one, and still
-fails the load of one whose `register` uses what it is handed. They leave when
-no supported engine asks for them.
+unlock nothing. `register`, `name`, `category` and `mountStrategy` stayed as
+optional members, because engines up to 3.0.0-beta.154 refuse a module without
+`register`; entry 26 removed them.
 
 ## 21. A `date` field reads as an instant — breaking, shipped
 
@@ -607,3 +605,23 @@ told.
 
 **Shipped** (3.0.0-beta.157, zveltio #2640). The enable is refused, and the
 error names the field and the target.
+
+## 26. Module members that did nothing, and Studio's types in `/extension` — breaking, shipped
+
+**What happened.** `ZveltioExtension` kept `name`, `category`, `mountStrategy`
+and `register` as optional members (entry 20), and the engine read none of them.
+`@zveltio/sdk/extension` also exported the types of Studio's own registries
+(`StudioExtensionAPI`, `StudioRoute`, `StudioFieldType`, `AssetPreviewHandler`,
+`SlotContribution`, `FormAlterHook`, `FormAlterAPI`, `FormSchema`, `FormField`),
+though no extension code runs in a browser (ADR 0042).
+
+**What v1 did.** Kept them all.
+
+**What v2 should do.** Leave `@zveltio/sdk/extension` with what an extension's
+engine code uses.
+
+**Shipped** (ADR 0108). The four members are gone from `ZveltioExtension`, which
+is `actions` and `routes`. The Studio types are in `@zveltio/sdk/studio`, which
+exported them already. A packed bundle that still has the members loads as
+before: the engine ignores them, and refuses a `register` that uses what it is
+handed.

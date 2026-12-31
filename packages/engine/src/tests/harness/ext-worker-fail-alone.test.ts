@@ -159,7 +159,7 @@ d('a worker-isolated extension fails alone (ADR 0056 s2)', () => {
     } as unknown as ExtensionLoader;
     await finalizeExtensionLoad(
       loader,
-      { name, category: 'custom', mountStrategy: 'global', async register() {} },
+      {},
       name,
       join(base, name),
       app,

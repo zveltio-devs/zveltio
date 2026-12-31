@@ -171,7 +171,7 @@ d('an extension action gated on a collection it declares', () => {
     } as unknown as ExtensionLoader;
     await finalizeExtensionLoad(
       loader,
-      { name: EXT, category: 'custom', mountStrategy: 'global', async register() {} },
+      {},
       EXT,
       join(extRoot, EXT),
       app,

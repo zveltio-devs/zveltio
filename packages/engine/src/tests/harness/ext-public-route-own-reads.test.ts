@@ -172,7 +172,7 @@ d('a public declared route reads its own collections as the extension (ADR 0062)
     } as unknown as ExtensionLoader;
     await finalizeExtensionLoad(
       loader,
-      { name, category: 'custom', mountStrategy: 'global', async register() {} },
+      {},
       name,
       join(base, name),
       app,

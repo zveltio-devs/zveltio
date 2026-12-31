@@ -1,4 +1,4 @@
-import type { SlotContribution } from '../extension/index.js';
+import type { SlotContribution } from './types.js';
 
 /** Owner tag set by compile-time `contribute.ts` modules; absent on legacy window.__zveltio calls. */
 export type OwnedSlotContribution = SlotContribution & { owner?: string };

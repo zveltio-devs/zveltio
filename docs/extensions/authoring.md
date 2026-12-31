@@ -636,9 +636,8 @@ Jobs are not here: `engine/jobs.ts` default-exports them.
    (`host.actions.run`) instead.
 2. The name, the category and the capabilities are the manifest's; the module
    does not repeat them.
-3. An engine up to 3.0.0-beta.154 refuses a module without `register`. If
-   `zveltioMinVersion` admits one, add `async register() {}` to the object; a
-   newer engine ignores what it does.
+3. An engine up to 3.0.0-beta.154 refuses a module without `register`, a member
+   that no longer exists: set `zveltioMinVersion` to 3.0.0-beta.155 or newer.
 
 ## How the engine resolves extensions at runtime
 

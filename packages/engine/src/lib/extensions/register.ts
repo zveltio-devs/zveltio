@@ -94,8 +94,7 @@ export function buildRestrictedContext(
 }
 
 /**
- * Mount an extension's routes according to its `mountStrategy` / worker
- * isolation. Shared by first-load and hot-reload.
+ * Mount an extension's declared routes and actions. Shared by first-load and hot-reload.
  *
  * `isolation` is resolved from the manifest on first load and from the
  * persisted `loaded` record on hot-reload. It used to be derived from the
@@ -373,16 +372,8 @@ export async function finalizeExtensionLoad(
   // still mark the extension as loaded. triggerReload() will rebuild a fresh
   // Hono app where routes register correctly.
   //
-  // S3-01: extensions with `mountStrategy: 'subapp'` get a fresh per-extension
-  // Hono instance; the engine mounts it at `/ext/<name>`. Disable simply
-  // drops the sub-app on the next app rebuild — no orphan routes.
-  // The default 'global' path remains unchanged for backward compatibility.
-  //
-  // Worker isolation (ADR 0062 d1):
-  // delegate register() to WorkerExtensionHost. The worker spawns,
-  // re-imports the SAME bundle, and runs register() in its own thread.
-  // Migrations + field types + services etc. already ran in this main
-  // thread above. Worker is responsible only for serving routes.
+  // The extension's code runs in its worker (ADR 0062 d1): the worker imports
+  // the bundle there. This process mounts the declared routes and the actions.
   try {
     await registerExtensionRoutes(
       extension,

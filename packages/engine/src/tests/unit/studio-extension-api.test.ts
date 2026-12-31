@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import type { FormSchema, FormAlterHook, SlotContribution } from '@zveltio/sdk/extension';
+import type { FormSchema, FormAlterHook, SlotContribution } from '@zveltio/sdk/studio';
 
 /**
  * Unit tests for the pure form-alter pipeline and slot sorting (S3-02 + S3-03).

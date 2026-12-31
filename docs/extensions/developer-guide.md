@@ -544,9 +544,8 @@ their manifest entries and every rule of `host`, are specified in
 [authoring.md](authoring.md#declared-routes); [cookbook.md](cookbook.md)
 has worked recipes.
 
-An engine up to 3.0.0-beta.154 refuses a module without `register`. If your
-`zveltioMinVersion` admits one, add `async register() {}` to the object; a
-newer engine ignores what it does.
+An engine up to 3.0.0-beta.154 refuses a module without `register`, a member that
+no longer exists: set `zveltioMinVersion` to 3.0.0-beta.155 or newer.
 
 ### Authentication — the fail-closed `/ext/*` gate
 

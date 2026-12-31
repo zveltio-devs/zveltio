@@ -19,7 +19,7 @@
 -->
 <script lang="ts">
 import { studioApi } from '#lib/extension-api.svelte.js';
-import type { SlotContribution } from '@zveltio/sdk/extension';
+import type { SlotContribution } from '@zveltio/sdk/studio';
 
 interface Props {
   name: string;
