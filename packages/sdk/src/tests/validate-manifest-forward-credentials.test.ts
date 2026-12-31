@@ -30,9 +30,12 @@ describe('manifest routes[].forwardCredentials (v2 entry 7)', () => {
 
   // Keyed by a path, an approved header reached every method on it.
   it('refuses the top-level path-keyed map', () => {
-    expect(
-      errors({ routes: [route], forwardCredentials: { '/scim': ['authorization'] } }),
-    ).toHaveLength(1);
+    const manifest = {
+      ...base,
+      routes: [route],
+      forwardCredentials: { '/scim': ['authorization'] },
+    };
+    expect(validateManifest({ manifest }).map((e) => e.code)).toEqual(['MANIFEST_REMOVED_KEY']);
   });
 });
 

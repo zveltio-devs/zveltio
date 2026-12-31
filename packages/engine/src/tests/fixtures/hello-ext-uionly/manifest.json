@@ -7,8 +7,7 @@
   "zveltioMinVersion": "1.0.0",
   "permissions": [],
   "contributes": {
-    "engine": false,
-    "studio": true
+    "engine": false
   },
   "studio": {
     "pages": [

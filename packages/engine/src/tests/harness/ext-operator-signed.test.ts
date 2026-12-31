@@ -83,7 +83,7 @@ d('an operator-signed extension (ADR 0056 s3)', () => {
       JSON.stringify({
         name,
         version: '1.0.0',
-        engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker', ...engine },
+        engine: { entry: 'engine/index.js', bundled: true, ...engine },
       }),
     );
     writeFileSync(

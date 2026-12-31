@@ -446,6 +446,14 @@ const CASES: Case[] = [
     body: '{ "type": "object" }\n',
   },
   {
+    // A first-party extension with a key the schema does not know: it would not load.
+    gate: 'gen-manifest-schema (a refused manifest)',
+    expect: 'unknown key "permision"',
+    cmd: 'bun run scripts/gen-manifest-schema.ts --check',
+    file: '../zveltio-extensions/plant-unknown-key/manifest.json',
+    body: '{ "name": "plant-unknown-key", "permision": [] }\n',
+  },
+  {
     // What the database looks like after a real install, recorded so a change
     // to it has to be deliberate. Touch the record and the comparison fails —
     // which is the whole mechanism.

@@ -43,7 +43,7 @@ d('an unsigned worker-isolated directory never runs (no unsigned mode)', () => {
       JSON.stringify({
         name: EXT,
         version: '1.0.0',
-        engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+        engine: { entry: 'engine/index.js', bundled: true },
       }),
     );
     writeFileSync(

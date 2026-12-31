@@ -95,7 +95,7 @@ d('a worker extension starts on use and stops when idle (ADR 0062 d3)', () => {
       version: '1.0.0',
       collections: [RES],
       ...manifest,
-      engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+      engine: { entry: 'engine/index.js', bundled: true },
     });
     mkdirSync(join(base, name, 'engine'), { recursive: true });
     writeFileSync(join(base, name, 'engine', 'index.js'), code);

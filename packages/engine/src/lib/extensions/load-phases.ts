@@ -258,7 +258,7 @@ export async function resolveManifest(
       displayName: manifest.displayName,
       description: manifest.description,
       category: manifest.category,
-      contributes: manifest.contributes as ManifestMeta['contributes'],
+      contributes: manifest.contributes,
       i18nPrefixes: manifest.i18nPrefixes,
       collections: manifest.collections,
       studio: await embedPageSchemas(extDir, manifest.studio),

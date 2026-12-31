@@ -99,7 +99,7 @@ extension.
                 "reads": ["tasks"], "writes": ["tasks"] }],
   "studio": { "pages": [{ "path": "/admin/tasks", "label": "Tasks", "icon": "Check",
                           "schema": "schemas/tasks.json" }] },
-  "contributes": { "engine": true, "studio": true }
+  "contributes": { "engine": true }
 }
 ```
 
@@ -107,6 +107,7 @@ extension.
 - **`zveltioMinVersion`** uses naive semver (`major.minor.patch`); pre-release suffixes like `-beta.X` are tolerated. Name the first engine that has every member you use; this document gives the version for each.
 - **`permissions`** lists the capabilities the extension uses (`data:write`, `data:system`, `files`, `auth:session`, …); an administrator approves them at install.
 - **`peerDependencies`** are **bundled into `engine/index.js`** at pack time, not installed on the target, and must be on the platform allow-list (`PEERDEP_NOT_ALLOWED` otherwise). A dependency that reads its own files at runtime cannot work: `node_modules` does not ship.
+- **A key the manifest does not have** is refused, at every level, by `extension pack`, `extension validate` and the engine; the error names it. The list is in [developer-guide.md §4](developer-guide.md).
 - **`contributes.engine: false`** marks an extension with no code: collections and views only.
 
 ## Collections — declared, created by the engine

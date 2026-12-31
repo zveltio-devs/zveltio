@@ -35,7 +35,7 @@ import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { hashEngineSources, jobsEntryMissing } from '../lib/bundle-sources.js';
 import { bundleExtensionEngine, EXTENSION_BUNDLE_CORE_DEPS } from '../lib/extension-bundle.js';
-import { SHARED_MESSAGE_KEYS, type ValidationError } from '@zveltio/sdk/validate';
+import { SHARED_MESSAGE_KEYS, type ValidationError, validateManifest } from '@zveltio/sdk/validate';
 import {
   facetOptions,
   isViewDocument,
@@ -243,7 +243,6 @@ interface Manifest {
     sourceSha256?: string;
     /** `engine/jobs.js`, the job runner's bundle (ADR 0022). */
     jobsSha256?: string;
-    archiveSha256?: string;
   };
   [k: string]: unknown;
 }
@@ -499,6 +498,19 @@ export async function extensionPackCommand(opts: ExtensionPackOptions): Promise<
   const entry = join(dir, 'engine', 'index.ts');
   const outfile = join(dir, 'engine', 'index.js');
 
+  if (existsSync(join(dir, 'manifest.json'))) {
+    // ADR 0108: what the engine refuses to load is not packed. The rest of the
+    // manifest is `extension validate`'s, which `publish` runs.
+    const names = ['MANIFEST_REMOVED_KEY', 'MANIFEST_UNKNOWN_KEY', 'MANIFEST_BAD_PERMISSION'];
+    const refused = validateManifest({ manifest: readManifest(dir) }).filter((e) =>
+      names.includes(e.code),
+    );
+    if (refused.length > 0) {
+      throw new Error(
+        `manifest.json has names the engine refuses:\n${refused.map((e) => `  - ${e.message}`).join('\n')}`,
+      );
+    }
+  }
   const viewErrors = existsSync(join(dir, 'manifest.json'))
     ? checkViews(dir, readManifest(dir))
     : [];
@@ -658,12 +670,6 @@ export async function extensionPackCommand(opts: ExtensionPackOptions): Promise<
       sourceSha256: hashEngineSources(dir),
       ...(declaresCollections(manifest) ? { schemaSha256: hashSchemaFiles(dir) } : {}),
       ...(jobsSha256 ? { jobsSha256 } : {}),
-      // Only carry archiveSha256 forward if a prior valid value exists —
-      // never write an empty placeholder (the engine's manifest schema
-      // rejects it). The registry computes archiveSha256 on upload.
-      ...(manifest.integrity?.archiveSha256
-        ? { archiveSha256: manifest.integrity.archiveSha256 }
-        : {}),
     };
     writeManifest(dir, manifest);
     console.log(`  ${c.green('✓')} manifest.json updated with engine + integrity blocks`);

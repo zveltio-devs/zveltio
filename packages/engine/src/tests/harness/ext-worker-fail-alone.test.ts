@@ -131,7 +131,7 @@ d('a worker-isolated extension fails alone (ADR 0056 s2)', () => {
       name,
       version: '1.0.0',
       ...manifest,
-      engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+      engine: { entry: 'engine/index.js', bundled: true },
     });
     mkdirSync(join(base, name, 'engine'), { recursive: true });
     writeFileSync(join(base, name, 'engine', 'index.js'), code);

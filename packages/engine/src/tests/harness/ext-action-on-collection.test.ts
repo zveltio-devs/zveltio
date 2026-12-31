@@ -52,7 +52,7 @@ const EXT = `actcol-ext-${STAMP}`;
 const manifest = {
   name: EXT,
   version: '1.0.0',
-  engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+  engine: { entry: 'engine/index.js', bundled: true },
   collections: [G, GHOST],
   actions: [
     { name: 'go', permission: { resource: G }, input: { type: 'object' }, writes: [G] },

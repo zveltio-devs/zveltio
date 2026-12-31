@@ -83,7 +83,7 @@ async function writeExt(base: string, ext: string, source: string, routes: unkno
       name: ext,
       version: '1.0.0',
       routes,
-      engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+      engine: { entry: 'engine/index.js', bundled: true },
     }),
   );
   writeFileSync(join(dir, 'engine', 'index.js'), source);

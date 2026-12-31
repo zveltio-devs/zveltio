@@ -5,7 +5,7 @@
  * Everything the harness tests prove piece by piece in one process, proved
  * here over HTTP against engines this file starts: an extension that is not in
  * the catalogue as first-party (`is_official: false`, so community), bundled,
- * `engine.isolation: "worker"`, signed as the registry signs (level 2, declared
+ * signed as the registry signs (level 2, declared
  * model only: a collection, actions, declared routes — ADR 0056 amendment
  * 2026-11-21), installed and enabled through `/api/marketplace`, called as a
  * member session, an API key and an anonymous webhook sender, then loaded
@@ -124,7 +124,6 @@ function writeExt(
   name: string,
   entry: string,
   extra: Record<string, unknown>,
-  worker: boolean,
   files: Record<string, string> = {},
 ): void {
   const dir = join(base, name);
@@ -143,7 +142,6 @@ function writeExt(
       engine: {
         entry: 'engine/index.js',
         bundled: true,
-        ...(worker ? { isolation: 'worker' } : {}),
       },
     }),
   );
@@ -372,16 +370,20 @@ for (const [driver, transport] of LEGS) {
           ],
           apiKeyRoutes: ['GET /notes'],
         },
-        true,
         { [`schema/collections/${notes}.json`]: schema },
       );
-      // The same publisher, the same declared model, with no isolation in its
-      // manifest: since ADR 0062 d1 the engine runs it as a worker anyway.
-      writeExt(leg.base, twin, emptyEntry(twin), {}, false);
-      writeExt(leg.base, legacy, legacyEntry(legacy), {}, true);
-      writeExt(leg.base, migr, emptyEntry(migr), {}, true, {
-        'engine/migrations/001_init.sql': `CREATE TABLE zv_${migr}_log (id serial PRIMARY KEY);\n`,
-      });
+      // The same publisher, with nothing declared.
+      writeExt(leg.base, twin, emptyEntry(twin), {});
+      writeExt(leg.base, legacy, legacyEntry(legacy), {});
+      writeExt(
+        leg.base,
+        migr,
+        emptyEntry(migr),
+        {},
+        {
+          'engine/migrations/001_init.sql': `CREATE TABLE zv_${migr}_log (id serial PRIMARY KEY);\n`,
+        },
+      );
       // Not first-party: in the catalogue with is_official false, as the
       // registry lists a community submission.
       writeFileSync(
@@ -600,8 +602,8 @@ for (const [driver, transport] of LEGS) {
       if (leg.sockDir) rmSync(leg.sockDir, { recursive: true, force: true });
     }, 60_000);
 
-    // ADR 0062 d1: the manifest's engine.isolation no longer decides; a
-    // community extension that names none runs as a worker, not refused.
+    // ADR 0062 d1: the engine decides where an extension runs; a
+    // community extension runs as a worker, not refused.
     it('a community extension installs and enables as a worker, whatever its manifest says', () => {
       expect(out[`install:${main}`]).toBe(200);
       expect(out[`enable:${main}`]).toMatchObject({ status: 200, body: { success: true } });

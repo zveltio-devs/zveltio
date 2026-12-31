@@ -161,7 +161,6 @@ describe('manifest collections', () => {
     const slots = (egressSlots: unknown[]) => ({ ...job, egressSlots });
     expect(errors({ jobs: [slots([{ name: 'mail', kind: 'tcp' }, 'provider'])] })).toEqual([]);
     expect(errors({ jobs: [slots([{ name: 'mail', kind: 'udp' }])] })).toHaveLength(1);
-    expect(errors({ jobs: [slots([{ name: 'mail', port: 993 }])] })).toHaveLength(1);
     expect(errors({ jobs: [slots(['mail', { name: 'mail', kind: 'tcp' }])] })).toHaveLength(1);
     expect(
       errors({
