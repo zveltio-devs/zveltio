@@ -626,3 +626,19 @@ is `actions` and `routes`. The Studio types are in `@zveltio/sdk/studio`, which
 exported them already. A packed bundle that still has the members loads as
 before: the engine ignores them, and refuses a `register` that uses what it is
 handed.
+
+## 27. Collection files said nothing about a key nobody reads — narrowing, shipped
+
+**What happened.** Writing the samples of v2 showed two gaps. A validation rule
+without a `message` passed `extension validate`, and the load then failed on a
+database constraint. An unknown key in a rule, a relation, an index or a field
+was accepted and did nothing, and in a list entry the next load planned the same
+change again.
+
+**What v1 did.** Accepted both.
+
+**What v2 should do.** Refuse them by name, at `validate` and at load.
+
+**Shipped** (zveltio #2654). `message` is required in a `validation` entry. An
+unknown key is refused in every list entry, in a validation group's rules, and
+in a field of an extension's collection file. No file in the catalogue had one.
