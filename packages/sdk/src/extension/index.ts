@@ -702,7 +702,7 @@ export type OwnCollections = Pick<HostCollections, 'read' | 'list'>;
  * actions and jobs read or write — `read`/`list` on the readable ones,
  * `insert`/`update`/`delete` on the writable ones. As the request's caller,
  * through the data API: the signed-in user or API key, or on one of the
- * extension's `publicRoutes` the tenant's `public` role, which reads only
+ * extension's public routes the tenant's `public` role, which reads only
  * (ADR 0020). Writes as the caller need `data:write`, and carry no action mark.
  *
  * Inline only: inside `ctx.internals.asSystem(collections, fn)` (needs
@@ -729,7 +729,7 @@ export interface RouteHost {
  * user or API key do (a key needs `$storage` `create` / `delete`), through the
  * same checks, in the request's transaction. A throw from the route rolls back
  * a `put` with its bytes; a `delete`'s bytes go only once the request commits.
- * On one of the extension's `publicRoutes` there is no caller, and every call
+ * On one of the extension's public routes there is no caller, and every call
  * throws 403. A refusal throws with `/api/storage`'s status.
  */
 export interface CallerFiles {

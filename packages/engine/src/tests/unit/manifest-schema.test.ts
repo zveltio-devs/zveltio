@@ -258,20 +258,6 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
     );
   });
 
-  it('takes fromPublicRoutes naming publicRoutes entries only (ADR 0018)', () => {
-    const hooked = (route: string) => ({
-      ...v1,
-      jobs: [{ ...v1.jobs[0], fromPublicRoutes: [route] }],
-    });
-    expect(ManifestSchema.parse(v1).jobs[0].fromPublicRoutes).toEqual([]);
-    const parse = (route: string, publicRoutes: string[]) =>
-      ManifestSchema.safeParse({ ...hooked(route), publicRoutes }).success;
-    expect(parse('/webhooks/in', ['/webhooks/in'])).toBe(true);
-    expect(parse('/webhooks/in', [])).toBe(false);
-    // A family is refused even when it is a publicRoutes entry.
-    expect(parse('/webhooks/*', ['/webhooks/*'])).toBe(false);
-  });
-
   it('takes declared routes (ADR 0039); a public one is a route a job may name', () => {
     const route = (r: Record<string, unknown>) => ({
       method: 'POST',
@@ -287,6 +273,9 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
         jobs: [{ ...v1.jobs[0], fromPublicRoutes }],
       }).success;
     expect(ManifestSchema.parse(v1).routes).toEqual([]);
+    expect(ManifestSchema.parse(v1).jobs[0].fromPublicRoutes).toEqual([]);
+    expect(parse([], ['/hook/:id'])).toBe(false);
+    expect(parse([route({})], ['/hook/*'])).toBe(false);
     expect(parse([route({})], ['/hook/:id'])).toBe(true);
     expect(parse([route({ access: 'caller' })], ['/hook/:id'])).toBe(false);
     expect(parse([route({}), route({ method: 'GET', path: '/hook/x', access: 'caller' })])).toBe(

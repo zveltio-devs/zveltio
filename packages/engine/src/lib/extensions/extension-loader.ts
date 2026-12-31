@@ -264,10 +264,8 @@ interface LoadedExtension {
   /** True when no consent was ever recorded (install predating the column), so
    * the declared set is honoured as-is. */
   capabilitiesGrandfathered?: boolean;
-  /** Manifest `publicRoutes` — re-registered with the `/ext/*` auth gate on a
+  /** Manifest `apiKeyRoutes` — re-registered with the `/ext/*` auth gate on a
    * hot-reload so fail-closed enforcement survives a rebuild. */
-  publicRoutes?: string[];
-  /** Manifest `apiKeyRoutes` — re-registered with the gate alongside `publicRoutes`. */
   apiKeyRoutes?: string[];
   /**
    * Set when it runs as a worker (every extension does, ADR 0062 d1). Persisted for the same

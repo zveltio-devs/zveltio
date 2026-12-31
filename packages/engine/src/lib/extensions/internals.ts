@@ -43,20 +43,6 @@ import {
   evaluateTransitionRule,
   invalidateRulesCache,
 } from '../validation-engine.js';
-// The engine's own edge-function entry point — the same one `/api/fn/:name`
-// calls, so an extension that runs a function gets the runner the product
-// documents: a subprocess, with a memory ceiling, a minimal environment, and
-// the SSRF guard.
-//
-// This used to be `runFunction` from `edge-functions/sandbox.js`, exported
-// under this name. Two different functions called runEdgeFunction, with
-// incompatible signatures: one takes an `EdgeRequest` and answers
-// `{ ok, response }`, the other takes a `Request` and answers
-// `{ status, body }`. The one consumer was repaired against the wrong one, and
-// the probe and the test that checked the repair both reached for the wrong one
-// as well — so the extension shipped throwing `request.headers.forEach is not a
-// function` on every invocation. A shared name is not a contract.
-import { runEdgeFunction } from '../edge-function-runner.js';
 import { applyColumnAccess } from '../tenancy/index.js';
 import {
   checkAccess,
@@ -80,28 +66,14 @@ import { isSingleTenantInstance } from '../identity.js';
 import { createRequestScopedDb } from '../tenancy/index.js';
 import type { ReadScope } from '../data/index.js';
 import { buildCondition } from '../../db/dynamic.js';
-import { extensionRegistry } from './extension-registry.js';
-import { generatePDFAsync } from '../pdf-queue.js';
-import { enqueueDDLJob } from '../data/index.js';
 import { assertPublicUrl, safeFetch, validatePublicUrl } from '../edge-functions/safe-fetch.js';
 import { assertNonMetadataUrl } from '../security/index.js';
-import { encryptFieldUnbound, maybeDecrypt, maybeEncrypt, newRecordId } from '../data/index.js';
-import type { Keyring } from '../security/index.js';
-import {
-  csvCell,
-  assertKeyring,
-  decryptWithKeyring,
-  encryptWithKeyring,
-  isKeyringValue,
-  recordsToCsv,
-} from '../security/index.js';
-import { sendNotification } from '../notifications.js';
-import { exportUserData } from '../users.js';
+import { maybeDecrypt, maybeEncrypt, newRecordId } from '../data/index.js';
+import { csvCell, recordsToCsv } from '../security/index.js';
 import { enqueueFromPublicRoute } from './jobs.js';
 import { bindsCaller } from './capabilities.js';
 import { runFieldPipeline } from './extension-context.js';
 import { auditForExtension, type ExtensionAuditEvent } from './tenant-facts.js';
-import type { UserDataExport } from '../users.js';
 
 /**
  * Internal extension context — extends the public ExtensionContext from the SDK
@@ -315,7 +287,7 @@ export interface ExtensionInternals {
    * column rules, query alters. Ungated, like `readScope`: it reads only what the
    * caller could read through the API itself.
    *
-   * In one of the calling extension's `publicRoutes`, where the gate admitted no
+   * In one of the calling extension's public routes, where the gate admitted no
    * caller, the caller is the anonymous visitor: the tenant's `public` role, as
    * `GET /api/data` serves it (ADR 0017), whatever session the request carries
    * (ADR 0020). It holds nothing until an operator grants it; the writes above
@@ -374,7 +346,7 @@ export interface ExtensionInternals {
   audit: (event: ExtensionAuditEvent) => Promise<void>;
   /**
    * Queue one of this extension's jobs from a request to one of its
-   * `publicRoutes`, in that request's transaction — see `jobs.ts` and ADR 0018.
+   * public routes, in that request's transaction — see `jobs.ts` and ADR 0018.
    * The job names the route in `fromPublicRoutes`. Gated `data:system`; audited.
    */
   enqueue: (c: unknown, job: string, input: unknown) => Promise<string>;
@@ -392,10 +364,6 @@ export interface ExtensionInternals {
    * a raw-SQL route, which is how a tenant admin got an instance-wide query console.
    */
   requireInstanceAdmin: typeof requireInstanceAdmin;
-  runEdgeFunction: typeof runEdgeFunction;
-  extensionRegistry: typeof extensionRegistry;
-  generatePDFAsync: (html: string, options?: Record<string, unknown>) => Promise<unknown>;
-  enqueueDDLJob: typeof enqueueDDLJob;
   /**
    * Synchronous literal-host SSRF check. Throws on a blocked URL, returns
    * nothing. Declared `Promise<URL>` here for a long time, which was simply
@@ -441,20 +409,6 @@ export interface ExtensionInternals {
    * you will break every localhost deployment. Synchronous; throws when blocked.
    */
   assertNonMetadataUrl: (url: string, label?: string) => void;
-  // NOT `typeof sendNotification`: the SDK's public ExtensionContext declares a
-  // looser `input` (message optional) than the engine helper (message required),
-  // so this slot must stay at least as loose as the SDK's. `unknown` params keep
-  // it loose without `any`; the real (stricter) fn is cast in buildExtensionInternals.
-  sendNotification: (db: unknown, input: unknown) => Promise<unknown>;
-  /**
-   * Encrypt with a host-held key. `keyring` selects WHICH key: 'field' (the
-   * default, FIELD_ENCRYPTION_KEY) or 'mail' (MAIL_ENCRYPTION_KEY), so an
-   * extension never has to hold key material to get blast-radius separation.
-   */
-  encryptSecret: (plaintext: string, opts?: { keyring?: Keyring }) => Promise<string>;
-  /** Decrypt a value produced by `encryptSecret`, or by the per-extension
-   * crypto that predated it — the envelope selects the key. */
-  decryptSecret: (value: string, opts?: { keyring?: Keyring }) => Promise<string>;
   /**
    * Quoted, formula-safe CSV cell. Ungated: a pure string function with no
    * authority. Exposed because every extension that exports CSV was writing its
@@ -464,9 +418,6 @@ export interface ExtensionInternals {
   csvCell: (value: unknown) => string;
   /** Rows → CSV document, using `csvCell` for every cell. */
   recordsToCsv: (records: Record<string, unknown>[]) => string;
-  /** What the engine's tables hold about a user, every tenant's rows — a
-   *  data-subject access request. Gated `auth:users`. */
-  exportUserData: (userId: string) => Promise<UserDataExport | null>;
   /** Whether at most one tenant exists (so every user belongs to it). Ungated. */
   isSingleTenantInstance: () => Promise<boolean>;
 }
@@ -572,7 +523,7 @@ export async function catalogAsCaller(token: unknown): Promise<DataApiAnswer> {
 
 /**
  * One data API read, as the caller the `/ext/*` gate admitted for `c` — or, in
- * a request the gate admitted as one of `extName`'s `publicRoutes`, as the
+ * a request the gate admitted as one of `extName`'s public routes, as the
  * tenant's `public` role (ADR 0020). `extName` is the calling extension's, bound
  * by `buildExtensionInternals`; without it there is no public read.
  */
@@ -601,7 +552,7 @@ async function readAsCaller(
     throw new Error(
       `ctx.internals.${member}: pass the request context \`c\` (or the declared handler's \`Request\`) of the /ext/* request being ` +
         'handled. Reads act as the caller that request authenticated, or as the public ' +
-        "role in one of this extension's publicRoutes; outside one there is no caller, so " +
+        "role in one of this extension's public routes; outside one there is no caller, so " +
         'there is no read.',
     );
   }
@@ -726,9 +677,6 @@ function buildUnboundInternals(): ExtensionInternals {
     evaluateExpressionRule,
     evaluateTransitionRule,
     checkValidationExpression,
-    runEdgeFunction,
-    extensionRegistry,
-    generatePDFAsync: generatePDFAsync as ExtensionInternals['generatePDFAsync'],
     // The documented two-argument surface: unbound `enc:v1:` (v2-candidates).
     maybeEncrypt: (value, isEncrypted) => maybeEncrypt(value, isEncrypted),
     maybeDecrypt: (value, isEncrypted) => maybeDecrypt(value, isEncrypted),
@@ -776,28 +724,12 @@ function buildUnboundInternals(): ExtensionInternals {
     isTenantAdmin: async (userId, god) => fenceAdminGrant(await isTenantAdmin(userId, god)),
     requireInstanceAdmin: async (userId, god) =>
       fenceAdminGrant(await requireInstanceAdmin(userId, god)),
-    enqueueDDLJob,
     validatePublicUrl,
     assertPublicUrl,
     safeFetch,
     assertNonMetadataUrl,
-    sendNotification: sendNotification as ExtensionInternals['sendNotification'],
-    encryptSecret: async (plaintext: string, opts?: { keyring?: Keyring }) => {
-      const keyring = assertKeyring(opts?.keyring ?? 'field');
-      // Already-encrypted input is returned untouched so a caller that
-      // re-saves a record does not double-wrap what it read.
-      if (isKeyringValue(plaintext)) return plaintext;
-      if (keyring === 'field') return encryptFieldUnbound(plaintext);
-      return encryptWithKeyring(plaintext, keyring);
-    },
-    decryptSecret: async (value: string, opts?: { keyring?: Keyring }) => {
-      const keyring = assertKeyring(opts?.keyring ?? 'field');
-      if (!isKeyringValue(value)) return value;
-      return decryptWithKeyring(value, keyring);
-    },
     csvCell,
     recordsToCsv,
-    exportUserData: (userId: string) => exportUserData(getDb(), userId),
     isSingleTenantInstance: () => isSingleTenantInstance(),
   };
 }

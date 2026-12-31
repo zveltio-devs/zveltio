@@ -89,17 +89,23 @@ describe('manifest actions and jobs', () => {
     ).toContain('needs a schedule');
   });
 
-  it('takes fromPublicRoutes naming publicRoutes entries only (ADR 0018)', () => {
+  it('takes fromPublicRoutes naming declared public routes only (ADR 0018)', () => {
     const hooked = { ...job, fromPublicRoutes: ['/webhooks/stripe'] };
-    expect(errors({ jobs: [hooked], publicRoutes: ['/webhooks/stripe'] })).toEqual([]);
+    const route = (access: string) => ({
+      method: 'POST',
+      path: '/webhooks/stripe',
+      access,
+      handler: 'stripe',
+    });
+    expect(errors({ jobs: [hooked], routes: [route('public')] })).toEqual([]);
+    expect(errors({ jobs: [hooked], routes: [route('caller')] })).toHaveLength(1);
     expect(errors({ jobs: [hooked] })).toEqual([
-      'job "notify" names "/webhooks/stripe" in fromPublicRoutes, which is not a publicRoutes entry',
+      'job "notify" names "/webhooks/stripe" in fromPublicRoutes, which is not a declared public route',
     ]);
     expect(errors({ jobs: [{ ...job, fromPublicRoutes: '/webhooks/stripe' }] })).toHaveLength(1);
     expect(
       errors({
         jobs: [{ ...job, fromPublicRoutes: ['/webhooks/*'] }],
-        publicRoutes: ['/webhooks/*'],
       }),
     ).toEqual([
       'job "notify" names "/webhooks/*" in fromPublicRoutes; name one route, without "*"',

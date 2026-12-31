@@ -106,12 +106,12 @@ describe('parseGranted', () => {
 });
 
 describe('the denial tells the operator where to go', () => {
-  const internals = { decryptSecret: () => 'plaintext' };
+  const internals = { createRecord: () => 'created' };
 
   it('says "approve it" when the manifest declares but nobody approved', () => {
-    const g = gateInternals('ai', internals, [], ['secrets']);
+    const g = gateInternals('ai', internals, [], ['data:write']);
     try {
-      g.decryptSecret();
+      g.createRecord();
       throw new Error('should have thrown');
     } catch (e) {
       const msg = (e as Error).message;
@@ -126,7 +126,7 @@ describe('the denial tells the operator where to go', () => {
     // there sends them to the wrong place entirely.
     const g = gateInternals('ai', internals, [], []);
     try {
-      g.decryptSecret();
+      g.createRecord();
       throw new Error('should have thrown');
     } catch (e) {
       const msg = (e as Error).message;
@@ -137,8 +137,8 @@ describe('the denial tells the operator where to go', () => {
   });
 
   it('still denies — a pending capability is described, not granted', () => {
-    const g = gateInternals('ai', internals, [], ['secrets']);
-    expect(() => g.decryptSecret()).toThrow(CapabilityDeniedError);
+    const g = gateInternals('ai', internals, [], ['data:write']);
+    expect(() => g.createRecord()).toThrow(CapabilityDeniedError);
   });
 });
 
