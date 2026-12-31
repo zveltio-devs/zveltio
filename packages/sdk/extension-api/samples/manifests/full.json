@@ -1,8 +1,10 @@
 {
+  "$schema": "https://zveltio.com/schemas/extension-manifest.schema.json",
   "name": "services/repairs",
   "package": "@example/ext-repairs",
   "displayName": "Repairs",
   "description": "Repair orders for a workshop.",
+  "author": "Example Ltd <hello@example.com>",
   "category": "operations",
   "maturity": "ready",
   "version": "1.2.0",

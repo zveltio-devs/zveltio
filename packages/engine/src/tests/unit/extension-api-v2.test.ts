@@ -289,11 +289,17 @@ describe('extension-api v2: the samples use all of it', () => {
     expect(c.all(manifestJson).filter((k) => !c.seen.has(k) && !outside(k))).toEqual([]);
     expect([...c.seen].filter(outside)).toEqual([]);
     // The manifest lets an unknown key through, so a key that left the schema
-    // shows up here. These the 59 published manifests carry and no schema names.
+    // shows up here. These an author may write and no schema names yet.
     expect([...c.unknown].sort()).toEqual(
-      ['.description', '.displayName', '.integrity.sourceSha256', '.package', '.studio'].filter(
-        (k) => !c.all(manifestJson).includes(k),
-      ),
+      [
+        '.$schema',
+        '.author',
+        '.description',
+        '.displayName',
+        '.integrity.sourceSha256',
+        '.package',
+        '.studio',
+      ].filter((k) => !c.all(manifestJson).includes(k)),
     );
   });
 
