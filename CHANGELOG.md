@@ -6,7 +6,7 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Breaking
 
-**An extension whose manifest has a key or a permission that does nothing no longer loads** (ADR 0108; extension-api v2 entries 23, 24 and 27). **Update your extensions before the engine:** every version of a catalogue extension published before 2026-12-31 has such a key.
+**An extension whose manifest has a key or a permission that does nothing no longer loads** (ADR 0108; extension-api v2 entries 23, 24 and 28). **Update your extensions before the engine:** every version of a catalogue extension published before 2026-12-31 has such a key.
 
 - **Keys removed:** `publicRoutes`, `globalRoutes`, `globalRoutesDynamic`, `capabilityContract`, `contributes.studio`, `contributes.client`, `contributes.fieldTypes`, `contributes.slots`, `contributes.clientComponents`, `contributes.studioComponents`, `contributes.stepTypes`, `contributes.collections`, `quotas.migrationsMax`, `runtime`, `engine.isolation` and `integrity.archiveSha256`.
 - **Any key the manifest does not have** is refused too, at every level, so a misspelt one (`permision`) no longer passes in silence.

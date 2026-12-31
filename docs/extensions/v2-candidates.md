@@ -402,7 +402,7 @@ packs from the registry got `"worker"` injected), the key ignored. `extension
 pack` neither injects nor clears it, `extension validate` refuses a manifest
 that declares it, and the registry stopped enforcing the §2 isolation check and
 ignores the field from old CLIs. `--first-party` on pack, validate and publish
-is accepted and ignored so existing scripts keep working. Since entry 27 the
+is accepted and ignored so existing scripts keep working. Since entry 28 the
 engine refuses the key too.
 
 ## 15. Six `ctx.internals` tenant facts leave with `analytics/dashboard` — narrowing, shipped (ADR 0065)
@@ -627,7 +627,7 @@ exported them already. A packed bundle that still has the members loads as
 before: the engine ignores them, and refuses a `register` that uses what it is
 handed.
 
-## 27. A manifest key that nothing reads, and any unknown key — narrowing, shipped
+## 28. A manifest key that nothing reads, and any unknown key — narrowing, shipped
 
 **What happened.** The engine kept every key it did not know, so `permision`
 passed without a word. `contributes.studio`, `client`, `fieldTypes`, `slots`,
