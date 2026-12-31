@@ -515,13 +515,13 @@ d('an extension declares its collections; the engine creates and owns them', () 
     const gate = (resource: string) => ({
       actions: [{ name: 'go', permission: { resource }, input: {}, writes: [resource] }],
     });
-    const studioOnly = { contributes: { engine: false, studio: true } };
+    const studioOnly = { contributes: { engine: false } };
     for (const [more, reason] of [
-      [{ sensitiveResources: [TASKS] }, 'sensitiveResources was removed'],
+      [{ sensitiveResources: [TASKS] }, '"sensitiveResources" was removed'],
       [{ resources: [TASKS] }, 'declare the collections'],
       [gate(PLAIN), "which is not one of the extension's collections"],
       // No code to load, and refused all the same.
-      [{ ...studioOnly, sensitiveResources: [] }, 'sensitiveResources was removed'],
+      [{ ...studioOnly, sensitiveResources: [] }, '"sensitiveResources" was removed'],
     ] as const) {
       await reset(() =>
         DDLManager.createCollection(db, { name: PLAIN, fields: [text('x')] } as never),

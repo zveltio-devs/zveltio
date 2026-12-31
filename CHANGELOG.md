@@ -6,12 +6,13 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Breaking
 
-**An extension whose manifest has a key or a permission that does nothing no longer loads** (ADR 0108; extension-api v2 entries 23 and 24).
+**An extension whose manifest has a key or a permission that does nothing no longer loads** (ADR 0108; extension-api v2 entries 23, 24 and 28). **Update your extensions before the engine:** every version of a catalogue extension published before 2026-12-31 has such a key.
 
-- **Keys removed:** `publicRoutes`, `globalRoutes`, `globalRoutesDynamic`, `capabilityContract`, `contributes.stepTypes` and `contributes.collections`.
+- **Keys removed:** `publicRoutes`, `globalRoutes`, `globalRoutesDynamic`, `capabilityContract`, `contributes.studio`, `contributes.client`, `contributes.fieldTypes`, `contributes.slots`, `contributes.clientComponents`, `contributes.studioComponents`, `contributes.stepTypes`, `contributes.collections`, `quotas.migrationsMax`, `runtime`, `engine.isolation` and `integrity.archiveSha256`.
+- **Any key the manifest does not have** is refused too, at every level, so a misspelt one (`permision`) no longer passes in silence.
 - **Permissions removed:** `db:admin`, `tenant:enter`, `ddl`, `secrets`, `auth:users`, `audit:read`, `notifications`, `edge-functions`, `introspection`, `cron`, `field-types`, `database`, `settings`, `network` and `net:<host>`.
 - **What happens:** `zveltio extension pack` and `validate` refuse the manifest. The engine does not load an installed extension that has one: it starts as usual, with the other extensions, and the error in the log and in the Marketplace names the extension, the key or permission and what to take out. The extension's data stays.
-- **What to do:** in an extension of yours, take the name out, pack it and install the new version. A route that needs no session has `"access": "public"` in `routes`; a job names its hosts in `egress`. The current versions of the extensions in the catalogue have none of these names; update an older one.
+- **What to do:** in an extension of yours, take the name out, pack it and install the new version. A route that needs no session has `"access": "public"` in `routes`; a job names its hosts in `egress`. The current versions of the extensions in the catalogue have none of these names. An older one stops at the engine's update until you update it, in the Marketplace.
 - An extension without engine code (`contributes.engine: false`) now has its whole manifest checked when it loads, as every other extension does. `extension validate` also refuses a permission that does not exist, which only the engine did.
 
 **`@zveltio/sdk/extension` has only what an extension's engine code uses** (ADR 0108; extension-api v2 entry 26). `ZveltioExtension` no longer has `name`, `category`, `mountStrategy` and `register`, which the engine did not read: take them out of `engine/index.ts`. The types of Studio's own registries (`FormSchema`, `FormField`, `SlotContribution`, `StudioRoute` and the others) are imported from `@zveltio/sdk/studio`. An extension already packed keeps loading.

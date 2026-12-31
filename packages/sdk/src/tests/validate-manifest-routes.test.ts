@@ -36,7 +36,6 @@ describe('manifest routes', () => {
       { method: 'HEAD' },
       { access: 'admin' },
       { handler: 'Hook' },
-      { extra: 1 },
     ]) {
       expect(codes({ routes: [{ ...hook, ...bad }] }), JSON.stringify(bad)).toEqual([
         'MANIFEST_BAD_ROUTE',
@@ -71,7 +70,6 @@ describe('manifest signInProviders (ADR 0039 decision 8)', () => {
       { id: 'Dir' },
       { label: '' },
       { kind: 'oauth' },
-      { extra: 1 },
     ]) {
       expect(
         codes({ routes: [login, start], signInProviders: [{ ...dir, ...bad }] }),

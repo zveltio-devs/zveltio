@@ -398,7 +398,7 @@ d('an extension worker cannot escape (ADR 0062 probe "security")', () => {
     await sql`INSERT INTO zv_tenants (id, slug, name, status)
               VALUES (${B}, ${`psec-b-${STAMP}`}, ${`psec b ${STAMP}`}, 'active')`.execute(db);
 
-    const worker = { entry: 'engine/index.js', bundled: true, isolation: 'worker' };
+    const worker = { entry: 'engine/index.js', bundled: true };
     writeExt(
       FOR,
       foreignBundle,

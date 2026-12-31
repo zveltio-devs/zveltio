@@ -31,6 +31,7 @@
       "!packages/sdk/src/view/types.generated.ts",
       "!packages/sdk/schemas/view-2.schema.json",
       "!packages/sdk/schemas/extension-manifest.schema.json",
+      "!packages/sdk/src/validate/manifest-keys.ts",
       "!packages/studio/src/lib/ext",
       "!packages/client/src/lib/ext",
       "!packages/studio/src/routes/(admin)/ai",

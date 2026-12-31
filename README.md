@@ -343,8 +343,8 @@ Honest about where we are: still beta. The current version is in [`packages/engi
 > now-3.x number. See the CHANGELOG `[3.0.0-beta.1]` entry.
 
 **What's API-stable in beta (will NOT break between beta.x and v1.0):**
-- Extension manifest v2 (`engine.bundled`, `engine.isolation`,
-  `integrity.engineSha256`, `bundlePeers`)
+- Extension manifest v2 (`engine.bundled`, `integrity.engineSha256`,
+  `bundlePeers`)
 - `ZveltioExtension` SDK interface + `@zveltio/sdk/extension` types
 - `@zveltio/sdk/build` plugin config (custom build pipelines)
 - Marketplace publish flow + review queue endpoints

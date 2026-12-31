@@ -2,21 +2,19 @@
   "name": "hello-ext-worker",
   "displayName": "Hello Worker Smoke Fixture",
   "category": "fixture",
-  "description": "Same as hello-ext but with engine.isolation='worker' to exercise the Bun.Worker isolation path on the binary install; a declared route, as a signed worker extension is declared model only.",
+  "description": "The smallest extension that runs as a worker, for the smoke on the binary install; a declared route, as a signed worker extension is declared model only.",
   "version": "1.0.0",
   "zveltioMinVersion": "1.0.0",
   "permissions": [],
   "contributes": {
-    "engine": true,
-    "studio": false
+    "engine": true
   },
   "engine": {
     "entry": "engine/index.js",
     "format": "esm",
     "target": "bun",
     "bundled": true,
-    "bundlePeers": false,
-    "isolation": "worker"
+    "bundlePeers": false
   },
   "integrity": {
     "engineSha256": "f3de39f6f287f2a248b594ad04174bcc1e743373fa2c7d456ba8f7bbd6e48d05"

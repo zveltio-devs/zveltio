@@ -320,7 +320,7 @@ jobs:
           # worker fixture is the one engine path left to smoke; the former
           # inline (hello-ext) and global-mount (hello-ext-global) runs are gone.
           # hello-ext-worker exercises the
-          # worker isolation path (manifest.engine.isolation: 'worker').
+          # path every extension takes: a worker, never the engine's process.
           # If anything in the IPC chain (route proxy / DB proxy /
           # bundle re-import inside worker) regresses, this fails.
           bun scripts/god-request.ts cookies.txt POST /api/marketplace/hello-ext-worker/install > /tmp/install-worker.json || true

@@ -14,9 +14,14 @@ with each contribution.
 | Contribution | Declared in | Rendered by |
 |---|---|---|
 | **Pages** | `manifest.studio.pages[]` | The `[...extPath]` catch-all route, or `extensions/[...path]` |
-| **Custom field types** | `contributes.fieldTypes` | The collection field editor |
-| **Form alters** | registered at runtime | `SchemaForm`, before render |
-| **Slots** | `contributes.slots` | `Slot.svelte` at named mount points |
+| **Custom field types** | `contribute.ts`, in Studio's build | The collection field editor |
+| **Form alters** | `contribute.ts`, in Studio's build | `SchemaForm`, before render |
+| **Slots** | `contribute.ts`, in Studio's build | `Slot.svelte` at named mount points |
+
+Only the pages come from the manifest, as data. The other three are code that
+Studio's own build includes (`src/lib/ext/<name>/contribute.ts`, copied from a
+first-party extension's repository), active while that extension is on. A
+manifest declares none of them, and one that tries is refused (ADR 0108).
 
 Loading is done by `src/lib/load-extension-contributions.ts`. `registerContributionSlot`
 is a **Studio** API, not an SDK one — three call sites use it.
@@ -92,9 +97,10 @@ A page that appears to work while logged out is a finding.
 
 ## 6. Slots
 
-Slots let an extension put a component at a named point in the host chrome —
-`topbar.center`, `dashboard.hero` and similar. Declared in
-`contributes.slots`, rendered by `Slot.svelte`.
+Slots put a component from `src/lib/ext/<name>/` at a named point in
+the host chrome — `topbar.center`, `dashboard.hero` and similar — while that
+extension is on. Registered with `registerContributionSlot`, rendered by
+`Slot.svelte`.
 
 Slots are the escape hatch for "this belongs on a screen the extension does not
 own". They are not a general composition mechanism: a new slot name is a change

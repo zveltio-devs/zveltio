@@ -24,7 +24,8 @@
  */
 
 import { z } from 'zod';
-import { permissionProblem, REMOVED_KEYS } from '../manifest/index.js';
+import { keyProblem, permissionProblem } from '../manifest/index.js';
+import { MANIFEST_KEYS } from './manifest-keys.js';
 
 export {
   bracketed,
@@ -277,9 +278,6 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
   declaredRoutes.forEach((r, i) => {
     const ok =
       isObject(r) &&
-      Object.keys(r).every((k) =>
-        ['method', 'path', 'access', 'handler', 'forwardCredentials'].includes(k),
-      ) &&
       ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method as string) &&
       typeof r.path === 'string' &&
       ROUTE_PATH.test(r.path) &&
@@ -332,7 +330,6 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
     const method = isObject(p) && p.kind === 'credentials' ? 'POST' : 'GET';
     const ok =
       isObject(p) &&
-      Object.keys(p).every((k) => ['id', 'label', 'kind', 'route'].includes(k)) &&
       typeof p.id === 'string' &&
       /^[a-z][a-z0-9-]{0,63}$/.test(p.id) &&
       typeof p.label === 'string' &&
@@ -499,9 +496,8 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
       if (typeof s === 'string') return s;
       if (s === null || typeof s !== 'object' || Array.isArray(s)) return null;
       const o = s as Record<string, unknown>;
-      const keysOk = Object.keys(o).every((k) => k === 'name' || k === 'kind');
       const kindOk = o.kind === undefined || o.kind === 'http' || o.kind === 'tcp';
-      return keysOk && kindOk && typeof o.name === 'string' ? o.name : null;
+      return kindOk && typeof o.name === 'string' ? o.name : null;
     };
     const names = Array.isArray(slots) ? slots.map(slotName) : [];
     const slotsOk =
@@ -611,32 +607,84 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
     }
   }
 
-  // v2 entry 7: keyed by a path, an approved header reached every method on it.
-  if (obj.forwardCredentials !== undefined) {
-    out.push(
-      err(
-        'MANIFEST_BAD_FORWARD_CREDENTIALS',
-        '"forwardCredentials" moved onto the declared route: routes[].forwardCredentials',
-      ),
-    );
+  // The pages, as the engine's manifest schema takes them (ADR 0006, ADR 0042).
+  const studio = obj.studio;
+  const pages = isObject(studio) ? studio.pages : undefined;
+  if (
+    (studio !== undefined && !isObject(studio)) ||
+    (pages !== undefined && !Array.isArray(pages)) ||
+    (isObject(studio) && !['string', 'undefined'].includes(typeof studio.navGroup))
+  ) {
+    out.push(err('MANIFEST_BAD_PAGE', '"studio" is { navGroup?: string, pages?: array }'));
   }
-
-  // v2 entry 3: the engine refuses the manifest over either key, whatever it holds.
-  for (const [key, instead] of [
-    ['resources', 'declare the collections in "collections" and gate each action on one of them'],
-    [
-      'sensitiveResources',
-      'put "defaultGrants": false in the collection\'s file, schema/collections/<name>.json',
-    ],
-  ] as const) {
-    if (obj[key] !== undefined) {
-      out.push(err('MANIFEST_REMOVED_KEY', `"${key}" was removed: ${instead}`));
+  (Array.isArray(pages) ? pages : []).forEach((p, i) => {
+    const text = (v: unknown) => v === undefined || typeof v === 'string';
+    if (
+      !isObject(p) ||
+      typeof p.path !== 'string' ||
+      typeof p.label !== 'string' ||
+      !text(p.icon) ||
+      !text(p.schema)
+    ) {
+      out.push(
+        err(
+          'MANIFEST_BAD_PAGE',
+          `studio.pages[${i}] needs a path and a label; icon and schema are strings`,
+        ),
+      );
+      return;
     }
-  }
-  for (const [path, message] of Object.entries(REMOVED_KEYS)) {
-    const at = path.split('.').reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), obj);
-    if (at !== undefined) out.push(err('MANIFEST_REMOVED_KEY', message));
-  }
+    if (
+      p.home !== undefined &&
+      p.home !== false &&
+      !(p.home === true && p.schema && !p.path.includes(':'))
+    ) {
+      out.push(
+        err(
+          'MANIFEST_BAD_PAGE',
+          `studio.pages[${i}]: "home" is true on a page with a "schema" and no ":name" in its path`,
+        ),
+      );
+    }
+    const inside =
+      p.surface === 'app'
+        ? p.path === `/app/${name}` || p.path.startsWith(`/app/${name}/`)
+        : p.surface === undefined || (p.surface === 'console' && p.path.startsWith('/admin/'));
+    if (!inside) {
+      out.push(
+        err(
+          'MANIFEST_BAD_PAGE',
+          `studio.pages[${i}]: "surface" is "console", with a path under /admin/, or "app", with one under /app/${name}`,
+        ),
+      );
+    }
+  });
+
+  // ADR 0108: a key that was removed, or that never was one, is refused, not ignored.
+  const checkKeys = (value: unknown, path: (string | number)[]) => {
+    if (Array.isArray(value)) {
+      value.forEach((v, i) => {
+        checkKeys(v, [...path, i]);
+      });
+      return;
+    }
+    const known = MANIFEST_KEYS[path.filter((s) => typeof s === 'string').join('.')];
+    if (!known || !isObject(value)) return;
+    for (const [key, inner] of Object.entries(value)) {
+      if (known.includes(key)) {
+        checkKeys(inner, [...path, key]);
+        continue;
+      }
+      const message = keyProblem(path, key);
+      out.push(
+        err(
+          message.startsWith('unknown') ? 'MANIFEST_UNKNOWN_KEY' : 'MANIFEST_REMOVED_KEY',
+          message,
+        ),
+      );
+    }
+  };
+  checkKeys(obj, []);
   if (obj.permissions !== undefined && !Array.isArray(obj.permissions)) {
     out.push(err('MANIFEST_BAD_PERMISSION', '"permissions" must be an array of names'));
   }
