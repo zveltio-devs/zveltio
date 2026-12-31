@@ -4,6 +4,11 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+**Push notifications also stop on every device when an identity provider removes a person who is left with lapsed memberships only** (`host.identity.remove`): they
+can sign in nowhere, and their sessions already ended. Where another unit still has them in force, nothing changes.
+
+**Fixed: a browser or phone registered in the very instant its session was ended could stay registered** and go on receiving notifications.
+
 ## [3.0.0-beta.157] - 2026-12-31
 
 ### Security

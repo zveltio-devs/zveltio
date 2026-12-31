@@ -457,7 +457,7 @@ export async function forgetDevices(db: Database, userId: string): Promise<numbe
  * The account's sessions and push devices, now and again once the request commits:
  * a session alive until then could have added its device back.
  */
-async function shutOut(db: Database, poolDb: Database, userId: string): Promise<void> {
+export async function shutOut(db: Database, poolDb: Database, userId: string): Promise<void> {
   await revokeThroughCommit(db, poolDb, userId);
   await asEngineRole(db, () => forgetDevices(db, userId));
   if (getCurrentTenantTrx()) {
