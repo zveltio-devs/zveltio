@@ -263,8 +263,8 @@ export async function registerCoreRoutes(app: Hono, ctx: RoutesContext): Promise
   // restart, which a counter living inside an extension process cannot be. It
   // also means no extension needs a version bump to become defended.
   //
-  // Public form submission — anonymous by declaration (`publicRoutes:
-  // ["/public/*"]`). The extension carried its own in-memory limiter, which
+  // Public form submission — anonymous by declaration (its routes
+  // have `access: "public"`). The extension carried its own in-memory limiter, which
   // reset on every deploy and counted separately on every replica.
   app.use('/ext/forms/public/*', publicFormRateLimit);
   // Share links. `/share/:token` takes a password, so it is a login form that

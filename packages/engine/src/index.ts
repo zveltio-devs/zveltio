@@ -893,8 +893,8 @@ async function buildHonoApp(): Promise<Hono> {
   app.use('/api/*', maintenanceGate(auth), secondFactorGate(auth));
 
   // Fail-closed authentication for extension routes. `/ext/<name>/*` requires a
-  // valid session unless the extension's manifest declares the sub-path in
-  // `publicRoutes`. Registered BEFORE the extension subapps below so it wraps
+  // valid session unless the extension's manifest declares that route with
+  // `access: "public"`. Registered BEFORE the extension subapps below so it wraps
   // them. Inverts the old fail-open model where a forgotten in-extension guard
   // meant silent anonymous exposure. See middleware/extension-auth-gate.ts.
   app.use('/ext/*', extensionAuthGate(auth, db));

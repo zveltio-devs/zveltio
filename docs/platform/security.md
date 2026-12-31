@@ -78,7 +78,7 @@ boot reconcile); extension code cannot reach it inside a tenant transaction.
 
 **2.2 — `/ext/*` is fail-closed at the engine, not per-extension.**
 `middleware/extension-auth-gate.ts` requires a valid session for anything under
-`/ext/<name>/*` unless the manifest declares that sub-path in `publicRoutes`. An
+`/ext/<name>/*` unless the manifest declares that route with `"access": "public"`. An
 extension author who forgets an inline check gets 401, not exposure.
 An API key is admitted only on a route the manifest lists in `apiKeyRoutes`,
 and only holding the `$ext:<name>` scope for that route's action.

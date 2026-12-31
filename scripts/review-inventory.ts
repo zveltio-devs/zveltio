@@ -1067,7 +1067,6 @@ const SECTIONS: Section[] = [
       'scripts/generate-vapid-keys.ts',
       'scripts/generate-versions-json.sh',
       'scripts/install.sh',
-      'scripts/probe-ext-auth.ts',
       'scripts/probe-extension-views.ts',
       'scripts/report-slow-in-transaction.ts',
       'scripts/setup-test-db.sh',

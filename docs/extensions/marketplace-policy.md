@@ -149,16 +149,15 @@ implemented today.
 Every extension declares `manifest.permissions[]`, the capabilities the
 engine mediates. The list and what each grants is in
 [developer-guide.md §4 Capabilities](developer-guide.md#capabilities); an
-unknown value fails the manifest. `database`, `settings` and `network` are
-accepted for backwards compatibility and grant nothing.
+unknown or removed name fails the manifest.
 
 An extension carries no authorization logic: its collections and actions are
 reached under the tenant's grants, row rules and column permissions, which
 the engine applies. Outbound network is what a job's `egress` declares and
 the operator consents to (ADR 0022); routes and actions have none.
 
-Submissions requesting `net:<host>`, `secrets`, `data:system` or `ddl` get
-extra review.
+Submissions requesting `data:system`, `mail:send`, `files:expire`,
+`auth:session` or `identity:provision`, or a job's `egress`, get extra review.
 
 ## 4. Review checklist (reviewer side)
 

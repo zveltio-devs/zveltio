@@ -67,15 +67,16 @@ Every manifest carries `name`, `displayName`, `category`, `description`,
 `version`, `zveltioMinVersion`, `zveltioMaxVersion`, `package`, `integrity`
 and `contributes`; one with pages carries `studio`, one with code `engine`.
 Optional: `permissions`, `collections`, `actions`, `jobs`, `routes`, `signInProviders`,
-`dependencies`, `optionalDependencies`, `peerDependencies`, `requires`; legacy
-(v1, not for new work): `publicRoutes`, `apiKeyRoutes`, `globalRoutes`. Removed,
-and refused: `resources`, `sensitiveResources`.
+`apiKeyRoutes`, `dependencies`, `optionalDependencies`, `peerDependencies`,
+`requires`. Removed, and refused: `resources`, `sensitiveResources`,
+`publicRoutes`, `globalRoutes`, `globalRoutesDynamic`, `capabilityContract`,
+`contributes.stepTypes`, `contributes.collections`.
 
-JSON Schema: [`../manifest-v2.schema.json`](../manifest-v2.schema.json).
+JSON Schema: `@zveltio/sdk/manifest/schema.json`
+([source](../../packages/sdk/schemas/extension-manifest.schema.json)).
 Field-by-field reference: [developer-guide.md §4](developer-guide.md).
 
-`permissions` are capabilities the host grants (`data:write`, `files`,
-`net:<host>`, …), approved at install. They are not permissions of users: those
+`permissions` are capabilities the host grants (`data:write`, `files`, …), approved at install. They are not permissions of users: those
 are the engine's rules on the extension's collections.
 
 ---
@@ -97,7 +98,7 @@ move.
 ## 4. Authentication is fail-closed at the host
 
 `middleware/extension-auth-gate.ts` requires a valid session for anything under
-`/ext/<name>/*` unless the manifest lists that sub-path in `publicRoutes`. An
+`/ext/<name>/*` unless the manifest declares that route with `"access": "public"`. An
 extension author who forgets an inline check gets **401, not exposure**.
 An API key is admitted only on a route the manifest lists in `apiKeyRoutes`,
 and only holding the `$ext:<name>` scope for that route's action.

@@ -172,7 +172,7 @@ package outside the extension. See docs/extensions/ui-model.md.`);
         ],
         navGroup: 'developer',
       },
-      contributes: { engine: true, studio: true, fieldTypes: [], slots: [] },
+      contributes: { engine: true, studio: true },
     }),
   );
 

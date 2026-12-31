@@ -85,7 +85,7 @@ pages, so they inherit the tenant header, credentials and denial enrichment.
 `src/lib/extension-api.svelte.ts` wraps the extension-scoped surface.
 
 Routes live under `/ext/<name>/` and are **fail-closed** at the engine: a
-session is required unless the manifest lists the sub-path in `publicRoutes`.
+session is required unless the manifest declares the route with `"access": "public"`.
 A page that appears to work while logged out is a finding.
 
 ---

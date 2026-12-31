@@ -5,8 +5,8 @@
  * for the same user (size, quota, folder in tenant, sniffing, visibility, a key's
  * `$storage` scope), in the request's transaction. The bytes follow it: a put's
  * are removed if it rolls back, a delete's only once it has committed. No
- * driver credential leaves the engine, and a route without a caller (one of its
- * `publicRoutes`) has no files.
+ * driver credential leaves the engine, and a route without a caller (a public
+ * one) has no files.
  *
  * ADR 0052: an action called over HTTP gets the same, bound to the `$files` its
  * request carried: `read` of a handed id, one `put` under the handed name.

@@ -556,3 +556,54 @@ ignores them. Four pages of the documentation taught the wrong place, and
 `extension validate` refuse a manifest that declares jobs beside no
 `engine/jobs.ts`, and say what to write. An extension already packed keeps
 running: the engine never read the member.
+
+## 23. Manifest keys that nothing reads — narrowing, shipped
+
+**What happens.** `publicRoutes` opened a path at the `/ext/*` gate, but only
+declared `routes` are mounted, so it opened nothing. `globalRoutes` and
+`globalRoutesDynamic` described `ctx.registerPublicRoute`, gone with entry 20.
+`capabilityContract` promised that a wrong version refuses the load, and nothing
+checked it: 999 passed. `contributes.stepTypes` and `contributes.collections`
+had no reader.
+
+**What v1 does.** Accepts all six.
+
+**What v2 should do.** Remove them. Frozen, a key that does nothing has to be
+kept, and one that starts to do something is a breaking change.
+
+**Shipped** (ADR 0108). `extension pack` and `extension validate` refuse a
+manifest that has one, and so does the engine: that extension does not load, and
+the engine and the other extensions start as usual. The error names the
+extension, the key and what to take out. This differs from entry 14, where the
+engine loads the package and ignores the key. No first-party manifest had one.
+
+## 24. Permissions that open nothing — narrowing, shipped
+
+**What happens.** `db:admin`, `tenant:enter`, `ddl`, `secrets`, `auth:users`,
+`audit:read`, `notifications`, `edge-functions`, `introspection`, `cron` and
+`field-types` gated members of the `ctx` that entry 20 removed. `database`,
+`settings` and `network` were labels. `net:<host>` was documented as granting a
+destination, and no code read it: a job's network is its `egress`. An
+administrator was asked to approve names that meant nothing.
+
+**What v1 does.** Accepts them all in `permissions`.
+
+**What v2 should do.** Take only the names that open something: `auth:session`,
+`identity:provision`, `data:write`, `data:system`, `files`, `files:expire`,
+`mail:send` and `documents`.
+
+**Shipped** (ADR 0108), and refused as in entry 23. `extension validate` now
+also refuses a name that never existed, which only the engine did. The list is
+`PERMISSIONS` in `@zveltio/sdk/validate`. No first-party manifest had one of the
+removed names.
+
+## 25. A link to a collection that does not exist refuses the enable — narrowing, shipped
+
+**What happened.** An extension's collection file could name a link target that
+did not exist: the enable succeeded and the field was missing, and nobody was
+told.
+
+**What v1 did.** Enabled the extension without the field.
+
+**Shipped** (3.0.0-beta.157, zveltio #2640). The enable is refused, and the
+error names the field and the target.
