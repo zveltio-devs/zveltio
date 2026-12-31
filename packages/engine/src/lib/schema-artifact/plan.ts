@@ -293,6 +293,27 @@ const LISTS: {
 ];
 
 /**
+ * The keys an entry of each list has, as `exportSchema` writes them. Any other is
+ * refused: nothing reads it, and the diff would find it new again at every load.
+ */
+export const LIST_ENTRY_KEYS: Readonly<Record<string, readonly string[]>> = {
+  indexes: ['fields', 'unique'],
+  relations: ['name', 'type', 'field', 'target', 'targetField', 'onDelete', 'onUpdate', 'metadata'],
+  rowRules: ['role', 'field', 'op', 'value', 'enabled', 'description'],
+  columnPermissions: ['role', 'column', 'read', 'write'],
+  fieldPermits: ['field', 'permit'],
+  validation: ['field', 'rule', 'config', 'message', 'description', 'active'],
+  validationGroups: ['name', 'field', 'logic', 'description', 'active', 'rules'],
+};
+/** A member of a validation group's `rules`. */
+const GROUP_MEMBER_KEYS = ['rule', 'config'];
+
+function refuseUnknownKeys(where: string, e: Obj, keys: readonly string[]) {
+  const unknown = Object.keys(e).filter((k) => !keys.includes(k));
+  if (unknown.length) throw new SchemaFileError(`${where} has unknown key ${unknown.join(', ')}`);
+}
+
+/**
  * An extension's collection file as its load plans it (ADR 0012): of its row
  * rules, column permissions and validation, only the entries `declared` (its
  * file as its last apply wrote it) holds, by natural key. The others are an
@@ -336,6 +357,7 @@ function checkGroups(path: string, file: Obj) {
       throw new SchemaFileError(`${where}: logic must be AND or OR`);
     }
     for (const m of list(path, g.rules, `${g.name}.rules`)) {
+      refuseUnknownKeys(`${where}: a rule`, m, GROUP_MEMBER_KEYS);
       if (!rules.has(`${g.field} ${memberKey(m)}`)) {
         throw new SchemaFileError(
           `${where} names rule ${memberKey(m)} on ${g.field}, which no validation entry in this file is`,
@@ -566,7 +588,11 @@ function read(files: Record<string, unknown>): Parsed {
         if (seen.has(f.name)) throw new SchemaFileError(`${path}: field ${f.name} twice`);
         seen.add(f.name);
       }
-      for (const { key } of LISTS) list(path, file[key], key);
+      for (const { key } of LISTS) {
+        for (const e of list(path, file[key], key)) {
+          refuseUnknownKeys(`${path}: ${key}`, e, LIST_ENTRY_KEYS[key]);
+        }
+      }
       // ADR 0073 decision 2: refused at plan, not first at apply.
       const translations = FileTranslationsSchema.safeParse(file);
       if (!translations.success) {

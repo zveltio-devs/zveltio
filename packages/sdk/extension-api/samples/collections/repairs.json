@@ -96,7 +96,9 @@
       "onDelete": "SET NULL",
       "metadata": {
         "note": "kept as written"
-      }
+      },
+      "targetField": "id",
+      "onUpdate": "CASCADE"
     },
     {
       "name": "repairs_helpers",

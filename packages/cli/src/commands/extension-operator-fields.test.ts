@@ -57,7 +57,7 @@ describe('checkCollectionFiles', () => {
     });
     const typo = checkCollectionFiles(dir, { collections: ['typo'] });
     expect(typo.map((e) => [e.severity, e.message])).toEqual([
-      ['warning', 'typo.code: the engine does not read requierd'],
+      [undefined, 'typo.code: the engine does not read requierd'],
     ]);
     const out = checkCollectionFiles(dir, { collections: ['rules', 'fine', 'absent'] });
     expect(out.map((e) => e.file)).toEqual(['schema/collections/rules.json']);

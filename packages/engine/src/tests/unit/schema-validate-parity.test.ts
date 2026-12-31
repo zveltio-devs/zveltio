@@ -39,6 +39,7 @@ import { prepareApplyOp } from '../../lib/schema-artifact/apply.js';
 import { SCHEMA_FORMAT, serialize } from '../../lib/schema-artifact/export.js';
 import {
   COLLECTION_KEYS,
+  LIST_ENTRY_KEYS,
   MIGRATION_OPS,
   planSchema,
   SchemaFileError,
@@ -438,6 +439,42 @@ const fresh: Record<string, [boolean, Edit]> = {
       post.validation[0].message = 1;
     },
   ],
+  'an unknown key in a validation rule': [
+    true,
+    ({ post }) => {
+      post.validation[0].mesage = 'No';
+    },
+  ],
+  'an unknown key in a row rule': [
+    true,
+    ({ post }) => {
+      post.rowRules[0].enable = false;
+    },
+  ],
+  'an unknown key in a relation': [
+    true,
+    ({ post }) => {
+      post.relations[0].ondelete = 'CASCADE';
+    },
+  ],
+  'an unknown key in an index': [
+    true,
+    ({ post }) => {
+      post.indexes[0].name = 'title_slug';
+    },
+  ],
+  'an unknown key in a validation group': [
+    true,
+    ({ post }) => {
+      post.validationGroups[0].message = 'No';
+    },
+  ],
+  "an unknown key in a group's rule": [
+    true,
+    ({ post }) => {
+      post.validationGroups[0].rules[0].message = 'No';
+    },
+  ],
   'a validation rule without a message': [
     true,
     ({ post }) =>
@@ -796,6 +833,7 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
     expect(R.ruleTypes).toEqual(VALIDATION_RULE_TYPES);
     expect(R.fieldPermits).toEqual([...FIELD_PERMITS]);
     expect(R.format).toBe(SCHEMA_FORMAT);
+    expect(R.listEntryKeys).toEqual(LIST_ENTRY_KEYS);
     expect([...R.collectionKeys].sort()).toEqual([...COLLECTION_KEYS].sort());
     expect(R.migrationOps).toEqual(MIGRATION_OPS);
     expect([...R.systemColumns].sort()).toEqual([...RESERVED_FIELD_NAMES].sort());

@@ -18,6 +18,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **A validation rule in a schema file needs a `message`**, the text a person sees when a value is refused. `zveltio schema validate` and `extension validate` let a rule without one through, and the engine then stopped at it: the extension did not load, or the apply failed, with a database error. Now all of them say `message is missing` first. A rule added in Studio or through the API always needed one.
 
+**A misspelt key inside a schema file is refused.** An unknown key in an index, relation, row rule, column permission, field permit, validation rule or validation group was accepted without a word and had no effect; an extension's next load then planned the same change again. The engine, `zveltio schema validate` and `extension validate` now name the key. In an extension's collection file the same holds for a field: `"requierd": true` stops the load instead of leaving the field optional.
+
 ### Added
 
 **What an extension can rely on is written down and checked: `extension-api v2`** (ADR 0108).

@@ -92,6 +92,20 @@ describe('extension-api v2: sample collection files', () => {
     }
   });
 
+  it('a misspelt field key is refused, not dropped', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ext-api-v2-'));
+    try {
+      const file = { name: 'typo', fields: [{ name: 'code', type: 'text', requierd: true }] };
+      await Bun.write(join(dir, 'schema/collections/typo.json'), JSON.stringify(file));
+      const digest = schemaDigest(await readSchemaDir(dir));
+      await expect(readDeclaredCollections('x', dir, ['typo'], digest)).rejects.toThrow(
+        'field code has unknown key requierd',
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('the SDK accepts them together', () => {
     // As `extension validate` does: these two are an extension's alone, and the
     // validator reads the files as an instance's.
@@ -317,6 +331,11 @@ describe('extension-api v2: the samples use all of it', () => {
     expect(Object.keys(shape.field.shape).filter((k) => !fieldKeys.has(k))).toEqual([]);
 
     const relations: Obj[] = all.flatMap((c) => c.relations ?? []);
+    for (const [list, entryKeys] of Object.entries(SCHEMA_FILE_RULES.listEntryKeys)) {
+      if (instance.includes(list)) continue;
+      const used = new Set(all.flatMap((c) => (c[list] ?? []).flatMap((e: Obj) => Object.keys(e))));
+      expect([list, entryKeys.filter((k) => !used.has(k))]).toEqual([list, []]);
+    }
     const relationTypes = new Set(relations.map((r) => r.type));
     expect(shape.relation.in.shape.type.options.filter((t) => !relationTypes.has(t))).toEqual([]);
 
