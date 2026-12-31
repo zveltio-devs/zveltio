@@ -50,7 +50,7 @@
  * - `documents`: render PDFs (`host.pdf`).
  */
 
-import type { PERMISSIONS } from '@zveltio/sdk/validate';
+import type { PERMISSIONS } from '@zveltio/sdk/manifest';
 
 /** Every capability an extension may declare in `permissions`. */
 export type Capability = (typeof PERMISSIONS)[number];

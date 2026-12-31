@@ -594,7 +594,7 @@ administrator was asked to approve names that meant nothing.
 
 **Shipped** (ADR 0108), and refused as in entry 23. `extension validate` now
 also refuses a name that never existed, which only the engine did. The list is
-`PERMISSIONS` in `@zveltio/sdk/validate`. No first-party manifest had one of the
+`PERMISSIONS` in `@zveltio/sdk/manifest`. No first-party manifest had one of the
 removed names.
 
 ## 25. A link to a collection that does not exist refuses the enable — narrowing, shipped

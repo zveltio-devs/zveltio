@@ -14,6 +14,10 @@ All notable changes to Zveltio will be documented in this file.
 - **What to do:** in an extension of yours, take the name out, pack it and install the new version. A route that needs no session has `"access": "public"` in `routes`; a job names its hosts in `egress`. The current versions of the extensions in the catalogue have none of these names; update an older one.
 - An extension without engine code (`contributes.engine: false`) now has its whole manifest checked when it loads, as every other extension does. `extension validate` also refuses a permission that does not exist, which only the engine did.
 
+### Fixed
+
+**`@zveltio/sdk/page` can be imported by a program that runs on Bun.** The published package named a source file for Bun that it did not contain.
+
 ## [3.0.0-beta.157] - 2026-12-31
 
 ### Security

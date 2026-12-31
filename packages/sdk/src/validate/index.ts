@@ -24,7 +24,7 @@
  */
 
 import { z } from 'zod';
-import { permissionProblem, REMOVED_KEYS } from './removed-names.js';
+import { permissionProblem, REMOVED_KEYS } from '../manifest/index.js';
 
 export {
   bracketed,
@@ -38,7 +38,7 @@ export {
   textsOf,
   wordProblems,
 } from './messages.js';
-export { PERMISSIONS, permissionProblem, REMOVED_KEYS } from './removed-names.js';
+export { PERMISSIONS, permissionProblem, REMOVED_KEYS } from '../manifest/index.js';
 export { SHARED_MESSAGE_KEYS } from './shared-message-keys.js';
 export {
   SCHEMA_FILE_RULES,

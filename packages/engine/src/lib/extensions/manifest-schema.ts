@@ -14,7 +14,7 @@
 
 import { join } from 'path';
 import { z } from 'zod';
-import { permissionProblem, REMOVED_KEYS } from '@zveltio/sdk/validate';
+import { permissionProblem, REMOVED_KEYS } from '@zveltio/sdk/manifest';
 import { manifestFile } from './extension-paths.js';
 import { parseEgress, SLOT_NAME_RE } from '../edge-functions/egress.js';
 import { nextCronRun } from '../flows/index.js';
