@@ -7,12 +7,11 @@
 export const DEFAULT_QUOTAS = {
   bundleSizeKbMax: 50_000,
   nodeModulesSizeMbMax: 200,
-  migrationsMax: 100,
 } as const;
 
 export class QuotaExceededError extends Error {
   constructor(
-    public readonly quota: 'bundleSizeKb' | 'nodeModulesSizeMb' | 'migrations',
+    public readonly quota: 'bundleSizeKb' | 'nodeModulesSizeMb',
     public readonly observed: number,
     public readonly limit: number,
     extName: string,

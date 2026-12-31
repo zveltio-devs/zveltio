@@ -68,9 +68,9 @@ Every manifest carries `name`, `displayName`, `category`, `description`,
 and `contributes`; one with pages carries `studio`, one with code `engine`.
 Optional: `permissions`, `collections`, `actions`, `jobs`, `routes`, `signInProviders` (experimental),
 `apiKeyRoutes`, `dependencies`, `optionalDependencies`, `peerDependencies`,
-`requires`. Removed, and refused: `resources`, `sensitiveResources`,
-`publicRoutes`, `globalRoutes`, `globalRoutesDynamic`, `capabilityContract`,
-`contributes.stepTypes`, `contributes.collections`.
+`requires`, `maturity`, `quotas`, `i18nPrefixes`, `author`, `$schema`. Any other
+key is refused, at every level (ADR 0108). Those that were removed are listed in
+`REMOVED_KEYS` of `@zveltio/sdk/manifest`, each with what to do instead.
 
 JSON Schema: `@zveltio/sdk/manifest/schema.json`
 ([source](../../packages/sdk/schemas/extension-manifest.schema.json)).
@@ -127,7 +127,7 @@ It has no SQL. Data goes through `host.collections`, answered by the engine as t
 caller.
 
 The engine decides where an extension runs; the manifest has no say
-(`engine.isolation` was removed, and `zveltio extension validate` refuses it).
+(`engine.isolation` was removed, and a manifest that has it is refused).
 
 ---
 

@@ -228,10 +228,7 @@ Minimal valid manifest (v2 — what `zveltio extension pack` produces):
   "zveltioMinVersion": "3.0.0-beta.155",
   "package": "@yourorg/zveltio-ext-my-feature",
   "permissions": [],
-  "contributes": {
-    "engine": true,
-    "studio": true
-  },
+  "contributes": { "engine": true },
   "engine": {
     "entry": "engine/index.js",
     "format": "esm",
@@ -272,8 +269,6 @@ computes the SHA-256, and patches these blocks in place.
 | `dependencies` | object[] | no | `[{ name: "other/extension", minVersion: "1.0.0" }]`. Must be enabled for this one to load; loads first. |
 | `optionalDependencies` | object[] | no | Same shape. Integrations used when present: not installed is not a load error (its services read as `null`); installed, it loads first. |
 | `contributes.engine` | bool | no | `false` for UI-only extensions. |
-| `contributes.studio` | bool | no | |
-| `contributes.client` | bool | no | |
 | `i18nPrefixes` | string[] | yes, if you ship `studio/messages/` | The message-key namespaces you own, e.g. `["invoicing", "finance.invoicing"]`. See §10. |
 | `studio.navGroup` | string | no | Sidebar group: `business`, `finance`, `hr`, `compliance`, … |
 | `studio.pages` | object[] | no | `[{ path, label, icon, schema? }]`. One entry per Studio page. The first page's `label` names the extension in Studio's side menu: a message key of yours is shown in the reader's language, any other text as written. Its `icon` is drawn beside it: a Lucide name (`Truck`, `scan-search`) from the list in `packages/ui/src/view/icons.ts`; any other name shows a puzzle piece. |
@@ -285,11 +280,19 @@ computes the SHA-256, and patches these blocks in place.
 | `engine.target` | `"bun" \| "node" \| "*"` | no | Default `"bun"`. |
 | `engine.bundled` | bool | yes (v2) | Always `true` post-alpha.111. Bun compiled binary can't resolve bare specifiers at runtime, so deps must be bundled at pack time. A bundle the engine imports in its own process (its inline list, ADR 0062) that still imports a bare package, or a path outside its directory, is refused at load: that code would come from a `node_modules` no signature covers. |
 | `engine.bundlePeers` | bool | no | Default `false`. Set `true` to inline the `peerDependencies` into the bundle. Required when the extension uses any peer dep — external peers don't work on the binary install. See alpha.113 in CHANGELOG. |
-| `engine.isolation` | | removed | Removed (extension-api v2 entry 14): where an extension runs is the engine's choice (ADR 0062). `zveltio extension validate` refuses a manifest that declares it; an installed pack that still carries it loads, the field ignored. See §13.5 below. |
+| `engine.isolation` | | removed | Where an extension runs is the engine's choice (ADR 0062). See §13.5 below. |
 | `integrity.engineSha256` | hex64 | yes (v2) | SHA-256 of `engine/index.js`. Filled by pack; engine refuses to load a bundle whose bytes don't match. |
 | `integrity.schemaSha256` | hex64 | with `collections` | Digest of every `.json` under `schema/`, sorted by path. Filled by pack; the engine refuses declared collections whose files don't match, or a manifest that declares collections without it. |
-| `integrity.archiveSha256` | hex64 | no | SHA-256 of the `.zvext` archive. Optional; the registry computes and stores this on upload. Engine verifies it against the `X-Archive-Sha256` response header at install time. |
-| `signature` | object | no | Filled by `zveltio extension publish`. Do not edit by hand. |
+| `integrity.sourceSha256` | hex64 | no | Hash of the source the bundle was built from. Filled by pack; `extension validate` reports a bundle that is older than its source. |
+| `$schema` | string | no | For your editor: where the manifest's JSON Schema is. |
+| `author` | string | no | Shown in the Marketplace for an extension you sign with your own key. |
+
+**Any other key is refused** (ADR 0108), at every level of the manifest, and so
+is a key that was removed: `extension pack` and `extension validate` stop, and
+the engine does not load the extension. The error names the key and what to do:
+`unknown key "permision": take it out, or correct its spelling`. Only what is
+inside an action's or a job's `input`, and the package names in
+`peerDependencies`, are yours to choose.
 
 ### Capabilities
 
@@ -1524,9 +1527,8 @@ service calls made in a request. A disabled extension also fails the
 
 Where an extension runs is the engine's choice (ADR 0062 d1): every extension
 runs as a worker, whatever the tier. There is
-no manifest field for it: `engine.isolation` was removed, `zveltio extension
-validate` refuses a manifest that declares it, and the registry ignores it
-from an older CLI. Your **publisher tier** decides what an extension may use
+no manifest field for it: `engine.isolation` was removed, and a manifest that
+has it is refused. Your **publisher tier** decides what an extension may use
 (level 0 may list `"*"`), never where it runs.
 
 | Publisher tier | How you get it |

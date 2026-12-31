@@ -10,6 +10,7 @@ import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 
 type M = Record<string, any>;
 const base = (): M => ({
+  $schema: './node_modules/@zveltio/sdk/schemas/extension-manifest.schema.json',
   name: 'acme',
   displayName: 'Acme',
   category: 'developer',
@@ -26,6 +27,7 @@ const base = (): M => ({
     },
   ],
   jobs: [{ name: 'tick', input: { type: 'object' }, reads: ['things'] }],
+  engine: { entry: 'engine/index.js', format: 'esm', target: 'bun', bundled: true },
 });
 // ADR 0108.
 const REMOVED = [
@@ -88,18 +90,36 @@ const cases: Record<string, [boolean, (m: M) => void]> = {
       m.actions[0].input = { type: 'nonsense' };
     },
   ],
-  'the removed resources key': [
+  'an unknown key': [
     true,
     (m) => {
-      m.resources = ['things'];
+      m.permision = [];
     },
   ],
-  'the removed sensitiveResources key, empty': [
-    true,
-    (m) => {
-      m.sensitiveResources = [];
-    },
-  ],
+  'an unknown key in a job': [true, job({ cron: '* * * * *' })],
+  'an unknown key in a tcp slot': [true, job({ egressSlots: [{ name: 'mail', port: 993 }] })],
+  ...Object.fromEntries(
+    Object.entries({
+      plain: [false, {}],
+      'with a view': [false, { icon: 'Check', schema: 'schemas/x.json', home: true }],
+      'home without a view': [true, { home: true }],
+      'home not a boolean': [true, { schema: 'schemas/x.json', home: 'yes' }],
+      console: [false, { surface: 'console' }],
+      'app outside /app': [true, { surface: 'app' }],
+      app: [false, { surface: 'app', path: '/app/acme/x' }],
+      'an unknown surface': [true, { surface: 'portal' }],
+      'without a label': [true, { label: undefined }],
+      'an unknown key': [true, { titel: 'X' }],
+    } as Record<string, [boolean, M]>).map(([label, [refused, patch]]) => [
+      `page: ${label}`,
+      [
+        refused,
+        (m: M) => {
+          m.studio = { pages: [{ path: '/admin/x', label: 'X', ...patch }] };
+        },
+      ] as [boolean, (m: M) => void],
+    ]),
+  ),
   ...Object.fromEntries(
     Object.keys(REMOVED_KEYS).map((path) => [
       `the removed ${path}, empty`,
@@ -107,7 +127,8 @@ const cases: Record<string, [boolean, (m: M) => void]> = {
         true,
         (m: M) => {
           const [key = '', inner] = path.split('.');
-          m[key] = inner ? { engine: true, [inner]: [] } : [];
+          const block = key === 'engine' ? m.engine : key === 'contributes' ? { engine: true } : {};
+          m[key] = inner ? { ...block, [inner]: [] } : [];
         },
       ] as [boolean, (m: M) => void],
     ]),
@@ -160,7 +181,7 @@ describe('SDK validateManifest refuses what the engine ManifestSchema refuses', 
       );
       // What was removed is refused in the same words, by name, with what to do.
       const removed = label.match(/^the removed (?:permission )?(\S+?)(?:, empty)?$/)?.[1];
-      if (removed && !/esources/.test(removed)) {
+      if (removed) {
         const said = sdk.map((e) => e.message);
         expect(engine.error?.issues.map((i) => i.message)).toEqual(said);
         expect(said).toEqual([expect.stringContaining(`"${removed}" was removed: `)]);

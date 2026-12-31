@@ -211,7 +211,7 @@ Every extension is **signed and runs as a worker**, first-party included (ADR
 0062 d1); inline loading was deleted (step 6).
 
 Where an extension runs is the engine's choice, never its manifest's:
-`engine.isolation` is still accepted and ignored. No extension's code is **ever
+a manifest with `engine.isolation` is refused. No extension's code is **ever
 imported into the engine process** — the loader builds a metadata-only
 descriptor from the manifest and the filesystem, and the worker imports the
 bundle itself. From there:

@@ -403,7 +403,8 @@ packs from the registry got `"worker"` injected), the key ignored. `extension
 pack` neither injects nor clears it, `extension validate` refuses a manifest
 that declares it, and the registry stopped enforcing the §2 isolation check and
 ignores the field from old CLIs. `--first-party` on pack, validate and publish
-is accepted and ignored so existing scripts keep working.
+is accepted and ignored so existing scripts keep working. Since entry 28 the
+engine refuses the key too.
 
 ## 15. Six `ctx.internals` tenant facts leave with `analytics/dashboard` — narrowing, shipped (ADR 0065)
 
@@ -642,3 +643,22 @@ change again.
 **Shipped** (zveltio #2654). `message` is required in a `validation` entry. An
 unknown key is refused in every list entry, in a validation group's rules, and
 in a field of an extension's collection file. No file in the catalogue had one.
+
+## 28. A manifest key that nothing reads, and any unknown key — narrowing, shipped
+
+**What happened.** The engine kept every key it did not know, so `permision`
+passed without a word. `contributes.studio`, `client`, `fieldTypes`, `slots`,
+`clientComponents`, `studioComponents`, `quotas.migrationsMax`, `runtime` and
+`integrity.archiveSha256` were read by nothing. `engine.routes` was read in one
+place, to tell whether the files are on disk, and was documented nowhere.
+
+**What v1 did.** Loaded the extension and ignored the key.
+
+**What v2 should do.** Refuse the key, at every level of the manifest.
+
+**Shipped** (ADR 0108, owner 2026-12-31), and refused as in entry 23, with
+`engine.isolation` (entry 14). `$schema`, `displayName`, `description`,
+`author`, `package`, `studio` and `integrity.sourceSha256` were in use and are
+now declared. The keys inside an action's or a job's `input` and in
+`peerDependencies` stay free. Every first-party version from before 2026-12-31
+has `contributes.studio` and must be updated.

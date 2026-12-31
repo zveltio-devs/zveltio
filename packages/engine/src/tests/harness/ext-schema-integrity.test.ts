@@ -209,7 +209,7 @@ d('extension schema files are checked against the digest pack wrote', () => {
     rmSync(join(dir(), 'schema'), { recursive: true, force: true });
     await ship(
       { [STUDIO]: { name: STUDIO, fields: [{ name: 'title', type: 'text' }] } },
-      { contributes: { engine: false, studio: true } },
+      { contributes: { engine: false } },
     );
     expect(await enable()).toMatch(/no integrity\.schemaSha256/);
 

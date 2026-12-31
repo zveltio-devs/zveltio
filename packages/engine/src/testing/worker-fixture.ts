@@ -178,7 +178,7 @@ export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
           ? { integrity: { jobsSha256: createHash('sha256').update(jobs).digest('hex') } }
           : {}),
         ...manifest,
-        engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+        engine: { entry: 'engine/index.js', bundled: true },
       });
       await register(name, parsed, { granted, enabled, registry });
     },

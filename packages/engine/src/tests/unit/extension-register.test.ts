@@ -69,7 +69,7 @@ describe('finalizeExtensionLoad', () => {
         {
           name: 'worker-ext',
           version: '1.0.0',
-          engine: { bundled: true, isolation: 'worker', entry: 'engine/index.js' },
+          engine: { bundled: true, entry: 'engine/index.js' },
         } as never,
       );
       expect(startMock).toHaveBeenCalled();

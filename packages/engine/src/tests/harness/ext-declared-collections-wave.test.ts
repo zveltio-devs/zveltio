@@ -291,7 +291,7 @@ d('ADR 0012 pilot gaps: seeded names, required keys, relation defaults, Studio-o
 
   it('D: a Studio-only extension gets its declared collections, on the same terms', async () => {
     await reset();
-    await ship({ [STUDIO]: [text('title')] }, { contributes: { engine: false, studio: true } });
+    await ship({ [STUDIO]: [text('title')] }, { contributes: { engine: false } });
     const firm = await post('activate');
     expect(firm.status).toBe(409);
     expect(await DDLManager.tableExists(db, STUDIO)).toBe(false);

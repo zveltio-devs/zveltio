@@ -251,34 +251,11 @@ class Coverage {
 }
 
 /**
- * Outside the contract, so no sample uses them:
- * - experimental: the manifest's `signInProviders` (ADR 0108 decision 4);
- * - on the way out: the engine refuses them already, or will (the owner's
- *   decision of 2026-12-31 on ADR 0108). A line goes when its key does;
- * - `runtime`, `archiveSha256` and the targets `pack` never writes: nothing reads
- *   them.
+ * Outside the contract, so no sample uses them: `signInProviders` is
+ * experimental (ADR 0108 decision 4), and `pack` writes no engine target but
+ * `bun`.
  */
-const OUTSIDE = [
-  '.signInProviders',
-  '.publicRoutes',
-  '.globalRoutes',
-  '.globalRoutesDynamic',
-  '.capabilityContract',
-  '.forwardCredentials',
-  '.resources',
-  '.sensitiveResources',
-  '.contributes.studio',
-  '.contributes.client',
-  '.contributes.fieldTypes',
-  '.contributes.slots',
-  '.contributes.stepTypes',
-  '.contributes.collections',
-  '.quotas.migrationsMax',
-  '.runtime',
-  '.engine.target=node',
-  '.engine.target=*',
-  '.integrity.archiveSha256',
-];
+const OUTSIDE = ['.signInProviders', '.engine.target=node', '.engine.target=*'];
 const outside = (k: string) =>
   OUTSIDE.some((o) => k === o || (k.startsWith(o) && /^[.[|=]/.test(k.slice(o.length))));
 
@@ -288,19 +265,7 @@ describe('extension-api v2: the samples use all of it', () => {
     for (const m of Object.values(manifests)) c.walk(manifestJson, m);
     expect(c.all(manifestJson).filter((k) => !c.seen.has(k) && !outside(k))).toEqual([]);
     expect([...c.seen].filter(outside)).toEqual([]);
-    // The manifest lets an unknown key through, so a key that left the schema
-    // shows up here. These an author may write and no schema names yet.
-    expect([...c.unknown].sort()).toEqual(
-      [
-        '.$schema',
-        '.author',
-        '.description',
-        '.displayName',
-        '.integrity.sourceSha256',
-        '.package',
-        '.studio',
-      ].filter((k) => !c.all(manifestJson).includes(k)),
-    );
+    expect([...c.unknown]).toEqual([]);
   });
 
   it('every permission but the one of the experimental sign-in', () => {

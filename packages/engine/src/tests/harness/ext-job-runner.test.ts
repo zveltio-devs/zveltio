@@ -222,7 +222,7 @@ d('jobs of a worker-isolated extension run in the job runner', () => {
     });
     const manifest = ManifestSchema.parse({
       name: EXT,
-      engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+      engine: { entry: 'engine/index.js', bundled: true },
       integrity: { jobsSha256: createHash('sha256').update(JOBS_JS).digest('hex') },
       jobs: [
         job('record', [], [C]),

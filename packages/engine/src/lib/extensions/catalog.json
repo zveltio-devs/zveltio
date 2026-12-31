@@ -15,7 +15,7 @@
     {
       "name": "hello-ext-worker",
       "displayName": "Hello Worker Smoke Fixture",
-      "description": "Same as hello-ext but with engine.isolation=worker to exercise the C-minimal Bun.Worker isolation path. Used by release.yml.",
+      "description": "The smallest extension that runs as a worker. Used by release.yml.",
       "category": "fixture",
       "version": "1.0.0",
       "author": "Zveltio",

@@ -64,9 +64,9 @@ Every submitted extension MUST:
 ## 2. Isolation requirements
 
 The manifest does not choose where an extension runs: `engine.isolation` was
-removed (extension-api v2 entry 14, ADR 0062), `zveltio extension validate`
-refuses a manifest that declares it, and the registry ignores it if an older
-CLI still sends it. The engine decides:
+removed (extension-api v2 entry 14, ADR 0062), and a manifest that has it is
+refused by `zveltio extension pack`, `validate` and the engine (ADR 0108). The
+engine decides:
 
 | Publisher tier | Where it runs |
 | --- | --- |

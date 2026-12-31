@@ -48,7 +48,7 @@ describe('resolveManifest — nodeModulesSizeMb quota', () => {
           name: 'probe',
           version: '1.0.0',
           peerDependencies: { imapflow: '^1.0.0' },
-          quotas: { bundleSizeKbMax: 50_000, migrationsMax: 100, nodeModulesSizeMbMax: 200 },
+          quotas: { bundleSizeKbMax: 50_000, nodeModulesSizeMbMax: 200 },
         }),
       });
       const r = await resolveManifest('probe', dir, db);

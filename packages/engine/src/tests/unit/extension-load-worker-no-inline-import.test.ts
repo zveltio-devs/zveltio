@@ -52,12 +52,12 @@ function fakeLoader(): any {
 }
 
 /** Manifest + entry that writes a marker file at module scope when imported. */
-function workerFixture(marker: string, isolation: 'worker' | 'inline') {
+function workerFixture(marker: string) {
   return tmpExt({
     'wk-ext/manifest.json': JSON.stringify({
       name: 'wk-ext',
       version: '1.0.0',
-      engine: { bundled: true, entry: 'engine/index.js', isolation },
+      engine: { bundled: true, entry: 'engine/index.js' },
     }),
     'wk-ext/engine/index.js': `
       import { writeFileSync } from 'node:fs';
@@ -74,7 +74,7 @@ function workerFixture(marker: string, isolation: 'worker' | 'inline') {
 describe('loadExtensionFromDir — worker isolation does not import in-process', () => {
   it('never evaluates the entry module when isolation=worker', async () => {
     const marker = join(mkdtempSync(join(tmpdir(), 'zv-mark-')), 'imported.txt');
-    const base = workerFixture(marker, 'worker');
+    const base = workerFixture(marker);
     // Signed, as every worker that loads is: past the tier gate, so the
     // assertion below is about the import, not a refusal before it.
     await signAsOperator(join(base, 'wk-ext'));
@@ -110,7 +110,7 @@ describe('loadExtensionFromDir — worker isolation does not import in-process',
         'mig-ext/manifest.json': JSON.stringify({
           name: 'mig-ext',
           version: '1.0.0',
-          engine: { bundled: true, entry: 'engine/index.js', isolation: 'worker' },
+          engine: { bundled: true, entry: 'engine/index.js' },
         }),
         'mig-ext/engine/index.js': `
           import { writeFileSync } from 'node:fs';

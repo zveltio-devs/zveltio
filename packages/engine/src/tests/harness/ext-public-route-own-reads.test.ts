@@ -146,7 +146,7 @@ d('a public declared route reads its own collections as the extension (ADR 0062)
       name,
       version: '1.0.0',
       ...manifest,
-      engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+      engine: { entry: 'engine/index.js', bundled: true },
     });
     mkdirSync(join(base, name, 'engine'), { recursive: true });
     writeFileSync(join(base, name, 'engine', 'index.js'), code);

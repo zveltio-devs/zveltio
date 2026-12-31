@@ -1,6 +1,6 @@
 /**
- * hello-ext-worker — proves the worker isolation path
- * (manifest.engine.isolation === 'worker') works on the compiled binary.
+ * hello-ext-worker — proves that an extension
+ * running as a worker works on the compiled binary.
  *
  * A signed worker extension is declared model only (ADR 0056), so the
  * health route is a declared route: the manifest names it, the engine

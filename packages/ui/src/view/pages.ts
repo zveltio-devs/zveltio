@@ -41,7 +41,7 @@ export type ExtensionMeta = {
   displayName?: string;
   description?: string;
   category?: string;
-  contributes?: { engine?: boolean; studio?: boolean; client?: boolean };
+  contributes?: { engine?: boolean };
   /** The collections the extension declares (ADR 0012). */
   collections?: string[];
   studio?: {

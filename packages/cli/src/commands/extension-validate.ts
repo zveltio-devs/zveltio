@@ -415,7 +415,7 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
   // missing required fields or integrity.engineSha256 absent).
   const m = manifest as
     | {
-        engine?: { bundled?: boolean; entry?: string; isolation?: unknown };
+        engine?: { bundled?: boolean; entry?: string };
         integrity?: { engineSha256?: string };
         contributes?: { engine?: boolean };
       }
@@ -458,17 +458,6 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
                   ? c.red('integrity.engineSha256 missing — re-pack required')
                   : c.dim('unknown');
   console.log(`  Manifest v2:   ${v2Label}`);
-
-  // v2 entry 14: the engine decides where an extension runs (ADR 0062), so a
-  // manifest that declares `engine.isolation` is refused, not interpreted.
-  if (m?.engine && 'isolation' in m.engine) {
-    const msg =
-      'engine.isolation is not part of the manifest: remove the field. The engine decides ' +
-      'where an extension runs (ADR 0062), never the extension.';
-    console.error(c.red(`Validation failed: ${msg}`));
-    if (opts.silentExit) throw new Error(`Validation failed: ${msg}`);
-    process.exit(1);
-  }
 
   // beta.1: hard-fail v1 manifests AND partial v2. All 54 first-party
   // extensions are v2; any v1 today is either dev-time work-in-progress
