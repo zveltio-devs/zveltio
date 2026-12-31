@@ -13,6 +13,7 @@ import {
   asDefaultTenant,
   asEveryTenant,
   createGodSession,
+  createMemberSession,
   getTestApp,
   harnessAvailable,
 } from '../../testing/app-harness.js';
@@ -248,6 +249,68 @@ d('notifications API (in-process)', () => {
       await sql`DELETE FROM zv_push_subscriptions WHERE endpoint = ${endpoint}`
         .execute(db)
         .catch(() => {});
+    }
+  });
+
+  it('a registration that outlives its session leaves no device', async () => {
+    const token = crypto.randomUUID();
+    const endpoint = `https://push.example.com/late-${token}`;
+    const cases = [
+      {
+        path: '/api/notifications/push-tokens',
+        body: { token, platform: 'fcm' },
+        status: 200,
+        hold: sql`INSERT INTO zvd_push_tokens (user_id, token, platform)
+                  VALUES (${userId}, ${token}, 'fcm')`,
+        left: sql`SELECT 1 FROM zvd_push_tokens WHERE token = ${token}`,
+      },
+      {
+        path: '/api/notifications/push/subscribe',
+        body: { endpoint, p256dh: P256DH, auth: AUTH_SECRET },
+        status: 201,
+        hold: sql`INSERT INTO zv_push_subscriptions (user_id, endpoint, p256dh, auth)
+                  VALUES (${userId}, ${endpoint}, 'x', 'x')`,
+        left: sql`SELECT 1 FROM zv_push_subscriptions WHERE endpoint = ${endpoint}`,
+      },
+    ];
+    for (const { path, body, status, hold, left } of cases) {
+      const member = await createMemberSession(app, db);
+      const headers = { 'Content-Type': 'application/json', cookie: member.cookie };
+      const register = () =>
+        app.request(path, { method: 'POST', headers, body: JSON.stringify(body) });
+      // The same device, written by another connection and not committed: the
+      // registration has passed the session check and waits for it.
+      let release = () => {};
+      const released = new Promise<void>((r) => {
+        release = r;
+      });
+      let holding = () => {};
+      const held = new Promise<void>((r) => {
+        holding = r;
+      });
+      const blocker = db
+        .transaction()
+        .execute(async (trx) => {
+          await hold.execute(trx);
+          holding();
+          await released;
+          throw new Error('rolled back');
+        })
+        .catch(() => {});
+      await held;
+      const late = register();
+      await Bun.sleep(150);
+      const out = await app.request('/api/auth/revoke-sessions', {
+        method: 'POST',
+        headers,
+        body: '{}',
+      });
+      expect(out.status).toBe(200);
+      release();
+      await blocker;
+      expect((await late).status).toBe(status);
+      expect((await left.execute(db)).rows).toHaveLength(0);
+      expect((await register()).status).toBe(401);
     }
   });
 

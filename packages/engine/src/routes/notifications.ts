@@ -1,10 +1,16 @@
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { guardSession } from '../lib/admin-guard.js';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
-import { activeMembership, DEFAULT_TENANT_ID, isTenantAdmin } from '../lib/tenancy/index.js';
+import { stillAuthenticated } from '../lib/data/index.js';
+import {
+  activeMembership,
+  DEFAULT_TENANT_ID,
+  isTenantAdmin,
+  onAfterCommit,
+} from '../lib/tenancy/index.js';
 import { getVapidConfig, isValidAuthSecret, isValidP256dh } from '../lib/web-push.js';
 import { reqDb, tenantId } from '../lib/route-db.js';
 import { validatePublicUrl } from '../lib/edge-functions/safe-fetch.js';
@@ -26,6 +32,12 @@ import {
 import { paging } from '../lib/utils.js';
 export { _settleNotificationPushes, sendNotification };
 
+declare module 'hono' {
+  interface ContextVariableMap {
+    sessionToken: string;
+  }
+}
+
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 export function notificationsRoutes(db: Database, auth: any): Hono {
   const app = new Hono();
@@ -35,8 +47,29 @@ export function notificationsRoutes(db: Database, auth: any): Hono {
     const session = await guardSession(c, auth);
     if (session instanceof Response) return session;
     c.set('user', session.user);
+    c.set('sessionToken', session.session.token);
     await next();
   });
+
+  /**
+   * Take a device just registered back out if the session that did it has ended.
+   *
+   * What ends the sessions deletes the devices after them (`forgetDevices`), and
+   * misses a registration that passed the session check before and commits after.
+   * Asked once this one is committed, there is no such gap: either the session is
+   * gone here, or it ends later and the deletion finds the row.
+   */
+  const keepOnlyIfSignedIn = (c: Context, remove: () => Promise<unknown>) => {
+    const session = {
+      kind: 'session' as const,
+      token: c.get('sessionToken'),
+      userId: (c.get('user') as { id: string }).id,
+    };
+    onAfterCommit(async () => {
+      const { live } = await stillAuthenticated(db, [session]);
+      if (!live.has(session)) await remove();
+    });
+  };
 
   // GET / — List notifications for current user
   app.get('/', async (c) => {
@@ -259,6 +292,13 @@ export function notificationsRoutes(db: Database, auth: any): Hono {
       if (upserted.rows.length === 0) {
         return c.json({ error: 'Endpoint already registered' }, 409);
       }
+      keepOnlyIfSignedIn(c, () =>
+        db
+          .deleteFrom('zv_push_subscriptions')
+          .where('user_id', '=', user.id)
+          .where('endpoint', '=', endpoint)
+          .execute(),
+      );
 
       return c.json({ success: true }, 201);
     },
@@ -413,6 +453,13 @@ export function notificationsRoutes(db: Database, auth: any): Hono {
           }),
         )
         .execute();
+      keepOnlyIfSignedIn(c, () =>
+        db
+          .deleteFrom('zvd_push_tokens')
+          .where('user_id', '=', user.id)
+          .where('token', '=', token)
+          .execute(),
+      );
 
       return c.json({ success: true });
     },

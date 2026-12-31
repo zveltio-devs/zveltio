@@ -782,8 +782,8 @@ export const createUser: RouteHandler = async (request, { host }) => {
   device; on a multi-tenant one it ends the
   membership here, and blocks sign-in only when no tenant is left in force.
   `true` undoes what your `false` did, never an administrator's block or end
-  date. **`remove`** removes the membership, ends the sessions when no tenant
-  is left in force, and deletes the account when nothing else holds it.
+  date. **`remove`** removes the membership, ends the sessions and stops push
+  notifications when no tenant is left in force, and deletes the account when nothing else holds it.
 - A membership the business ended (or that has not started) is read and
   removed, not changed: `update` and `setActive` throw `not_in_force` (403). An
   account that is no longer this tenant's alone (a member elsewhere, an instance
