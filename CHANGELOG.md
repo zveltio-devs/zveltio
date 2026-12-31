@@ -4,6 +4,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.157] - 2026-12-31
+
 ### Security
 
 **Somebody who registered another person's address first could keep a way into the account its owner then used** (ADR 0087).
