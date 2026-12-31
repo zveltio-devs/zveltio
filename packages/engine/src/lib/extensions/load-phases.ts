@@ -104,11 +104,12 @@ export async function resolveManifest(
       manifest = parseManifest(extName, rawManifest) as ExtensionManifest;
     } catch (err) {
       const why = (err as Error).message;
-      const msg = err instanceof SyntaxError ? `invalid manifest.json — ${why}` : why;
+      const msg =
+        err instanceof SyntaxError ? `Extension "${extName}": invalid manifest.json — ${why}` : why;
       return {
         ok: false,
         logLevel: 'warn',
-        logArgs: [`⚠️  Extension "${extName}": ${msg}`],
+        logArgs: [`⚠️  ${msg}`],
         lastLoadError: msg,
       };
     }

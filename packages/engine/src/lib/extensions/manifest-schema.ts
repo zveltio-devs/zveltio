@@ -779,7 +779,7 @@ export function parseManifest(extName: string, raw: unknown): z.infer<typeof Man
   const problems = parsed.error.issues.map(
     (i) => `${i.path.length > 0 ? `${i.path.join('.')}: ` : ''}${i.message}`,
   );
-  throw new Error(`extension "${extName}": invalid manifest.json — ${problems.join('; ')}`);
+  throw new Error(`Extension "${extName}": invalid manifest.json — ${problems.join('; ')}`);
 }
 
 /**

@@ -136,11 +136,11 @@ describe('loadExtensionFromDir', () => {
     }
     expect([...loader.loaded.keys()]).toEqual(['new-ui']);
     const said = loader.lastLoadError.get('old-api');
-    expect(said).toStartWith('extension "old-api": invalid manifest.json — ');
+    expect(said).toStartWith('Extension "old-api": invalid manifest.json — ');
     expect(said).toContain('"publicRoutes" was removed: take it out');
     expect(said).toContain('permission "net:api.stripe.com" was removed: ');
     expect(loader.lastLoadError.get('old-ui')).toBe(
-      'extension "old-ui": invalid manifest.json — capabilityContract: "capabilityContract" was ' +
+      'Extension "old-ui": invalid manifest.json — capabilityContract: "capabilityContract" was ' +
         'removed: take it out; "zveltioMinVersion" says which engine the extension needs',
     );
   });
