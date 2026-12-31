@@ -197,12 +197,19 @@ d('admin factor reset', () => {
 
   it('a device added while the reset commits goes too', async () => {
     const target = await createMemberSession(app, db);
+    let late: Promise<void> | undefined;
     await withTenantIsolation(DEFAULT_TENANT_ID, async (trx) => {
       await resetUserFactors(trx, db, target.userId);
-      // On another connection, by the session that ends with this commit.
-      await sql`INSERT INTO zvd_push_tokens (user_id, token, platform)
-                VALUES (${target.userId}, ${crypto.randomUUID()}, 'fcm')`.execute(db);
+      // A request of a session that ends with this commit: it waits for the user's
+      // row, which the reset holds, and commits after it.
+      late = db.transaction().execute(async (other) => {
+        await sql`INSERT INTO zvd_push_tokens (user_id, token, platform)
+                  VALUES (${target.userId}, ${crypto.randomUUID()}, 'fcm')`.execute(other);
+        await new Promise((r) => setTimeout(r, 200));
+      });
+      await new Promise((r) => setTimeout(r, 100));
     });
+    await late;
     expect(await devicesOf(target.userId)).toBe(0);
   });
 

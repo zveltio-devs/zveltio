@@ -180,6 +180,8 @@ import m161 from './sql/167_write_in_fewer_trips.sql' with { type: 'text' };
 import m162 from './sql/168_field_permits.sql' with { type: 'text' };
 import m163 from './sql/169_open_file_permit.sql' with { type: 'text' };
 import m164 from './sql/170_confirm_invited_addresses.sql' with { type: 'text' };
+import m165 from './sql/171_push_token_owner.sql' with { type: 'text' };
+import m166 from './sql/172_push_token_owner_valid.sql' with { type: 'text' };
 
 /** Sorted map of filename → SQL content, embedded at compile time. */
 export const EMBEDDED_MIGRATIONS: Record<string, string> = {
@@ -348,4 +350,6 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '168_field_permits.sql': m162,
   '169_open_file_permit.sql': m163,
   '170_confirm_invited_addresses.sql': m164,
+  '171_push_token_owner.sql': m165,
+  '172_push_token_owner_valid.sql': m166,
 };

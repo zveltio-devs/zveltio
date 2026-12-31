@@ -705,6 +705,7 @@ function confirmDelete(user: any) {
  <span class="label-text mb-1">{m['users.banReason']()}</span>
  <textarea class="textarea textarea-bordered w-full" maxlength="500" rows="2" bind:value={banReason}></textarea>
  </label>
+ <p class="text-sm mb-3">{m['users.banPush']()}</p>
  {#if banError}<p class="text-error text-sm" role="alert">{banError}</p>{/if}
  <div class="modal-action">
  <button type="button" class="btn btn-ghost" onclick={() => (banOpen = false)}>{m['common.cancel']()}</button>

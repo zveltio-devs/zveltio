@@ -11181,6 +11181,7 @@ table zvd_push_tokens
   pk  zvd_push_tokens_pkey PRIMARY KEY (id)
   ck  zvd_push_tokens_platform_check CHECK ((platform = ANY (ARRAY['fcm'::text, 'apns'::text, 'web'::text])))
   uq  zvd_push_tokens_token_key UNIQUE (token)
+  fk  zvd_push_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES "user"(id) ON DELETE CASCADE
 
 table zvd_push_tokens_superseded_013
   col created_at                     timestamp with time zone NOT NULL

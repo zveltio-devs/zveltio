@@ -504,7 +504,8 @@ extension lifts only its own) and by `POST /api/users/import` (`ban_source`
 `users.import`, with `banned_until` when the old system's ban had an end).
 Deactivating a user whose ban has lapsed bans them anew; deactivating one whose ban
 will end keeps who placed it and drops the end. Placing a ban revokes the user's
-sessions and the API keys they issued; lifting it brings neither back.
+sessions and the API keys they issued, and stops push notifications on all their
+devices; lifting it brings none back.
 
 #### API Key Security
 
