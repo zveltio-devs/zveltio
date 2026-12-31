@@ -18,6 +18,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Fixed
 
+**An extension without engine code that needs a newer engine, or another extension, no longer loads without it.** `zveltioMinVersion`, `dependencies` and `requires` were read only for extensions with engine code. When an extension does not load because of the engine's version, the Extensions page now says so; only the log did.
+
 **`@zveltio/sdk/page` can be imported by a program that runs on Bun.** The published package named a source file for Bun that it did not contain.
 
 **Push notifications also stop on every device when an identity provider removes a person who is left with lapsed memberships only** (`host.identity.remove`): they

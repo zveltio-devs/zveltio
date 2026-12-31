@@ -122,12 +122,8 @@ export async function resolveManifest(
       manifest.zveltioMaxVersion,
     );
     if (!compat.compatible) {
-      return {
-        ok: false,
-        logLevel: 'warn',
-        logArgs: [`⚠️  Extension "${extName}" incompatible: ${compat.reason}`],
-        lastLoadError: null,
-      };
+      const msg = `Extension "${extName}" incompatible: ${compat.reason}`;
+      return { ok: false, logLevel: 'warn', logArgs: [`⚠️  ${msg}`], lastLoadError: msg };
     }
 
     // Resource quota: bundle size (extension folder excluding node_modules).

@@ -26,7 +26,6 @@ import { verifyExtensionDir } from '../security/index.js';
 import { verifyRegistrySignedDir } from './extension-download.js';
 import { installedExtensionNames } from './ext-db-role.js';
 import { ownedPrefixFor } from './extension-utils.js';
-import { embedPageSchemas, type ManifestMeta, parseManifest } from './manifest-schema.js';
 import { enforcePublisherTier, enforceRunnerInProduction, resolveManifest } from './load-phases.js';
 import { checkRevoked, revocationCheckRequired, revocationMessage } from './revocations.js';
 import type { ExtensionContext } from './internals.js';
@@ -107,17 +106,12 @@ export async function loadExtensionFromDir(
     const enginePath = join(extDir, 'engine/index.js');
 
     const earlyManifestPath = join(extDir, 'manifest.json');
-    // Raw manifest JSON, read once for the two decisions that must happen
-    // before the engine bundle is imported: revocation and the Studio-only
-    // short-circuit. `resolveManifest` below does the real validation.
+    // Raw manifest JSON, read once for the two decisions that come before it is
+    // validated (`resolveManifest`, below): revocation, and whether there is
+    // engine code to look for.
     let early: {
       version?: unknown;
-      displayName?: string;
-      description?: string;
-      category?: string;
       contributes?: { engine?: boolean };
-      i18nPrefixes?: string[];
-      studio?: ManifestMeta['studio'];
     } | null = null;
     if (existsSync(earlyManifestPath)) {
       try {
@@ -138,10 +132,8 @@ export async function loadExtensionFromDir(
     // (boot `loadFromDB`, `loadDynamic`, marketplace install) reaches this
     // function, so one check here governs all of them.
     //
-    // It sits above the Studio-only short-circuit deliberately: that branch
-    // marks the extension active and wires its Studio components, so a gate
-    // below it would let a revoked client-only extension through. Revocation
-    // means "we no longer stand behind this", independent of runtime.
+    // It holds for an extension without engine code too: revocation means "we no
+    // longer stand behind this", independent of runtime.
     //
     // Fail-open vs fail-closed is decided inside the module, not here: a list
     // that was never fetched fails open, because air-gapped installs are
@@ -164,51 +156,8 @@ export async function loadExtensionFromDir(
       return;
     }
 
-    // Studio/client-only extensions (`contributes.engine: false`) ship no
-    // engine routes — there's nothing to load into the engine. Register
-    // them as active (their Studio components are wired by the Studio
-    // rebuild, separately) and skip the whole engine-load path below,
-    // which would otherwise hard-fail on the missing engine bundle.
-    if (early?.contributes?.engine === false) {
-      // ADR 0012: no engine code, but its declared collections are the engine's,
-      // applied and refused on the same terms as below.
-      const parsed = parseManifest(extName, early);
-      const { collections } = parsed;
-      if (collections.length > 0) {
-        await recordManifest(ctx.db, extName, extDir).catch((err: Error) => {
-          console.warn(`[extensions] "${extName}": manifest not recorded:`, err.message);
-        });
-        const { applyDeclaredCollections, readDeclaredCollections } = await import(
-          './declared-collections.js'
-        );
-        const files = await readDeclaredCollections(
-          extName,
-          extDir,
-          collections,
-          parsed.integrity?.schemaSha256,
-        );
-        await applyDeclaredCollections(ctx.db, extName, files, migrate);
-      }
-      loader.loaded.set(extName, {
-        name: extName,
-        version: extVersion,
-        registeredRoutes: false,
-      });
-      loader.manifestMeta.set(extName, {
-        displayName: early.displayName,
-        description: early.description,
-        category: early.category,
-        contributes: early.contributes,
-        i18nPrefixes: early.i18nPrefixes,
-        collections,
-        studio: await embedPageSchemas(extDir, early.studio),
-      });
-      loader.lastLoadError.delete(extName);
-      console.log(`🔌 Extension loaded: ${extName} (Studio/client-only — no engine)`);
-      return;
-    }
-
-    if (!existsSync(enginePath)) {
+    const uiOnly = early?.contributes?.engine === false;
+    if (!uiOnly && !existsSync(enginePath)) {
       // Try TypeScript source (dev mode)
       const engineTsPath = join(extDir, 'engine/index.ts');
       if (!existsSync(engineTsPath)) {
@@ -247,6 +196,30 @@ export async function loadExtensionFromDir(
     // stays here so the phase is loader-state-free.
     if (manifestMeta !== null) {
       loader.manifestMeta.set(extName, manifestMeta);
+    }
+
+    // An extension without engine code (`contributes.engine: false`) passed the same
+    // manifest phase as any other. Its declared collections are the engine's
+    // (ADR 0012), applied and refused on the same terms as below; there is no
+    // bundle to look for and no worker to start.
+    if (uiOnly) {
+      const { collections = [], integrity } = manifest ?? {};
+      if (collections.length > 0) {
+        const { applyDeclaredCollections, readDeclaredCollections } = await import(
+          './declared-collections.js'
+        );
+        const files = await readDeclaredCollections(
+          extName,
+          extDir,
+          collections,
+          integrity?.schemaSha256,
+        );
+        await applyDeclaredCollections(ctx.db, extName, files, migrate);
+      }
+      loader.loaded.set(extName, { name: extName, version: extVersion, registeredRoutes: false });
+      loader.lastLoadError.delete(extName);
+      console.log(`🔌 Extension loaded: ${extName} (no engine code)`);
+      return;
     }
 
     // marketplace-policy.md §2 publisher-tier gate, BEFORE the runtime is
