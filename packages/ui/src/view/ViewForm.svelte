@@ -21,7 +21,7 @@ import {
   viewFields,
   type ViewScope,
 } from '@zveltio/sdk/view';
-import type { FormField } from '@zveltio/sdk/extension';
+import type { FormField } from '@zveltio/sdk/studio';
 import { dataApi, i18n, m, toast } from './host.js';
 import SchemaForm from './SchemaForm.svelte';
 import {

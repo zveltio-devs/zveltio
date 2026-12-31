@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import type { FormSchema, FormAlterHook } from '@zveltio/sdk/extension';
+import type { FormSchema, FormAlterHook } from '@zveltio/sdk/studio';
 import { applyFormAlterHooks } from '@zveltio/sdk/studio';
 
 /**

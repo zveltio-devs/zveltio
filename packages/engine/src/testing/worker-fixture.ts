@@ -143,7 +143,7 @@ export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
       VALUES (${name}, ${name}, NULL, true, ${enabled}, ${toJsonb(parsed)},
               ${granted === undefined ? null : toJsonb(granted)})
     `.execute(db);
-    const stub = { name, category: 'custom', mountStrategy: 'global', async register() {} };
+    const stub = {};
     loader.modules.set(name, stub as never);
     names.push(name);
     await finalizeExtensionLoad(

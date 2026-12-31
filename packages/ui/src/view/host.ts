@@ -4,7 +4,7 @@
  * it reaches the engine, which words it uses and where a link leads belong to
  * the Console or the App, which calls `setViewHost` once, before it draws.
  */
-import type { FormSchema } from '@zveltio/sdk/extension';
+import type { FormSchema } from '@zveltio/sdk/studio';
 import { type DateStyle, dateTimeText, dayText, fromWallClock, todayIn } from '../dates.js';
 import type { DataApi } from './data-api.js';
 

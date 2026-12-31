@@ -189,7 +189,7 @@ d('a worker-isolated extension’s actions run in its worker, decided by the eng
     // The stub `load.ts` hands the loader for a worker: the module is never imported here.
     await finalizeExtensionLoad(
       loader,
-      { name, category: 'custom', mountStrategy: 'global', async register() {} },
+      {},
       name,
       join(base, name),
       app,

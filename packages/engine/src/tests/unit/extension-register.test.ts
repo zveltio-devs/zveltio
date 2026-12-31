@@ -58,11 +58,7 @@ describe('finalizeExtensionLoad', () => {
     try {
       const app = new Hono();
       const loader = fakeLoader();
-      const extension: ZveltioExtension = {
-        name: 'worker-ext',
-        category: 'custom',
-        async register() {},
-      };
+      const extension: ZveltioExtension = {};
       await finalizeExtensionLoad(
         loader,
         extension,
@@ -122,14 +118,7 @@ describe('reRegisterExtension — worker isolation across a hot-reload', () => {
     try {
       const app = new Hono();
       const loader = fakeLoader();
-      const extension: ZveltioExtension = {
-        name: 'worker-ext',
-        category: 'custom',
-        async register() {
-          calls.push('inline-register');
-        },
-      };
-      loader.modules.set('worker-ext', extension);
+      loader.modules.set('worker-ext', {});
       loader.loaded.set('worker-ext', {
         name: 'worker-ext',
         registeredRoutes: true,
@@ -139,8 +128,6 @@ describe('reRegisterExtension — worker isolation across a hot-reload', () => {
       await reRegisterExtension(loader, 'worker-ext', app);
 
       expect(calls).toEqual(['stop', 'start']);
-      // The whole point: it must NOT fall back to registering in-process.
-      expect(calls).not.toContain('inline-register');
     } finally {
       hostSpy.mockRestore();
     }
@@ -158,7 +145,7 @@ describe('reRegisterExtension — worker isolation across a hot-reload', () => {
     } as never);
     try {
       const loader = fakeLoader();
-      loader.modules.set('worker-ext', { name: 'worker-ext', category: 'custom' } as never);
+      loader.modules.set('worker-ext', {});
       loader.loaded.set('worker-ext', {
         name: 'worker-ext',
         registeredRoutes: true,

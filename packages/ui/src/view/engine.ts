@@ -22,7 +22,7 @@ import {
   type ViewScope,
   valueType,
 } from '@zveltio/sdk/view';
-import type { FormField } from '@zveltio/sdk/extension';
+import type { FormField } from '@zveltio/sdk/studio';
 import { api, dataApi, formatSettings, i18n, instantOf, localToday, m } from './host.js';
 import { toWallClock } from '../dates.js';
 import { fromInput, inputKind } from '../fields.js';

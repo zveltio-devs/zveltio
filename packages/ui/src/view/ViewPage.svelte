@@ -20,7 +20,7 @@ import {
   type View,
   type ViewScope,
 } from '@zveltio/sdk/view';
-import type { FormField } from '@zveltio/sdk/extension';
+import type { FormField } from '@zveltio/sdk/studio';
 import { dataApi, labelText, m, open, toast, userId } from './host.js';
 import { createExtensionConfirm } from './confirm.svelte.js';
 import ConfirmModal from './ConfirmModal.svelte';

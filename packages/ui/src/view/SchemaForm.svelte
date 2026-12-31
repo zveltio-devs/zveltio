@@ -30,7 +30,7 @@
       ctx={{ user: auth.user, mode: 'create' }}
     />
 
-  Fields supported (matches the FormField shape in @zveltio/sdk/extension):
+  Fields supported (matches the FormField shape in @zveltio/sdk/studio):
   - text, email, tel, url, password, number → `<input type="...">`
   - textarea                                 → `<textarea>`
   - select                                   → `<select>` with `options`
@@ -44,7 +44,7 @@
 -->
 <script lang="ts">
 import type { Snippet } from 'svelte';
-import type { FormSchema, FormField } from '@zveltio/sdk/extension';
+import type { FormSchema, FormField } from '@zveltio/sdk/studio';
 import { alterForm, m } from './host.js';
 import { locationText, tagsText, toInput } from '../fields.js';
 import TimeInput, { type TimeKind } from './TimeInput.svelte';

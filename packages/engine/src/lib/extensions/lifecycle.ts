@@ -55,9 +55,8 @@ import { forgetCapabilities } from './capabilities.js';
  * Unloads an extension from memory.
  *
  * Limitations:
- * - HTTP routes registered via `extension.register(app)` cannot be removed
- *   at runtime because Hono does not support route de-registration.
- *   If the extension registered routes, a process restart is required for
+ * - The extension's HTTP routes cannot be removed at runtime because Hono
+ *   does not support route de-registration. If it has routes, a process restart is required for
  *   those routes to disappear. `needs_restart` is set to true in that case.
  */
 export async function unloadExtension(

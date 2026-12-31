@@ -89,6 +89,22 @@ describe('loadExtensionFromDir', () => {
     const loader = fakeLoader();
     await loadExtensionFromDir(loader, 'bad-compat', app, loader.ctx, base);
     expect(loader.loaded.has('bad-compat')).toBe(false);
+    expect(loader.lastLoadError.get('bad-compat')).toContain('999.0.0');
+  });
+
+  it('refuses an engine-incompatible extension without engine code too', async () => {
+    const base = tmpExt({
+      'ui-compat/manifest.json': JSON.stringify({
+        name: 'ui-compat',
+        version: '1.0.0',
+        zveltioMinVersion: '999.0.0',
+        contributes: { engine: false },
+      }),
+    });
+    const loader = fakeLoader();
+    await loadExtensionFromDir(loader, 'ui-compat', app, loader.ctx, base);
+    expect(loader.loaded.has('ui-compat')).toBe(false);
+    expect(loader.lastLoadError.get('ui-compat')).toContain('999.0.0');
   });
 
   it('refuses a wasm runtime manifest, even worker-isolated and bundled (DR-13)', async () => {

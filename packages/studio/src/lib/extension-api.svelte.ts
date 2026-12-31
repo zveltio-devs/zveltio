@@ -23,12 +23,7 @@
  * touching `window`.
  */
 
-import type {
-  StudioRoute,
-  SlotContribution,
-  FormAlterHook,
-  FormSchema,
-} from '@zveltio/sdk/extension';
+import type { StudioRoute, SlotContribution, FormAlterHook, FormSchema } from '@zveltio/sdk/studio';
 import {
   applyFormAlterHooks,
   sortSlotContributions,

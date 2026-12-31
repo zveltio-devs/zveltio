@@ -31,7 +31,7 @@ import InlineEdit from '#lib/components/common/InlineEdit.svelte';
 import '#lib/view/host.js';
 import SchemaForm from '@zveltio/ui/view/SchemaForm.svelte';
 import { auth } from '#lib/auth.svelte.js';
-import type { FormSchema } from '@zveltio/sdk/extension';
+import type { FormSchema } from '@zveltio/sdk/studio';
 
 // S3-02: schema-driven invite form so extensions can register form-alter
 // hooks against `core:user-invite` (e.g. add `preferred_language`, hide

@@ -120,7 +120,7 @@ d('a worker extension starts on use and stops when idle (ADR 0062 d3)', () => {
     } as unknown as ExtensionLoader;
     await finalizeExtensionLoad(
       loader,
-      { name, category: 'custom', mountStrategy: 'global', async register() {} },
+      {},
       name,
       join(base, name),
       app,
