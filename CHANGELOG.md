@@ -4,6 +4,20 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+### Breaking
+
+**An extension whose manifest has a key or a permission that does nothing no longer loads** (ADR 0108; extension-api v2 entries 23 and 24).
+
+- **Keys removed:** `publicRoutes`, `globalRoutes`, `globalRoutesDynamic`, `capabilityContract`, `contributes.stepTypes` and `contributes.collections`.
+- **Permissions removed:** `db:admin`, `tenant:enter`, `ddl`, `secrets`, `auth:users`, `audit:read`, `notifications`, `edge-functions`, `introspection`, `cron`, `field-types`, `database`, `settings`, `network` and `net:<host>`.
+- **What happens:** `zveltio extension pack` and `validate` refuse the manifest. The engine does not load an installed extension that has one: it starts as usual, with the other extensions, and the error in the log and in the Marketplace names the extension, the key or permission and what to take out. The extension's data stays.
+- **What to do:** in an extension of yours, take the name out, pack it and install the new version. A route that needs no session has `"access": "public"` in `routes`; a job names its hosts in `egress`. The current versions of the extensions in the catalogue have none of these names; update an older one.
+- An extension without engine code (`contributes.engine: false`) now has its whole manifest checked when it loads, as every other extension does. `extension validate` also refuses a permission that does not exist, which only the engine did.
+
+### Fixed
+
+**`@zveltio/sdk/page` can be imported by a program that runs on Bun.** The published package named a source file for Bun that it did not contain.
+
 **Push notifications also stop on every device when an identity provider removes a person who is left with lapsed memberships only** (`host.identity.remove`): they
 can sign in nowhere, and their sessions already ended. Where another unit still has them in force, nothing changes.
 

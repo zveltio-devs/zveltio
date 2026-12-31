@@ -619,7 +619,8 @@ d('a second factor the instance demands (ADR 0087)', () => {
     ext.all('/ext/*', (c) => c.text('in'));
     const names = ['test/mfasso', 'test/mfashop'];
     await markInstalled(db, ...names);
-    for (const name of names) registerExtensionPublicRoutes(name, ['/open/*']);
+    for (const name of names)
+      registerExtensionPublicRoutes(name, [{ method: 'GET', path: '/open/*', access: 'public' }]);
     registerSignInProviders('test/mfasso', [
       { id: 'sso', label: 'SSO', kind: 'redirect', route: '/open/start' },
     ]);

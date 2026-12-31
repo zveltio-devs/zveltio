@@ -162,19 +162,13 @@ d('advisor', () => {
 
   it('names the routes an extension serves without a session, and no other of its routes', async () => {
     const name = `adv-${tag}`;
-    registerExtensionPublicRoutes(
-      name,
-      ['/hooks/*'],
-      [],
-      [],
-      [
-        { method: 'POST', path: '/orders', access: 'public' },
-        { method: 'GET', path: '/orders', access: 'caller' },
-      ],
-    );
+    registerExtensionPublicRoutes(name, [
+      { method: 'POST', path: '/orders', access: 'public' },
+      { method: 'GET', path: '/orders', access: 'caller' },
+    ]);
     const mine = async () =>
       labels(await report(), 'public_extension_route').filter((l) => l.includes(`/ext/${name}/`));
-    expect(await mine()).toEqual([`* /ext/${name}/hooks/*`, `POST /ext/${name}/orders`]);
+    expect(await mine()).toEqual([`POST /ext/${name}/orders`]);
     unregisterExtensionPublicRoutes(name);
     expect(await mine()).toEqual([]);
   });

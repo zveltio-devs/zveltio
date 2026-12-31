@@ -258,16 +258,12 @@ d('extension offboarding through ctx.internals', () => {
     expect(await sessionUser(cookie)).toBe(god);
   });
 
-  it('is refused to an extension that did not declare auth:users', () => {
-    const bare = gateInternals('compliance/gdpr', buildExtensionInternals(), ['database']);
-    expect(() => bare.exportUserData('anyone')).toThrow(CapabilityDeniedError);
+  it('hands an extension none of it through its internals', () => {
     // Directory offboarding is `host.identity`'s (ADR 0039 decision 9) and erasure
     // the subject's `DELETE /api/me` (ADR 0046), not internals.
     const all = buildExtensionInternals() as unknown as Record<string, unknown>;
-    expect([all.revokeUserSessions, all.setUserActive, all.deleteUser]).toEqual([
-      undefined,
-      undefined,
-      undefined,
-    ]);
+    for (const m of ['revokeUserSessions', 'setUserActive', 'deleteUser', 'exportUserData']) {
+      expect(all[m]).toBeUndefined();
+    }
   });
 });

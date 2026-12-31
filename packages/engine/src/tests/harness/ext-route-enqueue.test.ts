@@ -241,7 +241,7 @@ d('a public route enqueues a job (ADR 0018)', () => {
     // A caller route is no webhook, whatever the job names.
     const priv = await post('/private', { label: 'hook-private' }, member);
     expect(priv.status).toBe(418);
-    expect(await errorOf(priv)).toContain('publicRoutes');
+    expect(await errorOf(priv)).toContain('public routes');
     expect(await queued('internal', 'hook-internal')).toBe(0);
     expect(await queued('ingest', 'hook-private')).toBe(0);
   });

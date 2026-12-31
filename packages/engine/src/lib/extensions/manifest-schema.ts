@@ -14,7 +14,7 @@
 
 import { join } from 'path';
 import { z } from 'zod';
-import { CAPABILITIES, isKnownCapability } from './capabilities.js';
+import { permissionProblem, REMOVED_KEYS } from '@zveltio/sdk/manifest';
 import { manifestFile } from './extension-paths.js';
 import { parseEgress, SLOT_NAME_RE } from '../edge-functions/egress.js';
 import { nextCronRun } from '../flows/index.js';
@@ -50,18 +50,13 @@ function inputSchemaIssue(
 export const ROUTE_PATH = /^\/$|^(\/([A-Za-z0-9._~-]+|:[A-Za-z_][A-Za-z0-9_]*))+$/;
 
 /**
- * The sub-paths reachable without a session: `publicRoutes` (deprecated by ADR
- * 0039) and the declared `routes` whose access is `public`. What the `/ext/*`
- * gate opens, and what `fromPublicRoutes` may name.
+ * The sub-paths reachable without a session: the declared `routes` whose access
+ * is `public`. What `fromPublicRoutes` may name.
  */
 export function publicRoutePaths(
-  m: {
-    publicRoutes?: readonly string[];
-    routes?: readonly { path: string; access: string }[];
-  } | null,
+  m: { routes?: readonly { path: string; access: string }[] } | null,
 ): string[] {
-  const declared = (m?.routes ?? []).filter((r) => r.access === 'public').map((r) => r.path);
-  return [...new Set([...(m?.publicRoutes ?? []), ...declared])];
+  return [...new Set((m?.routes ?? []).filter((r) => r.access === 'public').map((r) => r.path))];
 }
 
 export const ManifestSchema = z
@@ -115,7 +110,7 @@ export const ManifestSchema = z
      *
      * Validated rather than free-form, because a typo used to be indistinguishable
      * from a deliberate declaration: the field accepted any string and only
-     * `db:admin` was ever read, so `"db-admin"` or `"secrets "` would silently
+     * one name was ever read, so `"data-write"` or `"files "` would silently
      * grant nothing and fail at runtime somewhere unrelated. An unknown value now
      * fails the manifest.
      *
@@ -127,53 +122,23 @@ export const ManifestSchema = z
       .default([])
       .superRefine((perms, ctx) => {
         for (const p of perms) {
-          if (!isKnownCapability(p)) {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              message:
-                `Unknown capability "${p}". Known: ${CAPABILITIES.join(', ')}, ` +
-                `or net:<host> (e.g. net:api.stripe.com).`,
-            });
-          }
+          const problem = permissionProblem(p);
+          if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
         }
       }),
     /**
-     * Optional pin on the capability contract version. An extension built
-     * against a contract this engine no longer speaks refuses to load rather
-     * than losing a capability silently.
+     * Removed because nothing read them (ADR 0108). Refused, not ignored: the
+     * error says what to take out, and only that extension does not load.
      */
-    capabilityContract: z.number().int().positive().optional(),
-    /**
-     * Routes that are intentionally reachable WITHOUT a session — declared
-     * relative to the extension's mount (`/ext/<name>`). Everything else under
-     * `/ext/<name>/*` is fail-closed: the engine's `extensionAuthGate`
-     * (middleware/extension-auth-gate.ts) rejects an anonymous request with 401
-     * before it ever reaches the handler. So an extension that forgets to guard
-     * a route is safe-by-omission (401) instead of exposed-by-omission.
-     *
-     * Patterns are matched against the sub-path after the mount. `*` matches any
-     * run of characters (across `/`), so:
-     *   "/webhook/twilio"  → exactly that one route
-     *   "/public/*"        → every path under /public/
-     *   "/cms/*"           → the public CMS renderer
-     * A route that is public-ENTRY but authorizes internally (e.g. a GraphQL
-     * endpoint that allows some queries anonymously) is declared here too — the
-     * gate only enforces authentication, never authorization.
-     *
-     * Deprecated by ADR 0039: declare the route in `routes` with `access:
-     * "public"`. Still read, and removed in extension-api v2.
-     *
-     * NOTE: only covers routes under `/ext/<name>`. Extensions that mount on the
-     * global app via `ctx.registerPublicRoute` (CDN links, user-deployed
-     * webhooks) sit outside this gate by design — see the developer guide.
-     */
-    publicRoutes: z.array(z.string()).default([]),
+    publicRoutes: z.never({ error: REMOVED_KEYS.publicRoutes }).optional(),
+    globalRoutes: z.never({ error: REMOVED_KEYS.globalRoutes }).optional(),
+    globalRoutesDynamic: z.never({ error: REMOVED_KEYS.globalRoutesDynamic }).optional(),
+    capabilityContract: z.never({ error: REMOVED_KEYS.capabilityContract }).optional(),
     /**
      * ADR 0039: the routes the engine serves under `/ext/<name>`, each answered
      * by the plain function the module exports as `routes[handler]`
      * (`(request, { params, host }) => Response`). `access: "public"` is reached
-     * without a session, as a `publicRoutes` entry is (which this replaces);
-     * `"caller"` is authenticated as every other extension route. `path` names
+     * without a session, and only it is; `"caller"` is authenticated as every other extension route. `path` names
      * one route: literal and `:param` segments, no `*`.
      *
      * `forwardCredentials` (public routes only): the caller credential headers
@@ -218,7 +183,7 @@ export const ManifestSchema = z
       .default([]),
     /**
      * Routes an API key may call, besides a session: `"<METHOD> <pattern>"`,
-     * patterns as in `publicRoutes` (`"POST /invoices"`, `"GET /invoices/*"`).
+     * where `*` in the pattern matches any run of characters (`"GET /invoices/*"`).
      * The key must hold `{ collection: '$ext:<name>', actions: [...] }` with the
      * method's action — GET read, POST create, PUT/PATCH update, DELETE delete.
      * Undeclared routes answer a key 403 EXT_SESSION_REQUIRED. A handler on a
@@ -235,41 +200,6 @@ export const ManifestSchema = z
         error: 'forwardCredentials moved onto the declared route: routes[].forwardCredentials',
       })
       .optional(),
-    /**
-     * Routes this extension mounts on the GLOBAL app via
-     * `ctx.registerPublicRoute`, outside `/ext/<name>` and therefore outside
-     * the auth gate.
-     *
-     * Declarative only — the engine does not gate on it, because these routes
-     * exist precisely to be reached by callers with no session: an IdP posting
-     * SCIM with a bearer token, a search engine fetching /sitemap.xml, a share
-     * link. Each authenticates in its own way, which is the extension's job.
-     *
-     * It is here so the surface is VISIBLE. An audit asked why `/scim/v2/*`
-     * was undeclared and read its absence as an oversight; it was documented
-     * design, but the manifest still gave an operator no way to see that
-     * installing an extension opens a path at the root of their instance. Four
-     * extensions do this today. A reviewer reading a manifest should not have
-     * to grep the source to find out.
-     */
-    globalRoutes: z.array(z.string()).default([]),
-    /**
-     * The paths are chosen by the operator after install, so no list can exist.
-     *
-     * `developer/edge-functions` is the case: an operator writes a function and
-     * gives it a path, and the extension calls `registerPublicRoute` with a
-     * value read from a table. It cannot enumerate what it has not been told
-     * yet, and the honest statement is not an empty array — that would read as
-     * "this extension opens nothing" — but "this extension opens routes whose
-     * paths live in data".
-     *
-     * A boolean rather than a sentinel string in `globalRoutes`, because the
-     * sentinel was tried and it broke the extension: the manifest stopped
-     * matching this schema, the engine refused to load it with a 422, and the
-     * CI gate that should have caught it never ran the extension's manifest
-     * through here at all.
-     */
-    globalRoutesDynamic: z.boolean().default(false),
     /**
      * Message-key namespaces this extension owns, e.g. `["invoicing",
      * "finance.invoice"]`.
@@ -364,8 +294,8 @@ export const ManifestSchema = z
           reads: z.array(z.string()).default([]),
           writes: z.array(z.string()).default([]),
           /**
-           * `publicRoutes` entries (each one route, no `*`) whose handler may enqueue this job with
-           * `ctx.internals.enqueue` (ADR 0018): a signed inbound webhook stores
+           * The declared public routes whose handler may enqueue this job with
+           * `host.enqueue` (ADR 0018): a signed inbound webhook stores
            * the event and leaves the writes to the job.
            */
           fromPublicRoutes: z.array(z.string()).default([]),
@@ -468,8 +398,8 @@ export const ManifestSchema = z
         studio: z.boolean().default(false),
         client: z.boolean().default(false),
         fieldTypes: z.array(z.string()).default([]),
-        stepTypes: z.array(z.string()).default([]),
-        collections: z.array(z.string()).default([]),
+        stepTypes: z.never({ error: REMOVED_KEYS['contributes.stepTypes'] }).optional(),
+        collections: z.never({ error: REMOVED_KEYS['contributes.collections'] }).optional(),
         /** Named Studio composition slots this extension registers via contribute.ts. */
         slots: z.array(z.string()).default([]),
       })
@@ -761,7 +691,7 @@ export const ManifestSchema = z
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ['jobs', i, 'fromPublicRoutes'],
-            message: `job "${j.name}" names "${route}" in fromPublicRoutes, which is not a publicRoutes entry`,
+            message: `job "${j.name}" names "${route}" in fromPublicRoutes, which is not a declared public route`,
           });
         }
       }
@@ -839,10 +769,24 @@ export interface ManifestMeta {
 }
 
 /**
+ * A manifest as this engine loads it. The error names the extension and, for
+ * each problem, the key and what to do: it is what the Marketplace and the log
+ * show for an extension that did not load.
+ */
+export function parseManifest(extName: string, raw: unknown): z.infer<typeof ManifestSchema> {
+  const parsed = ManifestSchema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  const problems = parsed.error.issues.map(
+    (i) => `${i.path.length > 0 ? `${i.path.join('.')}: ` : ''}${i.message}`,
+  );
+  throw new Error(`Extension "${extName}": invalid manifest.json — ${problems.join('; ')}`);
+}
+
+/**
  * Full parsed manifest type.
  *
  * Derived from the runtime Zod validator (`ManifestSchema`) rather than
- * `json-schema-to-ts` over `docs/manifest-v2.schema.json` (which H-04 proposed):
+ * `json-schema-to-ts` over a hand-written JSON Schema (which H-04 proposed):
  * `z.infer` guarantees the type is exactly what `ManifestSchema.parse()` accepts
  * and returns at runtime — a stronger single-source guarantee than a mirror
  * JSON schema that nothing enforces. The `.passthrough()` fields the loader

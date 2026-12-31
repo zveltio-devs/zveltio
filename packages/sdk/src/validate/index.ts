@@ -24,6 +24,7 @@
  */
 
 import { z } from 'zod';
+import { permissionProblem, REMOVED_KEYS } from '../manifest/index.js';
 
 export {
   bracketed,
@@ -37,6 +38,7 @@ export {
   textsOf,
   wordProblems,
 } from './messages.js';
+export { PERMISSIONS, permissionProblem, REMOVED_KEYS } from '../manifest/index.js';
 export { SHARED_MESSAGE_KEYS } from './shared-message-keys.js';
 export {
   SCHEMA_FILE_RULES,
@@ -359,11 +361,10 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
     }
     if (isObject(p) && typeof p.id === 'string') providerIds.add(p.id);
   });
-  // `publicRoutes` (deprecated) and the declared public routes: what a job may name.
-  const publicPaths = [
-    ...(Array.isArray(obj.publicRoutes) ? obj.publicRoutes : []),
-    ...declaredRoutes.filter((r) => isObject(r) && r.access === 'public').map((r) => r.path),
-  ];
+  // The declared public routes: what a job may name.
+  const publicPaths = declaredRoutes
+    .filter((r) => isObject(r) && r.access === 'public')
+    .map((r) => r.path);
   // Declared collections (ADR 0012): names; the CLI checks each one's schema file.
   if (obj.collections !== undefined) {
     const names = Array.isArray(obj.collections) ? obj.collections : [];
@@ -455,7 +456,7 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
         out.push(
           err(
             'MANIFEST_BAD_JOB',
-            `job "${j.name}" names "${route}" in fromPublicRoutes, which is not a publicRoutes entry`,
+            `job "${j.name}" names "${route}" in fromPublicRoutes, which is not a declared public route`,
           ),
         );
       }
@@ -631,6 +632,18 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
     if (obj[key] !== undefined) {
       out.push(err('MANIFEST_REMOVED_KEY', `"${key}" was removed: ${instead}`));
     }
+  }
+  for (const [path, message] of Object.entries(REMOVED_KEYS)) {
+    const at = path.split('.').reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), obj);
+    if (at !== undefined) out.push(err('MANIFEST_REMOVED_KEY', message));
+  }
+  if (obj.permissions !== undefined && !Array.isArray(obj.permissions)) {
+    out.push(err('MANIFEST_BAD_PERMISSION', '"permissions" must be an array of names'));
+  }
+  for (const p of Array.isArray(obj.permissions) ? obj.permissions : []) {
+    const problem =
+      typeof p === 'string' ? permissionProblem(p) : '"permissions" must be an array of names';
+    if (problem) out.push(err('MANIFEST_BAD_PERMISSION', problem));
   }
 
   if (typeof obj.category === 'string' && !KNOWN_CATEGORIES.has(obj.category)) {

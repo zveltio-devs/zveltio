@@ -265,9 +265,8 @@ computes the SHA-256, and patches these blocks in place.
 | `author` | string | no | "Your Name <email>". |
 | `homepage` | string | no | URL. |
 | `permissions` | string[] | no | **Enforced capabilities.** See §Capabilities below. Validated at load — an unknown value fails the manifest. |
-| `publicRoutes` | string[] | no | Deprecated: declare the route in `routes` with `"access": "public"`. Still read, relative to the `/ext/<name>` mount. |
 | `signInProviders` | object[] | no | The ways to sign in you offer: `[{ id, label, kind, route }]`, `kind` `credentials` (`route` is a declared public `POST` taking `{ "username", "password" }` as JSON) or `redirect` (a declared public `GET` the browser is sent to). Listed at `GET /api/sign-in/providers`. See §5 "Signing a person in". |
-| `apiKeyRoutes` | string[] | no | Routes an API key may call as well as a session: `"<GET\|POST\|PUT\|PATCH\|DELETE> <pattern>"`, patterns as in `publicRoutes` (e.g. `["GET /invoices", "POST /invoices"]`). The key needs the scope `$ext:<name>` with the method's action. Undeclared routes stay session-only. See §5 "Authentication". |
+| `apiKeyRoutes` | string[] | no | Routes an API key may call as well as a session: `"<GET\|POST\|PUT\|PATCH\|DELETE> <pattern>"`, where `*` in the pattern matches any run of characters (e.g. `["GET /invoices", "POST /invoices"]`). The key needs the scope `$ext:<name>` with the method's action. Undeclared routes stay session-only. See §5 "Authentication". |
 | `routes[].forwardCredentials` | string[] | no | Worker-isolated extensions only, on a declared route with `access: "public"`. The engine strips the caller's `Cookie`, `Authorization`, `Proxy-Authorization` and `X-API-Key` from every request it hands a worker (signature headers such as `Stripe-Signature` pass); its `host` calls are answered as the caller whatever it is handed. A public route that authenticates on its own names the ones it needs back on its own entry, so they reach that method only: `{ "method": "POST", "path": "/scim/Users", "access": "public", "handler": "createUser", "forwardCredentials": ["authorization"] }`. Any other header name, or the list on a `caller` route, fails the manifest. A request, not a grant: nothing is forwarded until an operator approves the whole map, keyed by method and path — `POST /api/marketplace/<name>/install` or `/approve-forward-credentials` with `{ "forward_credentials": { "POST /scim/Users": ["authorization"] } }` — and a version that asks for one header more forwards nothing until approved again. The top-level path-keyed `forwardCredentials` map of earlier betas is refused ([v2-candidates 7](v2-candidates.md#7-forwardcredentials-matches-a-path-for-every-method--narrowing)). |
 | `peerDependencies` | object | no | Bundled INTO `engine/index.js` when `engine.bundlePeers: true`. The "install at enable time" model was retired in alpha.113 — bundling is the only path that works on the compiled binary. |
 | `dependencies` | object[] | no | `[{ name: "other/extension", minVersion: "1.0.0" }]`. Must be enabled for this one to load; loads first. |
@@ -275,7 +274,6 @@ computes the SHA-256, and patches these blocks in place.
 | `contributes.engine` | bool | no | `false` for UI-only extensions. |
 | `contributes.studio` | bool | no | |
 | `contributes.client` | bool | no | |
-| `contributes.stepTypes` | string[] | no | For workflow steps. |
 | `i18nPrefixes` | string[] | yes, if you ship `studio/messages/` | The message-key namespaces you own, e.g. `["invoicing", "finance.invoicing"]`. See §10. |
 | `studio.navGroup` | string | no | Sidebar group: `business`, `finance`, `hr`, `compliance`, … |
 | `studio.pages` | object[] | no | `[{ path, label, icon, schema? }]`. One entry per Studio page. The first page's `label` names the extension in Studio's side menu: a message key of yours is shown in the reader's language, any other text as written. Its `icon` is drawn beside it: a Lucide name (`Truck`, `scan-search`) from the list in `packages/ui/src/view/icons.ts`; any other name shows a puzzle piece. |
@@ -309,14 +307,13 @@ calls `host`, not inside your own code.
 | `files:expire` | A job's `host.files.expire` — delete the tenant's stored files by folder and age, whoever uploaded them (ADR 0091, below). Separate from `files`, which never reaches a file nobody handed over. |
 | `mail:send` | `host.mail.send` of a job that declares `"mail": true` — a message to any address, through the engine's own mail server and from its configured sender (ADR 0092, §9). |
 | `documents` | An action's and a job's `host.pdf.render(html, { pageSize?, orientation?, margin? })` — the engine's renderer, the PDF's bytes back to the action (below; engines from 3.0.0-beta.147). |
-| `net:<host>` | One outbound destination, e.g. `net:api.stripe.com`. |
 
+These are all of them. A name that opened nothing was removed (v2 entry 24):
 `db:admin`, `tenant:enter`, `ddl`, `secrets`, `auth:users`, `audit:read`,
-`notifications`, `edge-functions`, `introspection`, `cron` and `field-types`
-unlock nothing: they gated members of the `ctx` that is gone (v2 entry 20).
-`database`, `settings` and `network` grant nothing either. All of these names
-stay declarable, so a manifest that lists one loads. Prefer `net:<host>` over `network`: it makes the egress list
-reviewable instead of a blanket claim.
+`notifications`, `edge-functions`, `introspection`, `cron`, `field-types`,
+`database`, `settings`, `network`, `storage` and `net:<host>`. `pack` and `validate` refuse
+a manifest that lists one, and the engine does not load it; the error says what
+to take out. A job's hosts are its `egress`.
 
 Using an undeclared capability throws at the call site, naming what to add.
 
@@ -625,11 +622,6 @@ a handler change also needs a repack.
 **Who may do what is not yours to check**: the caller's grants, the row rules
 and the column permissions bind each `host.collections` call (ADR 0002). The
 gate cannot be switched off.
-
-**CI enforces this.** `scripts/probe-ext-auth.ts` boots a live engine and asserts
-every declared public route is actually reachable anonymously and that a
-non-declared path is `401`. A forgotten declaration or a regressed gate fails the
-`runtime-probe` job.
 
 ### A webhook: read your own settings, enqueue the work
 

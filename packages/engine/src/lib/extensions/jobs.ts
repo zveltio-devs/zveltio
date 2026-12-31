@@ -101,7 +101,7 @@ export interface CompiledJob {
   input: z.ZodType;
   reads: ReadonlySet<string>;
   writes: ReadonlySet<string>;
-  /** The `publicRoutes` entries that may enqueue it (`fromPublicRoutes`), compiled as the gate's. */
+  /** The public routes that may enqueue it (`fromPublicRoutes`), compiled as the gate's. */
   fromPublicRoutes: readonly RegExp[];
   retry: { limit: number; backoff: boolean };
   /** The jobs its `host.enqueue` may queue (ADR 0107). */
@@ -664,7 +664,7 @@ const fromRoute = (extName: string): string => `ext:${extName}:route`;
 
 /**
  * `ctx.internals.enqueue`: queue `job` for `extName` from a request to one of
- * its `publicRoutes`, in that request's transaction and tenant (ADR 0018).
+ * its public routes, in that request's transaction and tenant (ADR 0018).
  * Refused unless `c` is that request, the job names the route in
  * `fromPublicRoutes`, and as `enqueueJob` otherwise. No user enqueued it, so
  * its writes have no author. Audited on the same transaction, so the row
@@ -685,7 +685,7 @@ export async function enqueueFromPublicRoute(
   const req = publicRouteRequest(c);
   if (!req || req.extName !== extName) {
     return refuse(
-      "pass the request context `c` (or the declared handler's `Request`) of a request to one of this extension's publicRoutes; " +
+      "pass the request context `c` (or the declared handler's `Request`) of a request to one of this extension's public routes; " +
         'only such a request enqueues from a route (an action enqueues with host.enqueue)',
     );
   }

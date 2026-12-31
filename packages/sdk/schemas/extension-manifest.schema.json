@@ -98,17 +98,17 @@
         "type": "string"
       }
     },
-    "capabilityContract": {
-      "type": "integer",
-      "exclusiveMinimum": 0,
-      "maximum": 9007199254740991
-    },
     "publicRoutes": {
-      "default": [],
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
+      "not": {}
+    },
+    "globalRoutes": {
+      "not": {}
+    },
+    "globalRoutesDynamic": {
+      "not": {}
+    },
+    "capabilityContract": {
+      "not": {}
     },
     "routes": {
       "default": [],
@@ -209,17 +209,6 @@
     },
     "forwardCredentials": {
       "not": {}
-    },
-    "globalRoutes": {
-      "default": [],
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "globalRoutesDynamic": {
-      "default": false,
-      "type": "boolean"
     },
     "i18nPrefixes": {
       "default": [],
@@ -470,18 +459,10 @@
           }
         },
         "stepTypes": {
-          "default": [],
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
+          "not": {}
         },
         "collections": {
-          "default": [],
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
+          "not": {}
         },
         "slots": {
           "default": [],

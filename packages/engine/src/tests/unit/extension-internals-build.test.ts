@@ -1,5 +1,5 @@
 /**
- * buildExtensionInternals (lib/extensions/internals.ts) — struct wiring + secret helpers.
+ * buildExtensionInternals (lib/extensions/internals.ts) — struct wiring.
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
@@ -22,9 +22,7 @@ describe('buildExtensionInternals', () => {
   it('exposes the expected helper bag keys', () => {
     const internals = buildExtensionInternals();
     expect(typeof internals.dynamicInsert).toBe('function');
-    expect(typeof internals.enqueueDDLJob).toBe('function');
     expect(typeof internals.validatePublicUrl).toBe('function');
-    expect(internals.extensionRegistry).toBeDefined();
   });
 
   it('hands over the instance read policies, ungated', async () => {
@@ -54,12 +52,7 @@ describe('buildExtensionInternals', () => {
   });
 
   it('maybeEncrypt honours a marked field, and is ungated', async () => {
-    // `encryptSecret` is behind the `secrets` capability, and that gate also
-    // hands over `decryptSecret`. An extension writing rows into a collection
-    // has to honour `encrypted: true` on a column; buying that with the power to
-    // read every stored secret is the wrong trade, and it is why `data/import`
-    // wrote plaintext instead — the capable helper cost too much, so nothing was
-    // called at all. Encrypt-only grants nothing.
+    // Encrypt-only grants nothing.
     const { maybeEncrypt } = buildExtensionInternals();
     const { INTERNALS_CAPABILITY } = await import('../../lib/extensions/capabilities.js');
     expect(INTERNALS_CAPABILITY.maybeEncrypt).toBeUndefined();
@@ -71,14 +64,5 @@ describe('buildExtensionInternals', () => {
     expect(await maybeEncrypt(enc, true)).toBe(enc);
     // An unmarked column is untouched — the positive control for the above.
     expect(await maybeEncrypt('plain', false)).toBe('plain');
-  });
-
-  it('encryptSecret / decryptSecret round-trip via field-crypto', async () => {
-    const { encryptSecret, decryptSecret } = buildExtensionInternals();
-    const enc = await encryptSecret('api-key-secret');
-    expect(enc.startsWith('enc:v1:')).toBe(true);
-    expect(await decryptSecret(enc)).toBe('api-key-secret');
-    expect(await encryptSecret(enc)).toBe(enc);
-    expect(await decryptSecret('plain')).toBe('plain');
   });
 });

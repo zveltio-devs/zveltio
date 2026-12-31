@@ -14,10 +14,6 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { createMemberSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 import { _settleNotificationPushes, sendNotification } from '../../routes/notifications.js';
-// The path extensions are handed through `ctx.internals` — a second copy for a
-// long time, and the copy that sent nothing.
-import { sendNotification as extensionSendNotification } from '../../lib/notifications.js';
-
 import { _setPushRetryDelaysForTests } from '../../lib/push-notifications.js';
 import { withTenantIsolation } from '../../lib/tenancy/index.js';
 
@@ -114,20 +110,6 @@ d('sendNotification delivers web push (in-process)', () => {
       title: `wiring-${STAMP}`,
       message: 'hello',
       action_url: '/intranet/notifications',
-    });
-    await settle();
-    expect(posted).toContain(ENDPOINT);
-  });
-
-  it('delivers for an extension too, through ctx.internals', async () => {
-    // `ctx.internals.sendNotification` is `lib/notifications.ts`. While that was
-    // a separate copy it wrote the row and sent nothing, so an extension's
-    // notification never reached a phone or a browser and nothing said so.
-    stub(201);
-    await extensionSendNotification(db, {
-      user_id: userId,
-      title: `wiring-${STAMP}`,
-      message: 'from an extension',
     });
     await settle();
     expect(posted).toContain(ENDPOINT);

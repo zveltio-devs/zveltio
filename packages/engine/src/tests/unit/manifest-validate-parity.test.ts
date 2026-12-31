@@ -5,7 +5,7 @@
  * must accept or refuse alike.
  */
 import { describe, expect, it } from 'bun:test';
-import { validateManifest } from '@zveltio/sdk/validate';
+import { PERMISSIONS, REMOVED_KEYS, validateManifest } from '@zveltio/sdk/validate';
 import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 
 type M = Record<string, any>;
@@ -27,6 +27,25 @@ const base = (): M => ({
   ],
   jobs: [{ name: 'tick', input: { type: 'object' }, reads: ['things'] }],
 });
+// ADR 0108.
+const REMOVED = [
+  'db:admin',
+  'tenant:enter',
+  'ddl',
+  'secrets',
+  'auth:users',
+  'audit:read',
+  'notifications',
+  'edge-functions',
+  'introspection',
+  'cron',
+  'field-types',
+  'database',
+  'settings',
+  'network',
+  'storage',
+  'net:api.stripe.com',
+];
 const job = (patch: M) => (m: M) => Object.assign(m.jobs[0], patch);
 
 // [the engine refuses it, the edit]
@@ -81,6 +100,41 @@ const cases: Record<string, [boolean, (m: M) => void]> = {
       m.sensitiveResources = [];
     },
   ],
+  ...Object.fromEntries(
+    Object.keys(REMOVED_KEYS).map((path) => [
+      `the removed ${path}, empty`,
+      [
+        true,
+        (m: M) => {
+          const [key = '', inner] = path.split('.');
+          m[key] = inner ? { engine: true, [inner]: [] } : [];
+        },
+      ] as [boolean, (m: M) => void],
+    ]),
+  ),
+  ...Object.fromEntries(
+    REMOVED.map((p) => [
+      `the removed permission ${p}`,
+      [
+        true,
+        (m: M) => {
+          m.permissions.push(p);
+        },
+      ] as [boolean, (m: M) => void],
+    ]),
+  ),
+  'a permission that never was': [
+    true,
+    (m) => {
+      m.permissions.push('data-write');
+    },
+  ],
+  'every permission there is': [
+    false,
+    (m) => {
+      m.permissions = [...PERMISSIONS];
+    },
+  ],
   'action gated on a collection it writes but does not declare': [
     true,
     (m) => {
@@ -104,6 +158,14 @@ describe('SDK validateManifest refuses what the engine ManifestSchema refuses', 
       expect({ sdk: sdk.map((e) => e.message) }).toEqual(
         refused ? { sdk: expect.arrayContaining([expect.any(String)]) } : { sdk: [] },
       );
+      // What was removed is refused in the same words, by name, with what to do.
+      const removed = label.match(/^the removed (?:permission )?(\S+?)(?:, empty)?$/)?.[1];
+      if (removed && !/esources/.test(removed)) {
+        const said = sdk.map((e) => e.message);
+        expect(engine.error?.issues.map((i) => i.message)).toEqual(said);
+        expect(said).toEqual([expect.stringContaining(`"${removed}" was removed: `)]);
+        expect(said[0]).toMatch(/take it out/i);
+      }
     });
   }
 });

@@ -26,7 +26,7 @@ import { verifyExtensionDir } from '../security/index.js';
 import { verifyRegistrySignedDir } from './extension-download.js';
 import { installedExtensionNames } from './ext-db-role.js';
 import { ownedPrefixFor } from './extension-utils.js';
-import { embedPageSchemas, type ManifestMeta, ManifestSchema } from './manifest-schema.js';
+import { embedPageSchemas, type ManifestMeta, parseManifest } from './manifest-schema.js';
 import { enforcePublisherTier, enforceRunnerInProduction, resolveManifest } from './load-phases.js';
 import { checkRevoked, revocationCheckRequired, revocationMessage } from './revocations.js';
 import type { ExtensionContext } from './internals.js';
@@ -118,9 +118,6 @@ export async function loadExtensionFromDir(
       contributes?: { engine?: boolean };
       i18nPrefixes?: string[];
       studio?: ManifestMeta['studio'];
-      collections?: unknown;
-      resources?: unknown;
-      sensitiveResources?: unknown;
     } | null = null;
     if (existsSync(earlyManifestPath)) {
       try {
@@ -175,13 +172,8 @@ export async function loadExtensionFromDir(
     if (early?.contributes?.engine === false) {
       // ADR 0012: no engine code, but its declared collections are the engine's,
       // applied and refused on the same terms as below.
-      // The two removed keys are refused here too, not ignored (v2 entry 3).
-      const { collections: declares, resources, sensitiveResources } = early;
-      const parsed =
-        declares === undefined && resources === undefined && sensitiveResources === undefined
-          ? undefined
-          : ManifestSchema.parse(early);
-      const collections = parsed?.collections ?? [];
+      const parsed = parseManifest(extName, early);
+      const { collections } = parsed;
       if (collections.length > 0) {
         await recordManifest(ctx.db, extName, extDir).catch((err: Error) => {
           console.warn(`[extensions] "${extName}": manifest not recorded:`, err.message);
@@ -193,7 +185,7 @@ export async function loadExtensionFromDir(
           extName,
           extDir,
           collections,
-          parsed?.integrity?.schemaSha256,
+          parsed.integrity?.schemaSha256,
         );
         await applyDeclaredCollections(ctx.db, extName, files, migrate);
       }

@@ -21,168 +21,39 @@
  *     extension API today with zero users, and they are exactly the kind of
  *     surface that made isolation expensive.
  *
- *  3. **It is designed, not subtracted.** Closing the load-time isolation gap
- *     meant dropping field types, cron and cleanup from worker-isolated
- *     extensions — "the wide API minus what did not fit". That produces a
- *     surface nobody can build against coherently. This list is the surface a
- *     third party is meant to program against, chosen up front.
+ *  3. **A name that opens nothing is removed and refused** (ADR 0108), never
+ *     kept declarable. The names, and what is said of the removed ones, are in
+ *     `@zveltio/sdk/validate`, so `extension validate` answers as the engine does.
  *
- * Adding a capability is a contract change: it must be versioned, because once
- * third parties build against it you cannot subtract. See CAPABILITY_CONTRACT_VERSION.
+ * What each name opens:
+ *
+ * - `auth:session`: sign a person in from a declared public route
+ *   (`host.identity`, ADR 0039): the extension asserts who signed in at its
+ *   provider, the engine finds the account, opens the session and audits it.
+ * - `identity:provision`: directory provisioning from a declared public route
+ *   (`host.identity`'s `provision`, `update`, `setActive`, `remove`, `list`,
+ *   `get`; ADR 0039 decision 9): new accounts the extension links to its own
+ *   ids, in the running tenant, as `member`. It reaches only the accounts it
+ *   provisioned there; never an existing account, a god or an admin.
+ * - `data:write`: write collection records through the data API's own path, as
+ *   the request's caller. Declared because a write is authority even when it is
+ *   the caller's own: review sees which extensions write on a user's behalf.
+ * - `data:system`: act as the system inside the running tenant: a job,
+ *   `host.own`, and `host.enqueue` in a public route.
+ * - `files`: stored files: a job's `host.files` — get the files its user handed
+ *   it, put the one they asked for (ADR 0032); a route's `host.files`, put and
+ *   delete as its caller (ADR 0034).
+ * - `files:expire`: delete a tenant's stored files by folder and age, whoever
+ *   uploaded them (a job's `host.files.expire`, ADR 0091).
+ * - `mail:send`: send mail to any address through the engine's own mail server,
+ *   from its configured sender (a job's `host.mail.send`, ADR 0092).
+ * - `documents`: render PDFs (`host.pdf`).
  */
 
-/**
- * Bumped whenever a capability is added, removed or its meaning changes.
- * The manifest may pin `capabilityContract` to refuse loading against an engine
- * that speaks a different major version.
- */
-// 2: `auth:users`, 3: `data:write`, 4: `tenant:enter` (implied by `db:admin`),
-// 5: `identity:provision`, 6: `audit:read`, 7: `auth:users` also reads (exportUserData),
-// 8: `data:system`, 9: `files` no longer covers `moveToTrash`, retired (ADR 0034 Q2),
-// 10: `auth:session` is `host.identity`, no longer `createBetterAuthSession` (ADR 0039),
-// 11: `identity:provision` is `host.identity`'s directory, `auth:users` no longer
-// covers `revokeUserSessions`, `setUserActive`, `liftOwnBan` (ADR 0039 decision 9),
-// 12: `auth:users` no longer covers `deleteUser`; erasing one's own account is
-// `DELETE /api/me` (ADR 0046), 13: `storage` removed, `ctx.config.objectStorage`
-// gone (extension-api v2 entry 5), 14: `secrets` no longer covers `deriveTokenHash`,
-// removed (v2 entry 10), 15: `files:expire`,
-// 16: `mail:send`, and `documents` is a job's too (ADR 0092)
-export const CAPABILITY_CONTRACT_VERSION = 16;
+import type { PERMISSIONS } from '@zveltio/sdk/manifest';
 
-/**
- * Every capability an extension may declare.
- *
- * `net:<host>` is the one parameterised form — an extension declares each
- * outbound host it needs (`net:api.stripe.com`), so review sees the egress list
- * rather than a blanket "this extension uses the network".
- */
-export const CAPABILITIES = [
-  /**
-   * Cross-tenant database handle (`ctx.adminDb`). The most dangerous one.
-   * Implies `tenant:enter`.
-   */
-  'db:admin',
-  /**
-   * Let `ctx.internals.withTenantIsolation` enter a tenant other than the one
-   * the request or job runs as — or any tenant where none runs (load time, a
-   * timer). Without it (or `db:admin`) that helper enters only the running
-   * tenant. Grants nothing else: no `adminDb`, no table beyond `ctx.db`'s.
-   * `storage/cloud` needs it: a share link names no firm, the token row does.
-   */
-  'tenant:enter',
-  /** Enqueue schema changes (DDL) — creates/alters physical tables. */
-  'ddl',
-  /** Encrypt/decrypt values with the engine's field key. */
-  'secrets',
-  /**
-   * Sign a person in from a declared public route (`host.identity`, ADR 0039):
-   * the extension asserts who signed in at its provider, the engine finds the
-   * account, opens the session and audits it.
-   */
-  'auth:session',
-  /**
-   * Read what the engine holds about a user in every tenant (`exportUserData`):
-   * a data-subject access request (GDPR). Erasure is the subject's own
-   * `DELETE /api/me` (ADR 0046); directory offboarding is `identity:provision`'s,
-   * scoped to the accounts a provider provisioned (ADR 0039 decision 9).
-   */
-  'auth:users',
-  /**
-   * Directory provisioning from a declared public route (`host.identity`'s
-   * `provision`, `update`, `setActive`, `remove`, `list`, `get`; ADR 0039
-   * decision 9): new accounts the extension links to its own ids, in the
-   * running tenant, as `member`. It reaches only the accounts it provisioned
-   * there; never an existing account, a god or an admin.
-   */
-  'identity:provision',
-  /**
-   * Declarable, unlocks nothing since 3.0.0-beta.136: the audit reads it gated
-   * left `ctx.internals` with analytics/dashboard (ADR 0065). Kept so manifests
-   * that declare it still validate.
-   */
-  'audit:read',
-  /**
-   * Write collection records through the data API's own path, as the request's
-   * caller (`createRecord` / `updateRecord` / `deleteRecord`). Declared because
-   * a write is authority even when it is the caller's own: review sees which
-   * extensions write user data on a user's behalf.
-   */
-  'data:write',
-  /**
-   * Act as the system inside the running tenant, for named collections
-   * (`ctx.internals.asSystem`): collection permissions stand down for that
-   * call, tenant isolation and the table guard do not. For work that is more
-   * than the caller may do — stock a customer cannot edit, a counter a form
-   * bumps. Every call is audited.
-   */
-  'data:system',
-  /** Send notifications to users. */
-  'notifications',
-  /**
-   * Stored files: a job's `host.files` — get the files its user handed it, put
-   * the one they asked for (ADR 0032); a route's `host.files`, put and delete
-   * as its caller (ADR 0034).
-   */
-  'files',
-  /**
-   * Delete a tenant's stored files by folder and age, whoever uploaded them
-   * (a job's `host.files.expire`, ADR 0091): what a retention rule does.
-   */
-  'files:expire',
-  /**
-   * Send mail to any address through the engine's own mail server, from its
-   * configured sender (a job's `host.mail.send`, ADR 0092).
-   */
-  'mail:send',
-  /** Render PDFs and HTML templates. */
-  'documents',
-  /** Run an edge function. */
-  'edge-functions',
-  /** Inspect the database schema / extension registry. */
-  'introspection',
-  /** Register cron schedules. */
-  'cron',
-  /** Contribute engine-side field types (code-backed). First-party only. */
-  'field-types',
-] as const;
-
-export type Capability = (typeof CAPABILITIES)[number];
-
-const CAPABILITY_SET: ReadonlySet<string> = new Set(CAPABILITIES);
-
-/**
- * Coarse labels the catalogue already declares, kept accepted so existing
- * manifests keep validating. They grant and deny nothing.
- *
- * They predate any enforcement: `database` appears in 55 manifests and cannot
- * mean anything, because `ctx.db` is table-restricted for every extension
- * whether or not it is declared. `network` is the one worth replacing — with
- * `net:<host>`, which review can actually read as an egress list.
- *
- * `storage` is neither: it handed the instance's S3 keys and was removed
- * (extension-api v2 entry 5); a manifest declaring it is refused.
- *
- * @deprecated Declare a capability from CAPABILITIES instead.
- */
-const LEGACY_LABELS: ReadonlySet<string> = new Set(['database', 'settings', 'network']);
-
-/** Whether `value` is a legacy no-op label rather than an enforced capability. */
-export function isLegacyLabel(value: string): boolean {
-  return LEGACY_LABELS.has(value);
-}
-
-/** `net:<host>` — an outbound destination, declared per host. */
-const NET_RE = /^net:[a-z0-9.*-]+(?::\d+)?$/i;
-
-/** Whether `value` is a capability this engine understands. */
-export function isKnownCapability(value: string): boolean {
-  return CAPABILITY_SET.has(value) || NET_RE.test(value) || LEGACY_LABELS.has(value);
-}
-
-/** The outbound hosts a capability list permits. */
-export function declaredNetHosts(capabilities: readonly string[]): string[] {
-  return capabilities.filter((c) => NET_RE.test(c)).map((c) => c.slice(4));
-}
+/** Every capability an extension may declare in `permissions`. */
+export type Capability = (typeof PERMISSIONS)[number];
 
 export class CapabilityDeniedError extends Error {
   constructor(
@@ -221,27 +92,12 @@ export class CapabilityDeniedError extends Error {
  * friction without removing power.
  */
 export const INTERNALS_CAPABILITY: Readonly<Record<string, Capability>> = {
-  // Schema
-  enqueueDDLJob: 'ddl',
-  extensionRegistry: 'introspection',
-  // Secrets — 26 call sites across the catalogue, previously ungated
-  encryptSecret: 'secrets',
-  decryptSecret: 'secrets',
-  // Identity — "read what the engine holds about anyone"
-  exportUserData: 'auth:users',
   // Collection records, as the request's caller
   createRecord: 'data:write',
   updateRecord: 'data:write',
   deleteRecord: 'data:write',
-  // Beyond the caller, inside the tenant
-  asSystem: 'data:system',
+  // A job from a public route, which has no caller
   enqueue: 'data:system',
-  // Messaging
-  sendNotification: 'notifications',
-  // Rendering
-  generatePDFAsync: 'documents',
-  // Compute
-  runEdgeFunction: 'edge-functions',
 };
 
 /**

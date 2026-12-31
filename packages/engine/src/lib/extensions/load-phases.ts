@@ -26,7 +26,7 @@ import { directorySizeBytes } from './extension-utils.js';
 import { checkExtensionDependencies, getEngineVersion, isCompatible } from '../version-checker.js';
 import {
   type ExtensionManifest,
-  ManifestSchema,
+  parseManifest,
   type ManifestMeta,
   embedPageSchemas,
 } from './manifest-schema.js';
@@ -101,13 +101,15 @@ export async function resolveManifest(
   if (existsSync(manifestPath)) {
     try {
       const rawManifest = JSON.parse(await Bun.file(manifestPath).text());
-      manifest = ManifestSchema.parse(rawManifest) as ExtensionManifest;
+      manifest = parseManifest(extName, rawManifest) as ExtensionManifest;
     } catch (err) {
-      const msg = `invalid manifest.json — ${(err as Error).message}`;
+      const why = (err as Error).message;
+      const msg =
+        err instanceof SyntaxError ? `Extension "${extName}": invalid manifest.json — ${why}` : why;
       return {
         ok: false,
         logLevel: 'warn',
-        logArgs: [`⚠️  Extension "${extName}": ${msg}`],
+        logArgs: [`⚠️  ${msg}`],
         lastLoadError: msg,
       };
     }

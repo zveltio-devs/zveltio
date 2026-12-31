@@ -115,6 +115,36 @@ describe('loadExtensionFromDir', () => {
     expect(loader.lastLoadError.get('wasm-x')).toMatch(/invalid manifest\.json.*runtime/s);
   });
 
+  it('refuses a removed key or permission by name, and loads the next extension (ADR 0108)', async () => {
+    const ui = { version: '1.0.0', contributes: { engine: false, studio: true } };
+    const base = tmpExt({
+      'old-api/manifest.json': JSON.stringify({
+        name: 'old-api',
+        version: '1.0.0',
+        publicRoutes: ['/hook'],
+        permissions: ['data:write', 'net:api.stripe.com'],
+        engine: { bundled: true, entry: 'engine/index.js' },
+      }),
+      'old-api/engine/index.js': 'export default {};',
+      // No engine code: refused on the same terms.
+      'old-ui/manifest.json': JSON.stringify({ ...ui, name: 'old-ui', capabilityContract: 16 }),
+      'new-ui/manifest.json': JSON.stringify({ ...ui, name: 'new-ui' }),
+    });
+    const loader = fakeLoader();
+    for (const name of ['old-api', 'old-ui', 'new-ui']) {
+      await loadExtensionFromDir(loader, name, app, loader.ctx, base);
+    }
+    expect([...loader.loaded.keys()]).toEqual(['new-ui']);
+    const said = loader.lastLoadError.get('old-api');
+    expect(said).toStartWith('Extension "old-api": invalid manifest.json — ');
+    expect(said).toContain('"publicRoutes" was removed: take it out');
+    expect(said).toContain('permission "net:api.stripe.com" was removed: ');
+    expect(loader.lastLoadError.get('old-ui')).toBe(
+      'Extension "old-ui": invalid manifest.json — capabilityContract: "capabilityContract" was ' +
+        'removed: take it out; "zveltioMinVersion" says which engine the extension needs',
+    );
+  });
+
   it('warns when the module has no register() function', async () => {
     const base = tmpExt({
       'no-register/manifest.json': JSON.stringify({

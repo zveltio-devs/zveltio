@@ -399,25 +399,12 @@ export async function finalizeExtensionLoad(
     if (!(regErr as Error)?.message?.includes('matcher is already built')) throw regErr;
   }
 
-  // Register the extension's declared public routes with the `/ext/*` auth gate.
+  // Register the extension's declared routes, each with its access (ADR 0039), with the `/ext/*` auth gate.
   // Anything NOT listed here is fail-closed (401 for anonymous callers) — see
   // middleware/extension-auth-gate.ts.
-  // And the declared routes, each with its access (ADR 0039); `publicRoutes` is deprecated.
-  const publicRoutes = manifest?.publicRoutes ?? [];
-  if (publicRoutes.length > 0) {
-    console.warn(
-      `[extensions] "${extName}" declares publicRoutes, deprecated by ADR 0039: declare each in "routes" with access "public".`,
-    );
-  }
   const apiKeyRoutes = (manifest as { apiKeyRoutes?: string[] } | null)?.apiKeyRoutes ?? [];
   const manifestRoutes = manifest?.routes ?? [];
-  registerExtensionPublicRoutes(
-    extName,
-    publicRoutes,
-    apiKeyRoutes,
-    actions.values(),
-    manifestRoutes,
-  );
+  registerExtensionPublicRoutes(extName, manifestRoutes, apiKeyRoutes, actions.values());
   registerSignInProviders(extName, manifest?.signInProviders ?? []);
 
   // With the effective capabilities: an unapproved `data:system` runs no job.
@@ -432,7 +419,6 @@ export async function finalizeExtensionLoad(
     declaredCapabilities: [...declared],
     pendingCapabilities: pending,
     capabilitiesGrandfathered: grandfathered,
-    publicRoutes,
     apiKeyRoutes,
     workerIsolation,
     serviceDeps,
@@ -476,10 +462,9 @@ export async function reRegisterExtension(
   // -global, but this keeps it correct if the module map was rebuilt).
   registerExtensionPublicRoutes(
     name,
-    loaded?.publicRoutes ?? [],
-    loaded?.apiKeyRoutes ?? [],
-    loaded?.actions?.values(),
     loaded?.manifestRoutes,
+    loaded?.apiKeyRoutes,
+    loaded?.actions?.values(),
   );
   const restrictedCtx = buildRestrictedContext(
     loader.ctx,

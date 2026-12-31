@@ -2,7 +2,7 @@
  * Fail-closed `/ext/*` auth gate (middleware/extension-auth-gate.ts).
  *
  * Drives the middleware through a real Hono app with a fake session resolver:
- * asserts undeclared routes are 401 for anonymous callers, declared publicRoutes
+ * asserts undeclared routes are 401 for anonymous callers, declared public routes
  * pass through anonymously, an authenticated session always passes, longest-name
  * ownership wins for nested extensions, and the env kill-switch disables it.
  */
@@ -131,7 +131,9 @@ describe('extensionAuthGate', () => {
   });
 
   it('lets an anonymous call through to a declared public route', async () => {
-    registerExtensionPublicRoutes('sms', ['/webhook/twilio']);
+    registerExtensionPublicRoutes('sms', [
+      { method: 'POST', path: '/webhook/twilio', access: 'public' },
+    ]);
     const res = await appWith(authAnon).request('/ext/sms/webhook/twilio', { method: 'POST' });
     expect(res.status).toBe(200);
     expect(await res.text()).toBe('hook');
@@ -140,14 +142,13 @@ describe('extensionAuthGate', () => {
   it('decides a declared route by the route it resolves to, method and path (ADR 0039)', async () => {
     registerExtensionPublicRoutes(
       'sms',
-      [],
-      [],
-      [{ name: 'noop', permission: { action: 'execute' } }],
       [
         { method: 'POST', path: '/hook/:id', access: 'public' },
         { method: 'GET', path: '/hook/x', access: 'caller' },
         { method: 'POST', path: '/:a/:b', access: 'public' },
       ],
+      [],
+      [{ name: 'noop', permission: { action: 'execute' } }],
     );
     const app = appWith(authAnon);
     app.all('/ext/sms/*', (c) => c.text('served'));
@@ -166,7 +167,9 @@ describe('extensionAuthGate', () => {
   });
 
   it('still gates a sibling of a public route', async () => {
-    registerExtensionPublicRoutes('sms', ['/webhook/twilio']);
+    registerExtensionPublicRoutes('sms', [
+      { method: 'POST', path: '/webhook/twilio', access: 'public' },
+    ]);
     const res = await appWith(authAnon).request('/ext/sms/config');
     expect(res.status).toBe(401);
   });
@@ -208,7 +211,9 @@ describe('extensionAuthGate', () => {
   });
 
   it('supports wildcard patterns', async () => {
-    registerExtensionPublicRoutes('content/page-builder', ['/cms/*']);
+    registerExtensionPublicRoutes('content/page-builder', [
+      { method: 'GET', path: '/cms/*', access: 'public' },
+    ]);
     const app = appWith(authAnon);
     expect((await app.request('/ext/content/page-builder/cms/home')).status).toBe(200);
     // A non-cms route on the same extension stays gated.
@@ -217,7 +222,7 @@ describe('extensionAuthGate', () => {
 
   it('resolves the LONGEST owning extension name (nested)', async () => {
     // Both a parent and a nested extension exist; the nested one owns the path.
-    registerExtensionPublicRoutes('content', ['/cms/*']); // would falsely match
+    registerExtensionPublicRoutes('content', [{ method: 'GET', path: '/cms/*', access: 'public' }]); // would falsely match
     registerExtensionPublicRoutes('content/page-builder', []); // real owner, nothing public
     const res = await appWith(authAnon).request('/ext/content/page-builder/cms/home');
     // Owner is content/page-builder (longer), which declares nothing public → 401.
@@ -228,13 +233,18 @@ describe('extensionAuthGate', () => {
     // The registry is a Map, iterated in insertion order: the case above would
     // pass with "the last name that matches wins". Here the parent comes last.
     registerExtensionPublicRoutes('content/page-builder', []);
-    registerExtensionPublicRoutes('content', ['/page-builder/cms/*']);
+    registerExtensionPublicRoutes('content', [
+      { method: 'GET', path: '/page-builder/cms/*', access: 'public' },
+    ]);
     const res = await appWith(authAnon).request('/ext/content/page-builder/cms/home');
     expect(res.status).toBe(401);
   });
 
   it('matches a public pattern as a whole path, not as a prefix or a regex', async () => {
-    registerExtensionPublicRoutes('sms', ['/webhook/twilio', '/feed.xml']);
+    registerExtensionPublicRoutes('sms', [
+      { method: 'POST', path: '/webhook/twilio', access: 'public' },
+      { method: 'GET', path: '/feed.xml', access: 'public' },
+    ]);
     const app = appWith(authAnon);
     app.post('/ext/sms/webhook/twilio/admin', (c) => c.text('admin'));
     app.get('/ext/sms/feedXxml', (c) => c.text('not the feed'));
@@ -245,7 +255,7 @@ describe('extensionAuthGate', () => {
   });
 
   it("applies an extension's rules to its own root path", async () => {
-    registerExtensionPublicRoutes('sms', ['/']);
+    registerExtensionPublicRoutes('sms', [{ method: 'GET', path: '/', access: 'public' }]);
     const app = appWith(authAnon);
     app.get('/ext/sms', (c) => c.text('root'));
     expect((await app.request('/ext/sms')).status).toBe(200);

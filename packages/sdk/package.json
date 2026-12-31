@@ -47,6 +47,11 @@
       "import": "./dist/view/index.js"
     },
     "./view/schema.json": "./schemas/view-2.schema.json",
+    "./manifest": {
+      "types": "./dist/manifest/index.d.ts",
+      "bun": "./src/manifest/index.ts",
+      "import": "./dist/manifest/index.js"
+    },
     "./manifest/schema.json": "./schemas/extension-manifest.schema.json",
     "./offline": {
       "types": "./dist/offline/index.d.ts",
@@ -73,6 +78,8 @@
   },
   "files": [
     "dist",
+    "src/manifest/index.ts",
+    "src/page/index.ts",
     "src/theme/index.ts",
     "schemas",
     "README.md"

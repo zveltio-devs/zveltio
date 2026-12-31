@@ -331,5 +331,5 @@ without the items above.
 
 - `marketplace-policy.md` — three-tier publisher isolation (the primary trust
   boundary; signatures are defence-in-depth beneath it).
-- `developer-guide.md` — the fail-closed `/ext/*` auth gate +
-  `publicRoutes` manifest field.
+- `developer-guide.md` — the fail-closed `/ext/*` auth gate and the
+  `routes` manifest field.

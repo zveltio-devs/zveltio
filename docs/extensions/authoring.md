@@ -604,7 +604,7 @@ export const stripeWebhook: RouteHandler = async (request, { params, host }) => 
   400 is always yours.
 - The handler is exported in the extension's `routes` object under the name
   the manifest gives (`routes: { stripeWebhook }`); the two lists must match.
-- `publicRoutes` is still read and deprecated. Engines from 3.0.0-beta.110.
+- `publicRoutes` was removed (v2 entry 23): a manifest that has it is refused.
 
 ## Pages: views
 
