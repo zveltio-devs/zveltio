@@ -17,6 +17,19 @@ All notable changes to Zveltio will be documented in this file.
 
 **`@zveltio/sdk/extension` has only what an extension's engine code uses** (ADR 0108; extension-api v2 entry 26). `ZveltioExtension` no longer has `name`, `category`, `mountStrategy` and `register`, which the engine did not read: take them out of `engine/index.ts`. The types of Studio's own registries (`FormSchema`, `FormField`, `SlotContribution`, `StudioRoute` and the others) are imported from `@zveltio/sdk/studio`. An extension already packed keeps loading.
 
+**A validation rule in a schema file needs a `message`**, the text a person sees when a value is refused. `zveltio schema validate` and `extension validate` let a rule without one through, and the engine then stopped at it: the extension did not load, or the apply failed, with a database error. Now all of them say `message is missing` first. A rule added in Studio or through the API always needed one.
+
+**A misspelt key inside a schema file is refused.** An unknown key in an index, relation, row rule, column permission, field permit, validation rule or validation group was accepted without a word and had no effect; an extension's next load then planned the same change again. The engine, `zveltio schema validate` and `extension validate` now name the key. In an extension's collection file the same holds for a field: `"requierd": true` stops the load instead of leaving the field optional.
+
+### Added
+
+**What an extension can rely on is written down and checked: `extension-api v2`** (ADR 0108).
+
+- **The code:** `packages/sdk/extension-api/v2.d.ts` lists the types and functions for actions, jobs and routes. It replaces `v1.d.ts`.
+- **The files:** `packages/sdk/extension-api/samples` has manifests, collection files, views and action results that use every key, value, field type and rule of the format. They are also examples to copy from.
+- **The promise:** a change to Zveltio that stops one of them from working fails the build. v2 is not frozen yet: that follows a short proof on the next published version.
+- **Experimental, outside the promise:** `host.identity.signIn`, `host.identity.signInRefused`, the manifest's `signInProviders` and the permission `auth:session`. They work, and may still change.
+
 ### Fixed
 
 **An extension without engine code that needs a newer engine, or another extension, no longer loads without it.** `zveltioMinVersion`, `dependencies` and `requires` were read only for extensions with engine code. When an extension does not load because of the engine's version, the Extensions page now says so; only the log did.

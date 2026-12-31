@@ -41,7 +41,7 @@ describe('checkCollectionFiles', () => {
       writtenBy: 'actions',
       defaultGrants: false,
       fields: [field],
-      validation: [{ field: 'code', rule: 'regex', config: { pattern: '^a' } }],
+      validation: [{ field: 'code', message: 'No', rule: 'regex', config: { pattern: '^a' } }],
     });
     ship('fine', {
       name: 'fine',
@@ -51,11 +51,13 @@ describe('checkCollectionFiles', () => {
     ship('typo', {
       name: 'typo',
       fields: [{ ...field, requierd: true }],
-      validation: [{ field: 'code', rule: 'custom', config: { expression: 'value != ""' } }],
+      validation: [
+        { field: 'code', message: 'No', rule: 'custom', config: { expression: 'value != ""' } },
+      ],
     });
     const typo = checkCollectionFiles(dir, { collections: ['typo'] });
     expect(typo.map((e) => [e.severity, e.message])).toEqual([
-      ['warning', 'typo.code: the engine does not read requierd'],
+      [undefined, 'typo.code: the engine does not read requierd'],
     ]);
     const out = checkCollectionFiles(dir, { collections: ['rules', 'fine', 'absent'] });
     expect(out.map((e) => e.file)).toEqual(['schema/collections/rules.json']);

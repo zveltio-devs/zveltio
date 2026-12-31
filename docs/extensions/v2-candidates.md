@@ -1,25 +1,26 @@
 # extension-api v2 candidates
 
-extension-api v1 is frozen ([authoring.md](authoring.md#the-v1-contract-is-frozen)):
-it grows additively; a breaking entry below lands on master as its own breaking
-change, first-party extensions ported first (ADR 0063). v2 is cut before GA and
-v1 removed.
+extension-api v2 is written down in `packages/sdk/extension-api/v2.d.ts` and the
+samples beside it, and CI checks both
+([what stays stable](authoring.md#what-stays-stable-extension-api-v2)). v1 is
+gone. This page is how v2 came to be: what v1 taught us, so that v2 was designed
+from it rather than from memory. Until v2 freezes, a breaking change still lands
+as an entry here, first-party extensions ported first (ADR 0063). Two kinds of
+entry:
 
-This page collects what v1 taught us, so v2 is designed from it rather than
-from memory. Two kinds of entry:
-
-- **Breaking** — a change v1's freeze forbids; it waits for v2.
+- **Breaking** — a change v1's freeze forbade.
 - **Stopgap** — something added to v1 additively because it was needed now,
   in a shape v2 should replace or own properly.
 
-Each entry says what happened, what v1 does now, and what v2 should do.
+Each entry says what happened, what v1 did, and what v2 should do.
 
 **When v2 freezes.** On evidence, not on a date. Three proof apps are built
 from the public documentation and the published packages only, with no access
 to engine or extension source: one on a database adopted with `byod`, one with
 a job that makes an external call, and one free choice. Every detour is a
 finding, and every finding that needs a breaking change becomes an entry here.
-v2 freezes when the last run adds no breaking entry.
+v2 freezes when the last run adds no breaking entry. What is left is a short run on
+the next published version (ADR 0108).
 
 ## 1. Cross-replica broadcast — stopgap (3.0.0-beta.90), removed
 
@@ -626,6 +627,22 @@ is `actions` and `routes`. The Studio types are in `@zveltio/sdk/studio`, which
 exported them already. A packed bundle that still has the members loads as
 before: the engine ignores them, and refuses a `register` that uses what it is
 handed.
+
+## 27. Collection files said nothing about a key nobody reads — narrowing, shipped
+
+**What happened.** Writing the samples of v2 showed two gaps. A validation rule
+without a `message` passed `extension validate`, and the load then failed on a
+database constraint. An unknown key in a rule, a relation, an index or a field
+was accepted and did nothing, and in a list entry the next load planned the same
+change again.
+
+**What v1 did.** Accepted both.
+
+**What v2 should do.** Refuse them by name, at `validate` and at load.
+
+**Shipped** (zveltio #2654). `message` is required in a `validation` entry. An
+unknown key is refused in every list entry, in a validation group's rules, and
+in a field of an extension's collection file. No file in the catalogue had one.
 
 ## 28. A manifest key that nothing reads, and any unknown key — narrowing, shipped
 

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://zveltio.com/schemas/collection.json",
+  "name": "devices",
+  "displayName": "Devices",
+  "singularName": "Device",
+  "description": "What a customer brings in.",
+  "icon": "Laptop",
+  "routeGroup": "private",
+  "isPermissioned": true,
+  "sort": 2,
+  "schemaLocked": true,
+  "translations": {
+    "ro": {
+      "displayName": "Aparate",
+      "singularName": "Aparat",
+      "description": "Ce aduce clientul."
+    }
+  },
+  "fields": [
+    {
+      "name": "serial",
+      "type": "text",
+      "required": true,
+      "unique": true,
+      "indexed": true,
+      "label": "Serial number",
+      "description": "As printed on the device."
+    },
+    {
+      "name": "model",
+      "type": "varchar",
+      "options": {
+        "length": 80
+      }
+    },
+    {
+      "name": "repairs",
+      "type": "o2m",
+      "options": {
+        "related_collection": "repairs"
+      }
+    }
+  ],
+  "relations": [
+    {
+      "name": "device_repairs",
+      "type": "o2m",
+      "field": "repairs",
+      "target": "repairs",
+      "targetField": "device",
+      "onDelete": "RESTRICT",
+      "onUpdate": "CASCADE"
+    }
+  ]
+}

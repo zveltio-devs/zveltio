@@ -262,7 +262,7 @@ computes the SHA-256, and patches these blocks in place.
 | `author` | string | no | "Your Name <email>". |
 | `homepage` | string | no | URL. |
 | `permissions` | string[] | no | **Enforced capabilities.** See §Capabilities below. Validated at load — an unknown value fails the manifest. |
-| `signInProviders` | object[] | no | The ways to sign in you offer: `[{ id, label, kind, route }]`, `kind` `credentials` (`route` is a declared public `POST` taking `{ "username", "password" }` as JSON) or `redirect` (a declared public `GET` the browser is sent to). Listed at `GET /api/sign-in/providers`. See §5 "Signing a person in". |
+| `signInProviders` | object[] | no | **Experimental:** may change in a new version of Zveltio ([why](authoring.md#what-stays-stable-extension-api-v2)). The ways to sign in you offer: `[{ id, label, kind, route }]`, `kind` `credentials` (`route` is a declared public `POST` taking `{ "username", "password" }` as JSON) or `redirect` (a declared public `GET` the browser is sent to). Listed at `GET /api/sign-in/providers`. See §5 "Signing a person in". |
 | `apiKeyRoutes` | string[] | no | Routes an API key may call as well as a session: `"<GET\|POST\|PUT\|PATCH\|DELETE> <pattern>"`, where `*` in the pattern matches any run of characters (e.g. `["GET /invoices", "POST /invoices"]`). The key needs the scope `$ext:<name>` with the method's action. Undeclared routes stay session-only. See §5 "Authentication". |
 | `routes[].forwardCredentials` | string[] | no | Worker-isolated extensions only, on a declared route with `access: "public"`. The engine strips the caller's `Cookie`, `Authorization`, `Proxy-Authorization` and `X-API-Key` from every request it hands a worker (signature headers such as `Stripe-Signature` pass); its `host` calls are answered as the caller whatever it is handed. A public route that authenticates on its own names the ones it needs back on its own entry, so they reach that method only: `{ "method": "POST", "path": "/scim/Users", "access": "public", "handler": "createUser", "forwardCredentials": ["authorization"] }`. Any other header name, or the list on a `caller` route, fails the manifest. A request, not a grant: nothing is forwarded until an operator approves the whole map, keyed by method and path — `POST /api/marketplace/<name>/install` or `/approve-forward-credentials` with `{ "forward_credentials": { "POST /scim/Users": ["authorization"] } }` — and a version that asks for one header more forwards nothing until approved again. The top-level path-keyed `forwardCredentials` map of earlier betas is refused ([v2-candidates 7](v2-candidates.md#7-forwardcredentials-matches-a-path-for-every-method--narrowing)). |
 | `peerDependencies` | object | no | Bundled INTO `engine/index.js` when `engine.bundlePeers: true`. The "install at enable time" model was retired in alpha.113 — bundling is the only path that works on the compiled binary. |
@@ -302,7 +302,7 @@ calls `host`, not inside your own code.
 
 | Capability | Grants |
 | --- | --- |
-| `auth:session` | `host.identity` on a declared public route — say who signed in at your provider; the engine finds or creates the account, refuses a disabled one, opens the session and audits it. It creates accounts **even while self-registration is off**: approving this capability is the operator's authorisation (engine SSO providers, which a tenant administrator configures, do not create accounts past the registration gate — ADR 0064). See §5 "Signing a person in". |
+| `auth:session` | **Experimental.** `host.identity` on a declared public route — say who signed in at your provider; the engine finds or creates the account, refuses a disabled one, opens the session and audits it. It creates accounts **even while self-registration is off**: approving this capability is the operator's authorisation (engine SSO providers, which a tenant administrator configures, do not create accounts past the registration gate — ADR 0064). See §5 "Signing a person in". |
 | `identity:provision` | `host.identity`'s directory on a declared route (a `caller` one answers only a tenant administrator or a key one issued, ADR 0045) — `provision`, `update`, `setActive`, `remove`, `list`, `get` over the accounts your extension provisioned in the request's tenant, keyed by your own id for each (`subject`); `provision` creates accounts even while self-registration is off — approving this capability is the operator's authorisation. See §5 "Provisioning a directory". `isSingleTenantInstance` is ungated. |
 | `data:write` | The writes of an action's and a `caller` route's `host.collections`, through the data API's own handlers (access check, column permissions, row policies, revisions, webhooks, flows, realtime) as the caller the engine authenticated. There is no identity parameter. An action whose `writes` is not empty asks for it without listing it (ADR 0081, derived like `egress:` and `"*"`); until it is approved each write answers 500. A job's writes need no capability. |
 | `data:system` | A job's run as the system inside its tenant for the collections it declares, and a declared `public` route's `host.own` and `host.enqueue` (ADR 0062, no-caller ingress). |
@@ -543,7 +543,7 @@ each a function by the name the manifest gives it. Jobs are the default export o
 `engine/jobs.ts`, by name too. The name, the category and
 the capabilities are the manifest's. Actions, jobs and declared routes, with
 their manifest entries and every rule of `host`, are specified in
-[authoring.md](authoring.md#actions-and-jobs--extension-api-v1) and
+[authoring.md](authoring.md#actions-and-jobs) and
 [authoring.md](authoring.md#declared-routes); [cookbook.md](cookbook.md)
 has worked recipes.
 
@@ -670,6 +670,10 @@ Replay is yours to stop: the job skips an event id it has already stored.
 On engines after 3.0.0-beta.134.
 
 ### Signing a person in
+
+> **Experimental.** `signIn`, `signInRefused` and `signInProviders` are outside
+> what extension-api v2 keeps stable, and may change in a new version of Zveltio
+> ([what stays stable](authoring.md#what-stays-stable-extension-api-v2)).
 
 An identity provider (a directory, an SSO service) proves who someone is; the engine
 signs them in (ADR 0039). Declare the provider and the public route that starts

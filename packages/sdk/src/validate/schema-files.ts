@@ -331,6 +331,25 @@ export const SCHEMA_FILE_RULES = {
     'fields',
     ...LIST_KEYS,
   ],
+  /** plan.ts `LIST_ENTRY_KEYS`. */
+  listEntryKeys: {
+    indexes: ['fields', 'unique'],
+    relations: [
+      'name',
+      'type',
+      'field',
+      'target',
+      'targetField',
+      'onDelete',
+      'onUpdate',
+      'metadata',
+    ],
+    rowRules: ['role', 'field', 'op', 'value', 'enabled', 'description'],
+    columnPermissions: ['role', 'column', 'read', 'write'],
+    fieldPermits: ['field', 'permit'],
+    validation: ['field', 'rule', 'config', 'message', 'description', 'active'],
+    validationGroups: ['name', 'field', 'logic', 'description', 'active', 'rules'],
+  } as Readonly<Record<string, readonly string[]>>,
   /** plan.ts `MIGRATION_OPS`. */
   migrationOps: {
     renameField: ['collection', 'from', 'to'],
@@ -423,8 +442,8 @@ const ENTRY_KEYS = {
   columnPermissions: { needs: ['role', 'column'], may: { read: 'boolean', write: 'boolean' } },
   fieldPermits: { needs: ['field', 'permit'], may: {} },
   validation: {
-    needs: ['field', 'rule'],
-    may: { message: 'string', description: 'string', active: 'boolean' },
+    needs: ['field', 'rule', 'message'],
+    may: { description: 'string', active: 'boolean' },
   },
 } as const;
 
@@ -709,6 +728,12 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
     });
   }
 
+  /** plan.ts `refuseUnknownKeys`. */
+  function noUnknownKeys(path: string, what: string, e: Obj, keys: readonly string[]) {
+    const unknown = Object.keys(e).filter((k) => !keys.includes(k));
+    if (unknown.length) fail(path, `${what} has unknown key ${unknown.join(', ')}`);
+  }
+
   /**
    * plan.ts `read` for one collection file. False when its fields or lists are
    * malformed: the checks after it need them; any other problem is listed and
@@ -728,7 +753,11 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
       if (seen.has(f.name as string)) fail(path, `field ${f.name} twice`);
       seen.add(f.name as string);
     }
-    for (const key of LIST_KEYS) list(path, file[key], key);
+    for (const key of LIST_KEYS) {
+      for (const e of list(path, file[key], key)) {
+        noUnknownKeys(path, key, e, R.listEntryKeys[key] ?? []);
+      }
+    }
     if (errors.length > before) return false;
     // plan.ts `read` refuses a translation before the create's own checks.
     const translations = fileTranslations.safeParse(file);
@@ -805,12 +834,12 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
         fail(path, `${where}: logic must be AND or OR`);
       }
       for (const m of list(path, g.rules, `${g.name}.rules`)) {
-        if (!rules.has(`${g.field} ${memberKey(m)}`)) {
+        noUnknownKeys(path, `${where}: a rule`, m, ['rule', 'config']);
+        if (!rules.has(`${g.field} ${memberKey(m)}`))
           fail(
             path,
             `${where} names rule ${memberKey(m)} on ${g.field}, which no validation entry in this file is`,
           );
-        }
       }
     }
   }

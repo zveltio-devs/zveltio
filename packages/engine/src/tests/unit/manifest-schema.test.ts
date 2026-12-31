@@ -152,11 +152,10 @@ describe('ManifestSchema — forwardCredentials (v2 entry 7)', () => {
   });
 });
 
-// extension-api v1 (frozen 2026-10-19): a manifest written against v1 keeps
-// loading, with the same defaults. Only additive changes may land after this —
-// see docs/extensions/authoring.md "Actions and jobs".
-describe('ManifestSchema — extension-api v1 actions and jobs', () => {
-  const v1 = {
+// The whole format is held by the samples (extension-api-v2.test.ts); here, the
+// actions and jobs one by one. See docs/extensions/authoring.md "Actions and jobs".
+describe('ManifestSchema — actions and jobs', () => {
+  const probe = {
     name: 'probe',
     collections: ['transactions'],
     actions: [
@@ -172,8 +171,8 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
     jobs: [{ name: 'notify', input: { type: 'object' }, retry: { limit: 3 } }],
   };
 
-  it('accepts a v1 manifest and applies its defaults', () => {
-    const m = ManifestSchema.parse(v1);
+  it('accepts them and applies the defaults', () => {
+    const m = ManifestSchema.parse(probe);
     expect(m.actions[0].permission.action).toBe('execute');
     expect(m.jobs[0]).toMatchObject({ reads: [], writes: [], retry: { limit: 3, backoff: true } });
     const bare = ManifestSchema.parse({ name: 'p', jobs: [{ name: 'j', input: {} }] });
@@ -194,15 +193,15 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
   });
 
   it('refuses an action that enqueues an undeclared job', () => {
-    expect(ManifestSchema.safeParse({ ...v1, jobs: [] }).success).toBe(false);
+    expect(ManifestSchema.safeParse({ ...probe, jobs: [] }).success).toBe(false);
   });
 
   // v2 entry 4: reading or writing a collection is not owning it.
   it('refuses an action gated on a collection the extension does not declare', () => {
     const gatedOn = (resource: string, more: Record<string, unknown> = {}) =>
       ManifestSchema.safeParse({
-        ...v1,
-        actions: [{ ...v1.actions[0], permission: { resource }, ...more }],
+        ...probe,
+        actions: [{ ...probe.actions[0], permission: { resource }, ...more }],
       });
     expect(gatedOn('transactions', { reads: [], writes: [] }).success).toBe(true);
     for (const r of [gatedOn('contacts', { writes: ['contacts'] }), gatedOn('admin')]) {
@@ -216,7 +215,7 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
   it('refuses resources and sensitiveResources, naming what replaces them', () => {
     for (const value of [[], ['transactions']]) {
       const message = (key: string) =>
-        ManifestSchema.safeParse({ ...v1, [key]: value }).error?.issues.map((i) => i.message);
+        ManifestSchema.safeParse({ ...probe, [key]: value }).error?.issues.map((i) => i.message);
       expect(message('resources')).toEqual([expect.stringContaining('declare the collections')]);
       expect(message('sensitiveResources')).toEqual([
         expect.stringContaining('"defaultGrants": false'),
@@ -227,13 +226,13 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
   it('takes a five-field cron schedule on a job of a data:system extension (ADR 0048 d1)', () => {
     const issues = (schedule: string, permissions = ['data:system'], extra = {}) => {
       const r = ManifestSchema.safeParse({
-        ...v1,
+        ...probe,
         permissions,
-        jobs: [{ ...v1.jobs[0], schedule, ...extra }],
+        jobs: [{ ...probe.jobs[0], schedule, ...extra }],
       });
       return r.success ? [] : r.error.issues.map((i) => i.message);
     };
-    expect(ManifestSchema.parse(v1).jobs[0].schedule).toBeUndefined();
+    expect(ManifestSchema.parse(probe).jobs[0].schedule).toBeUndefined();
     expect(issues('*/5 * * * *')).toEqual([]);
     expect(issues('0 3 * * 1-5')).toEqual([]);
     for (const bad of [
@@ -256,10 +255,10 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
   it('takes scheduleFor naming a collection of its own that a scheduled job reads (ADR 0093)', () => {
     const issues = (job: Record<string, unknown>) => {
       const r = ManifestSchema.safeParse({
-        ...v1,
+        ...probe,
         permissions: ['data:system'],
         collections: ['accounts', 'other', 'transactions'],
-        jobs: [{ ...v1.jobs[0], reads: ['accounts', 'users'], schedule: '*/5 * * * *', ...job }],
+        jobs: [{ ...probe.jobs[0], reads: ['accounts', 'users'], schedule: '*/5 * * * *', ...job }],
       });
       return r.success ? [] : r.error.issues.map((i) => i.message);
     };
@@ -281,12 +280,12 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
     });
     const parse = (routes: unknown[], fromPublicRoutes: string[] = []) =>
       ManifestSchema.safeParse({
-        ...v1,
+        ...probe,
         routes,
-        jobs: [{ ...v1.jobs[0], fromPublicRoutes }],
+        jobs: [{ ...probe.jobs[0], fromPublicRoutes }],
       }).success;
-    expect(ManifestSchema.parse(v1).routes).toEqual([]);
-    expect(ManifestSchema.parse(v1).jobs[0].fromPublicRoutes).toEqual([]);
+    expect(ManifestSchema.parse(probe).routes).toEqual([]);
+    expect(ManifestSchema.parse(probe).jobs[0].fromPublicRoutes).toEqual([]);
     expect(parse([], ['/hook/:id'])).toBe(false);
     expect(parse([route({})], ['/hook/*'])).toBe(false);
     expect(parse([route({})], ['/hook/:id'])).toBe(true);

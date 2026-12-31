@@ -307,11 +307,12 @@ jobs:
         # A manual sweep fixed eleven of these and missed a twelfth, because it
         # enumerated variable names instead of matching the pattern.
         run: bun run check:raw-sql
-      - name: extension-api v1 stays backward compatible
-        # v1 is frozen (packages/sdk/extension-api/v1.d.ts). Fails when a change
-        # to the SDK's action/job types would stop a v1 extension compiling or
+      - name: extension-api v2 stays backward compatible
+        # packages/sdk/extension-api/v2.d.ts is what extensions rely on (ADR 0108).
+        # Fails when a change to the SDK's types would stop one compiling or
         # running: a host member removed, an argument made required, a union
-        # narrowed. Make the change additive instead.
+        # narrowed. Make the change additive instead. The sample manifests,
+        # collection files and views run in extension-api-v2.test.ts.
         run: bun run check:extension-api
       - name: view/2 types and JSON Schema match their source
         # packages/sdk/src/view/schema.ts is the single source of the view/2

@@ -217,10 +217,15 @@ export function checkCollectionFiles(dir: string, manifest: unknown): Validation
   });
   return [
     ...errors.map(report),
-    // That an expression is compiled only at load asks nothing of the author.
+    // That an expression is compiled only at load asks nothing of the author. A
+    // field key nobody reads is refused at an extension's load, so it is an error.
     ...warnings
       .filter((w) => !w.message.includes('(CEL)'))
-      .map((w) => ({ ...report(w), severity: 'warning' as const })),
+      .map((w) =>
+        w.message.includes('the engine does not read')
+          ? report(w)
+          : { ...report(w), severity: 'warning' as const },
+      ),
   ];
 }
 

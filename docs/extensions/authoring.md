@@ -258,7 +258,7 @@ List them in `manifest.json` and ship one file per name, in the
 - A view names the collections its extension declares, never an address. The data
   API authorizes the signed-in user as for any other request.
 
-## Actions and jobs — `extension-api v1`
+## Actions and jobs
 
 Business logic belongs in **actions** (synchronous, inside the caller's request
 transaction) and **jobs** (asynchronous, run after that transaction commits).
@@ -451,7 +451,8 @@ export default { sendReceipt };
   Engines from 3.0.0-beta.110; a worker-isolated extension's declared routes
   get the same `host.files`, answered by the engine, from the engine after
   3.0.0-beta.147.
-- A declared public route of an extension holding `auth:session` also has
+- **Experimental** ([may change](#what-stays-stable-extension-api-v2)): a declared
+  public route of an extension holding `auth:session` also has
   `host.identity` (ADR 0039): `signIn({ provider, subject, email, name })`
   signs in the person your provider vouched for — the engine finds or creates
   the account, refuses a disabled one, opens the session, audits it and hands
@@ -552,25 +553,37 @@ unless the handler catches it.
   throws.
 - Before 3.0.0-beta.99 both members threw in a public route.
 
-### The v1 contract is frozen
+### What stays stable: extension-api v2
 
-These exports of `@zveltio/sdk/extension` are `extension-api v1`, frozen on
-2026-10-19 (3.0.0-beta.84): `ActionHost`, `JobHost`, `HostCollections`,
-`UpdateExpect`, `DataApiReadQuery`, `ExtensionAction`, `ExtensionJob`,
-`ZveltioExtension.actions`, `ActionRefusal`, `ACTION_REFUSAL`,
-`RefusalStatus`, `todayIn`, and the manifest's `actions` and `jobs` blocks.
+`extension-api v2` is what an extension may rely on:
 
-v1 grows additively: a new optional member, a new host method, a wider union, a
+- the types and functions that `@zveltio/sdk/extension` exports for actions,
+  jobs and declared routes, as copied in `packages/sdk/extension-api/v2.d.ts`;
+- the manifest, the collection files, the views and an action's result, as used
+  by the samples in `packages/sdk/extension-api/samples`. Between them they use
+  every key, value, field type and rule of the format, so they are also a place
+  to look one up.
+
+CI checks both on every change. `bun run check:extension-api` fails when the
+live types stop accepting what `v2.d.ts` or the code samples say;
+`packages/engine/src/tests/unit/extension-api-v2.test.ts` fails when the engine
+or `extension validate` refuses a sample. Never edit `v2.d.ts` or a sample to
+make a check pass. Limits such as a longest text or a largest count are not part of the
+check.
+
+It grows by addition: a new optional member, a new host method, a wider union, a
 new manifest key with a default. Removing or renaming something, making an
-argument required or narrowing a type is a v2 change, and only a v2 entry makes
-one: each lands on master as its own breaking change, with the first-party
-extensions ported first and a `Breaking` CHANGELOG entry (ADR 0063, beta only).
-When v2 is cut before GA, this frozen copy becomes v2 and v1 is removed. What v2 should change, and the additive stopgaps v1 grew meanwhile,
-are listed in [v2-candidates.md](v2-candidates.md).
+argument required or narrowing a type is a breaking change.
 
-The frozen copy is `packages/sdk/extension-api/v1.d.ts`. CI runs
-`bun run check:extension-api`, which fails when the live types stop accepting
-what that copy promises. Never edit `v1.d.ts` to make the check pass.
+**Not frozen yet.** v2 freezes when the proof on the next published version adds
+no breaking entry to [v2-candidates.md](v2-candidates.md) (ADR 0108). Until then
+a breaking change is still possible: it lands as an entry there, with the
+first-party extensions ported first and a `Breaking` CHANGELOG entry (ADR 0063).
+
+**Experimental, and outside the freeze:** `host.identity.signIn`,
+`host.identity.signInRefused`, the manifest's `signInProviders` and the
+permission `auth:session`. No extension in the catalogue uses them, so nothing
+has proved their shape. They work, and may still change in a new version of Zveltio.
 
 ## Declared routes
 

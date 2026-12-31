@@ -1,0 +1,6 @@
+{
+  "spec": "zveltio.view/2",
+  "type": "form",
+  "collection": "repair_settings",
+  "record": "singleton"
+}

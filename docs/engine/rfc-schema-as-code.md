@@ -125,6 +125,9 @@ The file holds everything that belongs to one collection:
 }
 ```
 
+- An unknown key is refused, in the file and in every entry of its lists.
+- A `validation` entry needs `field`, `rule` and `message`, the text a person
+  sees when a value is refused.
 - Field order is kept as declared, because it is the order Studio shows.
   Every other array is sorted by its natural key: relations by `name`, index
   by `fields`, rules by `(role, field)`.

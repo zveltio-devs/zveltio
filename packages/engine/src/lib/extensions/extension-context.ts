@@ -88,7 +88,7 @@ export async function runFieldPipeline(
     undefined,
     // Extension SQL, which names no writer to ask about a link's target: the
     // foreign key answers, and the existence check below where there is none.
-    // extension-api v1 is frozen.
+    // This older surface gets nothing new.
     'links',
     // ponytail: a bulk update seals nothing to a row; per-row sealing needs the matched ids first.
     sealTo ? { db, record: sealTo } : partial && record === null ? 'unbound' : undefined,
