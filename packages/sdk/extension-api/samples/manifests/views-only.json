@@ -1,0 +1,28 @@
+{
+  "name": "services/loans",
+  "package": "@example/ext-loans",
+  "displayName": "Loans",
+  "description": "Collections and views, no code.",
+  "category": "operations",
+  "maturity": "preview",
+  "version": "0.1.0",
+  "zveltioMinVersion": "3.0.0",
+  "zveltioMaxVersion": "4.0.0",
+  "collections": ["devices"],
+  "studio": {
+    "pages": [
+      {
+        "path": "/admin/loans",
+        "label": "Loans",
+        "icon": "Box",
+        "schema": "schemas/loans.json"
+      }
+    ]
+  },
+  "contributes": {
+    "engine": false
+  },
+  "integrity": {
+    "schemaSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

@@ -401,6 +401,16 @@ const CASES: Case[] = [
     body: '\n// planted by audit-gates: the types no longer match their source\n',
   },
   {
+    // v2.d.ts promises a member that the live types do not have: what a member
+    // removed from the SDK looks like.
+    gate: 'check:extension-api',
+    expect: 'error TS',
+    cmd: 'bun run check:extension-api',
+    file: 'packages/sdk/extension-api/v2.d.ts',
+    mode: 'append',
+    body: '\nexport interface ActionHost {\n  plantedByAuditGates(): void;\n}\n',
+  },
+  {
     // The second artefact: the published JSON Schema, which the engine loads.
     gate: 'gen-view-spec (JSON Schema)',
     expect: 'view/2 spec drift',

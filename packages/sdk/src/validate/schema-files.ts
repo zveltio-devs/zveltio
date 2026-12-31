@@ -423,8 +423,8 @@ const ENTRY_KEYS = {
   columnPermissions: { needs: ['role', 'column'], may: { read: 'boolean', write: 'boolean' } },
   fieldPermits: { needs: ['field', 'permit'], may: {} },
   validation: {
-    needs: ['field', 'rule'],
-    may: { message: 'string', description: 'string', active: 'boolean' },
+    needs: ['field', 'rule', 'message'],
+    may: { description: 'string', active: 'boolean' },
   },
 } as const;
 

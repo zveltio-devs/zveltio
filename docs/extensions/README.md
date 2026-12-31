@@ -6,11 +6,11 @@ and scheduled jobs, and they can be disabled again.
 
 | Document | Covers |
 |---|---|
-| [developer-guide.md](developer-guide.md) | **The reference.** Mental model, manifest, collections, actions, jobs, routes, views, testing, publishing, isolation; the retired v1 surface in an appendix |
+| [developer-guide.md](developer-guide.md) | **The reference.** Mental model, manifest, collections, actions, jobs, routes, views, testing, publishing, isolation |
 | [cookbook.md](cookbook.md) | Worked recipes for common tasks |
 | [ui-model.md](ui-model.md) | How an extension contributes UI: data only, each front end draws it (ADR 0042) |
 | [authoring.md](authoring.md) | Authoring conventions and review expectations |
-| [v2-candidates.md](v2-candidates.md) | Lessons for extension-api v2: breaking changes, and the v1 stopgaps v2 should own |
+| [v2-candidates.md](v2-candidates.md) | How extension-api v2 came to be: the breaking changes, and the v1 stopgaps it took over |
 | [signatures.md](signatures.md) | Ed25519 signing and verification |
 | [marketplace-policy.md](marketplace-policy.md) | What is accepted into the registry, and the tier rules |
 | [catalog.md](catalog.md) | The 54 official extensions |
@@ -57,16 +57,16 @@ work", and a finding reported against source that never executes.
     └── messages/en.json the keys the pages own
 ```
 
-Extensions built on the legacy v1 surface may still carry `engine/routes.ts`
-(Hono), `engine/migrations/` and Svelte pages; see
-[authoring.md](authoring.md#legacy-surface-extension-api-v1-until-v2).
+A small extension of each kind, with every key of the format, is in
+`packages/sdk/extension-api/samples`; what stays stable between versions is in
+[authoring.md](authoring.md#what-stays-stable-extension-api-v2).
 
 ### The manifest
 
 Every manifest carries `name`, `displayName`, `category`, `description`,
 `version`, `zveltioMinVersion`, `zveltioMaxVersion`, `package`, `integrity`
 and `contributes`; one with pages carries `studio`, one with code `engine`.
-Optional: `permissions`, `collections`, `actions`, `jobs`, `routes`, `signInProviders`,
+Optional: `permissions`, `collections`, `actions`, `jobs`, `routes`, `signInProviders` (experimental),
 `apiKeyRoutes`, `dependencies`, `optionalDependencies`, `peerDependencies`,
 `requires`. Removed, and refused: `resources`, `sensitiveResources`,
 `publicRoutes`, `globalRoutes`, `globalRoutesDynamic`, `capabilityContract`,

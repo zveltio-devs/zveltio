@@ -1,0 +1,41 @@
+{
+  "spec": "zveltio.view/2",
+  "type": "form",
+  "id": "services.attach",
+  "title": "Attach the report",
+  "action": "attachReport",
+  "pick": {
+    "id": "repairs"
+  },
+  "fields": ["id"],
+  "sections": [
+    {
+      "title": "Report",
+      "fields": ["file"]
+    }
+  ],
+  "lines": {
+    "collection": "repair_lines",
+    "fk": "repair",
+    "fields": ["title"],
+    "order": "position"
+  },
+  "submit": [
+    {
+      "save": true
+    }
+  ],
+  "recalc": {
+    "action": "summary"
+  },
+  "autosave": false,
+  "actions": [
+    {
+      "navigate": "services.repairs"
+    }
+  ],
+  "fallback": {
+    "type": "list",
+    "collection": "repairs"
+  }
+}

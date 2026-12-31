@@ -438,37 +438,65 @@ const fresh: Record<string, [boolean, Edit]> = {
       post.validation[0].message = 1;
     },
   ],
+  'a validation rule without a message': [
+    true,
+    ({ post }) =>
+      void post.validation.push({ field: 'title', rule: 'maxLength', config: { value: 9 } }),
+  ],
   'a validation rule of a type nobody knows': [
     true,
-    ({ post }) => void post.validation.push({ field: 'title', rule: 'regex', config: {} }),
+    ({ post }) =>
+      void post.validation.push({ field: 'title', message: 'No', rule: 'regex', config: {} }),
   ],
   'a pattern rule without its pattern': [
     true,
-    ({ post }) => void post.validation.push({ field: 'title', rule: 'pattern', config: {} }),
+    ({ post }) =>
+      void post.validation.push({ field: 'title', message: 'No', rule: 'pattern', config: {} }),
   ],
   'a pattern that cannot be read': [
     true,
     ({ post }) =>
-      void post.validation.push({ field: 'title', rule: 'pattern', config: { pattern: '(' } }),
+      void post.validation.push({
+        field: 'title',
+        message: 'No',
+        rule: 'pattern',
+        config: { pattern: '(' },
+      }),
   ],
   'a min rule whose number is a text': [
     true,
     ({ post }) =>
-      void post.validation.push({ field: 'title', rule: 'min', config: { value: '1' } }),
+      void post.validation.push({
+        field: 'title',
+        message: 'No',
+        rule: 'min',
+        config: { value: '1' },
+      }),
   ],
   'a maxLength below zero': [
     true,
     ({ post }) =>
-      void post.validation.push({ field: 'title', rule: 'maxLength', config: { value: -1 } }),
+      void post.validation.push({
+        field: 'title',
+        message: 'No',
+        rule: 'maxLength',
+        config: { value: -1 },
+      }),
   ],
   'a range upside down': [
     true,
     ({ post }) =>
-      void post.validation.push({ field: 'title', rule: 'range', config: { min: 2, max: 1 } }),
+      void post.validation.push({
+        field: 'title',
+        message: 'No',
+        rule: 'range',
+        config: { min: 2, max: 1 },
+      }),
   ],
   'a transition without an expression': [
     true,
-    ({ post }) => void post.validation.push({ field: 'title', rule: 'transition', config: {} }),
+    ({ post }) =>
+      void post.validation.push({ field: 'title', message: 'No', rule: 'transition', config: {} }),
   ],
   // Created bare; its relation adds the field (an m2o closing a cycle, say).
   'a collection whose only field a relation creates': [
@@ -734,6 +762,7 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
         void c.post.validation.push({
           field: 'title',
           rule: 'custom',
+          message: 'No',
           config: { expression: 'value >' },
         }),
     ] as Edit[]) {

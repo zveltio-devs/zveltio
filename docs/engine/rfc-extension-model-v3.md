@@ -53,6 +53,8 @@ Two more problems are not about the runner at all:
 An extension is written once against **`extension-api v1`**. *Where* it runs is
 decided by its trust level and the operator's profile, not by the extension.
 Moving an extension between backends is configuration, never a rewrite.
+*(The contract today is `extension-api v2`, ADR 0108: see
+[what stays stable](../extensions/authoring.md#what-stays-stable-extension-api-v2).)*
 *(Amended by ADR 0062 d1: where an extension runs is the engine's choice alone.
 Every extension runs as a worker on the runner; `engine.isolation` in the
 manifest is still parsed and ignored. The trust level decides what an extension

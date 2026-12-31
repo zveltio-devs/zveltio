@@ -168,6 +168,8 @@ export const ManifestSchema = z
      * a `GET` the browser is sent to. `GET /api/sign-in/providers` lists them
      * where the extension is on, so any front end draws its sign-in page from
      * the list. The route signs the person in with `host.identity.signIn`.
+     *
+     * @experimental Outside extension-api v2: may change in a new version (ADR 0108).
      */
     signInProviders: z
       .array(

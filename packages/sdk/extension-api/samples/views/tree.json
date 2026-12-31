@@ -1,0 +1,20 @@
+{
+  "spec": "zveltio.view/2",
+  "type": "tree",
+  "id": "services.team",
+  "title": "Team",
+  "collection": "technicians",
+  "parent": "parent",
+  "label": "name",
+  "order": "email",
+  "move": "patch",
+  "actions": [
+    {
+      "action": "summary"
+    }
+  ],
+  "fallback": {
+    "type": "list",
+    "collection": "technicians"
+  }
+}

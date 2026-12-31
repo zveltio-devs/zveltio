@@ -1,0 +1,38 @@
+{
+  "a view of the extension": {
+    "view": "services.repair",
+    "params": {
+      "id": "1",
+      "n": 2,
+      "b": true,
+      "none": null
+    }
+  },
+  "a view drawn from the answer": {
+    "view": {
+      "type": "list",
+      "collection": "repairs"
+    }
+  },
+  "a file": {
+    "file": "0b3f4c1e-7f0c-4a55-9a3e-0d9a0c3f2b11"
+  },
+  "a secret shown once": {
+    "reveal": "shown once"
+  },
+  "another address": {
+    "redirect": "https://example.com/pay"
+  },
+  "values": {
+    "total": 10,
+    "rows": [
+      {
+        "technician": "Ana",
+        "total": 10
+      }
+    ]
+  },
+  "a list": [1, 2],
+  "text": "done",
+  "nothing": null
+}

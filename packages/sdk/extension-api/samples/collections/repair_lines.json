@@ -1,0 +1,33 @@
+{
+  "name": "repair_lines",
+  "fields": [
+    {
+      "name": "repair",
+      "type": "m2o",
+      "required": true,
+      "options": {
+        "related_collection": "repairs",
+        "on_delete": "CASCADE"
+      }
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "required": true
+    },
+    {
+      "name": "position",
+      "type": "integer",
+      "defaultValue": 0
+    },
+    {
+      "name": "price",
+      "type": "money"
+    },
+    {
+      "name": "done",
+      "type": "boolean",
+      "defaultValue": false
+    }
+  ]
+}

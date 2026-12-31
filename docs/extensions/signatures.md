@@ -72,7 +72,7 @@ nothing else (ADR 0056 d1):
   through nothing else;
 - `engine/migrations/*.sql` is refused at load: declare the collections;
 - its jobs are default-exported from `engine/jobs.ts`, as every worker-isolated
-  extension's ([authoring](authoring.md#actions-and-jobs--extension-api-v1)).
+  extension's ([authoring](authoring.md#actions-and-jobs)).
 
 - **What is signed.** `signature.json` at the directory's root is the envelope
   above plus `"tier": "private"`. Its `bundleSha256` is the sha256 of a listing

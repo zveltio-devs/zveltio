@@ -192,6 +192,8 @@ export interface RouteIdentity {
    * member, or outside the default tenant an account that is not its member) or
    * `invalid_input` (400), with `status` set; the engine has audited it.
    * Without an approved `auth:session` it throws `capability_required` (403).
+   *
+   * @experimental Outside extension-api v2: may change in a new version (ADR 0108).
    */
   signIn(input: SignInInput): Promise<SignInResult>;
   /**
@@ -201,6 +203,8 @@ export interface RouteIdentity {
    * trail keeps only a keyed hash of it (`identifier_hash`), the same for every
    * attempt with that identifier in the tenant, never the value (engines after
    * 3.0.0-beta.134; `reason` is kept as given, so name no person in it).
+   *
+   * @experimental Outside extension-api v2: may change in a new version (ADR 0108).
    */
   signInRefused(input: { provider: string; identifier: string; reason: string }): Promise<void>;
   /*
@@ -282,6 +286,7 @@ export interface DirectoryAccount {
   updatedAt: string;
 }
 
+/** @experimental What `RouteIdentity.signIn` takes; outside extension-api v2 (ADR 0108). */
 export interface SignInInput {
   /** A `signInProviders` id of this extension. */
   provider: string;
@@ -295,6 +300,7 @@ export interface SignInInput {
   name?: string;
 }
 
+/** @experimental What `RouteIdentity.signIn` answers; outside extension-api v2 (ADR 0108). */
 export interface SignInResult {
   user: { id: string; email: string; name: string };
   headers: Headers;

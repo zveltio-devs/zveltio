@@ -1,0 +1,244 @@
+{
+  "name": "repairs",
+  "fields": [
+    {
+      "name": "title",
+      "type": "text",
+      "required": true
+    },
+    {
+      "name": "status",
+      "type": "enum",
+      "required": true,
+      "defaultValue": "open",
+      "options": {
+        "values": ["open", "waiting", "done"]
+      },
+      "translations": {
+        "ro": {
+          "label": "Stare",
+          "description": "Unde a ajuns reparația.",
+          "values": {
+            "open": "Deschisă",
+            "waiting": "În așteptare",
+            "done": "Gata"
+          }
+        }
+      }
+    },
+    {
+      "name": "device",
+      "type": "m2o",
+      "options": {
+        "related_collection": "devices",
+        "on_delete": "RESTRICT"
+      }
+    },
+    {
+      "name": "technician",
+      "type": "m2o",
+      "options": {
+        "related_collection": "technicians",
+        "on_delete": "SET NULL"
+      }
+    },
+    {
+      "name": "helpers",
+      "type": "m2m",
+      "options": {
+        "related_collection": "technicians"
+      }
+    },
+    {
+      "name": "received_on",
+      "type": "date"
+    },
+    {
+      "name": "due_on",
+      "type": "date"
+    },
+    {
+      "name": "total",
+      "type": "money",
+      "writtenBy": "actions"
+    },
+    {
+      "name": "paid",
+      "type": "boolean",
+      "defaultValue": false
+    },
+    {
+      "name": "place",
+      "type": "location"
+    },
+    {
+      "name": "report",
+      "type": "file",
+      "ownsFile": true
+    },
+    {
+      "name": "photos",
+      "type": "file"
+    }
+  ],
+  "indexes": [
+    {
+      "fields": ["title", "device"],
+      "unique": true
+    }
+  ],
+  "relations": [
+    {
+      "name": "repairs_technician",
+      "type": "m2o",
+      "field": "technician",
+      "target": "technicians",
+      "onDelete": "SET NULL",
+      "metadata": {
+        "note": "kept as written"
+      }
+    },
+    {
+      "name": "repairs_helpers",
+      "type": "m2m",
+      "field": "helpers",
+      "target": "technicians"
+    }
+  ],
+  "rowRules": [
+    {
+      "role": "tenant_member",
+      "field": "created_by",
+      "op": "eq",
+      "value": "user_id",
+      "enabled": true,
+      "description": "A member sees their own."
+    }
+  ],
+  "columnPermissions": [
+    {
+      "role": "tenant_member",
+      "column": "total",
+      "read": true,
+      "write": false
+    }
+  ],
+  "validation": [
+    {
+      "field": "title",
+      "rule": "required",
+      "message": "A repair needs a title",
+      "description": "The list shows it.",
+      "active": true
+    },
+    {
+      "field": "title",
+      "rule": "minLength",
+      "config": {
+        "value": 3
+      },
+      "message": "Too short"
+    },
+    {
+      "field": "title",
+      "rule": "maxLength",
+      "config": {
+        "value": 200
+      },
+      "message": "Too long"
+    },
+    {
+      "field": "title",
+      "rule": "pattern",
+      "config": {
+        "pattern": "^[^<>]*$"
+      },
+      "message": "No tags here"
+    },
+    {
+      "field": "total",
+      "rule": "min",
+      "config": {
+        "value": 0
+      },
+      "message": "Too low"
+    },
+    {
+      "field": "total",
+      "rule": "max",
+      "config": {
+        "value": 1000000
+      },
+      "message": "Too high"
+    },
+    {
+      "field": "total",
+      "rule": "range",
+      "config": {
+        "min": 0,
+        "max": 1000000
+      },
+      "message": "Out of range"
+    },
+    {
+      "field": "due_on",
+      "rule": "custom",
+      "config": {
+        "expression": "value != '1970-01-01'"
+      },
+      "message": "Not a real date"
+    },
+    {
+      "field": "title",
+      "rule": "nlp",
+      "config": {
+        "expression": "value != 'test'"
+      },
+      "message": "Not a real title"
+    },
+    {
+      "field": "status",
+      "rule": "transition",
+      "config": {
+        "expression": "previous == null || previous != 'done'"
+      },
+      "message": "A finished repair stays finished"
+    }
+  ],
+  "validationGroups": [
+    {
+      "name": "dates",
+      "field": "due_on",
+      "rules": [
+        {
+          "rule": "custom",
+          "config": {
+            "expression": "value != '1970-01-01'"
+          }
+        }
+      ],
+      "logic": "AND"
+    },
+    {
+      "name": "title",
+      "field": "title",
+      "logic": "OR",
+      "rules": [
+        {
+          "rule": "minLength",
+          "config": {
+            "value": 3
+          }
+        },
+        {
+          "rule": "nlp",
+          "config": {
+            "expression": "value != 'test'"
+          }
+        }
+      ],
+      "description": "Three letters, or anything but test",
+      "active": true
+    }
+  ]
+}
