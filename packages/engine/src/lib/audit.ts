@@ -125,6 +125,7 @@ export type AuditEventType =
   // not read every permission event ever written looking for the ones that were
   // about membership.
   | 'tenant.created'
+  | 'tenant.child_created'
   | 'tenant.updated'
   | 'tenant.member_added'
   | 'tenant.member_removed'
