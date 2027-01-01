@@ -24,6 +24,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Fixed
 
+**An extension or an edge function can no longer fill the server's disk.** Its memory, CPU and processes were limited and its temporary folder was not: `/tmp` is the server's disk on most systems, and a full one stops the database. Their processes write no files now. Jobs never could.
+
 **An update brings Valkey's security fixes too, where the installer built it.** On a system without a Valkey package (Debian 12) an install kept the Valkey of the day it was made. `update.sh` now builds the version of its release while Zveltio still runs, and keeps the data. The source is checked against a known checksum, also at install.
 
 **An extension of your own can be published, and updated.** The registry refused every archive `zveltio extension publish` sends, and could not hold a second version of an extension. It now checks each version: it builds the bundle again from your sources, runs your tests and scans the dependencies. An update that asks for nothing new is published when the checks pass; the first version waits for a person. `zveltio admin marketplace approve --certify` and `certify` mark a version whose source was read. See `docs/extensions/marketplace-policy.md`.
