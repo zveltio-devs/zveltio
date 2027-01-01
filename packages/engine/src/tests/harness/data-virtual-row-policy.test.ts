@@ -42,6 +42,7 @@ d('virtual collection row policies (in-process)', () => {
   const upstream = (body: unknown) => {
     globalThis.fetch = (async () => ({
       ok: true,
+      headers: new Headers(),
       status: 200,
       json: async () => body,
       text: async () => JSON.stringify(body),
@@ -159,6 +160,7 @@ d('virtual collection row policies (in-process)', () => {
         if (init?.method && init.method !== 'GET') writes.push(init.method);
         return {
           ok: true,
+          headers: new Headers(),
           status: 200,
           json: async () => UPSTREAM[1],
           text: async () => JSON.stringify(UPSTREAM[1]),
@@ -180,6 +182,7 @@ d('virtual collection row policies (in-process)', () => {
       if (init?.method && init.method !== 'GET') writes.push(init.method);
       return {
         ok: true,
+        headers: new Headers(),
         status: 200,
         json: async () => UPSTREAM[0],
         text: async () => JSON.stringify(UPSTREAM[0]),

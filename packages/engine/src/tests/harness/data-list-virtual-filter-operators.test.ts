@@ -79,6 +79,7 @@ d('data virtual list filter operators (in-process)', () => {
       expect(u).toContain('points_lte%5Blte%5D=99');
       return {
         ok: true,
+        headers: new Headers(),
         status: 200,
         json: async () => ({
           items: [{ id: 'f1', status_neq: 1, points_gt: 42, points_lte: 42 }],

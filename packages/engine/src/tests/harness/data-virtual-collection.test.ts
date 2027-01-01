@@ -149,7 +149,7 @@ d('data virtual collection (in-process)', () => {
       if (init?.method === 'DELETE') {
         return { ok: false, status: 500, text: async () => 'delete failed' };
       }
-      return { ok: true, status: 200, json: async () => ({}) };
+      return { ok: true, headers: new Headers(), status: 200, json: async () => ({}) };
     }) as unknown as typeof fetch;
 
     const res = await app.request(`/api/data/${COLLECTION}/00000000-0000-4000-8000-000000000099`, {
@@ -181,6 +181,7 @@ d('data virtual collection (in-process)', () => {
       expect(u).toContain('sort=');
       return {
         ok: true,
+        headers: new Headers(),
         status: 200,
         json: async () => ({
           items: [{ id: 'ext-1', title: 'filtered' }],
@@ -202,6 +203,7 @@ d('data virtual collection (in-process)', () => {
     originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => ({
       ok: true,
+      headers: new Headers(),
       status: 200,
       json: async () => ({ id: 'ext-2', title: 'one-row' }),
     })) as unknown as typeof fetch;
@@ -220,6 +222,7 @@ d('data virtual collection (in-process)', () => {
       expect(init?.method).toBe('POST');
       return {
         ok: true,
+        headers: new Headers(),
         status: 201,
         json: async () => ({ id: 'ext-new', title: 'created-remote' }),
       };
@@ -242,6 +245,7 @@ d('data virtual collection (in-process)', () => {
       expect(u).toContain('title=plain-eq');
       return {
         ok: true,
+        headers: new Headers(),
         status: 200,
         json: async () => ({
           items: [{ id: 'ext-3', title: 'plain-eq' }],
@@ -265,6 +269,7 @@ d('data virtual collection (in-process)', () => {
       expect(init?.method).toBe('PATCH');
       return {
         ok: true,
+        headers: new Headers(),
         status: 200,
         json: async () => ({ id: 'ext-put', title: 'put-ok' }),
       };
@@ -286,6 +291,7 @@ d('data virtual collection (in-process)', () => {
       expect(init?.method).toBe('PATCH');
       return {
         ok: true,
+        headers: new Headers(),
         status: 200,
         json: async () => ({ id: 'ext-patch', title: 'patch-ok' }),
       };
@@ -322,6 +328,7 @@ d('data virtual collection (in-process)', () => {
     originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => ({
       ok: true,
+      headers: new Headers(),
       status: 200,
       json: async () => ({
         items: [{ id: 'ext-bad-filter', title: 'ok' }],
