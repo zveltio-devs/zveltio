@@ -38,7 +38,7 @@ All notable changes to Zveltio will be documented in this file.
 
 **A saved secret can be removed from a form, and the App asks for one.** "Clear", beside a `secret` or `password` field of a stored record, empties it, unless the field is required. The App's own record screens left such fields out; they ask for them now.
 
-**`zveltio extension validate` and `pack` refuse `lines` and `autosave` on an action form.** No front end draws them there: an action's lines come from its input schema.
+**`zveltio extension validate` and `pack` warn of `lines` and `autosave` on an action form.** No front end draws them there: an action's lines come from its input schema.
 
 **`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
 

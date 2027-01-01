@@ -437,11 +437,10 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
       // A path outside the directory is not read.
       if (viewErrors.length === 0) viewErrors.push(...checkViews(dir, manifest));
       result.errors.push(...viewErrors);
-      if (viewErrors.length > 0) result.ok = false;
+      const refused = viewErrors.filter((e) => e.severity !== 'warning').length;
+      if (refused > 0) result.ok = false;
       const summary =
-        viewErrors.length > 0
-          ? c.red(`${viewErrors.length} error(s)`)
-          : c.green(`${schemaPages.length} OK`);
+        refused > 0 ? c.red(`${refused} error(s)`) : c.green(`${schemaPages.length} OK`);
       console.log(`  Views:         ${summary}`);
     }
   }

@@ -426,8 +426,8 @@ already read.
 
 Not drawn, with a notice where it appears: a `stat` other than `count` without a
 `field`, and `lines` or `autosave` on an action form. Those two have no meaning
-there, and `extension validate` and `pack` refuse them: an action's lines come from its
-input schema, and it runs when it is submitted.
+there, and `extension validate` and `pack` warn of them: an action's lines come
+from its input schema, and it runs when it is submitted.
 
 **Untrusted rich text in Studio** (`untrusted-html.ts`). A `richtext` value is
 sanitised by a DOMPurify instance of its own, with a closed list of tags and
