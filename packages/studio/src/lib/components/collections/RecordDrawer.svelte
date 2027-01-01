@@ -86,8 +86,17 @@ async function restore() {
   restoring = null;
   if (!rev) return;
   try {
-    await api.post(`/api/revisions/${rev.id}/revert`, {});
-    toast.success(m['record.restored']());
+    const { skipped = [] } = await api.post<{ skipped?: { field: string }[] }>(
+      `/api/revisions/${rev.id}/revert`,
+      {},
+    );
+    if (skipped.length > 0) {
+      const fields = skipped.map(({ field }) => {
+        const f = insertableFields.find((x) => x.name === field);
+        return f ? fieldLabel(f, i18n.locale) : field;
+      });
+      toast.warning(m['record.restoredWithout']({ fields: fields.join(', ') }));
+    } else toast.success(m['record.restored']());
     drawerOpen = false;
     await onSaved();
   } catch (e) {

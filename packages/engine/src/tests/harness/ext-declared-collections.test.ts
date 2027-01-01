@@ -28,6 +28,7 @@ import { join } from 'node:path';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { splitSqlStatements } from '../../db/migrations/index.js';
 import { getAuth } from '../../lib/auth.js';
 import { DDLManager, OPERATOR_FIELD_PREFIX as P, putFieldPermit } from '../../lib/data/index.js';
 import { revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
@@ -410,6 +411,173 @@ d('an extension declares its collections; the engine creates and owns them', () 
     // Settled: nothing owed, so a firm's activate loads it.
     expect((await post('disable')).status).toBe(200);
     expect((await post('activate')).status).toBe(200);
+  }, 60_000);
+
+  it('what an administrator removed or changed of its rules stays so at the next load', async () => {
+    await reset();
+    const perm = (role: string) => ({ role, column: 'title', read: true, write: false });
+    const ownerOnly = (role: string) => ({ role, field: 'created_by', op: 'eq', value: 'user_id' });
+    const min = { field: 'title', rule: 'minLength', config: { value: 2 }, message: 'short' };
+    const max = { field: 'title', rule: 'maxLength', config: { value: 9 }, message: 'long' };
+    const group = {
+      name: 'g',
+      field: 'title',
+      logic: 'OR',
+      rules: [
+        { rule: min.rule, config: min.config },
+        { rule: max.rule, config: max.config },
+      ],
+    };
+    const file = {
+      fields: [text('title')],
+      rowRules: [ownerOnly('removed'), ownerOnly('disabled'), ownerOnly('kept')],
+      columnPermissions: [perm('removed'), perm('changed'), perm('kept')],
+      validation: [min, max],
+      validationGroups: [group],
+    };
+    await ship({ [TASKS]: file });
+    expect((await post('enable')).status).toBe(200);
+
+    const rules = async () =>
+      (
+        await sql<{ id: string; role: string; is_enabled: boolean; o: string | null }>`
+          SELECT id, role, is_enabled, owner_extension AS o FROM zvd_rls_policies
+           WHERE collection = ${TASKS} ORDER BY role, owner_extension NULLS LAST`.execute(db)
+      ).rows;
+    const perms = async () =>
+      (
+        await sql<{ id: string; role: string; can_read: boolean; o: string | null }>`
+          SELECT id, role, can_read, owner_extension AS o FROM zvd_column_permissions
+           WHERE collection_name = ${TASKS} ORDER BY role`.execute(db)
+      ).rows;
+    const checks = async () =>
+      (
+        await sql<{ id: string; rule_type: string }>`
+          SELECT id, rule_type FROM zv_validation_rules WHERE collection = ${TASKS}`.execute(db)
+      ).rows;
+    const ids = Object.fromEntries((await rules()).map((r) => [r.role, r.id]));
+    const permIds = Object.fromEntries((await perms()).map((r) => [r.role, r.id]));
+    expect((await rules()).every((r) => r.o === NAME)).toBe(true);
+
+    // Migration 173 marks the same rows on an instance that had none marked, and
+    // of two equal row rules the extension's, which is the older.
+    for (const t of ['zvd_rls_policies', 'zvd_column_permissions', 'zv_validation_rules']) {
+      await sql`UPDATE ${sql.id(t)} SET owner_extension = NULL`.execute(db);
+    }
+    await sql`UPDATE zvd_validation_rule_groups SET owner_extension = NULL`.execute(db);
+    const twin = await call('POST', '/api/admin/rls', {
+      collection: TASKS,
+      role: 'kept',
+      filter_field: 'created_by',
+      filter_value_source: 'user_id',
+    });
+    expect(twin.status).toBe(201);
+    const up = readFileSync(
+      join(import.meta.dir, '../../db/migrations/sql/173_rule_owner_extension.sql'),
+      'utf8',
+    ).split('-- DOWN')[0];
+    for (const stmt of splitSqlStatements(up)) await sql.raw(stmt).execute(db);
+    expect((await rules()).map((r) => [r.role, r.o])).toEqual([
+      ['disabled', NAME],
+      ['kept', NAME],
+      ['kept', null],
+      ['removed', NAME],
+    ]);
+    expect((await perms()).every((r) => r.o === NAME)).toBe(true);
+    const marked = await sql<{ n: number }>`
+      SELECT (SELECT count(*) FROM zv_validation_rules
+               WHERE collection = ${TASKS} AND owner_extension = ${NAME})::int
+           + (SELECT count(*) FROM zvd_validation_rule_groups
+               WHERE collection = ${TASKS} AND owner_extension = ${NAME})::int AS n`.execute(db);
+    expect(marked.rows[0]?.n).toBe(3);
+    await call('DELETE', `/api/admin/rls/${(await rules()).find((r) => r.o === null)?.id}`);
+
+    expect((await call('DELETE', `/api/admin/rls/${ids.removed}`)).status).toBe(200);
+    expect(
+      (await call('PATCH', `/api/admin/rls/${ids.disabled}`, { is_enabled: false })).status,
+    ).toBe(200);
+    expect((await call('DELETE', `/api/admin/column-permissions/${permIds.removed}`)).status).toBe(
+      200,
+    );
+    expect(
+      (
+        await call('PUT', `/api/admin/column-permissions/${permIds.changed}`, {
+          can_read: false,
+        })
+      ).status,
+    ).toBe(200);
+    await sql`DELETE FROM zv_validation_rules
+               WHERE collection = ${TASKS} AND rule_type = 'maxLength'`.execute(db);
+
+    const settled = async () => {
+      expect((await rules()).map((r) => [r.role, r.is_enabled, r.o])).toEqual([
+        ['disabled', false, null],
+        ['kept', true, NAME],
+      ]);
+      expect((await perms()).map((r) => [r.role, r.can_read, r.o])).toEqual([
+        ['changed', false, null],
+        ['kept', true, NAME],
+      ]);
+      expect((await checks()).map((r) => r.rule_type)).toEqual(['minLength']);
+    };
+    // Nothing is owed, so a firm's activate loads it too.
+    expect((await post('disable')).status).toBe(200);
+    expect(`${(await post('activate')).status} ${(await lastLoadError()) ?? ''}`).toBe('200 ');
+    await settled();
+    // A load that migrates, twice: what it remembers is not forgotten by the first.
+    for (const more of ['a', 'b']) {
+      await extensionLoader.unload(NAME);
+      await ship({ [TASKS]: { ...file, description: more } });
+      expect(`${(await post('enable')).status} ${(await lastLoadError()) ?? ''}`).toBe('200 ');
+      await settled();
+    }
+  }, 60_000);
+
+  it("an administrator's rule equal to a declared one is not the extension's to delete", async () => {
+    await reset();
+    const perm = { role: 'tenant_member', column: 'title', read: true, write: false };
+    const rule = { role: 'member', field: 'created_by', op: 'eq', value: 'user_id' };
+    await ship({ [TASKS]: { fields: [text('title')] } });
+    expect((await post('enable')).status).toBe(200);
+    expect(
+      (
+        await call('POST', '/api/admin/rls', {
+          collection: TASKS,
+          role: rule.role,
+          filter_field: rule.field,
+          filter_op: rule.op,
+          filter_value_source: rule.value,
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await call('POST', '/api/admin/column-permissions', {
+          collection_name: TASKS,
+          column_name: perm.column,
+          role: perm.role,
+          can_read: true,
+          can_write: false,
+        })
+      ).status,
+    ).toBe(201);
+    const held = async () =>
+      (
+        await sql<{ o: string | null }>`
+          SELECT owner_extension AS o FROM zvd_rls_policies WHERE collection = ${TASKS}
+          UNION ALL
+          SELECT owner_extension FROM zvd_column_permissions WHERE collection_name = ${TASKS}`.execute(
+          db,
+        )
+      ).rows.map((r) => r.o);
+
+    // Declared by one version, dropped by the next.
+    for (const more of [{ rowRules: [rule], columnPermissions: [perm] }, {}]) {
+      await extensionLoader.unload(NAME);
+      await ship({ [TASKS]: { fields: [text('title')], ...more } });
+      expect(`${(await post('enable')).status} ${(await lastLoadError()) ?? ''}`).toBe('200 ');
+      expect(await held()).toEqual([null, null]);
+    }
   }, 60_000);
 
   it('an extension gives itself no field permit, and an update keeps the one an administrator gave', async () => {

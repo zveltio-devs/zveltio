@@ -866,23 +866,31 @@ async function writeRowRules<T>(
   return out.result;
 }
 
-export async function createRlsPolicy(data: {
-  collection: string;
-  role: string;
-  filter_field: string;
-  filter_op: string;
-  filter_value_source: string;
-  is_enabled?: boolean;
-  description?: string;
-}): Promise<RlsPolicy> {
+/**
+ * `owner`, here and in `updateRlsPolicy`: the extension whose load writes the
+ * rule. Without one the rule is an administrator's, also where an extension's
+ * stood (migration 173).
+ */
+export async function createRlsPolicy(
+  data: {
+    collection: string;
+    role: string;
+    filter_field: string;
+    filter_op: string;
+    filter_value_source: string;
+    is_enabled?: boolean;
+    description?: string;
+  },
+  owner: string | null = null,
+): Promise<RlsPolicy> {
   return writeRowRules(async (trx) => {
     await assertEnforceable(data, trx);
     const rows = await sql<RlsPolicy>`
-      INSERT INTO zvd_rls_policies (collection, role, filter_field, filter_op, filter_value_source, is_enabled, description)
+      INSERT INTO zvd_rls_policies (collection, role, filter_field, filter_op, filter_value_source, is_enabled, description, owner_extension)
       VALUES (
         ${data.collection}, ${data.role}, ${data.filter_field},
         ${data.filter_op}, ${data.filter_value_source},
-        ${data.is_enabled ?? true}, ${data.description ?? null}
+        ${data.is_enabled ?? true}, ${data.description ?? null}, ${owner}
       )
       RETURNING id, collection, role, filter_field, filter_op, filter_value_source, is_enabled, description
     `.execute(trx);
@@ -893,6 +901,7 @@ export async function createRlsPolicy(data: {
 export async function updateRlsPolicy(
   id: string,
   data: Partial<Omit<RlsPolicy, 'id'>>,
+  owner: string | null = null,
 ): Promise<RlsPolicy | null> {
   // Read, checked and written in one transaction, the row locked from the read.
   //
@@ -933,6 +942,7 @@ export async function updateRlsPolicy(
           filter_value_source = COALESCE(${data.filter_value_source ?? null}, filter_value_source),
           is_enabled          = COALESCE(${data.is_enabled ?? null}, is_enabled),
           description         = COALESCE(${data.description ?? null}, description),
+          owner_extension     = ${owner},
           updated_at          = NOW()
         WHERE id = ${id}
         RETURNING id, collection, role, filter_field, filter_op, filter_value_source, is_enabled, description

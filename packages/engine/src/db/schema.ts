@@ -839,6 +839,8 @@ export interface ZvdColumnPermissionsTable {
   role: string; // '*' for all roles
   can_read: boolean;
   can_write: boolean;
+  /** 173: the extension whose load wrote it; NULL is an administrator's. */
+  owner_extension: string | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -1102,6 +1104,8 @@ export interface ZvValidationRulesTable {
   /** NULL: an instance rule. A tenant id: that tenant's own rule (migration 092). */
   tenant_id: string | null;
   created_by: string | null;
+  /** 173: the extension whose load wrote it; NULL is an administrator's. */
+  owner_extension: string | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
