@@ -297,7 +297,7 @@
       "displayName": "eCommerce",
       "description": "Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions",
       "category": "ecommerce",
-      "version": "5.1.3",
+      "version": "5.1.4",
       "author": "Zveltio",
       "tags": ["ecommerce", "store", "orders", "products"],
       "permissions": ["data:write", "data:system", "files"]
@@ -517,7 +517,7 @@
       "displayName": "Trasabilitate Alimentară",
       "description": "Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall.",
       "category": "operations",
-      "version": "4.1.1",
+      "version": "4.1.2",
       "author": "Zveltio",
       "tags": ["traceability", "food-safety", "lots", "recall", "ansvsa"],
       "permissions": ["data:write", "files"]
