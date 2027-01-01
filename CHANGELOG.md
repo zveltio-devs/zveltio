@@ -75,6 +75,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **`POST /api/admin/api-keys` makes the same key as `POST /api/api-keys`.** It dropped `rls_bypass` without a word, so the key was made without it, and its answer carried `key_hash`. Both paths have one handler now.
 
+**An extension's process always ends when the engine stops it.** In development, where the engine starts the process itself, it asked it to end (SIGTERM) and a bundle that ignores the signal kept running after the extension was reloaded or disabled. The engine now ends it at once, as the production runner already did.
+
 ### Documentation
 
 **What an edge function may do in development and not in production** is in the API reference: without an `egress` list, `fetch` works in development and is refused in production.
