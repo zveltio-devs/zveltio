@@ -114,7 +114,12 @@ export async function claimRefusal(
           ? await fileActorOf(user, here)
           : { ...(await fileActorOf(user, here)), tenantId: rowUnit, seesAll: false };
       // One answer whether the file is missing, in another unit, unreadable or not theirs to delete.
-      if (!(await claimableFile(db, actor, id, keyMayDelete))) {
+      // Looked up in the row's unit: a share's owner unit is not in the request's reach.
+      const as = actor;
+      const claimable = await inWriteUnit(db, tenantId, rowUnit, def?.name ?? null, () =>
+        claimableFile(db, as, id, keyMayDelete),
+      );
+      if (!claimable) {
         return fieldError(
           [field],
           `file ${id} is not one you may delete, so this record cannot own it`,

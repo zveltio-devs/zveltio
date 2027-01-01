@@ -1368,6 +1368,13 @@ that unit may then own it (an `ownsFile` field). Any other unit, whoever asks:
 403 `unit_not_writable`, nothing stored. `owner` cannot be combined with a
 target unit: 400 `owner_with_target_unit` (pointer `/owner`), nothing stored.
 
+`collection`, beside `tenant_id`, is for a file of a shared row: it also opens the unit
+that shares that collection with the signed-in one to read and write (ADR 0080). The
+collection needs a field that owns its file, and the caller the right to create or change
+its records; otherwise the answer is the same 403. `GET`, `PATCH` and `DELETE` of that
+file, and every step of an upload in parts, take `?tenant_id=` and `?collection=` too; the
+`Location` of an upload in parts carries them.
+
 `owner` (a user id) records the file as that user's: theirs to see and delete,
 counted against their quota, and not the key's own upload. For an import that keeps
 who owned each file (`zveltio adopt`, ADR 0054). Only an instance administrator,
@@ -1402,7 +1409,7 @@ method, is the storing of a file: a key needs `$storage` `create`.
 
 `Upload-Length` is the file's size in bytes, above 0. `Upload-Metadata` takes
 what `/upload` takes in its form, base64 as tus has it: `filename` (required),
-`filetype`, `folder_id`, `public` (`true`), `tenant_id`, `owner`. Answers 201 with
+`filetype`, `folder_id`, `public` (`true`), `tenant_id`, `collection`, `owner`. Answers 201 with
 the upload's address in `Location` and the time it lapses in `Upload-Expires`.
 What can be refused is refused here: 413 above `max_upload_size_mb` (with
 `Tus-Max-Size`) or over the quota, 415 for a type `allowed_file_types` leaves out, 404 for the folder, 403 `unit_not_writable`.

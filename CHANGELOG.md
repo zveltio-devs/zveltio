@@ -42,6 +42,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **The engine says at start how many active API keys read past row rules.**
 
+**A file can be attached to a record that another organization shares with yours.** A record owns only files of its own organization, and whoever it was shared with could not upload one there. `POST /api/storage/upload` and `/api/storage/uploads` take `collection` beside `tenant_id`; in the SDK, `client.storage.upload(file, folder, { tenantId, collection })`.
+
 **The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.
 
 **A virtual collection no longer overwrites a change it has not seen.** Where a rule was checked on a record, and the record then changed at its source, the write answers `409 record_changed` and nothing is written.

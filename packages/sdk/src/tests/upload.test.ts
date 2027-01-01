@@ -68,6 +68,26 @@ describe('uploadInParts', () => {
     expect(seen).toEqual([SIZE]);
   });
 
+  it('keeps the query of the address the engine gave, on every step', async () => {
+    const e = engine({});
+    const query = '?tenant_id=t1&collection=plans';
+    const paths: string[] = [];
+    await uploadInParts(
+      async (path, init) => {
+        paths.push(`${init.method} ${path}`);
+        if (init.method !== 'POST') return e.send(path, init);
+        return new Response(null, {
+          status: 201,
+          headers: { location: `/api/storage/uploads/u1${query}` },
+        });
+      },
+      blob,
+      { name: 'f', tenantId: 't1', collection: 'plans' },
+    );
+    expect(paths.at(-2)).toBe(`PATCH /api/storage/uploads/u1${query}`);
+    expect(paths.at(-1)).toBe(`GET /api/storage/u1${query}`);
+  });
+
   it('gives up on a refusal, with the engine’s reason, and removes the upload', async () => {
     const e = engine({ 0: async () => e.problem(403) });
     await expect(uploadInParts(e.send, blob, { name: 'f' })).rejects.toThrow('no 403');

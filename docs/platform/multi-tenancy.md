@@ -393,7 +393,8 @@ on `GET /api/storage`, `GET /api/storage/:id` (and its `/signed-url`,
 `/transform`) and `DELETE /api/storage/:id` (the writer's own
 uploads in that unit only; its media library stays the unit's). A file of the
 writer's own unit, or of any other unit, is refused (`file_not_claimable`): a
-claim never moves a file across units. Without write scope, naming any unit but the own one is
+claim never moves a file across units. For a row of a shared collection (a live
+`read_write` share), the same routes take `collection` beside `tenant_id`. Without write scope, naming any unit but the own one is
 refused the same way (before 2026-12-12 it was ignored and the row landed in
 the own unit, where its writer did not ask for it).
 A row of a unit outside the set (a sibling, or the rest of the org
