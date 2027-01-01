@@ -336,7 +336,10 @@ await client.storage.delete(file.id);
 
 `uploadInParts(send, file, options)` of `@zveltio/sdk/upload` is the same upload
 where requests go out some other way than the client's: `send(path, init)` makes
-one and answers the `Response`.
+one and answers the `Response`. `file` is a `Blob`, or any `{ size, type, slice }` whose
+ranges are read as they are sent. `options.onOpened(id)` is called, and waited for, before
+the first byte: `id` is the upload's, and the file's once it is whole. Keep it, and a later
+run that passes it as `options.resume` goes on from what the engine has (for 24 hours).
 
 ### Time Travel (Point-in-Time Queries)
 

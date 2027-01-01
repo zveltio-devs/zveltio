@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { DDLManager } from '../../lib/data/index.js';
 import { _setConnectionTracing, tracedAcquisitionSite } from '../../db/connection-trace.js';
 import { getAuth } from '../../lib/auth.js';
 import { generateApiKey, hashApiKey, hashInvitationToken } from '../../lib/security/index.js';
@@ -27,6 +28,7 @@ import {
   asEveryTenant,
   createGodSession,
   createMemberSession,
+  dropTestCollection,
   getTestApp,
   harnessAvailable,
   plantMagicLink,
@@ -43,13 +45,20 @@ const email = (n: string) => `${STAMP}-${n}@Test.Local`;
 // Directus export holds is argon2 in this PHC form.
 // The CLI's own upload code, loaded at run time: the engine's tsconfig cannot include CLI sources.
 const CLI_FILES = join(import.meta.dir, '../../../../cli/src/commands/adopt-files.ts');
+const CLI_DATA = join(import.meta.dir, '../../../../cli/src/commands/adopt-data.ts');
+type Call = (
+  method: string,
+  path: string,
+  body?: unknown,
+) => Promise<{ status: number; json: { records?: { record_id: string }[] } | null }>;
+type Upload = (file: unknown, as: Record<string, unknown>) => Promise<{ status: number }>;
 type CliFiles = {
-  dirBytes: (dir: string) => (path: string) => Promise<Blob | null>;
-  makeUpload: (
-    url: string,
-    key: string,
-  ) => (blob: Blob, name: string, owner?: string) => Promise<{ status: number; json: unknown }>;
+  dirBytes: (dir: string) => unknown;
+  s3Bytes: (client: Bun.S3Client, prefix: string) => unknown;
+  makeUpload: (url: string, key: string, tenant?: string, ms?: number) => Upload;
+  runAdoptFiles: (o: Record<string, unknown>) => Promise<Record<string, unknown>>;
 };
+type CliData = { makeCall: (url: string, key: string) => Call };
 const ARGON2I_REF = '$argon2i$v=19$m=65536,t=2,p=4$c29tZXNhbHQ$RdescudvJCsgt3ub+b+dWRWJTmaaJObG';
 
 d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
@@ -126,7 +135,10 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
           (name, key_hash, key_prefix, scopes, is_active, rls_bypass, tenant_id, created_by)
         VALUES (${`${STAMP}-${name}`}, ${await hashApiKey(rawKey[name]!)},
                 ${rawKey[name]!.slice(0, 12)},
-                ${JSON.stringify([{ collection: '$storage', actions: ['read', 'create'] }])}::jsonb,
+                ${JSON.stringify([
+                  { collection: '$storage', actions: ['read', 'create', 'update'] },
+                  { collection: 'byod_key_map', actions: ['read', 'create', 'update'] },
+                ])}::jsonb,
                 true, ${bypass}, ${ROOT}::uuid, ${createdBy})`.execute(db);
     }
   }, 60_000);
@@ -471,38 +483,159 @@ d('adopt: administrator paths for users and files (ADR 0054 slice 2)', () => {
     expect(await extra(() => upload({ 'X-API-Key': rawKey.god! }, member.userId))).toBe('201 0');
   });
 
-  // `zveltio adopt files` sends through a real socket, not app.request: the multipart body a
-  // real fetch writes from a `Bun.file` (directory) and from a streamed Blob (S3) must arrive whole.
-  it('adopt files stores the exact bytes over HTTP, from a directory and from a streamed object', async () => {
-    const { dirBytes, makeUpload } = (await import(CLI_FILES)) as CliFiles;
-    const server = Bun.serve({ port: 0, fetch: app.fetch });
+  // The command's own run, through a real socket: what a real `fetch` writes must arrive whole.
+  it('adopt files: exact bytes, folders, the public flag; a run cut off anywhere is finished', async () => {
+    const { dirBytes, s3Bytes, makeUpload, runAdoptFiles } = (await import(CLI_FILES)) as CliFiles;
+    const { makeCall } = (await import(CLI_DATA)) as CliData;
+    const keyMap = !(await DDLManager.getCollection(db, 'byod_key_map'));
+    if (keyMap)
+      await DDLManager.createCollection(db, {
+        name: 'byod_key_map',
+        fields: [
+          { name: 'collection', type: 'text', required: true },
+          { name: 'source_key', type: 'text', required: true },
+          { name: 'record_id', type: 'uuid', required: true },
+          { name: 'bucket', type: 'text' },
+          { name: 'row_hash', type: 'text' },
+        ],
+      } as never);
+    const src = join(TMP, 'src');
+    mkdirSync(join(src, 'b', 'deep'), { recursive: true });
+    const big = new Uint8Array(20 * 1024 * 1024).map((_, i) => (i * 31) >> 7);
+    const content: Record<string, Uint8Array> = {
+      'b/small.bin': crypto.getRandomValues(new Uint8Array(200_000)),
+      'b/deep/big.bin': big,
+      'b/empty.txt': new Uint8Array(),
+    };
+    for (const [path, bytes] of Object.entries(content)) writeFileSync(join(src, path), bytes);
+    const store = Bun.serve({
+      port: 0,
+      fetch(req) {
+        const bytes = content[new URL(req.url).pathname.replace('/bkt/', '')];
+        if (!bytes) return new Response(null, { status: 404 });
+        const [, from = '0', to = ''] = /(\d+)-(\d*)/.exec(req.headers.get('range') ?? '') ?? [];
+        if (req.method === 'HEAD') return new Response(bytes as never);
+        const part = bytes.slice(Number(from), to ? Number(to) + 1 : undefined);
+        const range = `bytes ${from}-${Number(from) + part.length - 1}/${bytes.length}`;
+        return new Response(part, { status: 206, headers: { 'content-range': range } });
+      },
+    });
+    let patches = 0;
+    let cut = Number.POSITIVE_INFINITY;
+    const server = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const res = await app.fetch(req);
+        // Done by the engine, and the answer does not arrive; nor does anything after it.
+        if (req.method === 'PATCH' && ++patches >= cut) return new Response(null, { status: 401 });
+        return patches >= cut ? new Response(null, { status: 401 }) : res;
+      },
+    });
+    const url = `http://127.0.0.1:${server.port}`;
+    const row = (path: string, folder: string[], isPublic: boolean) => ({
+      key: path,
+      path,
+      name: `${STAMP}-${path.split('/').pop()}`,
+      owner: null,
+      folder,
+      public: isPublic,
+    });
+    const files = [
+      row('b/deep/big.bin', ['b', 'deep'], false),
+      row('b/empty.txt', ['b'], false),
+      row('b/small.bin', ['b'], true),
+    ];
+    const run = (key: string, bytes: unknown) =>
+      runAdoptFiles({
+        call: makeCall(url, rawKey.god!),
+        upload: makeUpload(url, rawKey.god!, undefined, 1),
+        src: { page: async (after: string | null) => (after === null ? files : []) },
+        bytes,
+        key,
+        usersKey: null,
+        batch: 100,
+        visibility: 'tenant',
+      });
+    const client = new Bun.S3Client({
+      bucket: 'bkt',
+      endpoint: `http://127.0.0.1:${store.port}`,
+      accessKeyId: 'k',
+      secretAccessKey: 's',
+    });
     try {
-      const src = join(TMP, 'src');
-      mkdirSync(src, { recursive: true });
-      const bytes = crypto.getRandomValues(new Uint8Array(200_000));
-      writeFileSync(join(src, 'a.bin'), bytes);
-      const send = makeUpload(`http://127.0.0.1:${server.port}`, rawKey.god!);
-      const fromDir = (await dirBytes(src)('a.bin'))!;
-      const fromS3 = await new Response(Bun.file(join(src, 'a.bin')).stream()).blob();
-      for (const blob of [fromDir, fromS3]) {
-        const res = await send(blob, 'a.bin', member.userId);
-        expect(res.status).toBe(201);
-        const id = (res.json as { file: { id: string } }).file.id;
-        const row = await asEveryTenant(db, (trx) =>
+      for (const [key, bytes] of [
+        ['adopt.dir', dirBytes(src)],
+        ['adopt.s3', s3Bytes(client, '')],
+      ] as const) {
+        const before = await asEveryTenant(db, (trx) =>
           trx
             .selectFrom('zv_media_files')
-            .select(['storage_path', 'size', 'created_by'])
-            .where('id', '=', id)
+            .select((eb) => eb.fn.countAll<string>().as('n'))
             .executeTakeFirstOrThrow(),
         );
-        expect(row.created_by).toBe(member.userId);
-        expect(Number(row.size)).toBe(bytes.length);
-        expect(
-          Buffer.from(readFileSync(join(TMP, row.storage_path!))).equals(Buffer.from(bytes)),
-        ).toBe(true);
+        // Cut after the first request of bytes, then after the last one, then while the marks go.
+        for (const at of [1, 2, 4]) {
+          patches = 0;
+          cut = at;
+          expect(await run(key, bytes)).toMatchObject({ failed: true });
+        }
+        cut = Number.POSITIVE_INFINITY;
+        expect(await run(key, bytes)).toMatchObject({ failed: false, refused: [], notes: [] });
+        expect(await run(key, bytes)).toMatchObject({ copied: 0, skipped: 3, failed: false });
+        const stored = await asEveryTenant(db, async (trx) => ({
+          files: await sql<{
+            source_key: string;
+            storage_path: string;
+            size: string;
+            is_public: boolean;
+            visibility: string;
+            folder: string;
+            parent: string | null;
+          }>`SELECT k.source_key, m.storage_path, m.size, m.url IS NOT NULL AS is_public, m.visibility,
+                    f.name AS folder, p.name AS parent
+               FROM zvd_byod_key_map k JOIN zv_media_files m ON m.id = k.record_id
+               LEFT JOIN zv_media_folders f ON f.id = m.folder_id
+               LEFT JOIN zv_media_folders p ON p.id = f.parent_id
+              WHERE k.collection = ${key} AND k.row_hash IS NULL ORDER BY 1`.execute(trx),
+          n: await trx
+            .selectFrom('zv_media_files')
+            .select((eb) => eb.fn.countAll<string>().as('n'))
+            .executeTakeFirstOrThrow(),
+        }));
+        expect(stored.files.rows.map(({ storage_path: _, size, ...r }) => r)).toEqual([
+          {
+            source_key: 'b/deep/big.bin',
+            is_public: false,
+            visibility: 'tenant',
+            folder: 'deep',
+            parent: 'b',
+          },
+          {
+            source_key: 'b/empty.txt',
+            is_public: false,
+            visibility: 'tenant',
+            folder: 'b',
+            parent: null,
+          },
+          {
+            source_key: 'b/small.bin',
+            is_public: true,
+            visibility: 'tenant',
+            folder: 'b',
+            parent: null,
+          },
+        ]);
+        // Each once, however often the runs were cut.
+        expect(Number(stored.n.n) - Number(before.n)).toBe(3);
+        for (const r of stored.files.rows) {
+          const got = readFileSync(join(TMP, r.storage_path));
+          expect(got.equals(Buffer.from(content[r.source_key]!))).toBe(true);
+        }
       }
     } finally {
       server.stop(true);
+      store.stop(true);
+      if (keyMap) await dropTestCollection(db, 'byod_key_map');
     }
-  });
+  }, 60_000);
 });

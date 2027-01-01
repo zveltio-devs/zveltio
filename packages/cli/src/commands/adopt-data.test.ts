@@ -820,6 +820,8 @@ describe('adopt data: file references', () => {
         pathExpr: '"filename_disk"',
         nameExpr: '"filename_disk"',
         ownerExpr: null,
+        publicExpr: null,
+        folders: null,
         local: true,
         count: 1,
       },
