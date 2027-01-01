@@ -156,6 +156,10 @@ program
   .command('mcp')
   .description('Serve the engine to an AI agent over MCP (stdio), as the owner of ZVELTIO_API_KEY')
   .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
+  .option(
+    '--schema <dir>',
+    'Also let it read the schema and propose changes in <dir>, as the user of `zveltio login`',
+  )
   .action(mcpCommand);
 
 // ── zveltio version ───────────────────────────────────────────────────────────
