@@ -38,7 +38,7 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['list']] : [['list']],
 
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:3399',
+    baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3399',
     // Both on failure only — a blank page is exactly the failure this suite
     // exists for, and a screenshot of it is worth more than the assertion text.
     screenshot: 'only-on-failure',

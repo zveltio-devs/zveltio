@@ -14,6 +14,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **Three additions to `view/2`**, for any extension: `remote` on a `richtext` field (whose images are shown without asking), `suggest` on a text or `tags` field (records offered while typing), and `among` on a relation field or a picked input (which records the picker offers). See `docs/extensions/ui-model.md`.
 
+**Passkeys in the App.** A person adds and deletes passkeys on their account page, and signs in with one on the App's sign-in page. Until now a passkey could be added only in Studio. A passkey belongs to one address (`PASSKEY_RP_ID`): on another address of the App, and in Studio, the page says so instead of showing the browser's error.
+
 ### Fixed
 
 **The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.

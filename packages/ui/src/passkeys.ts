@@ -39,9 +39,13 @@ export class PasskeyElsewhere extends Error {
   }
 }
 
-/** Whether the browser can `create` a passkey, or `get` one to sign in with. */
+/**
+ * Whether the browser can `create` a passkey, or `get` one to sign in with. On
+ * plain http it has no such API, and on an IP address it refuses every passkey.
+ */
 export const passkeysSupported = (ceremony: 'create' | 'get'): boolean =>
   typeof window !== 'undefined' &&
+  !/^[\d.]+$|:/.test(window.location.hostname) &&
   'PublicKeyCredential' in window &&
   typeof navigator.credentials?.[ceremony] === 'function';
 
