@@ -34,6 +34,6 @@ const describedby = $derived(
     {label}{#if required}<span class="text-error" aria-hidden="true"> *</span>{/if}
   </label>
   {@render control({ id, describedby, invalid: !!error, required })}
-  {#if hint}<p id="{id}-hint" class="label">{hint}</p>{/if}
-  {#if error}<p id="{id}-error" class="label text-error" role="alert">{error}</p>{/if}
+  {#if hint}<p id="{id}-hint" class="label whitespace-normal">{hint}</p>{/if}
+  {#if error}<p id="{id}-error" class="label whitespace-normal text-error" role="alert">{error}</p>{/if}
 </fieldset>

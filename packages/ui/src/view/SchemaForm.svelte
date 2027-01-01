@@ -180,7 +180,7 @@ function textValue(v: unknown, type?: unknown): string {
               id={`field-${formId}-${field.name}`}
               type="password"
               autocomplete="new-password"
-              class={['input input-bordered flex-1', { 'input-error': errors[field.name] }]}
+              class={['input input-bordered min-w-0 flex-1', { 'input-error': errors[field.name] }]}
               disabled={cleared}
               value={textValue(values[field.name])}
               oninput={(e) => onInput(field, (e.currentTarget as HTMLInputElement).value)}

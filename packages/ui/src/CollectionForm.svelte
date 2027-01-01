@@ -209,7 +209,7 @@ async function remove() {
       <Field label={f.label ?? f.name} hint={[f.description, record && labels.secret?.kept].filter(Boolean).join(' ')} required={f.required && !record}>
         {#snippet control({ id, describedby, required })}
           <div class="flex items-center gap-2">
-            <input {id} type="password" autocomplete="new-password" class="input flex-1" aria-describedby={describedby}
+            <input {id} type="password" autocomplete="new-password" class="input min-w-0 flex-1" aria-describedby={describedby}
               {required} disabled={cleared} bind:value={() => typed[f.name] ?? '', (v) => (typed[f.name] = v)} />
             {#if record && !f.required}
               <button type="button" class={['btn btn-sm', cleared ? 'btn-active' : 'btn-ghost']} aria-pressed={cleared}
