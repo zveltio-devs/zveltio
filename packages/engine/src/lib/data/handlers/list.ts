@@ -47,7 +47,13 @@ import {
   START_CURSOR,
 } from '../query-parse.js';
 import type { ParsedQuery } from '../query-parse.js';
-import { getDb, selectReadable, getVirtualConfig } from '../write-pipeline.js';
+import {
+  AS_OF_VIRTUAL,
+  getDb,
+  getVirtualConfig,
+  selectReadable,
+  virtualFailure,
+} from '../write-pipeline.js';
 import { sinceCreated } from '../revisions-read.js';
 import { checkAccess } from '../auth.js';
 import { fieldTypeRegistry } from '../field-type-registry.js';
@@ -167,6 +173,11 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
 
   // ── Time Travel: reconstruct state at a given point in time ────
   if (query.as_of) {
+    const asOfDef = (await DDLManager.getCollection(
+      getDb(c, db),
+      collection,
+    )) as CollectionDef | null;
+    if (asOfDef?.source_type === 'virtual') return c.json({ error: AS_OF_VIRTUAL }, 400);
     const asOf = new Date(query.as_of);
     if (Number.isNaN(asOf.getTime())) return c.json({ error: 'Invalid as_of date' }, 400);
     // A snapshot page applies no filter or search: skipped, they answered every
@@ -399,7 +410,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
         },
       });
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : 'Virtual source error' }, 502);
+      return virtualFailure(c, err);
     }
   }
 

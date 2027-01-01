@@ -67,7 +67,7 @@ d('data virtual PUT HTTP error message (in-process)', () => {
     DDLManager.invalidateCache(COLLECTION);
   });
 
-  it('returns 502 with the upstream error message when virtual PUT fails', async () => {
+  it('returns 502 with the status of the source, never its text, when virtual PUT fails', async () => {
     originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => ({
       ok: false,
@@ -84,6 +84,6 @@ d('data virtual PUT HTTP error message (in-process)', () => {
     const body = (await res.json()) as { detail?: string; error?: string };
     const msg = body.detail ?? body.error ?? '';
     expect(msg).toContain('Virtual source returned 403');
-    expect(msg).toContain('forbidden upstream');
+    expect(msg).not.toContain('forbidden upstream');
   });
 });
