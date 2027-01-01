@@ -54,6 +54,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **A scheduled job no longer misses its turn because of a bad moment.** A turn that came while the database did not answer, or on an engine instance that had not loaded the extension yet, was skipped. It is tried again for about five minutes, on any instance, and still runs once per organization.
 
+**`testHost` answers an exact number as text**, as the data API does: a `number`, `integer`, `decimal` or `money` field. An action that added two of them without `Number()` passed its test and failed on an instance. A test that reads such a field from an answer compares it with a text, or wraps it in `Number()`.
+
 ### Documentation
 
 **What an edge function may do in development and not in production** is in the API reference: without an `egress` list, `fetch` works in development and is refused in production.

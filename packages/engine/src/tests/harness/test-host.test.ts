@@ -21,6 +21,7 @@ const FIELDS = [
   { name: 'title', type: 'text', required: true },
   { name: 'code', type: 'text', unique: true },
   { name: 'qty', type: 'integer' },
+  { name: 'price', type: 'decimal' },
   { name: 'due', type: 'date' },
   { name: 'done', type: 'boolean', defaultValue: false },
   { name: 'status', type: 'text', defaultValue: 'draft' },
@@ -28,7 +29,7 @@ const FIELDS = [
 // Every title starts with a capital: the database's locale decides whether
 // `bob` comes before `Cip`.
 const ROWS = [
-  { title: 'Ana', code: 'a', qty: 2, due: '2026-01-05', done: true },
+  { title: 'Ana', code: 'a', qty: 2, price: 12.5, due: '2026-01-05', done: true },
   { title: 'Bob', code: 'b', qty: 10, due: '2026-01-04' },
   { title: 'Cip', qty: 9, status: 'sent' },
   { title: 'Dan', code: 'd', due: '2026-02-01' },
@@ -137,7 +138,8 @@ d('testHost answers as the engine', () => {
       expect(told.status).toBe(real.status);
       if (real.status !== 200) return;
       const seen = ({ body }: { body: Row }) => ({
-        titles: (body.records as Row[]).map((r) => r.title),
+        // Every own value, as it is served: an exact number is text.
+        records: (body.records as Row[]).map((r) => FIELDS.map((f) => r[f.name])),
         pagination: body.pagination,
         more: body.next_cursor !== null && body.next_cursor !== undefined,
       });
@@ -147,7 +149,7 @@ d('testHost answers as the engine', () => {
 
   it('writes: a default, a field unknown, one missing, one taken', async () => {
     const writes: Row[] = [
-      { title: 'Eva' },
+      { title: 'Eva', qty: 3, price: 0.1 },
       { title: 'x', nope: 1 },
       { qty: 1 },
       { title: 'y', code: 'a' },
@@ -160,8 +162,8 @@ d('testHost answers as the engine', () => {
       );
       expect(told.status).toBe(real.status);
       if (real.status === 201) {
-        const { status, done, code } = real.body;
-        expect(told.body).toMatchObject({ status, done, code });
+        const own = (r: Row) => FIELDS.map((f) => r[f.name]);
+        expect(own(told.body)).toEqual(own(real.body));
         await ask('DELETE', `/${real.body.id}`);
       } else if (real.status === 422) {
         const at = (e: unknown) => (e as { pointer: string }[]).map((x) => x.pointer);
