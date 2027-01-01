@@ -218,6 +218,39 @@ d('a session context preset by a startup option', () => {
       );
     }));
 
+  it('a name no object of the database reads yet is refused all the same', () =>
+    inTest(async () => {
+      // As on an instance without a row rule: nothing reads zveltio.not_read_yet.
+      const name = 'zveltio.not_read_yet';
+      const url = withStartupOption(URL_, `-c ${name}=1`);
+      await expect(applyFailClosedTenantSetting(open(url), url)).rejects.toThrow(name);
+      const dbName = (await sql<{ d: string }>`SELECT current_database() AS d`.execute(db)).rows[0]!
+        .d;
+      await sql.raw(`ALTER DATABASE "${dbName}" SET ${name} = '1'`).execute(db);
+      try {
+        await expect(applyFailClosedTenantSetting(db, URL_)).rejects.toThrow(name);
+      } finally {
+        await sql.raw(`ALTER DATABASE "${dbName}" RESET ${name}`).execute(db);
+      }
+      await expect(applyFailClosedTenantSetting(db, URL_)).resolves.toBeUndefined();
+    }));
+
+  it("past a pooler, what is stored for DATABASE_URL's own login role is refused", () =>
+    inTest(async () => {
+      const role = `zv_fct_${Date.now()}`;
+      await sql.raw(`CREATE ROLE ${role} LOGIN`).execute(db);
+      const pooled = `postgresql://${role}@127.0.0.1:9/none`;
+      try {
+        await expect(applyFailClosedTenantSetting(db, pooled, URL_)).resolves.toBeUndefined();
+        await sql.raw(`ALTER ROLE ${role} SET zveltio.row_user_id = 'u1'`).execute(db);
+        await expect(applyFailClosedTenantSetting(db, pooled, URL_)).rejects.toThrow(
+          'zveltio.row_user_id',
+        );
+      } finally {
+        await sql.raw(`DROP ROLE ${role}`).execute(db);
+      }
+    }));
+
   it('a setting only a view or a CHECK constraint reads is checked too', () =>
     inTest(async () => {
       await sql`CREATE VIEW zv_fct_probe_v AS

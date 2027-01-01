@@ -15,8 +15,9 @@
  * reading what it gets; a difference
  * from what ZVELTIO_FAIL_CLOSED_TENANT asks warns in development and test and
  * refuses to boot in production (owner 2026-11-21). Any other `zveltio.*`
- * setting the database reads, preset on that connection, refuses the boot in
- * every environment. A `=0` the engine role cannot store refuses it in
+ * setting refuses the boot in every environment: preset on that connection,
+ * named in the startup options of either URL or PGOPTIONS, or stored for the
+ * database or the login role of either URL. A `=0` the engine role cannot store refuses it in
  * production too.
  */
 
@@ -47,9 +48,57 @@ async function storedValues(db: Database): Promise<string[]> {
   return r.rows.map((row) => row.v);
 }
 
+/**
+ * Every `zveltio.*` name stored for this database or for a login role of the
+ * engine, in this database or everywhere. Whatever the database reads today: the
+ * names only a row rule's policy reads are in no catalog until there is one.
+ */
+async function storedNames(db: Database, logins: string[]): Promise<string[]> {
+  const r = await sql<{ n: string }>`
+    SELECT DISTINCT lower(split_part(c, '=', 1)) AS n
+      FROM pg_catalog.pg_db_role_setting s, unnest(s.setconfig) AS c
+     WHERE s.setdatabase IN (0, (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database()))
+       AND (s.setrole = 0 OR s.setrole IN (
+             SELECT oid FROM pg_catalog.pg_roles
+              WHERE rolname = session_user OR rolname = ANY(${logins}::text[])))
+       AND lower(c) LIKE 'zveltio.%'
+       AND substr(c, strpos(c, '=') + 1) <> ''
+  `.execute(db);
+  return r.rows.map((row) => row.n);
+}
+
+/** The role a Postgres URL signs in as; none when it names none (PGUSER, the system user). */
+function loginOf(url: string | undefined): string[] {
+  try {
+    const u = new URL(url ?? '');
+    const name = decodeURIComponent(u.username) || u.searchParams.get('user');
+    return name ? [name] : [];
+  } catch {
+    return [];
+  }
+}
+
 const opens = (values: string[]) => values.some((v) => OPEN.has(v.trim().toLowerCase()));
 
 const FCT = 'zveltio.fail_closed_tenant';
+
+/**
+ * What a row rule's policy reads (`row-rule-policy.ts`). The database reads some
+ * of them nowhere until it has such a rule, so they are asked for by name.
+ */
+const ROW_RULE_SETTINGS = [
+  'row_user_id',
+  'row_user_email',
+  'user_email',
+  'user_role',
+  'user_roles',
+  'issuer_role',
+  'issuer_rows',
+  'issuer_user_id',
+  'issuer_user_email',
+  'issuer_user_role',
+  'issuer_user_roles',
+].map((n) => `zveltio.${n}`);
 
 /** Every schema but Postgres' own. */
 const USER_NS = `n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg_toast%'`;
@@ -97,6 +146,8 @@ async function freshConnection(url: string): Promise<{ open: boolean; preset: st
       ), names AS (
         SELECT DISTINCT 'zveltio.' || m[1] AS name
           FROM src, regexp_matches(src.t, 'zveltio[.]([a-z_][a-z0-9_]*)', 'g') AS m
+        UNION
+        SELECT unnest(${ROW_RULE_SETTINGS}::text[])
       )
       SELECT lower(coalesce(nullif(current_setting(${FCT}, true), ''), 'on'))
                IN ('off', 'false', '0') AS open,
@@ -128,7 +179,8 @@ export function startupOptionNames(text: string): string[] {
  * hands out — opened before the setting was stored, or carrying another
  * client's SET — so with a direct URL the fresh connection is opened there,
  * and the engine URL's own startup options (and PGOPTIONS) are read as text:
- * the probe cannot see what a pooler does with them.
+ * the probe cannot see what a pooler does with them. Nor does it sign in as the
+ * engine URL's role, so what is stored for that role is read from the catalog.
  */
 export async function applyFailClosedTenantSetting(
   db: Database,
@@ -138,8 +190,11 @@ export async function applyFailClosedTenantSetting(
   const enabled = failClosedTenantEnabled();
   await storeSetting(db, enabled);
   const fresh = await freshConnection(directUrl || url);
-  const named = directUrl ? startupOptionNames(`${url} ${process.env.PGOPTIONS ?? ''}`) : [];
-  const preset = [...new Set([...fresh.preset, ...named.filter((n) => n !== FCT)])].sort();
+  const named = startupOptionNames(`${url} ${directUrl ?? ''} ${process.env.PGOPTIONS ?? ''}`);
+  const stored = await storedNames(db, [...loginOf(url), ...loginOf(directUrl)]);
+  const preset = [
+    ...new Set([...fresh.preset, ...[...named, ...stored].filter((n) => n !== FCT)]),
+  ].sort();
   // Never a mode, in any environment: a contextless statement would run as
   // whatever tenant, actor or grant the connection was handed.
   if (preset.length > 0) {
@@ -165,7 +220,7 @@ export async function applyFailClosedTenantSetting(
             '(or the boot could not store it — warned above). Remove the override, or the variable.',
     );
   }
-  if (named.includes(FCT)) {
+  if (directUrl && startupOptionNames(`${url} ${process.env.PGOPTIONS ?? ''}`).includes(FCT)) {
     problems.push(
       'DATABASE_URL or PGOPTIONS sets zveltio.fail_closed_tenant, which the check over ' +
         'NATIVE_DATABASE_URL cannot see applied. ZVELTIO_FAIL_CLOSED_TENANT is the one switch: remove it.',
