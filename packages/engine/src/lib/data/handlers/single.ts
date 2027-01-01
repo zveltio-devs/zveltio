@@ -1261,7 +1261,7 @@ export async function deleteRecord(
       author: rowAuthorId(user),
       tenantId: w.tenantId,
     });
-    dropReachedLists(reached, w.tenantId ?? null);
+    dropReachedLists(reached);
 
     return c.json({ success: true, id });
   });
