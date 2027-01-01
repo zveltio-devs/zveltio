@@ -1,6 +1,7 @@
 import type { Context, Env } from 'hono';
 import { z } from 'zod';
 import type { Database } from '../../db/index.js';
+import { keepOnlyIfSignedIn, type SessionSource } from '../../lib/admin-guard.js';
 import { auditLog } from '../../lib/audit.js';
 import { toJsonb } from '../../lib/jsonb.js';
 import { currentApiKeyHashVersion, generateApiKey, hashApiKey } from '../../lib/security/index.js';
@@ -12,6 +13,8 @@ import type { RequestUser } from '../data.js';
  * once and never again; the hash never is.
  */
 export async function mintApiKey(
+  c: Context,
+  auth: SessionSource,
   db: Database,
   issuer: string,
   fields: {
@@ -45,6 +48,9 @@ export async function mintApiKey(
     })
     .returningAll()
     .executeTakeFirstOrThrow();
+  await keepOnlyIfSignedIn(c, auth, db, () =>
+    db.updateTable('zv_api_keys').set({ is_active: false }).where('id', '=', apiKey.id).execute(),
+  );
   // Not `...apiKey`: `returningAll()` hands back `key_hash`, a credential-adjacent
   // value nobody needs that would then sit in devtools, network captures and
   // client-side error reports. It is an HMAC keyed with the server secret, so not
@@ -91,12 +97,12 @@ export const newApiKeyBody = z.object({
 
 /** The one handler behind both paths: a copy dropped `rls_bypass` and answered the key's hash. */
 export const createApiKey =
-  (db: Database) =>
+  (db: Database, auth: SessionSource) =>
   async (c: Context<Env, string, { out: { json: z.output<typeof newApiKeyBody> } }>) => {
     const user = c.get('user') as RequestUser;
     const { name, scopes, rate_limit, expires_at, rls_bypass } = c.req.valid('json');
 
-    const minted = await mintApiKey(db, user.id, {
+    const minted = await mintApiKey(c, auth, db, user.id, {
       name,
       scopes,
       rate_limit,

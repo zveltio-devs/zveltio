@@ -46,7 +46,7 @@ export function adminRoutes(db: Database, auth: any): Hono {
     await next();
   });
 
-  registerSystemRoutes(app, db);
+  registerSystemRoutes(app, db, auth);
   registerPermissionRoutes(app, db);
   registerConfigRoutes(app, db);
   registerStorageAdminRoutes(app, db);
@@ -181,7 +181,7 @@ export function apiKeysRoutes(db: Database, auth: any): Hono {
   });
 
   // POST / — Create API key
-  app.post('/', zValidator('json', newApiKeyBody), createApiKey(db));
+  app.post('/', zValidator('json', newApiKeyBody), createApiKey(db, auth));
 
   // DELETE /:id — Revoke API key
   app.delete('/:id', async (c) => {
@@ -460,7 +460,7 @@ export function memberApiKeysRoutes(db: Database, auth: SessionSource): Hono {
       const stepUp = await requireStepUp(c, 'api_key.create');
       if (stepUp instanceof Response) return stepUp;
 
-      const minted = await mintApiKey(db, userId, {
+      const minted = await mintApiKey(c, auth, db, userId, {
         name,
         scopes,
         rate_limit: null,

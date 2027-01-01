@@ -145,7 +145,7 @@ d('zv_audit_log under tenant RLS', () => {
   it('the instance audit route shows every firm and the instance rows, on a plain-role pool', async () => {
     // As an install that connects as a plain role: no superuser to fall back on.
     const route = new Hono();
-    registerSystemRoutes(route, plain);
+    registerSystemRoutes(route, plain, { api: { getSession: async () => null } });
     const res = await route.request(`/audit?event_type=${EV}&limit=10`);
     expect(res.status).toBe(200);
     const { audit } = (await res.json()) as { audit: { resource_id: string }[] };

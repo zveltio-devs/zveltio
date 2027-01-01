@@ -29,6 +29,7 @@ import {
   SchemaApplyRefused,
 } from '../../lib/schema-artifact/apply.js';
 import type { RequestUser } from '../data.js';
+import type { SessionSource } from '../../lib/admin-guard.js';
 import { createApiKey, newApiKeyBody } from './api-key-mint.js';
 import { invalidateRateLimitCache } from '../../middleware/rate-limit.js';
 import { tuning } from '../../lib/tuning.js';
@@ -41,7 +42,7 @@ import { sqlState } from '../../db/bun-sql-quirks.js';
  * revisions). Extracted from admin.ts (H-07 split); registered
  * onto the admin app by adminRoutes(). Route paths are byte-identical.
  */
-export function registerSystemRoutes(app: Hono, db: Database): void {
+export function registerSystemRoutes(app: Hono, db: Database, auth: SessionSource): void {
   // ── System Status ─────────────────────────────────────────────
 
   // GET /status — Full system status
@@ -130,7 +131,7 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
   });
 
   // POST /api-keys — Create API key
-  app.post('/api-keys', zValidator('json', newApiKeyBody), createApiKey(db));
+  app.post('/api-keys', zValidator('json', newApiKeyBody), createApiKey(db, auth));
 
   // DELETE /api-keys/:id — Revoke API key
   app.delete('/api-keys/:id', async (c) => {
