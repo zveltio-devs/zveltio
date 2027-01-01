@@ -108,7 +108,7 @@ jobs:
         run: cd packages/sdk-react && bun run proof:views
 
       - name: Studio extension snapshot is not hand-edited
-        # `src/lib/ext/` and the synced `(admin)` pages are build outputs:
+        # `src/lib/ext/` is a build output:
         # `prebuild` overwrites them from the extensions repo. An edit made here
         # is reviewed, merged, and then deleted by the next build without a
         # word. It has happened four times; the last one reverted a WCAG AA

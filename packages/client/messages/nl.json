@@ -540,5 +540,18 @@
   "passkeys.deleteConfirm": "Deze passkey verwijderen? U kunt er niet meer mee inloggen.",
   "passkeys.unnamed": "Naamloze passkey",
   "passkeys.elsewhere": "Passkeys werken alleen op {address}. Gebruik hier een authenticator-app.",
-  "auth.passkey": "Inloggen met passkey"
+  "auth.passkey": "Inloggen met passkey",
+  "view.chat.empty": "Nog geen berichten.",
+  "view.chat.new": "Nieuw gesprek",
+  "view.chat.send": "Versturen",
+  "view.chat.write": "Schrijf een bericht",
+  "storage.deleteFolderMsg": "De map \"{name}\" verwijderen? De bestanden en mappen erin blijven en gaan naar het hoogste niveau.",
+  "storage.deleteMsg": "'{name}' verwijderen? Dit kan niet ongedaan worden gemaakt.",
+  "storage.folderEmpty": "Geen bestanden in deze map",
+  "storage.folderName": "Mapnaam",
+  "storage.makePersonal": "Alleen aan de eigenaar tonen",
+  "storage.makeShared": "Aan de hele organisatie tonen",
+  "storage.newFolder": "Nieuwe map",
+  "storage.quota": "U hebt {used} van {total} gebruikt.",
+  "storage.topLevel": "Alle mappen"
 }

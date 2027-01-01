@@ -540,5 +540,18 @@
   "passkeys.deleteConfirm": "Törli ezt az azonosítókulcsot? Ezután nem tud vele bejelentkezni.",
   "passkeys.unnamed": "Névtelen azonosítókulcs",
   "passkeys.elsewhere": "Az azonosítókulcsok csak itt működnek: {address}. Ezen a címen használj hitelesítő alkalmazást.",
-  "auth.passkey": "Bejelentkezés belépési kulccsal"
+  "auth.passkey": "Bejelentkezés belépési kulccsal",
+  "view.chat.empty": "Még nincsenek üzenetek.",
+  "view.chat.new": "Új beszélgetés",
+  "view.chat.send": "Küldés",
+  "view.chat.write": "Írj üzenetet",
+  "storage.deleteFolderMsg": "Törli a(z) „{name}” mappát? A benne lévő fájlok és mappák megmaradnak, és a legfelső szintre kerülnek.",
+  "storage.deleteMsg": "Törli a(z) „{name}” fájlt? A művelet nem vonható vissza.",
+  "storage.folderEmpty": "Nincs fájl ebben a mappában",
+  "storage.folderName": "Mappa neve",
+  "storage.makePersonal": "Megmutatás csak a tulajdonosának",
+  "storage.makeShared": "Megmutatás az egész szervezetnek",
+  "storage.newFolder": "Új mappa",
+  "storage.quota": "Felhasznált hely: {used} / {total}.",
+  "storage.topLevel": "Összes mappa"
 }

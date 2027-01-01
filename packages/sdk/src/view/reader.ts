@@ -9,7 +9,7 @@
  * (the data API, `POST /ext/<extension>/actions/<name>`); nothing an extension
  * wrote runs here and no URL comes from the view.
  *
- * Kinds read: list, detail, form, stat, chart, report, split, tabs. Any other
+ * Kinds read: list, detail, form, stat, chart, report, files, chat, split, tabs. Any other
  * goes through `fallbackFor` (its own `fallback`, else its collection's list),
  * as ADR 0042 decision 6 asks of a front end that does not know it. Not drawn
  * yet: a collection form's `lines`, `recalc` and `autosave`.
@@ -23,6 +23,11 @@ import {
   type ChartView,
   chartData,
   chartQuery,
+  type ChatView,
+  chatInput,
+  chatOrder,
+  chatStarted,
+  chatStarts,
   type DetailView,
   type Fields,
   type Filter,
@@ -33,6 +38,7 @@ import {
   fieldChoices,
   fieldLabel,
   fieldName,
+  type FilesView,
   isViewDocument,
   type ListView,
   matches,
@@ -72,6 +78,8 @@ export const DRAWN: ReadonlySet<string> = new Set([
   'stat',
   'chart',
   'report',
+  'files',
+  'chat',
   'split',
   'tabs',
 ]);
@@ -180,9 +188,80 @@ export type Loaded = { from?: string } & (
       /** Why the action failed: reported, the inputs still shown. */
       error?: string;
     }
+  | {
+      kind: 'files';
+      view: FilesView;
+      /** The folders from the top level down to the one on screen; empty at the top. */
+      trail: Folder[];
+      /** The folders in it. */
+      folders: Folder[];
+      /** Its files, the newest first. */
+      files: Row[];
+      /** There are more files than were read. */
+      more: boolean;
+      /** The record that marks a file, by the file's id (`mark`). */
+      marks: Record<string, string>;
+      /** The caller's stored bytes and allowance. */
+      quota: { used: number; allowed: number } | null;
+      locale?: string;
+    }
+  | {
+      kind: 'chat';
+      view: ChatView;
+      messages: Message[];
+      /** A message is still being written: nothing is sent meanwhile. */
+      busy: boolean;
+      /** No conversation is chosen, and what is written cannot begin one. */
+      waiting: boolean;
+      /** What its box starts with (`$param` `text`). */
+      draft: string;
+    }
   | { kind: 'split' | 'tabs'; view: View; children: Loaded[] }
   | { kind: 'notice'; view: View; text: string }
 );
+
+export interface Folder {
+  id: string;
+  name: string;
+  parent_id: string | null;
+}
+
+/** A message of a `chat`. */
+export interface Message {
+  id: string;
+  text: string;
+  /** On the reader's side. */
+  mine: boolean;
+  /** Still being written. */
+  busy: boolean;
+  /** Why the answer failed. */
+  error?: string;
+}
+
+/** How many files, and how many messages, are read: the newest. */
+const FILES = 200;
+const MESSAGES = 200;
+
+/** Bytes as people read them: `1.5 MB`. */
+export function fileSize(bytes: unknown, locale?: string): string {
+  let n = Number(bytes) || 0;
+  let unit = 0;
+  for (; n >= 1024 && unit < 4; unit++) n /= 1024;
+  const text = new Intl.NumberFormat(locale, { maximumFractionDigits: unit ? 1 : 0 }).format(n);
+  return `${text} ${['B', 'KB', 'MB', 'GB', 'TB'][unit]}`;
+}
+
+/** The folders from the top level down to `id`. */
+export function folderTrail(all: readonly Folder[], id: string | undefined): Folder[] {
+  const out: Folder[] = [];
+  for (let at = id; at; ) {
+    const f = all.find((x) => x.id === at);
+    if (!f || out.includes(f)) break;
+    out.unshift(f);
+    at = f.parent_id ?? undefined;
+  }
+  return out;
+}
 
 /** A record offered by a picker: its id is the value. */
 export interface Choice {
@@ -249,6 +328,18 @@ async function recordNames(
     for (const x of records) out[String(x.id)] = recordLabel(x);
   }
   return out;
+}
+
+/** The caller's stars on files (`mark`): the record of each, by the file's id. */
+async function fileMarks(client: ZveltioClient, v: FilesView): Promise<Record<string, string>> {
+  const { mark } = v;
+  if (!mark) return {};
+  // A caller who may not read them has none.
+  const { records } = await client
+    .collection(mark.collection)
+    .list({ limit: 500 })
+    .catch(() => ({ records: [] as Row[] }));
+  return Object.fromEntries(records.map((r: Row) => [String(r[mark.field]), String(r.id)]));
 }
 
 /** The columns of a view: called by the view's own label, else by the field's in `locale`. */
@@ -601,12 +692,69 @@ export async function loadView(
           return { ...out, error: e instanceof Error ? e.message : String(e) };
         }
       }
+      case 'files': {
+        const at = s.folder;
+        const [listed, all, marked, quota] = await Promise.all([
+          client.get<{ files: Row[] }>(
+            `/api/storage?limit=${FILES}${at ? `&folder_id=${encodeURIComponent(at)}` : ''}`,
+          ),
+          client.get<{ folders: Folder[] }>('/api/storage/folders'),
+          fileMarks(client, v),
+          client.storage.quota().then(
+            (q) => ({ used: q.used_bytes, allowed: q.quota_bytes }),
+            () => null,
+          ),
+        ]);
+        return {
+          kind: 'files',
+          view: v,
+          trail: folderTrail(all.folders, at),
+          folders: all.folders.filter((f) => (f.parent_id ?? undefined) === at),
+          files: listed.files,
+          more: listed.files.length === FILES,
+          marks: marked,
+          quota,
+          locale,
+        };
+      }
+      case 'chat': {
+        const draft = typeof s.params?.text === 'string' ? s.params.text : '';
+        const filter = chatStarts(v, s) ? null : toFilter(v.filter, s);
+        const out = { kind: 'chat' as const, view: v, messages: [], busy: false, draft };
+        if (!filter) return { ...out, waiting: !chatStarts(v, s) };
+        const r = await client
+          .collection(v.collection)
+          .list({ limit: MESSAGES, filter, sort: 'created_at', order: 'desc' });
+        const messages = chatOrder(v, r.records as Row[], s).map((x): Message => {
+          const error = v.error ? shown(x[v.error]) : '';
+          return {
+            id: String(x.id),
+            text: shown(x[v.text]),
+            mine: !!v.mine && matches(v.mine, x, s),
+            busy: !!v.busyWhen && matches(v.busyWhen, x, s),
+            ...(error ? { error } : {}),
+          };
+        });
+        return { ...out, messages, busy: messages.some((x) => x.busy), waiting: false };
+      }
       default:
         return { kind: 'notice', view: v, text: `"${v.type}" is not drawn here` };
     }
   };
   return load(view, scope);
 }
+
+/** What the reader of a `files` view asked for. */
+export type FileRequest =
+  | { do: 'folder'; id: string | null }
+  | { do: 'newFolder'; name: string }
+  | { do: 'renameFolder'; id: string; name: string }
+  | { do: 'deleteFolder'; id: string }
+  | { do: 'upload'; files: readonly File[] }
+  | { do: 'open'; id: string }
+  | { do: 'share'; id: string; shared: boolean }
+  | { do: 'delete'; id: string }
+  | { do: 'mark'; id: string; record?: string };
 
 /** What a renderer asks of the page it draws in; `ViewPage` is one. */
 export interface ViewHost {
@@ -627,6 +775,13 @@ export interface ViewHost {
    * (a collection form saves first, then runs the button's action).
    */
   save: (node: Extract<Loaded, { kind: 'form' }>, values: Row, button?: Button) => void;
+  /**
+   * Something asked of the stored files: done as the caller, then read again.
+   * A page without it shows the files and offers nothing on them.
+   */
+  file?: (node: Extract<Loaded, { kind: 'files' }>, ask: FileRequest) => void;
+  /** Sends what was written in a chat; answers `true` once it is sent. */
+  say?: (view: ChatView, text: string) => Promise<boolean>;
   /**
    * Keeps the page reading its records again, every few seconds, until the
    * returned release is called: a button's `busyWhen` holds while the work it
@@ -730,6 +885,10 @@ export interface ViewPageOptions {
   onNavigate?: (view: string, params: Row) => void;
 }
 
+/** A chat on the page waits for an answer. */
+const answering = (n: Loaded): boolean =>
+  n.kind === 'chat' ? n.busy : 'children' in n ? n.children.some(answering) : false;
+
 const STALE = 'A value this action needs is not chosen yet.';
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -746,6 +905,8 @@ export class ViewPage {
   private readonly poller = holdPoller(() => this.read());
   private readonly listeners = new Set<() => void>();
   private send: ((extra: Row) => void) | null = null;
+  /** Ends the poll that waits for a chat's answer. */
+  private release: (() => void) | null = null;
   /** Only the last read may answer. */
   private reading = 0;
 
@@ -758,6 +919,7 @@ export class ViewPage {
       t: (s) => (this.options.t ? this.options.t(s) : (s ?? '')),
       scope,
       hold: this.poller.hold,
+      // A row with no id chooses none: a chat then begins a new conversation.
       select: (pane, row) => {
         const { scope: s } = this.state;
         this.set({ scope: { ...s, selected: { ...s.selected, [pane]: row.id } } });
@@ -773,6 +935,8 @@ export class ViewPage {
       },
       press: (b, s) => this.press(b, s),
       save: (n, values, button) => this.save(n, values, button),
+      file: (n, ask) => void this.file(n.view, ask).catch(this.fail),
+      say: (v, text) => this.say(v, text),
     };
   }
 
@@ -809,7 +973,14 @@ export class ViewPage {
       locale,
       this.reports,
     ).then(
-      (node) => mine === this.reading && this.set({ node }),
+      (node) => {
+        if (mine !== this.reading) return;
+        // An answer is being written: the page reads on until it is there.
+        const busy = answering(node);
+        if (busy && !this.release) this.release = this.poller.hold();
+        else if (!busy) this.letGo();
+        this.set({ node });
+      },
       (e: unknown) => mine === this.reading && this.set({ note: reason(e) }),
     );
   }
@@ -817,7 +988,13 @@ export class ViewPage {
   /** The page is gone: no read answers any more, and none is started again by itself. */
   stop(): void {
     this.reading++;
+    this.letGo();
     this.poller.stop();
+  }
+
+  private letGo(): void {
+    this.release?.();
+    this.release = null;
   }
 
   /** Sends what `state.asking` asked for. */
@@ -896,7 +1073,7 @@ export class ViewPage {
       pick.onchange = () => {
         const f = pick.files?.[0];
         if (!f) return;
-        uploadFile(client, f).then((up) => {
+        uploadFile(client, f, s.folder).then((up) => {
           input[into] = up.id;
           send({ ...files, read: [...(files?.read ?? []), up.id] });
         }, this.fail);
@@ -926,6 +1103,71 @@ export class ViewPage {
       });
     };
     open().catch(this.fail);
+  }
+
+  private async file(v: FilesView, ask: FileRequest): Promise<void> {
+    const { storage } = this.options.client;
+    this.set({ note: null });
+    const { scope } = this.state;
+    switch (ask.do) {
+      case 'folder':
+        this.set({ scope: { ...scope, folder: ask.id ?? undefined } });
+        break;
+      case 'newFolder':
+        await storage.folders.create(ask.name, scope.folder ?? null);
+        break;
+      case 'renameFolder':
+        await storage.folders.update(ask.id, { name: ask.name });
+        break;
+      case 'deleteFolder':
+        await storage.folders.delete(ask.id);
+        break;
+      case 'upload':
+        for (const f of ask.files) await storage.upload(f, scope.folder);
+        break;
+      case 'open': {
+        const { url } = await storage.signedUrl(ask.id);
+        window.open(url, '_blank', 'noopener');
+        return;
+      }
+      case 'share':
+        await storage.setVisibility(ask.id, ask.shared ? 'tenant' : 'personal');
+        break;
+      case 'delete':
+        await storage.delete(ask.id);
+        break;
+      case 'mark': {
+        if (!v.mark) return;
+        const marks = this.options.client.collection(v.mark.collection);
+        await (ask.record ? marks.delete(ask.record) : marks.create({ [v.mark.field]: ask.id }));
+      }
+    }
+    this.read();
+  }
+
+  private async say(v: ChatView, text: string): Promise<boolean> {
+    const { client, extension } = this.options;
+    const { scope } = this.state;
+    const input = chatInput(v, text, scope);
+    this.set({ note: input ? null : STALE });
+    if (!input) return false;
+    const begins = chatStarts(v, scope);
+    try {
+      const r = await client.post<{ result?: unknown }>(
+        actionPath(extension, v.send.action),
+        input,
+      );
+      const id = begins ? chatStarted(v, r?.result) : null;
+      if (id && v.send.starts) {
+        const { scope: s } = this.state;
+        this.set({ scope: { ...s, selected: { ...s.selected, [v.send.starts.pane]: id } } });
+      }
+      this.read();
+      return true;
+    } catch (e) {
+      this.fail(e);
+      return false;
+    }
   }
 
   private save(n: Extract<Loaded, { kind: 'form' }>, values: Row, button?: Button): void {

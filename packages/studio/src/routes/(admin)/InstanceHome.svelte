@@ -42,7 +42,7 @@ import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
 import SectionCard from '#lib/components/common/SectionCard.svelte';
 import EmptyState from '#lib/components/common/EmptyState.svelte';
-import Slot from '#lib/components/common/Slot.svelte';
+import HomeViews from '#lib/components/common/HomeViews.svelte';
 import { auth } from '#lib/auth.svelte.js';
 
 interface AdminStats {
@@ -372,17 +372,7 @@ const greeting = $derived(firstName ? `${timeOfDayGreeting()}, ${firstName}` : t
     </div>
   {/if}
 
-  <!-- Hero slot — extensions inject a featured component (e.g. AI greeting,
-       what-changed feed, onboarding nudge). Renders above the stat cards
-       only when an extension targets it. -->
-  <Slot name="dashboard.hero" ctx={{ user: auth.user, stats }} />
-
-  <!-- Suggestions slot — recommendations from extensions (e.g. AI-suggested
-       indices, anomaly alerts, "you have 3 unused API keys"). -->
-  <Slot name="dashboard.suggestions" ctx={{ user: auth.user, stats, collections }} />
-
-  <!-- Extension widgets — pre-existing slot, retained for backward compat. -->
-  <Slot name="dashboard.widgets" ctx={{ user: auth.user }} />
+  <HomeViews />
 
   <!-- Stat cards — every card links to the most relevant deep view,
        carries a 14-point sparkline trend, and a delta badge. Display

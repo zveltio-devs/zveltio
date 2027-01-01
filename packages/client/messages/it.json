@@ -540,5 +540,18 @@
   "passkeys.deleteConfirm": "Eliminare questa passkey? Non potrà più accedere con essa.",
   "passkeys.unnamed": "Passkey senza nome",
   "passkeys.elsewhere": "Le passkey funzionano solo su {address}. Qui usa un'app di autenticazione.",
-  "auth.passkey": "Accedi con passkey"
+  "auth.passkey": "Accedi con passkey",
+  "view.chat.empty": "Ancora nessun messaggio.",
+  "view.chat.new": "Nuova conversazione",
+  "view.chat.send": "Invia",
+  "view.chat.write": "Scrivi un messaggio",
+  "storage.deleteFolderMsg": "Eliminare la cartella \"{name}\"? I suoi file e le sue cartelle restano e passano al primo livello.",
+  "storage.deleteMsg": "Eliminare «{name}»? L'operazione non può essere annullata.",
+  "storage.folderEmpty": "Nessun file in questa cartella",
+  "storage.folderName": "Nome della cartella",
+  "storage.makePersonal": "Mostralo solo al proprietario",
+  "storage.makeShared": "Mostralo a tutta l'organizzazione",
+  "storage.newFolder": "Nuova cartella",
+  "storage.quota": "Hai usato {used} di {total}.",
+  "storage.topLevel": "Tutte le cartelle"
 }

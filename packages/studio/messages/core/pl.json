@@ -312,7 +312,9 @@
   "colPerms.permUpdated": "Uprawnienie zaktualizowane",
   "colPerms.read": "Odczyt",
   "colPerms.ruleCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} reguła",
       "countPlural=few": "{count} reguły",
@@ -325,7 +327,9 @@
   "colPerms.write": "Zapis",
   "collections.blank": "Pusty",
   "collections.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Trwale usunąć {count} kolekcję wraz z danymi? Tej operacji nie można cofnąć.",
       "countPlural=few": "Trwale usunąć {count} kolekcje wraz z danymi? Tej operacji nie można cofnąć.",
@@ -333,7 +337,9 @@
     }
   },
   "collections.bulkDeleteTitle": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Usuń {count} kolekcję",
       "countPlural=few": "Usuń {count} kolekcje",
@@ -348,7 +354,9 @@
   "collections.deleteMsg": "Usunąć kolekcję „{name}”? Tej operacji nie można cofnąć.",
   "collections.deleteSelected": "Usuń zaznaczone kolekcje",
   "collections.dropped": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Usunięto {count} kolekcję.",
       "countPlural=few": "Usunięto {count} kolekcje.",
@@ -551,7 +559,9 @@
   "common.selectPlaceholder": "— wybierz —",
   "common.selected": "zaznaczono",
   "common.selectedCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Zaznaczono: {count}",
       "countPlural=few": "Zaznaczono: {count}",
@@ -631,7 +641,9 @@
   "dashboard.step.webhook": "Skonfiguruj webhook",
   "dashboard.step.webhookHint": "Powiadamiaj inne usługi o zmianach danych.",
   "dashboard.stepsLeft": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "pozostało: {count}",
       "countPlural=few": "pozostało: {count}",
@@ -653,7 +665,9 @@
   "data.deleteRecord": "Usuń rekord",
   "data.deleteSelected": "Usuń {count}",
   "data.deleteSelected.message": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Usunąć {count} rekord? Tej operacji nie można cofnąć.",
       "countPlural=few": "Usunąć {count} rekordy? Tej operacji nie można cofnąć.",
@@ -762,7 +776,9 @@
   "erd.beingCreated": "Kolekcja „{name}” jest tworzona.",
   "erd.cardTitle": "Przeciągnij, aby przenieść · kliknij, aby otworzyć",
   "erd.collectionCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} kolekcja",
       "countPlural=few": "{count} kolekcje",
@@ -770,7 +786,9 @@
     }
   },
   "erd.relationCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} relacja",
       "countPlural=few": "{count} relacje",
@@ -992,7 +1010,9 @@
   "flowEdit.stepAria": "Krok {position}: {name}. Alt+Strzałka w górę lub Alt+Strzałka w dół, aby zmienić kolejność.",
   "flowEdit.stepConfig": "Konfiguracja kroku",
   "flowEdit.stepCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} krok",
       "countPlural=few": "{count} kroki",
@@ -1080,9 +1100,6 @@
   "media.dropZone": "Strefa upuszczania plików",
   "media.previewNamed": "Podgląd {name}",
   "media.subtitle": "Przechowywanie plików i zarządzanie zasobami",
-  "mkt.activePrebuilt": "{name} jest aktywne. Strony są serwowane z prekompilowanego Studio — odśwież, aby je zobaczyć. (Przebudowa stron niestandardowych nie zakończyła się; sprawdź logi serwera.)",
-  "mkt.activeRebuilt": "{name} jest aktywne. Studio przebudowano w {sec}.",
-  "mkt.activeRefresh": "{name} jest aktywne. Odśwież, aby zobaczyć jego strony.",
   "mkt.approvalFailed": "Zatwierdzenie nie powiodło się: {error}",
   "mkt.approved": "Zatwierdzono {caps} dla {name}: obowiązuje od razu.",
   "mkt.approvedNotLoaded": "Zatwierdzono {caps} dla {name}, ale rozszerzenie nie załadowało się ponownie: {error}",
@@ -1103,8 +1120,6 @@
   "mkt.disableFailed": "Wyłączenie nie powiodło się: {error}",
   "mkt.disableMsg": "Wyłączyć „{name}”?",
   "mkt.disabled": "{name} wyłączone.",
-  "mkt.disabledRebuilt": "{name} wyłączone. Studio przebudowano w {sec}.",
-  "mkt.disabledRecompile": "{name} wyłączone. (Rekompilacja Studio nie zakończyła się; strona zniknie po następnej udanej przebudowie.)",
   "mkt.elapsed": "({s} s minęło)",
   "mkt.enable": "Włącz",
   "mkt.enableFailed": "Włączenie nie powiodło się: {error}",
@@ -1232,7 +1247,9 @@
   "notif.empty": "Brak powiadomień.",
   "notif.markAllRead": "Oznacz wszystkie jako przeczytane",
   "notif.unreadCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} nieprzeczytane powiadomienie",
       "countPlural=few": "{count} nieprzeczytane powiadomienia",
@@ -1806,7 +1823,6 @@
   "shell.search": "Szukaj (⌘K)",
   "shell.searchHint": "Szukaj",
   "shell.skipToContent": "Przejdź do treści głównej",
-  "shell.updated": "Studio zostało zaktualizowane ({what}). Odśwież, aby wczytać nowe strony.",
   "snippets.title": "Fragmenty kodu",
   "sso.add": "Dodaj dostawcę",
   "sso.certificate": "Certyfikaty podpisu",
@@ -1879,7 +1895,9 @@
   "stor.testing": "Testowanie…",
   "stor.title": "Magazyn",
   "storage.bulkDeleteFailed": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Nie udało się usunąć {count} pliku",
       "countPlural=few": "Nie udało się usunąć {count} plików",
@@ -1887,7 +1905,9 @@
     }
   },
   "storage.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Usunąć {count} plik? Tej operacji nie można cofnąć.",
       "countPlural=few": "Usunąć {count} pliki? Tej operacji nie można cofnąć.",
@@ -1959,7 +1979,9 @@
   "tenants.deleteUsers": "Usuń też konta pozostawione bez najemcy",
   "tenants.deleteUsersHint": "Usuwane są konta bez innego najemcy i bez innej roli. Właściciel instancji, administratorzy i Ty pozostajecie.",
   "tenants.deletedUsers": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Usunięto {count} konto użytkownika",
       "countPlural=few": "Usunięto {count} konta użytkowników",
@@ -1990,7 +2012,9 @@
   "update.available": "Zveltio {latest} jest dostępne (obecnie: {current})",
   "update.releaseNotes": "Informacje o wersji",
   "users.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Trwale usunąć {count} zaznaczonego użytkownika? Tej operacji nie można cofnąć.",
       "countPlural=few": "Trwale usunąć {count} zaznaczonych użytkowników? Tej operacji nie można cofnąć.",
@@ -1999,7 +2023,9 @@
   },
   "users.bulkDeleteSome": "Usunięto {done} z {count}. {reason}",
   "users.bulkDeleteTitle": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Usuń {count} użytkownika",
       "countPlural=few": "Usuń {count} użytkowników",
@@ -2088,7 +2114,9 @@
   "virtualCollections.collectionName": "Nazwa kolekcji *",
   "virtualCollections.connectDesc": "Połącz zewnętrzne API i przeglądaj ich dane w Studio.",
   "virtualCollections.connectionOkRows": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Połączono — źródło zwróciło {count} wiersz",
       "countPlural=few": "Połączono — źródło zwróciło {count} wiersze",
@@ -2217,7 +2245,9 @@
   "settings.theme.importHint": "Wklej motyw z generatora motywów daisyUI lub regułę [data-theme].",
   "settings.theme.importButton": "Importuj",
   "settings.theme.imported": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Zaimportowano {count} wartość",
       "countPlural=few": "Zaimportowano {count} wartości",
@@ -2239,7 +2269,9 @@
   "settings.theme.darkHint": "Używana, gdy urządzenie jest w trybie ciemnym lub gdy Baza to Ciemny. Kolor ustawiony tylko w jednej palecie zostaje przy daisyUI.",
   "settings.theme.contrastPair": "{foreground} na {background}: {ratio}:1 (wymagane {min}:1)",
   "settings.theme.contrastLow": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} kolor tekstu jest nieczytelny na swoim tle (WCAG AA wymaga {min}:1). Popraw go, aby zapisać.",
       "countPlural=few": "{count} kolory tekstu są nieczytelne na swoim tle (WCAG AA wymaga {min}:1). Popraw je, aby zapisać.",
@@ -2595,7 +2627,9 @@
   "totp.backupTitle": "Kody zapasowe",
   "totp.backupIntro": "Zapisz teraz te kody zapasowe. Każdy działa raz, jeśli stracisz urządzenie. Nie zostaną pokazane ponownie.",
   "settings.theme.savedWarnings": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Motyw zapisany. {count} kolor tekstu jest poniżej zalecanego kontrastu: {pairs}",
       "countPlural=few": "Motyw zapisany. {count} kolory tekstu są poniżej zalecanego kontrastu: {pairs}",
@@ -2708,5 +2742,11 @@
   "users.inviteLinkNote": "Ten link nie potwierdza adresu; robi to link z e-maila.",
   "audit.event.userAddressConfirmed": "Adres potwierdzony przez administratora",
   "audit.event.userRecoveredByMail": "Konto odzyskane przez reset hasła",
-  "passkeys.elsewhere": "Klucze dostępu działają tylko na {address}. Tutaj użyj aplikacji uwierzytelniającej."
+  "passkeys.elsewhere": "Klucze dostępu działają tylko na {address}. Tutaj użyj aplikacji uwierzytelniającej.",
+  "view.chat.empty": "Brak wiadomości.",
+  "view.chat.new": "Nowa rozmowa",
+  "view.chat.send": "Wyślij",
+  "view.chat.write": "Napisz wiadomość",
+  "palette.sendTo": "Wyślij do: {page}",
+  "mkt.active": "{name} jest aktywne."
 }

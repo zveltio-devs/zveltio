@@ -312,7 +312,9 @@
   "colPerms.permUpdated": "Jogosultság frissítve",
   "colPerms.read": "Olvasás",
   "colPerms.ruleCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} szabály",
       "countPlural=*": "{count} szabály"
@@ -324,14 +326,18 @@
   "colPerms.write": "Írás",
   "collections.blank": "Üres",
   "collections.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Véglegesen eldobja a(z) {count} gyűjteményt és minden adatát? A művelet nem vonható vissza.",
       "countPlural=*": "Véglegesen eldobja a(z) {count} gyűjteményt és minden adatát? A művelet nem vonható vissza."
     }
   },
   "collections.bulkDeleteTitle": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} gyűjtemény törlése",
       "countPlural=*": "{count} gyűjtemény törlése"
@@ -345,7 +351,9 @@
   "collections.deleteMsg": "Törli a(z) „{name}” gyűjteményt? A művelet nem vonható vissza.",
   "collections.deleteSelected": "Kijelölt gyűjtemények törlése",
   "collections.dropped": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} gyűjtemény eldobva.",
       "countPlural=*": "{count} gyűjtemény eldobva."
@@ -547,7 +555,9 @@
   "common.selectPlaceholder": "— válasszon —",
   "common.selected": "kiválasztva",
   "common.selectedCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} kijelölve",
       "countPlural=*": "{count} kijelölve"
@@ -626,7 +636,9 @@
   "dashboard.step.webhook": "Webhook beállítása",
   "dashboard.step.webhookHint": "Más szolgáltatások értesítése adatváltozáskor.",
   "dashboard.stepsLeft": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} hátravan",
       "countPlural=*": "{count} hátravan"
@@ -647,7 +659,9 @@
   "data.deleteRecord": "Rekord törlése",
   "data.deleteSelected": "{count} törlése",
   "data.deleteSelected.message": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Töröl {count} rekordot? Nem vonható vissza.",
       "countPlural=*": "Töröl {count} rekordot? Nem vonható vissza."
@@ -755,14 +769,18 @@
   "erd.beingCreated": "A(z) „{name}” gyűjtemény létrehozás alatt.",
   "erd.cardTitle": "Húzd a mozgatáshoz · kattints a megnyitáshoz",
   "erd.collectionCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} gyűjtemény",
       "countPlural=*": "{count} gyűjtemény"
     }
   },
   "erd.relationCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} kapcsolat",
       "countPlural=*": "{count} kapcsolat"
@@ -983,7 +1001,9 @@
   "flowEdit.stepAria": "{position}. lépés: {name}. Átrendezés: Alt+Fel nyíl vagy Alt+Le nyíl.",
   "flowEdit.stepConfig": "Lépés beállításai",
   "flowEdit.stepCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} lépés",
       "countPlural=*": "{count} lépés"
@@ -1070,9 +1090,6 @@
   "media.dropZone": "Fájlejtő terület",
   "media.previewNamed": "{name} előnézete",
   "media.subtitle": "Fájltárolás és eszközkezelés",
-  "mkt.activePrebuilt": "A(z) {name} aktív. Az oldalakat az előre elkészített Studio szolgálja ki — frissíts a megtekintéshez. (Az egyéni oldalak újraépítése nem fejeződött be; nézd meg a szerver naplóit.)",
-  "mkt.activeRebuilt": "A(z) {name} aktív. A Studio {sec} alatt újraépült.",
-  "mkt.activeRefresh": "A(z) {name} aktív. Frissíts az oldalai megtekintéséhez.",
   "mkt.approvalFailed": "A jóváhagyás sikertelen: {error}",
   "mkt.approved": "Jóváhagyva: {caps} ehhez: {name}. Azonnal érvényes.",
   "mkt.approvedNotLoaded": "Jóváhagyva: {caps} ehhez: {name}, de nem töltődött be újra: {error}",
@@ -1093,8 +1110,6 @@
   "mkt.disableFailed": "A letiltás sikertelen: {error}",
   "mkt.disableMsg": "Letiltod: „{name}”?",
   "mkt.disabled": "A(z) {name} letiltva.",
-  "mkt.disabledRebuilt": "A(z) {name} letiltva. A Studio {sec} alatt újraépült.",
-  "mkt.disabledRecompile": "A(z) {name} letiltva. (A Studio újrafordítása nem fejeződött be; az oldal a következő sikeres építéskor tűnik el.)",
   "mkt.elapsed": "({s} mp telt el)",
   "mkt.enable": "Engedélyezés",
   "mkt.enableFailed": "Az engedélyezés sikertelen: {error}",
@@ -1222,7 +1237,9 @@
   "notif.empty": "Még nincsenek értesítések.",
   "notif.markAllRead": "Összes megjelölése olvasottként",
   "notif.unreadCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} olvasatlan értesítés",
       "countPlural=*": "{count} olvasatlan értesítés"
@@ -1795,7 +1812,6 @@
   "shell.search": "Keresés (⌘K)",
   "shell.searchHint": "Keresés",
   "shell.skipToContent": "Ugrás a fő tartalomhoz",
-  "shell.updated": "A Studio frissült ({what}). Frissítsen az új oldalak betöltéséhez.",
   "snippets.title": "Kódrészletek",
   "sso.add": "Szolgáltató hozzáadása",
   "sso.certificate": "Aláíró tanúsítványok",
@@ -1868,14 +1884,18 @@
   "stor.testing": "Tesztelés…",
   "stor.title": "Tárhely",
   "storage.bulkDeleteFailed": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} fájlt nem sikerült törölni",
       "countPlural=*": "{count} fájlt nem sikerült törölni"
     }
   },
   "storage.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Törli a(z) {count} fájlt? A művelet nem vonható vissza.",
       "countPlural=*": "Törli a(z) {count} fájlt? A művelet nem vonható vissza."
@@ -1946,7 +1966,9 @@
   "tenants.deleteUsers": "A bérlő nélkül maradt felhasználói fiókok törlése is",
   "tenants.deleteUsersHint": "Törlődnek azok a fiókok, amelyeknek nincs más bérlőjük és más szerepük. A példány tulajdonosa, az adminisztrátorok és Ön megmaradnak.",
   "tenants.deletedUsers": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} felhasználói fiók törölve",
       "countPlural=*": "{count} felhasználói fiók törölve"
@@ -1976,7 +1998,9 @@
   "update.available": "A Zveltio {latest} elérhető (jelenlegi: {current})",
   "update.releaseNotes": "Kiadási megjegyzések",
   "users.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Véglegesen eltávolítja a kijelölt {count} felhasználót? A művelet nem vonható vissza.",
       "countPlural=*": "Véglegesen eltávolítja a kijelölt {count} felhasználót? A művelet nem vonható vissza."
@@ -1984,7 +2008,9 @@
   },
   "users.bulkDeleteSome": "{count} közül {done} törölve. {reason}",
   "users.bulkDeleteTitle": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} felhasználó törlése",
       "countPlural=*": "{count} felhasználó törlése"
@@ -2072,7 +2098,9 @@
   "virtualCollections.collectionName": "Gyűjtemény neve *",
   "virtualCollections.connectDesc": "Csatlakoztass külső API-kat, és böngészd az adataikat a Studióból.",
   "virtualCollections.connectionOkRows": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Kapcsolódva — a forrás {count} sort adott vissza",
       "countPlural=*": "Kapcsolódva — a forrás {count} sort adott vissza"
@@ -2200,7 +2228,9 @@
   "settings.theme.importHint": "Illessz be egy témát a daisyUI témagenerátorból vagy egy [data-theme] szabályt.",
   "settings.theme.importButton": "Importálás",
   "settings.theme.imported": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} érték importálva",
       "countPlural=*": "{count} érték importálva"
@@ -2221,7 +2251,9 @@
   "settings.theme.darkHint": "Akkor használt, ha az eszköz sötét módban van, vagy az Alap Sötét. Az egyetlen palettában megadott szín a daisyUI-é marad.",
   "settings.theme.contrastPair": "{foreground} ezen: {background}: {ratio}:1 (szükséges {min}:1)",
   "settings.theme.contrastLow": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} szövegszín nem olvasható a hátterén (a WCAG AA {min}:1-et kér). Javítsa ki a mentéshez.",
       "countPlural=*": "{count} szövegszín nem olvasható a hátterén (a WCAG AA {min}:1-et kér). Javítsa ki a mentéshez."
@@ -2576,7 +2608,9 @@
   "totp.backupTitle": "Tartalékkódok",
   "totp.backupIntro": "Mentsd el most ezeket a tartalékkódokat. Mindegyik egyszer használható, ha elveszíted az eszközödet. Többé nem jelennek meg.",
   "settings.theme.savedWarnings": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "A téma elmentve. {count} szövegszín az ajánlott kontraszt alatt van: {pairs}",
       "countPlural=*": "A téma elmentve. {count} szövegszín az ajánlott kontraszt alatt van: {pairs}"
@@ -2688,5 +2722,11 @@
   "users.inviteLinkNote": "Ez a link nem erősíti meg a címet, az e-mailben lévő igen.",
   "audit.event.userAddressConfirmed": "Rendszergazda által megerősített cím",
   "audit.event.userRecoveredByMail": "Fiók visszaszerezve jelszó-visszaállítással",
-  "passkeys.elsewhere": "Az azonosítókulcsok csak itt működnek: {address}. Ezen a címen használj hitelesítő alkalmazást."
+  "passkeys.elsewhere": "Az azonosítókulcsok csak itt működnek: {address}. Ezen a címen használj hitelesítő alkalmazást.",
+  "view.chat.empty": "Még nincsenek üzenetek.",
+  "view.chat.new": "Új beszélgetés",
+  "view.chat.send": "Küldés",
+  "view.chat.write": "Írj üzenetet",
+  "palette.sendTo": "Küldés ide: {page}",
+  "mkt.active": "A(z) {name} aktív."
 }

@@ -23,7 +23,7 @@ import EmptyState from '#lib/components/common/EmptyState.svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
 import PageSpinner from '#lib/components/common/PageSpinner.svelte';
 import SectionCard from '#lib/components/common/SectionCard.svelte';
-import Slot from '#lib/components/common/Slot.svelte';
+import HomeViews from '#lib/components/common/HomeViews.svelte';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { ago } from '#lib/utils/ago.js';
 import { eventLabel } from '#lib/utils/audit-events.js';
@@ -95,8 +95,7 @@ onMount(load);
   {:else if error}
     <div class="alert alert-error" role="alert">{error}</div>
   {:else if overview}
-    <Slot name="dashboard.hero" ctx={{ user: auth.user }} />
-    <Slot name="dashboard.widgets" ctx={{ user: auth.user }} />
+    <HomeViews />
 
     <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
       {#each figures as f (f.label)}

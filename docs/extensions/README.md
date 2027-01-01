@@ -159,7 +159,8 @@ and no framed document is served. A screen that genuinely needs code is a
 front-end package, not part of an extension. See [ui-model.md](ui-model.md).
 
 An extension **owns its Studio page** — `scripts/check-extension-page-ownership.ts`
-enforces that the host does not carry per-extension page code.
+enforces that the host does not carry per-extension page code, and nothing of an
+extension is copied into Studio (ADR 0109).
 
 ---
 

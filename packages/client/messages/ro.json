@@ -543,5 +543,18 @@
   "passkeys.deleteConfirm": "Ștergi această cheie de acces? Nu te vei mai putea autentifica cu ea.",
   "passkeys.unnamed": "Cheie de acces fără nume",
   "passkeys.elsewhere": "Cheile de acces funcționează doar pe {address}. Aici, folosește o aplicație de autentificare.",
-  "auth.passkey": "Autentificare cu cheie de acces"
+  "auth.passkey": "Autentificare cu cheie de acces",
+  "view.chat.empty": "Încă nu există mesaje.",
+  "view.chat.new": "Conversație nouă",
+  "view.chat.send": "Trimite",
+  "view.chat.write": "Scrie un mesaj",
+  "storage.deleteFolderMsg": "Ștergi dosarul „{name}”? Fișierele și dosarele din el se păstrează și trec la primul nivel.",
+  "storage.deleteMsg": "Ștergi „{name}”? Operația nu poate fi anulată.",
+  "storage.folderEmpty": "Niciun fișier în acest dosar",
+  "storage.folderName": "Numele dosarului",
+  "storage.makePersonal": "Arată-l doar proprietarului",
+  "storage.makeShared": "Arată-l întregii organizații",
+  "storage.newFolder": "Dosar nou",
+  "storage.quota": "Ai folosit {used} din {total}.",
+  "storage.topLevel": "Toate dosarele"
 }

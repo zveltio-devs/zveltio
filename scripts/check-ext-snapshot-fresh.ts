@@ -4,18 +4,11 @@
  *
  * Two scripts copy out of the extensions repo, both wired as `prebuild`:
  *
- *   sync-extensions.ts        <ext>/studio/pages/ → studio  src/routes/(admin)/
- *                             <ext>/studio/src/   → studio  src/lib/ext/
- *                             <ext>/client/       → studio  src/lib/ext/<ext>/client/
- *   sync-extension-clients.ts <ext>/client/       → client  src/lib/ext/
+ *   sync-extensions.ts        content/pages/client/ → studio  src/lib/ext/
+ *   sync-extension-clients.ts <ext>/client/         → client  src/lib/ext/
  *
- * So every build overwrites all three trees from the extensions repo. The
+ * So every build overwrites both trees from the extensions repo. The
  * committed copies are a snapshot, not a source.
- *
- * The client tree is easy to forget — `turbo build` builds client before studio
- * (studio depends on it), so a plain `bun run --cwd packages/studio build`
- * rewrites it too. A first version of this gate covered only the studio trees
- * and reported green while that build was changing files underneath it.
  *
  * Editing the snapshot therefore looks completely successful and changes
  * nothing that ships: the file is in git, review shows the fix, tests that
@@ -58,7 +51,6 @@ const SYNCS = [
 /** Exactly the trees those two scripts write into. */
 const SYNCED_TREES = [
   join(STUDIO, 'src/lib/ext'),
-  join(STUDIO, 'src/routes/(admin)'),
   join(CLIENT, 'src/lib/ext'),
 ];
 
@@ -148,8 +140,6 @@ if (differences.length > 0) {
       '   merged, and then silently reverted before it ever reaches a user.\n\n' +
       `   The source of truth is ${extRoot}:\n` +
       '     studio src/lib/ext/<ext>/client/…  ← <ext>/client/…\n' +
-      '     studio src/lib/ext/<ext>/…         ← <ext>/studio/src/…\n' +
-      '     studio src/routes/(admin)/<slug>/… ← <ext>/studio/pages/…\n' +
       '     client src/lib/ext/<ext>/…         ← <ext>/client/…\n\n' +
       '   Move the change there, then re-run both syncs:\n' +
       '     bun run --cwd packages/studio sync-ext\n' +

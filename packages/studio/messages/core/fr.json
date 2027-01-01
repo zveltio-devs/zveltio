@@ -312,7 +312,9 @@
   "colPerms.permUpdated": "Permission mise à jour",
   "colPerms.read": "Lecture",
   "colPerms.ruleCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} règle",
       "countPlural=*": "{count} règles"
@@ -324,14 +326,18 @@
   "colPerms.write": "Écriture",
   "collections.blank": "Vierge",
   "collections.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Supprimer définitivement {count} collection et toutes ses données ? Action irréversible.",
       "countPlural=*": "Supprimer définitivement {count} collections et toutes leurs données ? Action irréversible."
     }
   },
   "collections.bulkDeleteTitle": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Supprimer {count} collection",
       "countPlural=*": "Supprimer {count} collections"
@@ -345,7 +351,9 @@
   "collections.deleteMsg": "Supprimer la collection « {name} » ? Cette action est irréversible.",
   "collections.deleteSelected": "Supprimer les collections sélectionnées",
   "collections.dropped": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} collection supprimée.",
       "countPlural=*": "{count} collections supprimées."
@@ -547,7 +555,9 @@
   "common.selectPlaceholder": "— sélectionner —",
   "common.selected": "sélectionnés",
   "common.selectedCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} sélectionné",
       "countPlural=*": "{count} sélectionnés"
@@ -626,7 +636,9 @@
   "dashboard.step.webhook": "Configurer un webhook",
   "dashboard.step.webhookHint": "Prévenez d'autres services quand les données changent.",
   "dashboard.stepsLeft": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} restante",
       "countPlural=*": "{count} restantes"
@@ -647,7 +659,9 @@
   "data.deleteRecord": "Supprimer l’enregistrement",
   "data.deleteSelected": "Supprimer {count}",
   "data.deleteSelected.message": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Supprimer {count} enregistrement ? Cette action est irréversible.",
       "countPlural=*": "Supprimer {count} enregistrements ? Cette action est irréversible."
@@ -755,14 +769,18 @@
   "erd.beingCreated": "La collection « {name} » est en cours de création.",
   "erd.cardTitle": "Glissez pour déplacer · cliquez pour ouvrir",
   "erd.collectionCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} collection",
       "countPlural=*": "{count} collections"
     }
   },
   "erd.relationCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} relation",
       "countPlural=*": "{count} relations"
@@ -983,7 +1001,9 @@
   "flowEdit.stepAria": "Étape {position} : {name}. Alt+Flèche haut ou Alt+Flèche bas pour réordonner.",
   "flowEdit.stepConfig": "Configuration de l'étape",
   "flowEdit.stepCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} étape",
       "countPlural=*": "{count} étapes"
@@ -1070,9 +1090,6 @@
   "media.dropZone": "Zone de dépôt de fichiers",
   "media.previewNamed": "Aperçu de {name}",
   "media.subtitle": "Stockage de fichiers et gestion des ressources",
-  "mkt.activePrebuilt": "{name} est active. Les pages sont servies depuis le Studio pré-compilé — actualisez pour les voir. (La reconstruction des pages personnalisées ne s'est pas terminée ; consultez les journaux du serveur.)",
-  "mkt.activeRebuilt": "{name} est active. Studio reconstruit en {sec}.",
-  "mkt.activeRefresh": "{name} est active. Actualisez pour voir ses pages.",
   "mkt.approvalFailed": "Échec de l'approbation : {error}",
   "mkt.approved": "Vous avez approuvé {caps} pour {name} : appliqué immédiatement.",
   "mkt.approvedNotLoaded": "Vous avez approuvé {caps} pour {name}, mais l'extension ne s'est pas rechargée : {error}",
@@ -1093,8 +1110,6 @@
   "mkt.disableFailed": "Échec de la désactivation : {error}",
   "mkt.disableMsg": "Désactiver « {name} » ?",
   "mkt.disabled": "{name} désactivée.",
-  "mkt.disabledRebuilt": "{name} désactivée. Studio reconstruit en {sec}.",
-  "mkt.disabledRecompile": "{name} désactivée. (La recompilation du Studio ne s'est pas terminée ; la page disparaîtra à la prochaine reconstruction réussie.)",
   "mkt.elapsed": "({s} s écoulées)",
   "mkt.enable": "Activer",
   "mkt.enableFailed": "Échec de l'activation : {error}",
@@ -1222,7 +1237,9 @@
   "notif.empty": "Pas encore de notifications.",
   "notif.markAllRead": "Tout marquer comme lu",
   "notif.unreadCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} notification non lue",
       "countPlural=*": "{count} notifications non lues"
@@ -1795,7 +1812,6 @@
   "shell.search": "Rechercher…",
   "shell.searchHint": "Rechercher",
   "shell.skipToContent": "Aller au contenu principal",
-  "shell.updated": "Studio a été mis à jour ({what}). Actualisez pour charger les nouvelles pages.",
   "snippets.title": "Extraits de code",
   "sso.add": "Ajouter un fournisseur",
   "sso.certificate": "Certificats de signature",
@@ -1868,14 +1884,18 @@
   "stor.testing": "Test en cours…",
   "stor.title": "Stockage",
   "storage.bulkDeleteFailed": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} fichier n'a pas pu être supprimé",
       "countPlural=*": "{count} fichiers n'ont pas pu être supprimés"
     }
   },
   "storage.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Supprimer {count} fichier ? Cette action est irréversible.",
       "countPlural=*": "Supprimer {count} fichiers ? Cette action est irréversible."
@@ -1946,7 +1966,9 @@
   "tenants.deleteUsers": "Supprimer aussi les comptes laissés sans locataire",
   "tenants.deleteUsersHint": "Les comptes sans autre locataire ni autre rôle sont supprimés. Le propriétaire de l’instance, les administrateurs et vous êtes conservés.",
   "tenants.deletedUsers": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} compte utilisateur supprimé",
       "countPlural=*": "{count} comptes utilisateur supprimés"
@@ -1976,7 +1998,9 @@
   "update.available": "Zveltio {latest} est disponible (actuellement : {current})",
   "update.releaseNotes": "Notes de version",
   "users.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Supprimer définitivement {count} utilisateur sélectionné ? Action irréversible.",
       "countPlural=*": "Supprimer définitivement {count} utilisateurs sélectionnés ? Action irréversible."
@@ -1984,7 +2008,9 @@
   },
   "users.bulkDeleteSome": "{done} sur {count} supprimés. {reason}",
   "users.bulkDeleteTitle": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Supprimer {count} utilisateur",
       "countPlural=*": "Supprimer {count} utilisateurs"
@@ -2072,7 +2098,9 @@
   "virtualCollections.collectionName": "Nom de la collection *",
   "virtualCollections.connectDesc": "Connectez des API externes et parcourez leurs données depuis le Studio.",
   "virtualCollections.connectionOkRows": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Connecté — la source a renvoyé {count} ligne",
       "countPlural=*": "Connecté — la source a renvoyé {count} lignes"
@@ -2200,7 +2228,9 @@
   "settings.theme.importHint": "Collez un thème du générateur daisyUI ou une règle [data-theme].",
   "settings.theme.importButton": "Importer",
   "settings.theme.imported": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} valeur importée",
       "countPlural=*": "{count} valeurs importées"
@@ -2221,7 +2251,9 @@
   "settings.theme.darkHint": "Utilisée quand l'appareil est en mode sombre, ou quand Base vaut Sombre. Une couleur définie dans une seule palette est laissée à daisyUI.",
   "settings.theme.contrastPair": "{foreground} sur {background} : {ratio}:1 (requis {min}:1)",
   "settings.theme.contrastLow": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} couleur de texte ne se lit pas sur son fond (WCAG AA exige {min}:1). Corrigez-la pour enregistrer.",
       "countPlural=*": "{count} couleurs de texte ne se lisent pas sur leur fond (WCAG AA exige {min}:1). Corrigez-les pour enregistrer."
@@ -2576,7 +2608,9 @@
   "totp.backupTitle": "Codes de secours",
   "totp.backupIntro": "Enregistrez ces codes de secours maintenant. Chacun sert une fois si vous perdez votre appareil. Ils ne seront plus affichés.",
   "settings.theme.savedWarnings": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Thème enregistré. {count} couleur de texte est sous le contraste conseillé : {pairs}",
       "countPlural=*": "Thème enregistré. {count} couleurs de texte sont sous le contraste conseillé : {pairs}"
@@ -2688,5 +2722,11 @@
   "users.inviteLinkNote": "Ce lien ne confirme pas l'adresse ; celui de l'e-mail la confirme.",
   "audit.event.userAddressConfirmed": "Adresse confirmée par un administrateur",
   "audit.event.userRecoveredByMail": "Compte récupéré par réinitialisation du mot de passe",
-  "passkeys.elsewhere": "Les clés d’accès ne fonctionnent que sur {address}. Ici, utilisez une application d’authentification."
+  "passkeys.elsewhere": "Les clés d’accès ne fonctionnent que sur {address}. Ici, utilisez une application d’authentification.",
+  "view.chat.empty": "Aucun message pour l’instant.",
+  "view.chat.new": "Nouvelle conversation",
+  "view.chat.send": "Envoyer",
+  "view.chat.write": "Écrire un message",
+  "palette.sendTo": "Envoyer à {page}",
+  "mkt.active": "{name} est active."
 }

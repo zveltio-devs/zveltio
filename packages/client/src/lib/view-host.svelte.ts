@@ -72,7 +72,9 @@ setViewHost({
   label: labelText,
   api,
   data: dataApiOf(api),
-  upload: async (file) => (await worded(client.storage.upload(file))).file as unknown as StoredFile,
+  upload: async (file, { folderId, onProgress } = {}) =>
+    (await worded(client.storage.upload(file, folderId, { onProgress })))
+      .file as unknown as StoredFile,
   notify: {
     success: (text) => void toast.show(text, 'success'),
     error: (text) => void toast.show(text, 'error'),

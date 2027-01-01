@@ -12,7 +12,6 @@ import SnippetGenerator from '#lib/components/admin/SnippetGenerator.svelte';
 import Breadcrumb from '#lib/components/common/Breadcrumb.svelte';
 import EmptyState from '#lib/components/common/EmptyState.svelte';
 import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
-import Slot from '#lib/components/common/Slot.svelte';
 import RecordDrawer from '#lib/components/collections/RecordDrawer.svelte';
 import CollectionDataTable from '#lib/components/collections/CollectionDataTable.svelte';
 import type {
@@ -272,16 +271,7 @@ const m2oTargetMap = $derived.by(() => {
         {(collection ? collectionLabel(collection, i18n.locale) : collectionName)}
       </h1>
       <p class="text-sm text-base-content/65 font-mono mt-0.5">{virtual ? collectionName : `zvd_${collectionName}`}</p>
-      <!-- S3-03: collection-detail.header — extensions inject badges,
-           status pills, sync indicators below the title.
-           ctx carries the collection name so contributions can be
-           per-collection (e.g. "show only for zvd_orders"). -->
-      <Slot name="collection-detail.header" ctx={{ user: auth.user, collection: collectionName }} />
     </div>
-    <!-- Extension actions slot — extensions inject contextual actions next
-         to the header (e.g. "Generate schema with AI", "Sync to Stripe").
-         Rendered before the built-in primary action. -->
-    <Slot name="collection-detail.actions" ctx={{ user: auth.user, collection: collectionName, activeTab }} />
     <!-- Context-sensitive header actions -->
     {#if activeTab === 'data'}
       <button onclick={() => recordDrawer?.openCreate()} class="btn btn-primary btn-sm gap-1.5">
