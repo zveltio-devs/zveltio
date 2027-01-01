@@ -56,13 +56,13 @@ accurate counts.
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `crm` | CRM | 4.0.1 | preview | Deals through their stages on a board, the calls, meetings and tasks around them, and the contacts of the shared partners |
-| `masterdata` | Partners and products | 1.1.1 | preview | The one record of each customer and supplier, and of each product and service, that the other extensions point at |
+| `masterdata` | Partners and products | 1.2.0 | preview | The one record of each customer and supplier, and of each product and service, that the other extensions point at |
 
 ## communications
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `communications/mail` | Mail Client | 5.0.2 | preview | IMAP/SMTP mail client: accounts, folders, messages, drafts, identities, signatures, filters and contacts as collections; syncing and sending run as jobs that reach only the mail servers an operator binds to the "mail" slot. |
+| `communications/mail` | Mail Client | 5.1.0 | preview | IMAP/SMTP mail client: accounts, folders, messages, drafts, identities, signatures, filters and contacts as collections; syncing and sending run as jobs that reach only the mail servers an operator binds to the "mail" slot. |
 
 ## compliance
 
@@ -76,18 +76,18 @@ accurate counts.
 |---|---|---|---|---|
 | `compliance/ro/documents` | RO Documents | 3.1.3 | preview | Romanian compliance document management — contracts, PVs, NIRs, dispozitii de plata |
 | `compliance/ro/efactura` | e-Factura RO | 5.5.4 | preview | Romanian e-Invoice (e-Factura): build the UBL XML (CIUS-RO), submit it to ANAF, follow its state and keep ANAF's signed answer |
-| `compliance/ro/etransport` | e-Transport RO | 2.1.4 | preview | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
-| `compliance/ro/procurement` | Achiziții publice RO | 5.0.2 | preview | Romanian public procurement management — purchase orders, supplier evaluations, budget tracking |
+| `compliance/ro/etransport` | e-Transport RO | 2.2.0 | preview | Romanian e-Transport monitoring system — declare and track road transport of goods via ANAF |
+| `compliance/ro/procurement` | Achiziții publice RO | 5.1.0 | preview | Romanian public procurement management — purchase orders, supplier evaluations, budget tracking |
 | `compliance/ro/handover` | Accountant hand-over RO | 1.0.2 | preview | The month for an outside accountant, as one file: registers of invoices, receipts and payments, files for SAGA C., and the e-Factura documents, with a list of what to check first |
-| `compliance/ro/saft` | SAF-T RO | 3.6.2 | preview | Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed |
+| `compliance/ro/saft` | SAF-T RO | 3.7.0 | preview | Romanian SAF-T (D406), monthly or quarterly, from the ledger, invoices and payments, as the file ANAF takes, with a list of what to check before it is filed |
 
 ## content
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `content/pages` | Pages | 2.19.1 | preview | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
-| `content/media` | Media Library | 3.0.2 | preview | Tags, favorites, curated collections and AI metadata for the engine’s media files |
-| `content/documents` | Document Generator | 3.0.6 | preview | Numbered documents generated from templates as the caller, with signatures by logged-in users |
+| `content/pages` | Pages | 2.20.0 | preview | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
+| `content/media` | Media Library | 3.0.3 | preview | Tags, favorites, curated collections and AI metadata for the engine’s media files |
+| `content/documents` | Document Generator | 3.0.7 | preview | Numbered documents generated from templates as the caller, with signatures by logged-in users |
 | `content/document-templates` | Document Templates | 3.0.5 | preview | HTML templates with {{variable}} interpolation, rendered to PDF as the caller |
 | `content/drafts` | Content Drafts | 3.1.4 | preview | Draft, review and publish workflow for content collections, through the data API as the publishing user |
 | `content/pdf-viewer` | PDF Viewer | 1.0.2 | preview | Inline PDF viewer components for client apps and integrator-built pages. Exports PdfViewer and PdfBlock; no page-builder block type is registered. |
@@ -97,7 +97,7 @@ accurate counts.
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `data/export` | Data Export | 3.1.1 | preview | Export collection data as Excel, CSV, JSON or NDJSON through the data API, as the exporting user |
-| `data/import` | Data Import | 3.1.2 | preview | Import collection data from Excel, CSV, JSON or NDJSON files through the data API, as the importing user |
+| `data/import` | Data Import | 3.1.3 | preview | Import collection data from Excel, CSV, JSON or NDJSON files through the data API, as the importing user |
 
 ## developer
 
@@ -110,15 +110,15 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `ecommerce/store` | eCommerce | 5.1.1 | preview | Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions |
+| `ecommerce/store` | eCommerce | 5.1.2 | preview | Product catalog, orders, card payments, couriers, coupons, shipping, carts and reviews, with checkout and moderation as actions |
 
 ## finance
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `finance/invoicing` | Invoicing | 4.1.1 | preview | Recurring invoices, payment tracking and overdue management |
-| `finance/purchases` | Supplier invoices | 1.0.5 | preview | Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid |
-| `finance/accounting` | Accounting | 4.10.3 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes |
+| `finance/invoicing` | Invoicing | 4.1.3 | preview | Recurring invoices, payment tracking and overdue management |
+| `finance/purchases` | Supplier invoices | 1.1.0 | preview | Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid |
+| `finance/accounting` | Accounting | 4.11.0 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes |
 | `finance/banking` | Banking Sync | 2.7.1 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
 | `finance/subscriptions` | Subscriptions | 3.0.2 | preview | Recurring billing plans, subscribers, metered usage, invoices and dunning |
 | `finance/expenses` | Expenses | 3.2.3 | preview | Employee expense reports with receipt management, categorization and approval flow |
@@ -156,24 +156,24 @@ accurate counts.
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
 | `integrations/api-connector` | API Connector | 2.3.9 | preview | No-code HTTP integrations: call external REST APIs on hosts the operator allows, with retries, OAuth2 and a call log; receive signed incoming webhooks |
-| `integrations/migrators` | Data Migrators | 3.0.9 | preview | Import your data from HubSpot, Notion and Airtable into Zveltio collections, through the data API as the importing user |
+| `integrations/migrators` | Data Migrators | 3.0.10 | preview | Import your data from HubSpot, Notion and Airtable into Zveltio collections, through the data API as the importing user |
 
 ## operations
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `operations/traceability` | Trasabilitate Alimentară | 4.0.2 | preview | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
-| `operations/inventory` | Inventory | 5.1.2 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
+| `operations/traceability` | Trasabilitate Alimentară | 4.1.0 | preview | Trasabilitate alimentară conformă Reg. CE 178/2002 (Art. 18) și cerințelor ANSVSA România — recepție loturi, scanare QR, arbore bidirecțional, simulator recall. |
+| `operations/inventory` | Inventory | 5.2.0 | preview | Warehouses, stock movements, average cost, purchase orders and reorder alerts for the shared products |
 | `operations/pos` | Point of Sale | 4.1.1 | preview | Till sessions, sales, receipts numbering, loyalty, cash movements and Z-reports, with stock moved through inventory |
 | `operations/appointments` | Appointments | 1.0.2 | preview | Services booked in a calendar by the staff, or by clients from a website, never twice at once, with working hours, days off and reminders by e-mail |
-| `operations/assets` | Fixed Assets | 3.3.1 | preview | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
+| `operations/assets` | Fixed Assets | 3.4.0 | preview | Fixed asset register, straight-line and declining balance depreciation posted to the ledger, maintenance, insurance, revaluations and transfers |
 | `operations/fleet` | Fleet | 1.0.2 | preview | Company vehicles, their papers that expire (inspection, insurance, vignette) with a warning by e-mail before they do, and what each visit to the workshop cost |
 
 ## projects
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `projects/helpdesk` | Helpdesk | 2.5.2 | preview | Support ticket management with SLA timers, priorities, assignments and message threads |
+| `projects/helpdesk` | Helpdesk | 2.6.0 | preview | Support ticket management with SLA timers, priorities, assignments and message threads |
 | `projects/management` | Project Management | 3.0.2 | preview | Projects, milestones, tasks, kanban board, team assignments and progress tracking |
 
 ## sms
