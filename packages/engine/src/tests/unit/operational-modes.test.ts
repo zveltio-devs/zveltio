@@ -1,10 +1,23 @@
 import { describe, expect, test } from 'bun:test';
 import type { Database } from '../../db/index.js';
 import { MODES, modeValue, operationalModeWarnings } from '../../lib/operational-modes.js';
+import { version as ENGINE_VERSION } from '../../../package.json';
 import { healthRoutes } from '../../routes/health.js';
 
 // ADR 0058 d4: one register, warned at every boot; the removed variables weaken nothing.
 describe('operational-mode register', () => {
+  test('no dated mode outlives the version it goes in', () => {
+    for (const [name, mode] of Object.entries(MODES)) {
+      if (mode.class !== 'dated') continue;
+      const due = Bun.semver.order(ENGINE_VERSION, mode.removal) >= 0;
+      expect({ name, removal: mode.removal, due }).toEqual({
+        name,
+        removal: mode.removal,
+        due: false,
+      });
+    }
+  });
+
   test('a hardened environment warns about nothing', () => {
     expect(operationalModeWarnings({ NODE_ENV: 'production' })).toEqual([]);
   });

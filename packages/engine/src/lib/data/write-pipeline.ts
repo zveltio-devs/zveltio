@@ -1289,8 +1289,8 @@ export async function announceWrite(
   //
   // The row's unit, and the writer's too when they differ: the writer's cached
   // list of a tree collection holds the row as well.
-  // ponytail: a third unit that reads the row stays stale until TTL; ADR 0075
-  // slice 6 stops caching a response that spans units.
+  // A response that spans units is not cached (ADR 0075 decision 6), so no third
+  // unit holds it.
   for (const unit of crossUnit ? [tenantId, requestUnit] : [tenantId]) {
     onAfterCommit(() =>
       invalidateQueryCache(collection, unit ?? null).catch((err) => {

@@ -5390,5 +5390,6 @@
   "workflow.checklists.ui.quarterly": "Quarterly",
   "workflow.checklists.ui.weekly": "Weekly",
   "workflow.checklists.weight": "Peso (0 toglie la voce)",
-  "workflow.checklists.weights": "Pesi"
+  "workflow.checklists.weights": "Pesi",
+  "passkeys.elsewhere": "Le passkey funzionano solo su {address}. Qui usa un'app di autenticazione."
 }

@@ -182,10 +182,11 @@ List them in `manifest.json` and ship one file per name, in the
 - `"defaultGrants": false` in a collection's file withholds it from the default
   role grants, at creation and at every boot: an internal collection only the
   extension's actions and jobs reach. It replaces the removed manifest key
-  `sensitiveResources`, and cannot change after creation yet. A later version
-  that leaves the key out keeps what the collection was created with: left out
-  is not `true`, so a collection created with `false` still gets no default
-  grant. Keep `"defaultGrants": false` in every version's file anyway, so a
+  `sensitiveResources`; what an older version listed there stays withheld. A
+  later version may add it: no default is granted from then on, and the grants
+  already there stay until an administrator revokes them. It cannot be taken
+  back: a version that leaves the key out, which is not `true`, keeps the
+  collection withheld. Keep `"defaultGrants": false` in every version's file anyway, so a
   fresh install creates it the same way.
 - `"writtenBy": "actions"` on a field, or on the collection (every field, create
   and delete), makes the extension's own actions and jobs the only writers,

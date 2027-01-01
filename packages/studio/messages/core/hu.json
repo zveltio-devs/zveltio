@@ -2686,5 +2686,6 @@
   "users.confirmAddressDone": "{email} megerősítve",
   "users.inviteLinkNote": "Ez a link nem erősíti meg a címet, az e-mailben lévő igen.",
   "audit.event.userAddressConfirmed": "Rendszergazda által megerősített cím",
-  "audit.event.userRecoveredByMail": "Fiók visszaszerezve jelszó-visszaállítással"
+  "audit.event.userRecoveredByMail": "Fiók visszaszerezve jelszó-visszaállítással",
+  "passkeys.elsewhere": "Az azonosítókulcsok csak itt működnek: {address}. Ezen a címen használj hitelesítő alkalmazást."
 }

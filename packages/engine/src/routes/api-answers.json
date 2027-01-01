@@ -13765,6 +13765,43 @@
   }
  },
  "POST /api/tenants/:id/members": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "read_scope": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "scope_list": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     }
+    },
+    "success": {
+     "type": "boolean"
+    },
+    "user_id": {
+     "type": "string"
+    },
+    "write_scope": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "read_scope",
+    "role",
+    "scope_list",
+    "success",
+    "user_id",
+    "write_scope"
+   ]
+  },
   "201": {
    "type": "object",
    "properties": {

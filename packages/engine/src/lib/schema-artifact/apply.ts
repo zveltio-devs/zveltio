@@ -31,6 +31,7 @@ import {
   type CollectionDefinition,
   CollectionSchema,
   DDLManager,
+  dropWidenedPermit,
   type FIELD_PERMITS,
   FieldSchema,
   fieldTypeRegistry,
@@ -45,6 +46,7 @@ import {
   schemaChangeRefusal,
   RESERVED_FIELD_NAMES,
   updateRelation,
+  widensLinks,
   writtenByNeedsOwner,
 } from '../data/index.js';
 import { toJsonb } from '../jsonb.js';
@@ -774,7 +776,9 @@ async function run(
       if (!rest.length) return;
       // label, description, options: what the field says about itself, not
       // its column — metadata only, like Studio's field editor.
-      const fields = (await fieldsOf(db, op.collection)).map((f) =>
+      const stored = await fieldsOf(db, op.collection);
+      const was = stored.find((f) => f.name === op.field.name);
+      const fields = stored.map((f) =>
         f.name === op.field.name
           ? Object.fromEntries(
               Object.entries({
@@ -784,6 +788,10 @@ async function run(
             )
           : f,
       ) as CollectionDefinition['fields'];
+      // Before the list grows, so no write finds both.
+      if (owner && was?.type === 'm2a' && widensLinks(was.options, op.field.options)) {
+        await dropWidenedPermit(db, op.collection, op.field.name);
+      }
       await DDLManager.updateCollectionMetadata(db, op.collection, { fields });
       DDLManager.invalidateCache(op.collection);
       return announceSchemaChange(op.collection, 'alter');

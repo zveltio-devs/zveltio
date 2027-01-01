@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import { getDb, type Database } from '../../db/index.js';
 import { type JobQueue, jobQueue, onJobQueueStart, principalRecord } from '../data/index.js';
+import { startedByStranger } from '../flow-chain.js';
 import { storableText, toJsonb } from '../jsonb.js';
 import {
   reconcilePolicies,
@@ -39,6 +40,8 @@ export interface FlowJob {
   timestamp: string;
   /** The flows whose writes led to this one (ADR 0094); absent: a person's or a key's write. */
   chain?: string[];
+  /** What the writing run may link (`strangersRunOf`), when a stranger set it off. */
+  linkable?: string[];
 }
 
 /** A trigger job with the retry count it is on. */
@@ -128,6 +131,11 @@ export async function runFlowJob(job: { data: FlowJob }, db: Database = getDb())
   }
 
   const trigger: Record<string, unknown> = { collection: d.collection, event: d.event };
+  if (startedByStranger(d.chain ?? [])) {
+    // The record itself too: what such a flow makes most often points at it.
+    const self = `${d.collection}:${String(d.data.id)}`;
+    trigger.public_origin = { linkable: [...new Set([...(d.linkable ?? []), self])] };
+  }
   const role = flow.run_as_role;
   if (role) {
     const read = async () =>
