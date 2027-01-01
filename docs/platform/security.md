@@ -165,6 +165,8 @@ Two-factor authentication is each person's choice until an administrator turns o
 `two_factor_enabled`. Then a session that has not proven two factors reaches no data:
 [what counts](../engine/authentication.md#make-a-second-factor-mandatory).
 
+- A device somebody chose to trust skips the code for 30 days. Setting up another
+  authenticator ends that for every device of the account.
 - Single sign-on counts as two factors: ask for the second one at your identity provider.
 - API keys are not asked. Review who holds one, and give each the scopes it needs.
 - Keep a second administrator, or `RECOVERY_TOKEN` within reach, for a lost device.

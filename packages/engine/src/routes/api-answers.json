@@ -13292,6 +13292,27 @@
      "type": "object",
      "additionalProperties": true
     },
+    "skipped": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "field": {
+        "type": "string"
+       },
+       "ids": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "field",
+       "ids"
+      ]
+     }
+    },
     "success": {
      "type": "boolean"
     }

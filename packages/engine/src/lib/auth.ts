@@ -17,6 +17,7 @@ import { passkey } from '@better-auth/passkey';
 import {
   emptyUnconfirmed,
   recoverAccount,
+  refuseEnded,
   refuseReplacedPassword,
   refuseUnlessSignedIn,
   TAKES_OVER,
@@ -288,52 +289,52 @@ export async function revokeAllUserSessions(
    */
   exceptToken?: string,
 ): Promise<void> {
-  const { getCache } = await import('./runtime/index.js');
+  const { getCache, swapCached } = await import('./runtime/index.js');
   const cache = getCache();
   if (cache) {
     try {
-      const raw = await cache.get(`active-sessions-${userId}`);
-      const kept: unknown[] = [];
-      if (raw) {
-        let list: unknown = raw;
-        for (let i = 0; i < 2 && typeof list === 'string'; i++) {
-          try {
-            list = JSON.parse(list);
-          } catch {
-            break;
-          }
-        }
-        if (Array.isArray(list)) {
-          for (const entry of list) {
-            const token = (entry as { token?: string })?.token;
-            if (!token) continue;
-            if (token === exceptToken) {
-              kept.push(entry);
-              continue;
+      const listKey = `active-sessions-${userId}`;
+      const revoke = async (raw: string | null): Promise<void> => {
+        const kept: unknown[] = [];
+        if (raw) {
+          let list: unknown = raw;
+          for (let i = 0; i < 2 && typeof list === 'string'; i++) {
+            try {
+              list = JSON.parse(list);
+            } catch {
+              break;
             }
-            await cache.del(token).catch(() => {});
+          }
+          if (Array.isArray(list)) {
+            for (const entry of list) {
+              const token = (entry as { token?: string })?.token;
+              if (!token) continue;
+              if (token === exceptToken) {
+                kept.push(entry);
+                continue;
+              }
+              await cache.del(token).catch(() => {});
+            }
           }
         }
-      }
 
-      // One decision, taken once, whatever the index turned out to be.
-      //
-      // This was two branches and an unparseable index fell between them: not an
-      // array, so nothing rewrote it, and not absent, so nothing deleted it —
-      // the malformed entry survived a revocation whose whole job is to leave
-      // nothing behind. Rewriting when a session is spared keeps it visible to
-      // `listSessions`, and present-but-unlistable is its own kind of broken.
-      // Double-encoded on the way in, matching how the adapter stores what
-      // better-auth already stringified.
-      // KEEPTTL: the adapter wrote this key with SETEX; a plain SET dropped the
-      // expiry and left the index in Valkey for good.
-      if (kept.length > 0) {
-        await cache
-          .set(`active-sessions-${userId}`, JSON.stringify(JSON.stringify(kept)), 'KEEPTTL')
-          .catch(() => {});
-      } else {
-        await cache.del(`active-sessions-${userId}`).catch(() => {});
-      }
+        // One decision, taken once, whatever the index turned out to be.
+        //
+        // This was two branches and an unparseable index fell between them: not an
+        // array, so nothing rewrote it, and not absent, so nothing deleted it —
+        // the malformed entry survived a revocation whose whole job is to leave
+        // nothing behind. Rewriting when a session is spared keeps it visible to
+        // `listSessions`, and present-but-unlistable is its own kind of broken.
+        // Double-encoded on the way in, matching how the adapter stores what
+        // better-auth already stringified.
+        // KEEPTTL: the adapter wrote this key with SETEX; a plain SET dropped the
+        // expiry and left the index in Valkey for good.
+        // A sign-in may have joined the list since it was read: its session goes too.
+        const next = kept.length > 0 ? JSON.stringify(JSON.stringify(kept)) : null;
+        const now = await swapCached(cache, listKey, raw, next);
+        if (now !== null) await revoke(now || null);
+      };
+      await revoke(await cache.get(listKey));
     } catch (err) {
       console.error(`[auth] could not purge cached sessions for ${userId}:`, err);
     }
@@ -869,6 +870,7 @@ export async function initAuth(db: Database) {
           },
           after: async (session: { userId: string; token: string }, ctx: SsoHookCtx) => {
             await refuseReplacedPassword(session, ctx);
+            await refuseEnded(ctx, session);
             await ssoAuditSignIn(db, session.userId, ctx);
           },
         },
@@ -1058,6 +1060,23 @@ export async function initAuth(db: Database) {
 
   const context = await authInstance.$context;
   followSessionSetting(context);
+  const { keepingOthersWrites } = await import('./runtime/index.js');
+  const store = context.internalAdapter as unknown as Record<string, (...a: unknown[]) => unknown>;
+  // Everything there that changes a session held in Valkey, for the engine's own
+  // calls; a request to Better Auth is one piece of work whole.
+  for (const method of [
+    'createSession',
+    'updateSession',
+    'deleteSession',
+    'deleteUserSessions',
+    'updateUser',
+    'updateUserByEmail',
+  ]) {
+    const run = store[method]!;
+    store[method] = (...args) => keepingOthersWrites(() => run(...args));
+  }
+  const handle = authInstance.handler;
+  authInstance.handler = (request: Request) => keepingOthersWrites(() => handle(request));
 
   // Patch getSession to return null only for the expected "no/expired/
   // malformed cookie" cases that better-auth surfaces as APIError. A
