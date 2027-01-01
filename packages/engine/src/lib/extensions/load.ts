@@ -71,6 +71,20 @@ export async function loadExtensionFromDir(
     loader.lastLoadError.set(extName, msg);
     return;
   }
+  // `/ext/a/b/…` is a route of `a` and the whole of `a/b`: the gate takes the
+  // longer name, the router the one mounted first, so one's permissions would
+  // guard the other's code.
+  const nested = [...loader.loaded.keys()].find(
+    (other) => other.startsWith(`${extName}/`) || extName.startsWith(`${other}/`),
+  );
+  if (nested) {
+    const msg = `its routes and those of the loaded extension "${nested}" share the path /ext/${
+      extName.length > nested.length ? extName : nested
+    }. Uninstall one of them, or rename one`;
+    console.error(`❌ Extension "${extName}" not loaded: ${msg}`);
+    loader.lastLoadError.set(extName, msg);
+    return;
+  }
   try {
     // Resolve extension directory.
     // Priority: explicit basePath > resolveExtensionsBase() (EXTENSIONS_DIR, CWD, dev sibling).
