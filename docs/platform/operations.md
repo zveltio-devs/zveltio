@@ -110,7 +110,7 @@ dependency is visible rather than inferred.
 
 | Level | Checks |
 |---|---|
-| Critical | A visitor may change or delete records. No finished backup in seven days, on an instance older than that. |
+| Critical | A visitor may change or delete records. No finished backup in seven days, on an instance older than that. A record of the audit trail was deleted from the database directly, which also stops the retention purge of that trail. |
 | Warning | A visitor may create records. A scheduled backup failed. Backups are on this machine only. An administrator has no second factor. An API key passes the row rules. The last three deliveries of a webhook failed. A relation has no index. |
 | For your information | Anyone can make an account. A visitor may read records or call a function. An index asked for on a field is over 10 MB and unused for thirty days. An API key is over a year old, or unused for ninety days. Nobody signed in to an account for ninety days. A person has no second factor. |
 

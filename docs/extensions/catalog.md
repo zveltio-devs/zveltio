@@ -192,7 +192,9 @@ accurate counts.
 
 Starter applications: collections and a page, no code. They were the engine's
 built-in templates (`/api/templates`, removed by ADR 0049); install one from the
-catalog and the engine creates its collections when it is enabled.
+catalog and the engine creates its collections when it is enabled. The collections
+have fixed names, so an instance has each template once, and enabling one is
+refused when a collection of yours already has one of its names.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|

@@ -23,6 +23,8 @@
   "advisor.account_idle.why": "Egy senki által nem figyelt fiókban a behatolás észrevétlen marad. Tiltsa le vagy törölje a feleslegeseket.",
   "advisor.admin_without_second_factor": "Adminisztrátorok második tényező nélkül",
   "advisor.admin_without_second_factor.why": "Egy ellopott jelszó elég ahhoz, hogy valaki adminisztrátor legyen. Kérje meg mindegyiküket, hogy adjanak hozzá azonosítókulcsot vagy hitelesítő alkalmazást.",
+  "advisor.audit_row_missing": "Hiányzik egy bejegyzés az auditnaplóból",
+  "advisor.audit_row_missing.why": "Közvetlenül az adatbázisból törölték, amit a Zveltio soha nem tesz. Ugyanennek a naplónak a régi bejegyzései a megőrzési idejük után sem törlődnek többé. Derítse ki, ki írhat az adatbázisba.",
   "advisor.backup_failed": "Egy ütemezett mentés sikertelen",
   "advisor.backup_failed.why": "A legutóbbi futás nem fejeződött be. A mentések oldala megmondja, miért.",
   "advisor.backup_missing": "Nincs biztonsági mentés az elmúlt hét napból",
