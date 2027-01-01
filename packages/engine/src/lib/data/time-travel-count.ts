@@ -33,11 +33,10 @@
  * outside a past window's `created_at <= as_of`. That is what makes this
  * different from caching a live query, and it drives the two decisions below.
  *
- * **Not indexed under the collection.** `invalidateQueryCache` drops
- * `qc_keys:{tenant}:{collection}` on every write. For a live query that is
- * right. For a past count it is pure loss: the number cannot have changed, and
- * indexing it there would mean anyone paging through history while others write
- * never gets a hit.
+ * **Not under the collection's generation.** `invalidateQueryCache` moves it on
+ * every write. For a live query that is right. For a past count it is pure loss:
+ * the number cannot have changed, and anyone paging through history while others
+ * write would never get a hit.
  *
  * **Indexed under the user anyway.** Not because the index is what makes an
  * authorization change safe — the key already encodes the resolved rules, so a
@@ -111,7 +110,7 @@ export async function setTimeTravelCount(
   if (!cache) return;
   try {
     await cache.setex(key, TTL_SECONDS, String(value));
-    // User index only — see the header for why the collection index is wrong here.
+    // User index only — see the header for why the collection's generation is wrong here.
     const userIndex = `user:qc-keys:${userId}`;
     await cache.sadd(userIndex, key);
     await cache.expire(userIndex, TTL_SECONDS + 5);

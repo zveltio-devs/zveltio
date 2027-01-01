@@ -799,21 +799,25 @@ export async function openSyncCursor(
 }
 
 /**
- * `POST /api/sync/pull`, waiting out the watermark fail-safe (#738).
+ * `POST /api/sync/pull`, until it answers for everything written before the call.
  *
- * While a session the engine's role cannot inspect is inside a transaction
- * (another test file's, on CI; often on the non-superuser lane) the watermark
- * is 0: the pull delivers nothing, keeps every cursor it was given and says
- * `hasMore: false`. A test reads that as "caught up". A real caught-up pull
- * moves the cursor's deletes position to the new watermark, so a page that is
- * empty AND hands back exactly the cursors it got is the fail-safe: retry.
- * `sync-pull-watermark.test.ts` asserts the fail-safe itself and must not use this.
+ * A pull delivers what is older than the oldest transaction open in the database,
+ * another test file's included, and nothing at all (a watermark of 0, #738) while
+ * one is open that the engine's role cannot inspect (often on the non-superuser
+ * lane). A page that is not full then lacks the rows a test has just written, which
+ * a test reads as "caught up". A caught-up pull moves each cursor's deletes
+ * position to its watermark, so one that is behind this call's start is asked again.
+ * `sync-pull-watermark.test.ts` asserts the watermark itself and must not use this.
  */
 export async function syncPull(
   app: Hono,
   cookie: string,
   body: { cursors?: Record<string, string> } & Record<string, unknown>,
 ): Promise<{ status: number; body: unknown }> {
+  const { getDb } = await import('../db/index.js');
+  const now = await sql<{ us: string }>`
+    SELECT (extract(epoch FROM clock_timestamp()) * 1000000)::bigint::text AS us`.execute(getDb());
+  const start = BigInt(now.rows[0]!.us);
   for (let attempt = 0; ; attempt++) {
     const res = await app.request('/api/sync/pull', {
       method: 'POST',
@@ -825,12 +829,13 @@ export async function syncPull(
       hasMore?: boolean;
       cursors?: Record<string, string>;
     };
-    const held =
-      res.status === 200 &&
-      out.changes?.length === 0 &&
-      !out.hasMore &&
-      Object.entries(out.cursors ?? {}).every(([k, v]) => body.cursors?.[k] === v);
-    if (!held || attempt === 20) return { status: res.status, body: out };
+    const done = { status: res.status, body: out };
+    if (res.status !== 200 || out.hasMore || attempt === 20) return done;
+    const seen = await Promise.all(
+      Object.entries(out.cursors ?? {}).map(([name, token]) => openSyncCursor(name, token)),
+    );
+    const behind = seen.some((p) => BigInt(/^d(\d+):/.exec(p ?? '')?.[1] ?? 0) < start);
+    if (!behind && (seen.length > 0 || out.changes?.length)) return done;
     await Bun.sleep(100);
   }
 }

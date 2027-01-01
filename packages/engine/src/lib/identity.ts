@@ -634,6 +634,28 @@ export async function grantTenantMembership(
   role: TenantRole,
   opts: { invitedBy?: string | null; reopen: boolean; reach?: TenantReach },
 ): Promise<TenantReach> {
+  return (await writeMembership(db, tenant, userId, role, opts, false))!;
+}
+
+/** Only where there is no membership, ended ones included: null, and nothing changed, where there is. */
+export function addTenantMembership(
+  db: Database,
+  tenant: { id: string; slug: string | null },
+  userId: string,
+  role: TenantRole,
+  opts: { invitedBy?: string | null; reach?: TenantReach },
+): Promise<TenantReach | null> {
+  return writeMembership(db, tenant, userId, role, { ...opts, reopen: false }, true);
+}
+
+async function writeMembership(
+  db: Database,
+  tenant: { id: string; slug: string | null },
+  userId: string,
+  role: TenantRole,
+  opts: { invitedBy?: string | null; reopen: boolean; reach?: TenantReach },
+  onlyNew: boolean,
+): Promise<TenantReach | null> {
   const reach = opts.reach;
   const list = reach?.scope_list
     ? sql`ARRAY[${sql.join(reach.scope_list.map((id) => sql`${id}::uuid`))}]::uuid[]`
@@ -643,11 +665,16 @@ export async function grantTenantMembership(
                                  write_scope)
     VALUES (${tenant.id}, ${userId}, ${role}, ${opts.invitedBy ?? null},
             ${reach?.read_scope ?? 'self'}, ${list}, ${reach?.write_scope ?? 'self'})
-    ON CONFLICT (tenant_id, user_id) DO UPDATE SET role = EXCLUDED.role
+    ON CONFLICT (tenant_id, user_id) ${
+      onlyNew
+        ? sql`DO NOTHING`
+        : sql`DO UPDATE SET role = EXCLUDED.role
       ${reach ? sql`, read_scope = EXCLUDED.read_scope, scope_list = EXCLUDED.scope_list, write_scope = EXCLUDED.write_scope` : sql``}
-      ${opts.reopen ? sql`, valid_from = LEAST(zv_tenant_users.valid_from, now()), valid_to = NULL` : sql``}
+      ${opts.reopen ? sql`, valid_from = LEAST(zv_tenant_users.valid_from, now()), valid_to = NULL` : sql``}`
+    }
     RETURNING read_scope, scope_list::text[] AS scope_list, write_scope
   `.execute(db);
+  if (onlyNew && r.rows.length === 0) return null;
   await afterCommit(async () => {
     const e = await getEnforcer();
     for (const r of TENANT_ROLES) {
