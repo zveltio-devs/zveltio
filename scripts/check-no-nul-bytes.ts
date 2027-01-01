@@ -33,7 +33,7 @@ import { readFileSync } from 'node:fs';
 
 /** Files that are binary on purpose. Everything else must be text. */
 const BINARY =
-  /\.(png|jpe?g|gif|ico|webp|avif|woff2?|ttf|otf|eot|pdf|zip|gz|tgz|br|wasm|mp4|webm|mp3|wav|bin|node)$/i;
+  /\.(png|jpe?g|gif|ico|webp|avif|woff2?|ttf|otf|eot|pdf|zip|xlsx|gz|tgz|br|wasm|mp4|webm|mp3|wav|bin|node)$/i;
 
 const tracked = Bun.spawnSync(['git', 'ls-files', '-z'])
   .stdout.toString()
