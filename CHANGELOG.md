@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+**`extension-api v2` is frozen, as published in 3.0.0-beta.158** (ADR 0108). An extension written for it keeps working on later versions: the API only grows, and a breaking change needs a v3. What it covers is in `docs/extensions/authoring.md`, "What stays stable". Signing a person in from an extension (`signIn`, `signInRefused`, `signInProviders`, the permission `auth:session`) stays experimental, outside the promise.
+
 ### Fixed
 
 **`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.

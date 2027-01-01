@@ -4,9 +4,10 @@ extension-api v2 is written down in `packages/sdk/extension-api/v2.d.ts` and the
 samples beside it, and CI checks both
 ([what stays stable](authoring.md#what-stays-stable-extension-api-v2)). v1 is
 gone. This page is how v2 came to be: what v1 taught us, so that v2 was designed
-from it rather than from memory. Until v2 freezes, a breaking change still lands
-as an entry here, first-party extensions ported first (ADR 0063). Two kinds of
-entry:
+from it rather than from memory. **v2 is frozen since 2027-01-01**, as published in
+3.0.0-beta.158 (ADR 0108). A finding that needs a breaking change is still
+written here, marked for v3, and is not made before the owner decides on a v3.
+Two kinds of entry:
 
 - **Breaking** — a change v1's freeze forbade.
 - **Stopgap** — something added to v1 additively because it was needed now,
@@ -14,13 +15,13 @@ entry:
 
 Each entry says what happened, what v1 did, and what v2 should do.
 
-**When v2 freezes.** On evidence, not on a date. Three proof apps are built
+**How v2 froze.** On evidence, not on a date. Three proof apps were built
 from the public documentation and the published packages only, with no access
 to engine or extension source: one on a database adopted with `byod`, one with
 a job that makes an external call, and one free choice. Every detour is a
-finding, and every finding that needs a breaking change becomes an entry here.
-v2 freezes when the last run adds no breaking entry. What is left is a short run on
-the next published version (ADR 0108).
+finding, and every finding that needed a breaking change became an entry here.
+v2 froze when the last run, on the published 3.0.0-beta.158, added no breaking
+entry.
 
 ## 1. Cross-replica broadcast — stopgap (3.0.0-beta.90), removed
 

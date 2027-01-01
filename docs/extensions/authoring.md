@@ -575,10 +575,10 @@ It grows by addition: a new optional member, a new host method, a wider union, a
 new manifest key with a default. Removing or renaming something, making an
 argument required or narrowing a type is a breaking change.
 
-**Not frozen yet.** v2 freezes when the proof on the next published version adds
-no breaking entry to [v2-candidates.md](v2-candidates.md) (ADR 0108). Until then
-a breaking change is still possible: it lands as an entry there, with the
-first-party extensions ported first and a `Breaking` CHANGELOG entry (ADR 0063).
+**Frozen since 2027-01-01** (ADR 0108), as published in 3.0.0-beta.158: an
+extension written for v2 keeps working on every later engine that carries v2.
+A breaking change needs a v3, which is the project owner's decision; until then
+it is written down in [v2-candidates.md](v2-candidates.md) and not made.
 
 **Experimental, and outside the freeze:** `host.identity.signIn`,
 `host.identity.signInRefused`, the manifest's `signInProviders` and the
