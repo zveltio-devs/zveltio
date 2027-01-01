@@ -246,11 +246,14 @@ const onQuery = (on: string | string[]) =>
 /** The id of the record an earlier operation of the batch wrote `as` this name. */
 export interface BatchRef {
   $ref: string;
+  /** Which record, from 0, when that operation wrote a list. */
+  index?: number;
 }
 
 /** One write of `client.batch`. */
 export type BatchOperation =
   | { op: 'create'; collection: string; data: Record<string, unknown>; as?: string }
+  | { op: 'create'; collection: string; records: Record<string, unknown>[]; as?: string }
   | {
       op: 'upsert';
       collection: string;
@@ -267,10 +270,14 @@ export type BatchOperation =
     }
   | { op: 'delete'; collection: string; id: string | BatchRef };
 
-/** What the operation would answer on its own; a delete's `record` is `{ success, id }`. */
+/**
+ * What the operation would answer on its own; a delete's `record` is `{ success, id }`.
+ * A create of `records` answers `records`, in the order sent, and no `record`.
+ */
 export interface BatchResult {
   status: number;
   record: Record<string, unknown> & { id: string };
+  records?: Array<Record<string, unknown> & { id: string }>;
 }
 
 /**
