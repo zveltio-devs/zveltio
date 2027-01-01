@@ -13704,6 +13704,9 @@
   "201": {
    "type": "object",
    "properties": {
+    "email_verified": {
+     "type": "boolean"
+    },
     "environments": {
      "type": "array",
      "items": {
@@ -13823,6 +13826,9 @@
   "200": {
    "type": "object",
    "properties": {
+    "email_verified": {
+     "type": "boolean"
+    },
     "read_scope": {
      "type": "string"
     },
@@ -13860,6 +13866,9 @@
   "201": {
    "type": "object",
    "properties": {
+    "email_verified": {
+     "type": "boolean"
+    },
     "read_scope": {
      "type": "string"
     },

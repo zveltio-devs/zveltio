@@ -871,6 +871,8 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
         ? addTenantMembership(trx, tenant, target.id, role, opts)
         : grantTenantMembership(trx, tenant, target.id, role, { ...opts, reopen: true }),
     );
+    // False: nobody has shown that this account belongs to the owner of the address.
+    const email_verified = target.emailVerified === true;
     if (!reach) {
       const kept = await db
         .selectFrom('zv_tenant_users')
@@ -883,7 +885,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
         .where('tenant_id', '=', tenant.id)
         .where('user_id', '=', target.id)
         .executeTakeFirst();
-      return c.json({ success: true, user_id: target.id, ...kept }, 200);
+      return c.json({ success: true, user_id: target.id, email_verified, ...kept }, 200);
     }
     // Their open subscriptions read through the old reach until re-resolved (DR-33).
     if (read_scope) revalidateSocketsEverywhere(target.id);
@@ -897,8 +899,6 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       metadata: { tenant_id: tenantId, tenant_slug: tenant.slug, role, ...reach },
     });
 
-    // False: nobody has shown that this account belongs to the owner of the address.
-    const email_verified = target.emailVerified === true;
     return c.json({ success: true, user_id: target.id, email_verified, role, ...reach }, 201);
   });
 
