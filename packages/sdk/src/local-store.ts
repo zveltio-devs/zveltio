@@ -290,6 +290,19 @@ export class LocalStore {
     }
   }
 
+  /** Forget the refusals of what waits for a record, so that it is sent again. */
+  async retry(collection: string, recordId: string): Promise<void> {
+    if (!this.db) throw new Error('LocalStore not opened');
+    const tx = this.db.transaction('sync_queue', 'readwrite');
+    for (const op of (await tx.store
+      .index('by-collection')
+      .getAll(collection)) as SyncQueueItem[]) {
+      if (op.recordId !== recordId) continue;
+      await tx.store.put({ ...op, attempts: 0, lastAttemptAt: undefined, error: undefined });
+    }
+    await tx.done;
+  }
+
   /** Apply data from server (via WebSocket or pull) */
   async applyServerUpdate(
     collection: string,

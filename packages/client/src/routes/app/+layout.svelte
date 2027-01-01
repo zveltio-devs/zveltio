@@ -13,6 +13,7 @@ import { labelText, reader } from '#lib/view-host.svelte.js';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { inbox } from '#lib/stores/inbox.svelte.js';
 import { forgetWorkspace, keepWorkspace } from '#lib/offline.js';
+import { mayLose, waiting } from '#lib/offline-writes.svelte.js';
 import { stepUp, stepUpLabels } from '#lib/step-up.svelte.js';
 import { safeImageUrl } from '#lib/sanitize.js';
 import { chooseUnit } from '#lib/tenant.js';
@@ -54,12 +55,20 @@ const screens = $derived.by(() => {
 });
 /** Another unit is another workspace: nothing drawn or kept here from this one may stay. */
 async function moveTo(slug: string) {
-  await sync.syncNow().catch(() => {});
+  if (!(await mayLose((count) => confirm(m['offline.lose']({ count }))))) return false;
   await sync.clearLocalData().catch(() => {});
   await forgetWorkspace();
   chooseUnit(slug);
   window.location.assign('/app');
+  return true;
 }
+/** What was sent is the engine's now: read it again, but not under a form somebody is filling in. */
+let waited = 0;
+$effect(() => {
+  const now = waiting.writes.length;
+  if (now < waited && !page.params.id) void invalidateAll();
+  waited = now;
+});
 $effect(() => inbox.watch());
 $effect(() => keepWorkspace(invalidateAll));
 $effect(() => {
@@ -130,7 +139,10 @@ $effect(() => {
           class="select select-sm w-full mb-4"
           aria-label={m['app.unit']()}
           value={data.unit?.slug}
-          onchange={(e) => moveTo(e.currentTarget.value)}
+          onchange={async (e) => {
+            const select = e.currentTarget;
+            if (!(await moveTo(select.value))) select.value = data.unit?.slug ?? '';
+          }}
         >
           {#each data.units as u (u.slug)}
             <option value={u.slug}>{u.name}</option>

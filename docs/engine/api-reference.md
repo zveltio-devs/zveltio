@@ -845,6 +845,11 @@ Create a new record.
 
 A caller who may create but not read gets only `{ "id": "rec_xyz789" }`.
 
+**An id of your own.** `?id=<uuid>` gives the new record that id, so a request whose answer was lost can be sent again
+without making a second record. The second time it answers 409 `record_exists`. An id held by a record you
+did not create is refused with 403, which does not say that the record exists. An `id` in the body is ignored, as before. A
+virtual collection ignores the parameter: its source names its records.
+
 **The row's unit.** A row lands in the unit the request signed in to. A person
 with `write_scope: "subtree"` there (ADR 0075 decision 9) names another unit of
 their subtree in the body's `tenant_id`; the row is written in that unit, held
