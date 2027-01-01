@@ -137,8 +137,12 @@ d('a session context preset by a startup option', () => {
     });
   }, 60_000);
 
-  afterAll(async () => {
+  // After each: a pool takes all its connections at once, and a server has 100.
+  afterEach(async () => {
     for (const h of handles.splice(0)) await h.destroy();
+  });
+
+  afterAll(async () => {
     if (!db) return;
     await asEveryTenant(db, sql`DELETE FROM zv_media_tags WHERE name = ${STAMP}`);
     await sql`DELETE FROM zv_tenants WHERE id = ${OTHER}::uuid`.execute(db);
