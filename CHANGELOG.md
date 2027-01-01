@@ -10,6 +10,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Fixed
 
+**A rule of an extension that an administrator removed or changed stays that way.** A row rule, a column permission or a validation rule that an extension declares came back, or went back to what the extension says, the next time the extension loaded; switching the extension on for a unit was refused meanwhile. And a rule an administrator had written, equal to one that a version of the extension declared, was deleted by a later version that no longer declared it. The engine now records who wrote each rule (migration 173): an extension's load touches only its own, as long as nobody changed them. `GET /api/admin/column-permissions` shows it as `owner_extension`.
+
 **`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
 
 **`GET /api/admin/extensions/health` no longer says an extension runs inside the engine.** An active extension that has no code answered `isolation: "inline"`; it now answers `none`. No extension's code runs in the engine's process (ADR 0062), and the documents that still described it are corrected.
