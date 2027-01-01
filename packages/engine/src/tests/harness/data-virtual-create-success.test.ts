@@ -73,6 +73,7 @@ d('data virtual create success (in-process)', () => {
       expect(init?.method).toBe('POST');
       return {
         ok: true,
+        headers: new Headers(),
         status: 201,
         json: async () => ({ id: 'ext-1', name: 'created-upstream' }),
       };
