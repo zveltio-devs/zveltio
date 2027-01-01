@@ -2,11 +2,17 @@
 import { expect, it } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  type CheckRun,
-  missingChecks,
-  REQUIRED_CHECKS,
-} from '../../../../../scripts/release-gate.js';
+
+interface CheckRun {
+  name: string;
+  conclusion: string | null;
+  started_at: string | null;
+}
+const ROOT = join(import.meta.dir, '../../../../..');
+// By path: the script is outside this package's type-checked root.
+const { missingChecks, REQUIRED_CHECKS } = (await import(
+  join(ROOT, 'scripts', 'release-gate.ts')
+)) as { missingChecks: (runs: CheckRun[]) => string[]; REQUIRED_CHECKS: string[] };
 
 const green: CheckRun[] = REQUIRED_CHECKS.map((name) => ({
   name: `${name} (1)`,
@@ -29,12 +35,9 @@ it('asks for every job of a matrix, and for the newest run of each', () => {
 });
 
 it('asks only for names that a workflow has', () => {
-  const dir = join(import.meta.dir, '../../../../../.github/workflows');
-  const names = readdirSync(dir).flatMap((f) =>
-    [...readFileSync(join(dir, f), 'utf8').matchAll(/^ {4}name: (.+)$/gm)].map((m) =>
-      m[1]!.replace(/^['"]|['"]$/g, ''),
-    ),
-  );
-  for (const want of REQUIRED_CHECKS)
-    expect(names.filter((n) => n.startsWith(want))).not.toEqual([]);
+  const dir = join(ROOT, '.github/workflows');
+  const names = readdirSync(dir)
+    .flatMap((f) => readFileSync(join(dir, f), 'utf8').match(/^ {4}name: .+$/gm) ?? [])
+    .join('\n');
+  for (const want of REQUIRED_CHECKS) expect(names).toContain(want);
 });
