@@ -604,6 +604,7 @@ const SECTIONS: Section[] = [
     match: [
       `${E}lib/flows/`,
       `${E}lib/flow-chain.ts`,
+      `${E}lib/numeric-fields.ts`,
       `${E}lib/runtime/cron-runner.ts`,
       `${E}routes/flows.ts`,
     ],

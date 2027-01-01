@@ -2,6 +2,7 @@
 import { m } from '#lib/i18n.svelte.js';
 import EmailCodeForm from '#lib/components/auth/EmailCodeForm.svelte';
 import LoginForm from '#lib/components/auth/LoginForm.svelte';
+import PasskeySignIn from '#lib/components/auth/PasskeySignIn.svelte';
 import SsoSignIn from '#lib/components/auth/SsoSignIn.svelte';
 // `$app/state`, not the deprecated `$app/stores`: every other route in this
 // repository reads the rune, and the store form is on its way out in
@@ -36,6 +37,8 @@ const sso = $derived(page.url.searchParams.get('sso'));
           {byCode ? m['auth.email_code_password']() : m['auth.email_code']()}
         </button>
       {/if}
+
+      <PasskeySignIn />
 
       <div class="divider text-sm">{m['auth.or']()}</div>
       {#if data.registrationEnabled}
