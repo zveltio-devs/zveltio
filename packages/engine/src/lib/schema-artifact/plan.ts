@@ -735,14 +735,16 @@ function diffCollection(name: string, cur: Obj, des: Obj, sink: Sink) {
     ) {
       continue;
     }
-    const op: ApplyOp | undefined = canSet(key, want)
-      ? {
-          kind: 'setCollection',
-          collection: name,
-          key,
-          value: want ?? (key === 'translations' ? {} : null),
-        }
-      : undefined;
+    // An extension may withhold the default grants later; giving them is not its to do.
+    const op: ApplyOp | undefined =
+      canSet(key, want) || (key === 'defaultGrants' && want === false)
+        ? {
+            kind: 'setCollection',
+            collection: name,
+            key,
+            value: want ?? (key === 'translations' ? {} : null),
+          }
+        : undefined;
     step('~', `set ${key} ${show(cur[key])} → ${show(want)}`, false, op);
   }
 

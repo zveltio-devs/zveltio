@@ -1118,8 +1118,13 @@ export function ownCollections(
           tenantId,
         }),
       );
-    const def = await DDLManager.getCollection(trx, collection);
-    if (!def || def.owner_extension !== extName) {
+    // From the table: the definition's cache answers up to 30 s old, and this is who may read.
+    const own = await trx
+      .selectFrom('zvd_collections')
+      .select('owner_extension')
+      .where('name', '=', collection)
+      .executeTakeFirst();
+    if (own?.owner_extension !== extName) {
       audit('refused', []);
       throw problem(
         'ext_not_own_collection',

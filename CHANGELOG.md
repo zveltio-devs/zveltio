@@ -26,7 +26,19 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Fixed
 
+**`zveltio adopt users` keeps one person one account, and changes nobody's role.** A single sign-on user and a password user with the same confirmed address are one account; they were refused as two people. A user the source bars, whose address is an active account's already, gets no membership with `--tenant`. Someone who became a member while the command ran keeps their role: `POST /api/tenants/:id/members` takes `if_absent`.
+
 **`zveltio adopt data` can be stopped at any moment and run again.** A batch of rows and the record of where they came from are now written in one request, so a lost connection no longer makes the next run copy them twice. The links it writes at the end (a row that points at a later one, or at its own table) are finished by the next run, and by `adopt sync`. Its key maps are kept on disk, not in memory, and read by cursor. A PostgreSQL column of a domain, nested ones too, is read as the type under it: `money` and `timestamp` under a domain failed or lost their time zone.
+
+**A row rule on a number field compares numbers everywhere.** A rule such as `level neq static:5.0` hid the rows that hold 5 from `/api/data`, and showed them in realtime, with `?as_of=` and on a virtual collection, where the two were compared as text. A rule with a decimal value on an integer field is refused when it is saved: it made every request to the collection fail.
+
+**A flow started by a public form or webhook links only what the public may.** The job of an extension's public route could link only records that `public` may read, but a flow on the record it wrote could link any, with an id the stranger had sent. What such a job starts is asked the same now, and may link the record that started it. **If such a flow links other records**, an administrator permits that field (`docs/engine/authorization.md`, "Permit a field to link records its writer cannot read").
+
+**A relation with no foreign key behind it accepts only records that exist.** One whose target collection was dropped, or dropped and made again, took any id.
+
+**An update of an extension no longer widens what an administrator allowed.** When it lets a field link to more collections, the permit to link unreadable records is removed from that field. A collection that an older version kept closed with `sensitiveResources` stays closed, and a later version may set `"defaultGrants": false` on a collection that already exists. Rights to run actions on collections that have none, left by older engines, are removed.
+
+**The engine says at start how many active API keys read past row rules.**
 
 **The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.
 
@@ -51,6 +63,8 @@ All notable changes to Zveltio will be documented in this file.
 **The hourly and nightly work on the audit trail no longer reads the whole trail** to find whose records it holds.
 
 **`zveltio extension validate` refuses what the engine refuses in a collection file:** a row rule other than the owner-only one, `fieldPermits`, `readReach`, `writeReach`, and a relation that adds a column to a collection the extension does not declare. It let them pass, and the extension then did not load.
+
+**A list from the cache is never older than the access or the write that came after it.** With Valkey, a list answered for up to ten seconds (`query_cache_ttl_seconds`) what the reader could no longer see when the grant that showed it was a role's or a grant to read every row or column. It also answered the old rows when a write finished while the list was being read, and a page in another unit kept the id of a deleted record. None of the three is possible now.
 
 **A built-in backup is written again when a database role appeared while it ran.** Its first lines create the engine's roles and were read just before the dump, so a role made in between was missing and the restore stopped.
 
