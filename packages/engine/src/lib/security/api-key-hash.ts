@@ -3,7 +3,8 @@ import { currentAuthSecret, readAuthSecrets } from './auth-secret.js';
 /**
  * HMAC-SHA256 hash for API keys.
  *
- * Uses BETTER_AUTH_SECRET as the HMAC key so that a DB compromise alone is
+ * Keyed by the current auth secret (BETTER_AUTH_SECRETS, else
+ * BETTER_AUTH_SECRET), so that a DB compromise alone is
  * not sufficient to recover or forge valid API keys (unlike plain SHA-256).
  *
  * Must be consistent across all call sites — do NOT duplicate this function.

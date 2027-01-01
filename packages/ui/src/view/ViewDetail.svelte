@@ -103,7 +103,7 @@ function label(name: string, hint: { label?: string } | null): string {
       {#each fields as { name, hint } (name)}
         {const shown = $derived(shownValue(record, name, hint, byName))}
         <dt class="text-base-content/65">{label(name, hint)}</dt>
-        <dd><ViewValue value={shown.value} {hint} type={shown.type} field={shown.field} block /></dd>
+        <dd><ViewValue value={shown.value} {hint} type={shown.type} field={shown.field} block {host} scope={{ ...scope, record }} /></dd>
       {/each}
     </dl>
     {#each (view.panels ?? []).filter((v) => reachable(v, host.canRead)) as panel, i (i)}

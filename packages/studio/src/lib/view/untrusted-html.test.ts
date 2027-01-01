@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   FRAME_CSP,
   FRAME_SANDBOX,
+  hasRemoteImages,
   htmlText,
+  remoteImage,
   restoreBlocked,
   safeUntrustedHtml,
   untrustedDocument,
@@ -121,5 +123,32 @@ describe('untrusted rich text', () => {
     expect(root.innerHTML).not.toContain(' src=');
     expect(restoreBlocked(root)).toBe('<p>a <img src="https://img.test/a.png"></p>');
     expect(htmlText('<p>Hello <img src=x onerror=alert(1)><b>world</b></p>')).toBe('Hello world');
+  });
+});
+
+describe('remote images the reader asked for', () => {
+  it('load over https from another site, and nothing else does', () => {
+    const doc = untrustedDocument(HOSTILE, undefined, true).toLowerCase();
+    expect(doc).toContain('src="https://evil.test/track.gif?u=1"');
+    expect(doc).toContain('img-src data: https:;');
+    expect(doc).toContain('name="referrer" content="no-referrer"');
+    for (const bad of ['<script', 'onerror', ' srcset=', ' background=', ' style=', 'src="/rel']) {
+      expect(doc).not.toContain(bad);
+    }
+  });
+
+  it("never reach this site, where they would go with the reader's session", () => {
+    expect(remoteImage(`${window.location.origin}/api/x`)).toBeNull();
+    expect(remoteImage(`https://${window.location.hostname}:8443/api/x`)).toBeNull();
+    expect(remoteImage('//evil.test/a.png')).toBeNull();
+    expect(remoteImage('https://u:p@evil.test/a.png')).toBeNull();
+    expect(remoteImage('data:image/svg+xml,<svg/>')).toBeNull();
+    expect(remoteImage('http://cdn.test/a.png')).toBe('https://cdn.test/a.png');
+  });
+
+  it('are offered only when there are some', () => {
+    expect(hasRemoteImages('<p>none</p>')).toBe(false);
+    expect(hasRemoteImages('<img src="cid:part1">')).toBe(false);
+    expect(hasRemoteImages('<img src="https://cdn.test/a.png">')).toBe(true);
   });
 });

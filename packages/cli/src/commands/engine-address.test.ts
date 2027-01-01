@@ -21,7 +21,7 @@ const server = Bun.serve({
       );
     }
     auth = req.headers.get('authorization');
-    if (auth !== 'Bearer sess') return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    if (auth !== 'Bearer sess') return Response.json({ detail: 'Unauthorized' }, { status: 401 });
     if (pathname === '/api/admin/migrate')
       return Response.json({ success: true, applied: 2, schema_version: 130 });
     if (pathname === '/api/health/version')

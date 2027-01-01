@@ -1,79 +1,45 @@
 /**
- * The extension execution context + `ctx.internals` helper bag.
- *
- * Extracted from `extension-loader.ts` (H-04 split). `ExtensionContext` is the
- * engine-internal context handed to every extension's `register()`, extending
- * the SDK's public shape with concrete engine types. `ExtensionInternals` is the
- * lazy helper bag on `ctx.internals`, and `buildExtensionInternals()` constructs
- * it from statically-imported engine helpers (all already linked into the
- * binary, so this is just struct construction). The loader re-exports all three
- * so existing import sites keep working.
+ * The engine's side of an extension: `ExtensionContext`, the context its loader
+ * works with, and `ExtensionInternals`, what a host call is made of. Extension
+ * code runs in a worker and receives neither (ADR 0062).
  */
 
 import type { Context } from 'hono';
 import { problem } from '../problem.js';
-import type { DataApiAnswer, ExtensionConfig, RlsFilter, ServiceRegistry } from './host-types.js';
+import type { DataApiAnswer, ExtensionConfig, ServiceRegistry } from './host-types.js';
 import type { Database } from '../../db/index.js';
 import { getDb } from '../../db/index.js';
 import type { RouteHost, UpdateExpect } from '@zveltio/sdk/extension';
-import { dynamicInsert } from '../../db/dynamic.js';
 import type { EventBus } from '../runtime/index.js';
 import type { FieldTypeRegistry } from '../data/index.js';
 import { DDLManager } from '../data/index.js';
 import type { QueryAlterScope } from '../data/index.js';
 import type { EntityAccessScope } from '../tenancy/index.js';
 import {
-  applyRlsFilters,
-  getColumnAccess,
-  getRlsFilters,
-  getSingleTenantId,
-  getUserNames,
-  isTenantAdmin,
   ANONYMOUS_SUBJECT,
   getCurrentTenantTrx,
   asIdentityOn,
   beforeRequestTransactionEnds,
   publicRlsIdentity,
-  requireInstanceAdmin,
-  resolveUserRole,
 } from '../tenancy/index.js';
 import {
-  checkValidationExpression,
-  evaluateExpressionRule,
-  evaluateTransitionRule,
-  invalidateRulesCache,
-} from '../validation-engine.js';
-import { applyColumnAccess } from '../tenancy/index.js';
-import {
-  checkAccess,
   dataApiCatalog,
   dataApiRead,
   dataApiWrite,
   normalizeFields,
-  readScope,
   undoneIfRefused,
 } from '../data/index.js';
 import type { ReadQuery } from '../data/index.js';
 import {
-  fenceAdminGrant,
   gatePrincipal,
   type PublicRouteRequest,
   publicRouteRequest,
   servedContext,
 } from '../../middleware/extension-auth-gate.js';
 import { anonymousReadRateLimit } from '../../middleware/rate-limit.js';
-import { isSingleTenantInstance } from '../identity.js';
 import { createRequestScopedDb } from '../tenancy/index.js';
-import type { ReadScope } from '../data/index.js';
-import { buildCondition } from '../../db/dynamic.js';
-import { assertPublicUrl, safeFetch, validatePublicUrl } from '../edge-functions/safe-fetch.js';
-import { assertNonMetadataUrl } from '../security/index.js';
-import { maybeDecrypt, maybeEncrypt, newRecordId } from '../data/index.js';
-import { csvCell, recordsToCsv } from '../security/index.js';
 import { enqueueFromPublicRoute } from './jobs.js';
 import { bindsCaller } from './capabilities.js';
-import { runFieldPipeline } from './extension-context.js';
-import { auditForExtension, type ExtensionAuditEvent } from './tenant-facts.js';
 
 /**
  * Internal extension context — extends the public ExtensionContext from the SDK
@@ -101,19 +67,6 @@ export interface ExtensionContext {
   auth: any;
   fieldTypeRegistry: FieldTypeRegistry;
   events: EventBus;
-  /**
-   * Everything needed to refuse helpfully: whether the resource is
-   * confidential, and who in this tenant can grant it. See lib/tenancy/denial.
-   */
-  describeDenial?: (
-    resource: string,
-    action: string,
-  ) => Promise<{
-    resource: string;
-    action: string;
-    confidential: boolean;
-    canGrant: Array<{ name: string }>;
-  }>;
   getUserRoles: (userId: string) => Promise<string[]>;
   DDLManager: typeof DDLManager;
   /** Inter-extension service registry — see service-registry.ts */
@@ -145,115 +98,11 @@ export interface ExtensionContext {
 }
 
 /**
- * Engine-internal helpers exposed to official extensions via ctx.internals.*.
- * Lazy-loaded at first access to avoid forcing every extension into pulling
- * heavy modules (PDF rendering, edge sandbox, etc.) when they don't need them.
+ * What a host call of an extension (`host.collections`, `host.enqueue`) is made
+ * of: the data API as the request's caller, and a job from a public route.
+ * Engine side only: extension code runs in a worker and holds `host`, not this.
  */
 export interface ExtensionInternals {
-  // Fields typed as `typeof <helper>` mirror the engine helper's real signature
-  // (single source of truth) — no `any`, no cast in buildExtensionInternals().
-  /**
-   * The row goes through the field pipeline first — type validation,
-   * deserialization, field encryption, validation rules (a `transition` rule
-   * judged against no previous value) — as a data API insert does. A row the
-   * pipeline refuses throws and nothing is written.
-   */
-  dynamicInsert: typeof dynamicInsert;
-  /**
-   * The three an extension needs to render a collection the way the engine's own
-   * data routes do: the access check, the column mask, and the filter compiler.
-   *
-   * Exposed when the zones/views feature moved out of the engine. It renders
-   * arbitrary collections for a portal audience, so it has to apply exactly the
-   * rules `/api/data` applies — reimplementing them in the extension would be a
-   * second, quietly diverging copy of the authorisation path, which is the shape
-   * that produced four separate defects in this codebase already.
-   */
-  checkAccess: typeof checkAccess;
-  applyColumnAccess: typeof applyColumnAccess;
-  buildCondition: typeof buildCondition;
-  invalidateRulesCache: (collection: string) => void;
-  /**
-   * Evaluate and vet user-authored validation expressions.
-   *
-   * Handed to extensions because the validation extension had grown its own
-   * evaluator built on `new Function('value', 'return ' + expression)`. That
-   * reads as sandboxed and is not — a Function body closes over the global
-   * scope, so a stored rule could reach `process` and `Bun`. The engine has
-   * had a safe evaluator for the same rule type the whole time; what was
-   * missing was a way for an extension to reach it.
-   */
-  evaluateExpressionRule: typeof evaluateExpressionRule;
-  /** The same, for a `transition` rule: `previous` is the stored value, `null` on create. */
-  evaluateTransitionRule: typeof evaluateTransitionRule;
-  checkValidationExpression: typeof checkValidationExpression;
-  /**
-   * The instance's own read policies, so an extension can honour them.
-   *
-   * The tenant boundary is all a bare handle gave. The two rules an
-   * operator writes INSIDE a tenant — the RLS rules at `/api/rls` that hide
-   * rows from a user, and the column permissions that hide a field from a role
-   * — lived here and only the engine could read them. So an extension serving
-   * the same data as a core route enforced strictly less, and nothing said so.
-   *
-   * `data/export` is the worked example: `/api/export` gained both guards on
-   * 2026-07-31, the extension kept `selectAll()` inside a tenant transaction,
-   * and the Studio calls the extension. Not overlooked — unavailable.
-   *
-   * Ungated in `INTERNALS_CAPABILITY` on purpose: every other guarded member
-   * grants authority, these only remove rows and columns from a result. An
-   * extension that cannot call them does not become safer.
-   */
-  /**
-   * Apply field encryption to a value the operator marked `encrypted: true`.
-   *
-   * Deliberately NOT `encryptSecret`, which is gated behind `secrets` — and that
-   * gate also hands over `decryptSecret`. An extension that writes rows into a
-   * collection needs to honour the marking on a column; giving it the power to
-   * read every stored secret in order to do so is the wrong trade, and it is the
-   * reason `data/import` stored plaintext instead: the capable helper cost too
-   * much, so nothing was called at all.
-   *
-   * Encrypt-only, so it grants nothing: what it can do is remove the extension's
-   * ability to persist a marked column in the clear. Fail-closed and the
-   * `ZVELTIO_ALLOW_PLAINTEXT_ENCRYPTED_FIELDS` escape hatch come with it,
-   * because this is the engine's own helper rather than a second implementation
-   * that would drift from it.
-   */
-  maybeEncrypt: (value: unknown, isEncrypted: boolean) => Promise<unknown>;
-  /**
-   * The other half of `maybeEncrypt`, without which an extension can write a
-   * secret it cannot read back — so it stores plaintext instead.
-   *
-   * Passes through anything not carrying the `enc:v1:` prefix, which is what
-   * makes adopting encryption on an existing column safe: rows written before
-   * still verify, and rows written after are encrypted at rest.
-   */
-  maybeDecrypt: (value: unknown, isEncrypted: boolean) => Promise<unknown>;
-  getRlsFilters: (
-    collection: string,
-    user: { id: string; email?: string; role?: string; rlsBypass?: boolean },
-    authType: 'session' | 'api_key',
-  ) => Promise<RlsFilter[]>;
-  applyRlsFilters: <Q>(query: Q, filters: RlsFilter[]) => Q;
-  /** No db parameter: the host resolves the handle — see the SDK declaration. */
-  getColumnAccess: (
-    collection: string,
-    role: string,
-  ) => Promise<{ hidden: Set<string>; readOnly: Set<string> }>;
-  resolveUserRole: typeof resolveUserRole;
-  /**
-   * The engine's read gate — row policies, extension query alters, entity access
-   * and column permissions — as one object, the same one every engine read path
-   * uses. The four members above are three of those; an extension composing them
-   * skipped the alters and the entity checks, which it had no way to reach.
-   * Ungated, like them: it only removes rows and columns.
-   */
-  readScope: (
-    collection: string,
-    user: { id: string; email?: string; role?: string; rlsBypass?: boolean },
-    authType: 'session' | 'api_key',
-  ) => Promise<ReadScope>;
   /**
    * The data API's own single-record writes — `POST`, `PATCH` and `DELETE
    * /api/data/:collection[/:id]` — answering with that route's status and body.
@@ -266,7 +115,7 @@ export interface ExtensionInternals {
    * identity is the gate's, recorded before the extension ran. A context that is
    * not the running request's (a job, a listener, a forged object, one kept from
    * an earlier request) is refused; there is no default caller. Gated
-   * `data:write`, unlike `readScope`, because a write is authority.
+   * `data:write`, because a write is authority.
    */
   createRecord: (
     c: unknown,
@@ -284,7 +133,7 @@ export interface ExtensionInternals {
   /**
    * `GET /api/data/:collection/:id` and `GET /api/data/:collection`, as the same
    * caller as the writes above and with the route's own checks: permission, RLS,
-   * column rules, query alters. Ungated, like `readScope`: it reads only what the
+   * column rules, query alters. Ungated: it reads only what the
    * caller could read through the API itself.
    *
    * In one of the calling extension's public routes, where the gate admitted no
@@ -296,130 +145,11 @@ export interface ExtensionInternals {
   readRecord: (c: unknown, collection: string, id: string) => Promise<DataApiAnswer>;
   listRecords: (c: unknown, collection: string, query?: ReadQuery) => Promise<DataApiAnswer>;
   /**
-   * The tenant to add as an explicit `tenant_id =` beside the policy, or `null`
-   * when one must not be added.
-   *
-   * The RLS policy reads `tenant_id = ANY (…)` over an array the planner does
-   * not see until execution, so it cannot drive an ordered index scan. A read
-   * that filters and orders therefore walks the `created_at` index and discards
-   * whatever the policy excludes. Measured on 300 000 rows with the policy
-   * applied: 46 ms, and every row in the table discarded to return 25 — at ten
-   * tenants and at a hundred alike.
-   *
-   * Adding the equality removes that. It is PERFORMANCE ONLY: the policy still
-   * decides what may be seen, and an equality can only narrow the set the policy
-   * already allows, never widen it.
-   *
-   * Returns `null` whenever the request's reach is wider than one tenant — a
-   * subtree or org assignment — because narrowing there would hide rows the
-   * caller is entitled to. So the safe shape is simply:
-   *
-   *     const t = ctx.internals.getSingleTenantId();
-   *     if (t) q = q.where('tenant_id', '=', t);
-   *
-   * Except on a collection whose `readReach` is `tree` (ADR 0074): its policy
-   * reads every unit of the request's tree, so the equality would hide the
-   * other units' rows. An extension's own collections are always `member`
-   * (the engine refuses a reach on them); before adding the equality to a
-   * query over another collection, read its `zvd_collections.read_reach`.
-   * Nor on a collection the request's unit holds a live share of (ADR 0080):
-   * its policy reads the owner units too. The engine's own read paths ask
-   * `collectionScopeId`, which answers both; `host.collections` is that path.
-   *
-   * There is no correct way to apply this automatically to an extension's own
-   * queries: a Kysely instance is not a rewriter, and it cannot know
-   * which column of an arbitrary query carries the tenant.
-   */
-  getSingleTenantId: typeof getSingleTenantId;
-  /**
-   * Display names for a set of user ids, as `{ [id]: name }`. Ids with no row,
-   * or with a null name, are absent — render the id instead.
-   *
-   * Extensions cannot read the Better-Auth `user` table (they have no
-   * SQL, ADR 0062 d4), and rendering "who asked for this" is a real need:
-   * `workflow/approvals` had been joining that table directly through a gap in
-   * the guard. This hands over names and nothing else, so no extension needs a
-   * grant on a table holding emails and roles in order to print a name.
-   */
-  getUserNames: typeof getUserNames;
-  /** Append to `zv_audit_log`; the row records the calling extension in `metadata.extension`. */
-  audit: (event: ExtensionAuditEvent) => Promise<void>;
-  /**
    * Queue one of this extension's jobs from a request to one of its
    * public routes, in that request's transaction — see `jobs.ts` and ADR 0018.
    * The job names the route in `fromPublicRoutes`. Gated `data:system`; audited.
    */
   enqueue: (c: unknown, job: string, input: unknown) => Promise<string>;
-  isTenantAdmin: typeof isTenantAdmin;
-  /**
-   * Instance-level admin, as distinct from admin-within-a-tenant.
-   *
-   * `checkPermission(uid, 'admin', '*')` is TRUE for a delegated tenant owner
-   * inside their own domain, because the `tenant_owner` policy is `('*','*','*')`
-   * there. That is the right answer for tenant-scoped screens and the wrong one
-   * for anything touching the instance: raw SQL, schema, role grants.
-   *
-   * Exposed because an extension that cannot reach this helper writes the
-   * `checkPermission` version instead — the removed developer/database did, on
-   * a raw-SQL route, which is how a tenant admin got an instance-wide query console.
-   */
-  requireInstanceAdmin: typeof requireInstanceAdmin;
-  /**
-   * Synchronous literal-host SSRF check. Throws on a blocked URL, returns
-   * nothing. Declared `Promise<URL>` here for a long time, which was simply
-   * wrong — the function is sync and returns void. It matters: an author who
-   * believed the signature and wrote `await ctx.validatePublicUrl(u)` in an
-   * async guard would still be validating, but one who branched on the
-   * resolved value got `undefined`. Callers in a sync context (e.g. a zod
-   * superRefine) depend on it staying synchronous.
-   */
-  validatePublicUrl: (url: string) => void;
-  /**
-   * DNS-aware SSRF check — everything validatePublicUrl does, plus rejecting
-   * hostnames that RESOLVE into private space. Prefer this whenever the call
-   * site can await; it is the only variant that stops an attacker-controlled
-   * name pointing at cloud metadata. MUST be awaited.
-   */
-  /**
-   * Resolves to the address the caller should connect to, or null when there is
-   * nothing to pin (an IP literal, or a name that did not resolve). An
-   * extension that ignores the value gets exactly the old behaviour; one that
-   * uses it closes the rebinding race, as `safeFetch` does.
-   */
-  assertPublicUrl: (url: string) => Promise<string | null>;
-  /**
-   * `fetch`, with the SSRF guard applied where it actually has to be.
-   *
-   * Validating a URL before calling `fetch` is not enough on its own: fetch
-   * follows redirects, so a public host answering 302 to 169.254.169.254 walks
-   * straight past a check performed on the original URL. This intercepts each
-   * redirect and re-validates the target, under a hop limit.
-   *
-   * Exposed because api-connector had grown its own `safeFetch` around a
-   * literal-hostname blocklist — the same guard this engine had already
-   * replaced with a DNS-aware one. An extension that cannot reach the good
-   * implementation writes the bad one.
-   */
-  safeFetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
-  /**
-   * SSRF guard for an admin-configured endpoint that is ALLOWED to be
-   * self-hosted (local Ollama, internal Meilisearch, on-prem object storage).
-   * Permits private ranges but rejects cloud-metadata hosts. Use this — NOT
-   * validatePublicUrl/assertPublicUrl — for provider "base URL" settings, or
-   * you will break every localhost deployment. Synchronous; throws when blocked.
-   */
-  assertNonMetadataUrl: (url: string, label?: string) => void;
-  /**
-   * Quoted, formula-safe CSV cell. Ungated: a pure string function with no
-   * authority. Exposed because every extension that exports CSV was writing its
-   * own escaping, and quoting alone does not stop a spreadsheet executing a
-   * cell that starts with `=`.
-   */
-  csvCell: (value: unknown) => string;
-  /** Rows → CSV document, using `csvCell` for every cell. */
-  recordsToCsv: (records: Record<string, unknown>[]) => string;
-  /** Whether at most one tenant exists (so every user belongs to it). Ungated. */
-  isSingleTenantInstance: () => Promise<boolean>;
 }
 
 /** A caller-bound member reached without `gateInternals`: there is no caller. */
@@ -638,26 +368,6 @@ const deleteAsCaller = writeAsCaller('delete');
 
 export function buildExtensionInternals(): ExtensionInternals {
   return bindsCaller(buildUnboundInternals(), (caller) => ({
-    // The raw helper wrote what it was given: no type check, no encryption, no
-    // validation rule, while a data API insert on the same table got all of
-    // them. Its one caller (import) redid deserialize + encrypt by hand and
-    // nothing else, so a CSV row the data API refuses went in.
-    // `id` is RESERVED for `dynamicInsert`'s data: the one the pipeline sealed
-    // an encrypted value to goes in as a system column (ADR 0059).
-    dynamicInsert: async (db, table, data, system) => {
-      const id = typeof system?.id === 'string' ? system.id : newRecordId();
-      const shaped = await runFieldPipeline(
-        db,
-        table,
-        caller.replace(/^ext:/, ''),
-        data,
-        false,
-        id,
-      );
-      // The pipeline hands `id` back only when it sealed a value to it.
-      return dynamicInsert(db, table, shaped, shaped.id === id ? { ...system, id } : system);
-    },
-    audit: (event: ExtensionAuditEvent) => auditForExtension(caller, event),
     enqueue: (c, job, input) =>
       enqueueFromPublicRoute(caller.replace(/^ext:/, ''), servedContext(c), job, input),
     readRecord: (c, collection, id) =>
@@ -669,45 +379,6 @@ export function buildExtensionInternals(): ExtensionInternals {
 
 function buildUnboundInternals(): ExtensionInternals {
   return {
-    checkAccess,
-    applyColumnAccess,
-    buildCondition,
-    dynamicInsert,
-    invalidateRulesCache,
-    evaluateExpressionRule,
-    evaluateTransitionRule,
-    checkValidationExpression,
-    // The documented two-argument surface: unbound `enc:v1:` (v2-candidates).
-    maybeEncrypt: (value, isEncrypted) => maybeEncrypt(value, isEncrypted),
-    maybeDecrypt: (value, isEncrypted) => maybeDecrypt(value, isEncrypted),
-    // Adapted rather than passed straight through, so the bag matches the SDK
-    // declaration exactly. The casts are between two spellings of the same
-    // shape — `RlsFilter` mirrors the engine's `FilterCondition` — and exist so
-    // neither side has to widen a parameter to `any` to stay assignable.
-    getRlsFilters: (
-      collection: string,
-      user: { id: string; email?: string; role?: string; rlsBypass?: boolean },
-      authType: 'session' | 'api_key',
-    ) => getRlsFilters(collection, user, authType, 'read') as Promise<RlsFilter[]>,
-    applyRlsFilters: <Q>(query: Q, filters: RlsFilter[]): Q =>
-      applyRlsFilters(query, filters as Parameters<typeof applyRlsFilters>[1]),
-    // The handle is the host's to choose: column permissions are instance
-    // configuration, not tenant rows.
-    // `userId` is additive and optional: an extension built against the older
-    // three-argument signature keeps working, and gets no exemption, which is
-    // the refusing direction. Pass the acting user's id to have the host
-    // resolve `data:view_all_columns` for them — that is how a god sees every
-    // column through an extension, the same way it does through the data API.
-    // An API key must come whole (`c.get('user')`, with its `authorUserId`):
-    // its bare id names no issuer, and a key with none sees no column.
-    getColumnAccess: (
-      collection: string,
-      role: string,
-      userId?: string | { id: string; authorUserId?: string | null },
-    ) => getColumnAccess(getDb(), collection, role, userId),
-    resolveUserRole,
-    // The host picks the handle, as for `getColumnAccess`.
-    readScope: (collection, user, authType) => readScope(getDb(), collection, user, authType),
     // Fixed arity: anything an extension passes past these is never read.
     createRecord: (c, collection, data) => createAsCaller(c, collection, '', data),
     updateRecord: (c, collection, id, data, options) =>
@@ -715,21 +386,6 @@ function buildUnboundInternals(): ExtensionInternals {
     deleteRecord: (c, collection, id) => deleteAsCaller(c, collection, id, {}),
     readRecord: (c, collection, id) => readAsCaller(c, collection, id),
     listRecords: (c, collection, query) => readAsCaller(c, collection, null, query),
-    getUserNames,
-    audit: unbound('audit'),
     enqueue: unbound('enqueue'),
-    getSingleTenantId,
-    // Both resolve through the `admin` object, so a grant is fenced as an
-    // action's is (`keyAwareCheckPermission`): a mutation needs the window.
-    isTenantAdmin: async (userId, god) => fenceAdminGrant(await isTenantAdmin(userId, god)),
-    requireInstanceAdmin: async (userId, god) =>
-      fenceAdminGrant(await requireInstanceAdmin(userId, god)),
-    validatePublicUrl,
-    assertPublicUrl,
-    safeFetch,
-    assertNonMetadataUrl,
-    csvCell,
-    recordsToCsv,
-    isSingleTenantInstance: () => isSingleTenantInstance(),
   };
 }
