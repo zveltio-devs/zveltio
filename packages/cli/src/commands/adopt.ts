@@ -88,6 +88,13 @@ export interface FilesTable {
   pathExpr: string;
   nameExpr: string;
   ownerExpr: string | null;
+  /** SQL for "anyone with the address may read it"; null when the source records no such thing. */
+  publicExpr: string | null;
+  /**
+   * Where a file's folder is written: `path`, in `pathExpr` (Supabase: the bucket, then the name's
+   * own parts), or a folders table its `folder` column points at (Directus).
+   */
+  folders: 'path' | 'directus_folders' | null;
   /** The table lives in the schema the plan reads, so it would otherwise be adopted as a collection. */
   local: boolean;
   /** Null when the table cannot be read with this login. */
@@ -511,6 +518,16 @@ async function detectFiles(sql: Bun.SQL, schema: string): Promise<FilesTable | n
     can_read: boolean;
     cols: string[];
   }[];
+  /** Whether the table beside the files one can be read, with these columns. */
+  const beside = async (table: string, cols: string[]) => {
+    const [r] = (await sql`
+      SELECT count(*)::int AS n FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = ${table === 'buckets' ? 'storage' : schema} AND c.relname = ${table}
+         AND a.attnum > 0 AND NOT a.attisdropped AND a.attname = ANY(${sql.array(cols, 'TEXT')})
+         AND has_table_privilege(c.oid, 'SELECT')`) as unknown as { n: number }[];
+    return r!.n === cols.length;
+  };
   for (const shape of FILE_SHAPES) {
     const r = rows.find((x) => x.t === shape.table && x.s === (shape.schema ?? schema));
     if (!r || !shape.need.every((c) => r.cols.includes(c))) continue;
@@ -533,6 +550,16 @@ async function detectFiles(sql: Bun.SQL, schema: string): Promise<FilesTable | n
       pathExpr: shape.path(),
       nameExpr: shape.name(has),
       ownerExpr: shape.owner(has),
+      publicExpr:
+        shape.kind === 'supabase' && (await beside('buckets', ['id', 'public']))
+          ? `coalesce((SELECT b."public" FROM "storage"."buckets" b WHERE b."id" = "bucket_id"), false)`
+          : null,
+      folders:
+        shape.kind === 'supabase'
+          ? 'path'
+          : has.has('folder') && (await beside('directus_folders', ['id', 'name', 'parent']))
+            ? 'directus_folders'
+            : null,
       local: r.s === schema,
       count,
     };

@@ -387,7 +387,7 @@ adopt
 adopt
   .command('files')
   .description(
-    "Copy Supabase storage.objects / Directus directus_files through POST /api/storage/upload, each as its owner's (re-runnable; PostgreSQL only; ZVELTIO_API_KEY of an instance administrator with rls_bypass; a file with no source owner is stored as the key's issuer; run `adopt users` first; needs `zveltio login` to list the tenants, and developer/byod 2.1.0 for the key map)",
+    "Copy Supabase storage.objects / Directus directus_files, each as its owner's, in its folder, and public when its bucket was (re-runnable; PostgreSQL only; ZVELTIO_API_KEY of an instance administrator with rls_bypass; a file with no source owner is stored as the key's issuer; run `adopt users` first; needs `zveltio login` to list the tenants, and developer/byod 2.2.0 for the key map)",
   )
   .option('--source <dsn>', 'postgres://… (env: ZVELTIO_ADOPT_SOURCE)')
   .option('--schema <name>', 'PostgreSQL schema to read (Directus files live there)', 'public')
@@ -399,6 +399,11 @@ adopt
   .option(
     '--tenant <slug>',
     'Store the files in this tenant, and read the users key map there (pass the same --tenant to adopt users and adopt data)',
+  )
+  .option(
+    '--visibility <who>',
+    'Who sees a file in the library: personal (its owner) or tenant (everyone in the tenant)',
+    'personal',
   )
   .action(adoptFilesCommand);
 
