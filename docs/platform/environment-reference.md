@@ -103,7 +103,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `MICROSOFT_TENANT_ID` | contract | `common` |  | lib/auth.ts |
 | `MIGRATIONS_AUTO` | escape-hatch | — |  | db/auto-migrate.ts |
 | `NATIVE_DATABASE_URL` | contract | — |  | index.ts, lib/runtime/realtime-bus.ts, routes/backup.ts |
-| `NODE_ENV` | contract | — | yes | lib/advisor.ts, lib/operational-modes.ts, lib/startup-guards.ts +2 |
+| `NODE_ENV` | contract | — | yes | lib/operational-modes.ts, lib/startup-guards.ts, lib/worker-extension-runtime-source.generated.ts +1 |
 | `NOTIFY_SOCKET` | internal | — |  | lib/ext-runner.ts |
 | `OPENAPI_PUBLIC` | escape-hatch | — | yes | routes/openapi.ts |
 | `OPERATOR_PUBLIC_KEYS_JSON` | contract | — |  | lib/security/registry-keys.ts |
