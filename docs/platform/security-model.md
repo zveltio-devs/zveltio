@@ -325,11 +325,11 @@ What it costs, and what it still does not give:
   schedules or a cleanup hook.** All three require running its code in the engine
   process, which is the thing being avoided. No extension runs inline any more
   (ADR 0062 step 6), so none can keep them.
-- The worker is a Bun thread, not a subprocess: there is no per-extension RSS
-  accounting or OOM kill, and no OS-level restriction on what the thread can
-  reach through `node:fs` or the network beyond the SSRF filter. Treat the
-  publisher tier and signature as the controls that decide *whether* code runs,
-  and the worker as what constrains it once it does.
+- The worker is a process of its own, on the extension runner in production,
+  under limits for memory, CPU and processes. The engine does not measure its
+  memory, and the runner is not a sandbox anyone has attacked: the publisher
+  tier and the signature decide *whether* code runs, and the runner constrains
+  it once it does.
 
 The subprocess-per-invocation runner is the **only** runner for edge functions.
 The in-process Worker mode was removed: a thread cannot be given a memory

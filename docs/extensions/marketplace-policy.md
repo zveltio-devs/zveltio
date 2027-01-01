@@ -19,13 +19,11 @@
 | CLI admin commands: `zveltio admin marketplace ...` | `zveltio/packages/cli/src/commands/admin-marketplace.ts` |
 | Publisher status command: `zveltio extension status <name>` | `zveltio/packages/cli/src/commands/extension-status.ts` |
 | **Publisher tier stored per extension** (`publisher_tier`, captured from the signing key at publish) | migration `010_publisher_tier_on_extensions.sql` |
-| **Single isolation-policy module** (tier → allowed isolation) shared by submit / approve / catalog | `zveltio-registry/src/lib/policy.ts` |
-| **Submit refuses community `inline` with 422** before it enters the queue | `publish.ts` (beta.2) |
-| **Approve re-checks the archive** as a safety net (422 if violated) | `admin.ts` (beta.2) |
-| **Catalog exposes `publisher_tier` + `allows_inline`** (what the marketplace shows; it confers nothing) | `store.ts` (beta.2) |
+| **Publisher tiers**; the registry neither requires nor reads where an extension runs | `zveltio-registry/src/lib/policy.ts` |
+| **Catalog exposes `publisher_tier`** (what the marketplace shows; it confers nothing) | `store.ts` (beta.2) |
 | **Publisher tier signed with each archive**, for its name, version and bytes | `registry-signer.ts` |
 | **`GET /api/dev/publisher/self`** returns the caller's tier (CLI uses it pre-pack) | `dev.ts` (beta.2) |
-| **CLI pack auto-injects `worker`** for community; `validate` hard-fails community `inline` | `extension-pack.ts` / `extension-validate.ts` (beta.2) |
+| **`pack` and `validate` refuse a manifest with `engine.isolation`**, as the engine does | `extension-pack.ts` / `extension-validate.ts` |
 | Engine takes the tier from that signature at every load and every start, never from the catalogue ([signatures](signatures.md#where-the-tier-comes-from)) | `extension-download.ts`, `load-phases.ts` |
 | Trust chain: archive SHA-256 verified end-to-end (publisher → R2 → engine) | alpha.123 / .124 |
 | Audit trail (`reviewed_by` / `reviewed_at` / `reviewed_note` / `taken_down_*`) | migration `008_review_queue.sql` |
@@ -50,8 +48,7 @@ Every submitted extension MUST:
    the engine creates them and owns their structure (ADR 0002). An
    extension ships no migration, no table name and no SQL
    ([authoring.md](authoring.md#collections--declared-created-by-the-engine)).
-   A legacy v1 extension that still ships `engine.getMigrations()` must
-   return paths that exist on disk.
+   One that ships `engine/migrations/*.sql` is refused at load.
 
 4. **Pass `zveltio extension validate`** with zero errors. The
    command checks manifest schema, peer-dep allow-list, bundle
@@ -71,7 +68,7 @@ engine decides:
 | Publisher tier | Where it runs |
 | --- | --- |
 | First-party (Zveltio team) | the runner at level 0 (ADR 0062) |
-| Verified (source read by the Zveltio team) | **the runner** (until `host.collections`, RFC extension-model-v3 phase B) |
+| Verified (source read by the Zveltio team) | **the runner** |
 | **Community / third-party** | **the runner** |
 
 ### What earns `verified` (decided 2026-08-04)
@@ -80,35 +77,27 @@ engine decides:
 else qualifies: not a signed contract, not a passing CI run, not a
 recognisable company name. Automated checks are a precondition, never the
 grant — a scan catches carelessness, and the tier exists to answer a
-different question, which is whether this code may run in the same process
-as the database credentials.
+different question, which is whether a person has read what this code does.
 
 The criterion is written down because the label does security work. Without
-a definition, `verified` degrades into "we know these people", and
-`tierAllowsInline()` turns that feeling into in-process execution on every
-operator's server. If reading the code is not practical for a submission,
-the answer is `community` plus worker isolation — not a lowered bar.
+a definition, `verified` degrades into "we know these people", and an
+operator reads the label as a review that never happened. If reading the code
+is not practical for a submission, the answer is `community`, not a lowered
+bar.
 
 Verification is **per version**, which the mechanism already enforces:
 every publish inserts at `status: 'pending'` regardless of the publisher's
 tier, so a verified publisher's next release cannot reach an operator until
 it is approved. Approval means the reading happened. Approving without
-reading grants inline execution to code nobody has seen, and the system has
+reading puts the label on code nobody has seen, and the system has
 no way to detect that — this document is the only control on it.
 
 The tier lives on `allowed_publishers.tier` and is copied onto each
-extension at publish (`extensions.publisher_tier`). As of beta.2 it is
-**enforced at four points**, not just at enable — see §0. A community
-publisher cannot get an `inline` extension into the queue (submit 422),
-past review (approve 422), or onto an engine (enable refuse); the CLI
-pre-empts all three by auto-injecting `worker` at pack time. Verified
-status is granted manually by an admin via `enroll-publisher --tier verified`.
+extension at publish (`extensions.publisher_tier`). Verified status is granted
+manually by an admin via `enroll-publisher --tier verified`.
 
-**Since RFC extension-model-v3 phase A, `verified` runs in a worker too.**
-The RFC allows third-party code no SQL. A reviewed version becomes level 1 (certified) once
-`host.collections` is its only data path (phase B), and still runs isolated:
-no extension runs inline any more (ADR 0062 step 6). The
-engine enforces this; the registry no longer checks isolation at submit.
+**The tier never changes where an extension runs** (ADR 0062): `verified` and
+first-party run on the runner, as `community` does.
 
 Running on the runner (worker isolation) gives:
 
@@ -140,9 +129,8 @@ What worker isolation does NOT give:
 - **Streaming responses.** Bodies are buffered as text across the IPC
   hop.
 
-See `developer-guide.md` §13.5 for the full 3-tier policy
-including the "future Tier 2" (subprocess / WASM) that isn't
-implemented today.
+See [developer-guide.md §13.5](developer-guide.md) for what the runner gives,
+item by item.
 
 ## 3. Permissions
 
@@ -194,10 +182,8 @@ A reviewer assesses a submission against:
   the engine bundle SHA-256 against `manifest.integrity.engineSha256`
   before any code runs.
 - **Enable:** Engine creates the declared collections, or applies a
-  later version's additions (a legacy v1 extension: runs its
-  migrations), then either imports the bundle
-  inline (default) or starts it on the extension runner, a process of
-  its own (worker isolation).
+  later version's additions, then runs the bundle on the
+  extension runner, a process of its own, from its first use.
   Routes mount under `/ext/<name>/*` (subapp) or at the engine root
   (global, rare).
 - **Disable:** Engine unloads the extension; its routes start

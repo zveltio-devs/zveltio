@@ -543,6 +543,12 @@ export function fieldHints(
   );
 }
 
+type Hint = Exclude<Field, string>;
+/** A `richtext` field's `remote`: whose remote images are shown without asking. */
+export type RemoteHint = NonNullable<Hint['remote']>;
+/** A text field's `suggest`. */
+export type SuggestHint = NonNullable<Hint['suggest']>;
+
 /** What the components of one drawn view share: set up by `ViewPage.svelte`. */
 export interface ViewHost {
   /** The extension whose view this is: its actions are run under its name. */
