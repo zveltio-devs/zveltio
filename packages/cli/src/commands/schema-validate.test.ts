@@ -51,6 +51,13 @@ describe('zveltio schema validate', () => {
       f.fields.push({ name: 'tenant_id', type: 'uuid' });
     });
     edit('collections/acc_tag.json', (f) => {
+      const rule = { field: f.fields[0].name, rule: 'custom', message: 'No' };
+      f.validation = [
+        { ...rule, config: { expression: 'value != "x" and true' } },
+        { ...rule, config: { expression: 'value != "x"' } },
+      ];
+    });
+    edit('collections/acc_tag.json', (f) => {
       f.fields[0].name = 'Label';
     });
     edit('roles.json', (f) => {
@@ -59,7 +66,8 @@ describe('zveltio schema validate', () => {
     const { code, out } = validate(dir);
     expect(code).toBe(1);
     const errors = out.filter((l) => l.startsWith('error'));
-    expect(errors).toHaveLength(3);
+    expect(errors).toHaveLength(4);
+    expect(errors.join('\n')).toContain('could not be parsed as CEL');
     expect(errors.join('\n')).toContain('collections/acc_post.json: ');
     expect(errors.join('\n')).toContain('value source "$user.id" is not known');
     expect(errors.join('\n')).toContain('"tenant_id" is a system column');

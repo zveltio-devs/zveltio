@@ -280,7 +280,9 @@ What the specification holds:
 - **A form's write-only fields.** A `secret` or `password` field is served to no
   one, so `GET /api/data` names it apart, in the collection's `write_only_fields`,
   and only to who may write the collection. A form that names one draws an empty
-  password input; on a stored record an empty one is kept, never cleared. A list
+  password input; on a stored record an empty one is kept, and "Clear" beside a
+  field that is not required removes what is stored. The App's generic screens
+  ask for it the same way. A list
   or a detail has nothing to show for it.
 - **A form's `submit`** on a collection: an action button saves the record
   first and runs on it as saved (`$record`), so a draft is sent as written.
@@ -428,9 +430,10 @@ of how many and offer "Load more", which reads the next page and appends it;
 nothing reads further on its own. A re-read after a write keeps the pages
 already read.
 
-Not drawn yet, each with a notice where it appears: `lines` (records of another
-collection) and `autosave` on an action form, a `stat` other than `count`
-without a `field`.
+Not drawn, with a notice where it appears: a `stat` other than `count` without a
+`field`, and `lines` or `autosave` on an action form. Those two have no meaning
+there, and `extension validate` and `pack` warn of them: an action's lines come
+from its input schema, and it runs when it is submitted.
 
 **Untrusted rich text in Studio** (`untrusted-html.ts`). A `richtext` value is
 sanitised by a DOMPurify instance of its own, with a closed list of tags and

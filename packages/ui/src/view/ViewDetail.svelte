@@ -94,7 +94,7 @@ function label(name: string, hint: { label?: string } | null): string {
   {#if id === undefined || id === null}
     <p class="text-sm text-base-content/65 py-6 text-center">{m['view.selectFirst']()}</p>
   {:else if error}
-    <div class="alert alert-error text-sm">{error}</div>
+    <div role="alert" class="alert alert-error text-sm">{error}</div>
   {:else if !record}
     <span class="loading loading-spinner loading-sm"></span>
   {:else}

@@ -182,7 +182,7 @@ asks for an authenticator code when the step-up window is closed (`--totp
 `zveltio schema validate [dir]` checks the directory with no engine: every
 refusal the plan and apply would make on any instance, listed at once, exit 1
 (ADR 0071). What only an instance can answer is a warning: a non-core field
-type, CEL expressions, a grant on an object the files don't declare. So is a
+type, a grant on an object the files don't declare. So is a
 field key the engine does not read (`requierd`).
 
 ## 4. Data, tenants and actions

@@ -93,7 +93,7 @@ async function remove() {
   <TenantSources bind:this={own} bind:count={ownCount} />
 
   {#if error && !refused}
-    <div class="alert alert-error">{error}</div>
+    <div role="alert" class="alert alert-error">{error}</div>
   {/if}
 
   {#if loading && collections.length === 0}

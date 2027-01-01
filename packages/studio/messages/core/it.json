@@ -285,6 +285,15 @@
   "col.reach.write.needsRead": "Disponibile solo quando la portata di lettura è Albero.",
   "col.reach.warn.read": "Ogni unità dell'albero legge ogni record di questa raccolta, qualunque sia la portata di lettura di ciascuno. Un'unità di un altro albero non legge nulla.",
   "col.reach.warn.unique": "I campi univoci diventano univoci su tutta l'istanza. Se record di unità diverse condividono già un valore, la modifica viene rifiutata.",
+  "col.reach.keys": "Da ora unici in tutta l’istanza: {fields}",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields}: {count} valore si ripete in più unità. Modificare prima questi record:",
+      "countPlural=*": "{fields}: {count} valori si ripetono in più unità. Modificare prima questi record:"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields}: troppi record per verificarli qui. Vengono verificati al salvataggio.",
   "col.reach.warn.files": "I file allegati seguono il record, in sola lettura, solo tramite campi file che possiedono i propri file (ownsFile), e solo i file visibili all'unità.",
   "col.reach.warn.unownedFiles": "I file in {fields} restano leggibili solo dall'unità che li ha caricati: questi campi non possiedono i propri file.",
   "col.reach.warn.write": "Ogni unità dell'albero modifica qualsiasi record sul posto. Aggiunta ed eliminazione restano all'unità propria, e un record non cambia mai unità quando viene modificato.",

@@ -71,6 +71,11 @@ let {
     invalidVector: (field: string) => string;
     file: FileLabels;
     links: LinkLabels;
+    /**
+     * For a field no one is shown (`write_only_fields`): said under it on a stored
+     * record, and the button that empties it. Without these the form leaves it out.
+     */
+    secret?: { kept: string; clear: string };
   };
 } = $props();
 
@@ -85,6 +90,11 @@ const fields = $derived(
   })),
 );
 
+/** Asked for, never shown: nobody says whether a stored record holds a value. */
+const secrets = $derived(labels.secret ? (collection.write_only_fields ?? []) : []);
+/** What was typed in them; `null` empties the stored one. */
+let typed = $state<Record<string, string | null>>({});
+
 /** The inputs, seeded from the record each time the host passes one. */
 let values = $state<Record<string, unknown>>({});
 /** Picked, not typed: the value itself is held, not its text. */
@@ -93,6 +103,7 @@ const held = (f: { name: string; kind: InputKind }) =>
   isPicked(f.kind) ? (record?.[f.name] ?? null) : toInput(f.kind, record?.[f.name], timezone);
 $effect(() => {
   values = Object.fromEntries(fields.map((f) => [f.name, held(f)]));
+  typed = {};
 });
 let saving = $state(false);
 let deleting = $state(false);
@@ -122,6 +133,10 @@ async function save(e: SubmitEvent) {
       const value = read(values[f.name] ?? (isPicked(f.kind) ? null : ''));
       const before = record ? read(held(f)) : null;
       if (JSON.stringify(value) !== JSON.stringify(before)) body[f.name] = value;
+    }
+    for (const f of secrets) {
+      const v = typed[f.name];
+      if (v || (v === null && record)) body[f.name] = v;
     }
     await onSave(body);
   } catch (err) {
@@ -188,6 +203,22 @@ async function remove() {
           {/snippet}
         </Field>
       {/if}
+    {/each}
+    {#each secrets as f (f.name)}
+      {const cleared = $derived(typed[f.name] === null)}
+      <Field label={f.label ?? f.name} hint={[f.description, record && labels.secret?.kept].filter(Boolean).join(' ')} required={f.required && !record}>
+        {#snippet control({ id, describedby, required })}
+          <div class="flex items-center gap-2">
+            <input {id} type="password" autocomplete="new-password" class="input min-w-0 flex-1" aria-describedby={describedby}
+              {required} disabled={cleared} bind:value={() => typed[f.name] ?? '', (v) => (typed[f.name] = v)} />
+            {#if record && !f.required}
+              <button type="button" class={['btn btn-sm', cleared ? 'btn-active' : 'btn-ghost']} aria-pressed={cleared}
+                aria-label={`${labels.secret?.clear}: ${f.label ?? f.name}`}
+                onclick={() => (typed[f.name] = cleared ? '' : null)}>{labels.secret?.clear}</button>
+            {/if}
+          </div>
+        {/snippet}
+      </Field>
     {/each}
 
     <div class="card-actions justify-between mt-2">
