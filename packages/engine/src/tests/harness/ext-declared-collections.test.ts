@@ -30,14 +30,18 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { splitSqlStatements } from '../../db/migrations/index.js';
 import { getAuth } from '../../lib/auth.js';
-import { DDLManager, OPERATOR_FIELD_PREFIX as P } from '../../lib/data/index.js';
+import { DDLManager, OPERATOR_FIELD_PREFIX as P, putFieldPermit } from '../../lib/data/index.js';
 import { revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
 import { _resetCatalogCacheForTests } from '../../lib/extensions/extension-download.js';
 import { readSchemaDir, schemaDigest } from '../../lib/extensions/declared-collections.js';
 import { extensionLoader } from '../../lib/extensions/extension-loader.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { engineEvents } from '../../lib/runtime/index.js';
-import { reconcileDefaultGrants, setWithheldCollections } from '../../lib/tenancy/index.js';
+import {
+  reconcileDefaultGrants,
+  recordManifest,
+  setWithheldCollections,
+} from '../../lib/tenancy/index.js';
 import { applySchema } from '../../lib/schema-artifact/apply.js';
 import { exportSchema } from '../../lib/schema-artifact/export.js';
 import {
@@ -758,6 +762,67 @@ d('an extension declares its collections; the engine creates and owns them', () 
     await expect(applySchema(db, own, undefined)).rejects.toThrow(/extension collection's setting/);
     expect(await DDLManager.tableExists(db, NOTES)).toBe(false);
   }, 60_000);
+
+  it('defaultGrants withheld by a later version; v1 sensitiveResources stays closed', async () => {
+    await reset();
+    await ship({ [TASKS]: [text('title')], [JOBS]: [text('state')] });
+    expect((await post('enable')).status).toBe(200);
+    const withheld = async () =>
+      (
+        await sql<{ name: string }>`SELECT name FROM zvd_collections
+          WHERE owner_extension = ${NAME} AND NOT default_grants ORDER BY name`.execute(db)
+      ).rows.map((r) => r.name);
+    expect(await withheld()).toEqual([]);
+    await ship({
+      [TASKS]: [text('title')],
+      [JOBS]: { fields: [text('state')], defaultGrants: false },
+    });
+    expect((await post('disable')).status).toBe(200);
+    expect((await post('enable')).status).toBe(200);
+    expect(await withheld()).toEqual([JOBS]);
+
+    // The record of an older engine; the next version's manifest no longer has the key.
+    await sql`UPDATE zv_extension_registry
+                 SET manifest = manifest || ${JSON.stringify({ sensitiveResources: [TASKS] })}::text::jsonb
+               WHERE name = ${NAME}`.execute(db);
+    await sql`DELETE FROM zvd_permissions WHERE v2 = ${TASKS}`.execute(db);
+    setWithheldCollections([]);
+    await recordManifest(db, NAME, join(base, NAME));
+    expect(await withheld()).toEqual([JOBS, TASKS].sort());
+    await reconcileDefaultGrants(db, base);
+    const { rows } = await sql`SELECT 1 FROM zvd_permissions WHERE v2 = ${TASKS}`.execute(db);
+    expect(rows).toEqual([]);
+  }, 60_000);
+
+  it("a permit to link the unreadable goes when the extension's file adds targets", async () => {
+    await reset(() =>
+      DDLManager.createCollection(db, { name: PLAIN, fields: [text('x')] } as never),
+    );
+    const about = (...to: string[]) => ({
+      ...text('about'),
+      type: 'm2a',
+      options: { related_collections: to },
+    });
+    const load = async (...to: string[]) => {
+      await ship({ [TASKS]: [text('title'), about(...to)] });
+      await post('disable');
+      expect((await post('enable')).status).toBe(200);
+    };
+    const permits = async () =>
+      (await sql`SELECT 1 FROM zv_field_permits WHERE collection_name = ${TASKS}`.execute(db)).rows
+        .length;
+    await load(TASKS, PLAIN);
+    await putFieldPermit(db, {
+      collection_name: TASKS,
+      field_name: 'about',
+      permit: 'link_unreadable',
+    });
+    await load(TASKS);
+    expect(await permits()).toBe(1);
+    await load(TASKS, PLAIN);
+    expect(await permits()).toBe(0);
+  }, 60_000);
+
   it("an operator's prefixed fields on an owned collection; the extension's load leaves them", async () => {
     await reset(() =>
       DDLManager.createCollection(db, { name: PLAIN, fields: [text('x')] } as never),

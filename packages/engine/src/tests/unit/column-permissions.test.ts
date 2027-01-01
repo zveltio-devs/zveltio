@@ -189,12 +189,11 @@ describe('invalidateColumnPermCache — what else it must drop', () => {
     // A cached list response was shaped under the old mask. Left in place, a
     // column hidden a moment ago stays readable until the entry expires.
     const redis = new ColPermFakeRedis();
-    redis.store.set('qc:contacts:list-1', '[{"ssn":"x"}]');
-    redis.store.set('qc_keys:t1:contacts', JSON.stringify(['qc:contacts:list-1']));
     _setCacheForTests(redis as unknown as Redis);
 
     await invalidateColumnPermCache('contacts');
-    expect(redis.store.has('qc:contacts:list-1')).toBe(false);
+    // A new generation of the collection's lists: no key of the old one is asked for.
+    expect(redis.store.has('qcg:*:contacts')).toBe(true);
   });
 
   it('drops the mask again after the transaction that changed the rule commits', async () => {

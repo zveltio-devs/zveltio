@@ -183,6 +183,7 @@ import m164 from './sql/170_confirm_invited_addresses.sql' with { type: 'text' }
 import m165 from './sql/171_push_token_owner.sql' with { type: 'text' };
 import m166 from './sql/172_push_token_owner_valid.sql' with { type: 'text' };
 import m167 from './sql/173_rule_owner_extension.sql' with { type: 'text' };
+import m168 from './sql/175_execute_rules_without_actions.sql' with { type: 'text' };
 
 /** Sorted map of filename → SQL content, embedded at compile time. */
 export const EMBEDDED_MIGRATIONS: Record<string, string> = {
@@ -354,4 +355,5 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '171_push_token_owner.sql': m165,
   '172_push_token_owner_valid.sql': m166,
   '173_rule_owner_extension.sql': m167,
+  '175_execute_rules_without_actions.sql': m168,
 };

@@ -126,6 +126,37 @@ d('tenant membership validity', () => {
     }
   });
 
+  it('`if_absent` adds a member, and leaves a membership that is there as it is', async () => {
+    const add = async (m: Member, body: object) => {
+      const res = await app.request(`/api/tenants/${X.id}/members`, {
+        method: 'POST',
+        headers: { cookie: god, 'content-type': 'application/json' },
+        body: JSON.stringify({ user_email: m.email, ...body }),
+      });
+      return { status: res.status, ...((await res.json()) as object) };
+    };
+    const ended = async (m: Member) =>
+      (
+        await sql<{ ended: boolean }>`SELECT valid_to < now() AS ended FROM zv_tenant_users
+          WHERE tenant_id = ${X.id}::uuid AND user_id = ${m.userId}`.execute(db)
+      ).rows[0]?.ended;
+    expect(await add(current, { role: 'admin' })).toMatchObject({ status: 201, role: 'admin' });
+    expect(await add(current, { if_absent: true })).toMatchObject({
+      status: 200,
+      user_id: current.userId,
+      role: 'admin',
+      read_scope: 'self',
+    });
+    expect(await add(future, { if_absent: true })).toMatchObject({ status: 201, role: 'member' });
+    // An ended one was ended by somebody: an import does not open it again.
+    await enroll(X.id, expired.userId, '-2 days', '-1 hour');
+    expect((await add(expired, { if_absent: true })).status).toBe(200);
+    expect(await ended(expired)).toBe(true);
+    expect((await add(expired, {})).status).toBe(201);
+    expect(await ended(expired)).not.toBe(true);
+    await sql`DELETE FROM zv_tenant_users WHERE tenant_id = ${X.id}::uuid`.execute(db);
+  });
+
   it('the membership middleware admits a current member only', async () => {
     expect((await me(current)).status).toBe(200);
     expect((await me(expired)).status).toBe(403);
