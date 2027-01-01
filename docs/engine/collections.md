@@ -134,7 +134,9 @@ them (a value left out keeps the stored one), and `GET /api/collections[/:name]`
 returns them as `read_reach` and `write_reach` (`member` by default). A schema
 file carries `readReach` / `writeReach` (`member` is left out), `zveltio schema
 plan` says what a change widens or narrows, and an extension's collection
-cannot declare them. Studio sets both in the collection's Settings tab.
+cannot declare them. Studio sets both when it creates a collection and in the
+collection's Settings tab, which lists the unique fields that become
+instance-wide and the records that stand in the way.
 Casbin, row rules and column permissions still apply. The whole model, files and realtime included:
 [multi-tenancy § A collection that reads the whole tree](../platform/multi-tenancy.md#a-collection-that-reads-the-whole-tree-adr-0074).
 

@@ -283,6 +283,15 @@
   "col.reach.write.needsRead": "Csak akkor érhető el, ha az olvasási hatókör Fa.",
   "col.reach.warn.read": "A fa minden egysége olvassa a gyűjtemény minden rekordját, függetlenül az egyes személyek olvasási hatókörétől. Egy másik fa egysége semmit sem olvas.",
   "col.reach.warn.unique": "Az egyedi mezők az egész példányon egyedivé válnak. Ha különböző egységek rekordjai már azonos értéket tartalmaznak, a módosítás elutasításra kerül.",
+  "col.reach.keys": "Mostantól az egész példányban egyediek: {fields}",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields}: {count} érték több egységben is szerepel. Előbb ezeket a rekordokat módosítsa:",
+      "countPlural=*": "{fields}: {count} érték több egységben is szerepel. Előbb ezeket a rekordokat módosítsa:"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields}: túl sok rekord ahhoz, hogy itt ellenőrizze. A mentés ellenőrzi őket.",
   "col.reach.warn.files": "A csatolt fájlok csak olvasásra követik a rekordot, kizárólag a fájljaikat birtokló fájlmezőkön keresztül (ownsFile), és csak az egység számára látható fájlok.",
   "col.reach.warn.unownedFiles": "A(z) {fields} fájljai csak a feltöltő egység számára olvashatók: ezek a mezők nem birtokolják a fájljaikat.",
   "col.reach.warn.write": "A fa bármely egysége bármely rekordot helyben módosít. A hozzáadás és a törlés a saját egységnél marad, és egy rekord szerkesztéskor soha nem vált egységet.",

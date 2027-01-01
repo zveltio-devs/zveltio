@@ -504,6 +504,14 @@ across units (the key becomes instance-wide on `tree`, per unit on `member`).
 Open realtime subscriptions re-resolve their reach. See
 [multi-tenancy § A collection that reads the whole tree](../platform/multi-tenancy.md#a-collection-that-reads-the-whole-tree-adr-0074).
 
+### GET /api/collections/:name/reach-keys
+
+What a change to `readReach: "tree"` does to the unique keys, before it is asked.
+`{ "keys": [{ "fields": ["cui"], "repeated": 1, "records": [{ "id", "tenant_id", "tenant_name" }] }] }`:
+each key that becomes instance-wide, how many of its values more than one unit holds
+(`null` when the collection is too large to count within 5 s), and up to 20 of the records
+that hold them. Ids and units, never the values. For the instance administrator.
+
 ### DELETE /api/collections/:name
 
 Delete a collection and its data. 404 when there is none of that name; 400,

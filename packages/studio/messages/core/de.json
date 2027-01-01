@@ -283,6 +283,15 @@
   "col.reach.write.needsRead": "Nur verfügbar, wenn die Lesereichweite Baum ist.",
   "col.reach.warn.read": "Jede Einheit des Baums liest jeden Datensatz dieser Sammlung, unabhängig von der Lesereichweite der Person. Eine Einheit eines anderen Baums liest nichts.",
   "col.reach.warn.unique": "Eindeutige Felder werden instanzweit eindeutig. Teilen Datensätze verschiedener Einheiten bereits einen Wert, wird die Änderung abgelehnt.",
+  "col.reach.keys": "Ab jetzt instanzweit eindeutig: {fields}",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields}: {count} Wert kommt in mehreren Einheiten vor. Ändern Sie zuerst diese Datensätze:",
+      "countPlural=*": "{fields}: {count} Werte kommen in mehreren Einheiten vor. Ändern Sie zuerst diese Datensätze:"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields}: zu viele Datensätze, um sie hier zu prüfen. Das Speichern prüft sie.",
   "col.reach.warn.files": "Angehängte Dateien folgen dem Datensatz, nur lesend, nur über Dateifelder, die ihre Dateien besitzen (ownsFile), und nur für die Einheit sichtbare Dateien.",
   "col.reach.warn.unownedFiles": "Dateien in {fields} bleiben nur für die hochladende Einheit lesbar: diese Felder besitzen ihre Dateien nicht.",
   "col.reach.warn.write": "Jede Einheit des Baums ändert jeden Datensatz direkt. Anlegen und Löschen bleiben bei der eigenen Einheit, und ein Datensatz wechselt beim Bearbeiten nie die Einheit.",
