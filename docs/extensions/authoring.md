@@ -391,8 +391,8 @@ export default { sendReceipt };
   (`.devcontainer`) or with `docker compose -f docker-compose.yml -f
   docker-compose.dev.yml up --build`: these run on Docker's Linux VM, whose kernel must
   list `landlock` in `cat /sys/kernel/security/lsm` (check it inside the
-  container; `runner_jobs_wait` is `null` when jobs run). Actions, routes and
-  inline jobs are unaffected.
+  container; `runner_jobs_wait` is `null` when jobs run). Actions and routes
+  are unaffected.
 - A job acts as the extension, beyond its caller: an extension with jobs lists
   `data:system` in `permissions`, or `host.enqueue`
   refuses with 500.
@@ -658,15 +658,13 @@ Jobs are not here: `engine/jobs.ts` default-exports them.
 Extensions are downloaded as ZIPs from `registry.zveltio.com` and extracted
 to `<EXTENSIONS_DIR>/<name>/`. `extension pack` bundles everything the engine
 code imports into `engine/index.js` (a package named in `peerDependencies` only
-with `engine.bundlePeers: true`), and the loader imports that artifact directly;
+with `engine.bundlePeers: true`), and the extension's own process imports that artifact;
 `node_modules` is excluded from the published archive. Each load checks
 `integrity.engineSha256` and `integrity.schemaSha256` and refuses an
 extension whose files changed after pack.
 
-An unbundled extension (a `.ts` entry loaded from disk, the legacy path) still
-gets the four core packages provisioned in `<EXTENSIONS_DIR>/node_modules/`
-and its `peerDependencies` installed with `bun add` at activation; both need
-Bun on `PATH`, which `install/install.sh` handles.
+An extension that is not bundled (`engine.bundled` is not `true`) is refused at
+load.
 
 ## How pages are served
 

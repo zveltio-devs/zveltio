@@ -183,8 +183,7 @@ Two kinds of table, distinguished by prefix:
 | Prefix | Owner | Example |
 |---|---|---|
 | `zv_*` | Engine core | `zv_api_keys`, `zv_settings`, `zv_tenants` |
-| `zvd_*` | Dynamic — user collections and extension tables | `zvd_invoices`, `zvd_crm_contacts` |
-| `zv_<ext>_*` | An extension's private namespace | reserved for worker-isolated extensions |
+| `zvd_*` | Dynamic — collections, those an extension declares included | `zvd_invoices`, `zvd_crm_contacts` |
 
 **Collections are dynamic.** Creating a collection issues real DDL through the
 DDL manager (`lib/data/ddl-manager.ts`) — a collection is a genuine Postgres
