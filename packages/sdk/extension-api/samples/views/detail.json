@@ -7,7 +7,36 @@
   "record": {
     "$param": "id"
   },
-  "fields": ["title", "status"],
+  "fields": [
+    "title",
+    "status",
+    {
+      "field": "report",
+      "remote": {
+        "trusted": {
+          "collection": "technicians",
+          "filter": [
+            {
+              "field": "id",
+              "op": "eq",
+              "value": {
+                "$record": "technician"
+              }
+            }
+          ]
+        },
+        "trust": {
+          "action": "summary",
+          "label": "Always show images",
+          "input": {
+            "technician": {
+              "$record": "technician"
+            }
+          }
+        }
+      }
+    }
+  ],
   "panels": [
     {
       "type": "list",
@@ -62,6 +91,14 @@
           "name": "report.pdf",
           "maxBytes": 1000000
         }
+      },
+      "among": {
+        "technician": [
+          {
+            "field": "name",
+            "op": "not_null"
+          }
+        ]
       }
     }
   ],

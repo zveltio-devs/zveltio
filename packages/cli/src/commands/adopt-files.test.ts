@@ -83,7 +83,7 @@ function engine(
         ),
       });
     }
-    if (opts.failKeyMap === 'all') return reply(500, { error: 'boom' });
+    if (opts.failKeyMap === 'all') return reply(500, { detail: 'boom' });
     if (method === 'POST') {
       const records = body.records.map((r: object) => ({
         id: `K${km.length}`,
@@ -94,7 +94,7 @@ function engine(
       return reply(201, { records });
     }
     if (path.endsWith('/bulk')) {
-      if (opts.failKeyMap) return reply(500, { error: 'boom' });
+      if (opts.failKeyMap) return reply(500, { detail: 'boom' });
       for (const r of body.records) Object.assign(km.find((k) => k.id === r.id)!, r);
     } else Object.assign(km.find((k) => k.id === path.split('/').pop())!, body);
     return reply(200, { records: [] });
@@ -102,10 +102,10 @@ function engine(
   const upload: Upload = async (blob, { resume, onOpened, ...as }) => {
     if (opts.uploadStatus) {
       uploads.push(as);
-      return reply(opts.uploadStatus, { error: 'no' });
+      return reply(opts.uploadStatus, { detail: 'no' });
     }
     if (opts.maxBytes && blob.size > opts.maxBytes)
-      return reply(413, { error: 'File too large. Maximum allowed size is 0 MB.' });
+      return reply(413, { detail: 'File too large. Maximum allowed size is 0 MB.' });
     let id = resume && (open.has(resume) || stored.has(resume)) ? resume : '';
     if (!id) {
       id = `F${++n}`;
@@ -431,7 +431,15 @@ describe('adopt files: the real upload', () => {
         });
         if (req.method === 'POST') {
           meta = h.get('upload-metadata') ?? '';
-          if (full) return Response.json({ error: 'Storage quota exceeded' }, { status: 413 });
+          if (full)
+            return Response.json(
+              {
+                title: 'Payload Too Large',
+                code: 'quota_exceeded',
+                detail: 'Storage quota exceeded',
+              },
+              { status: 413 },
+            );
           return new Response(null, {
             status: 201,
             headers: { location: '/api/storage/uploads/F2' },

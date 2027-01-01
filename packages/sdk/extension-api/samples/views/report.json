@@ -49,5 +49,13 @@
   "fallback": {
     "type": "list",
     "collection": "repairs"
+  },
+  "among": {
+    "technician": [
+      {
+        "field": "name",
+        "op": "not_null"
+      }
+    ]
   }
 }

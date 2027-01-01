@@ -446,6 +446,21 @@ describe('loadView + ViewRenderer', () => {
     expect(html).toContain('<option value="gone" selected="">gone</option>');
   });
 
+  it('a picker offers only what its `among` allows, and nothing while a reference is empty', async () => {
+    const { client, calls } = fakeClient();
+    const form = (among: Record<string, unknown>) =>
+      loadView(client, 'crm', {
+        type: 'form',
+        action: 'close',
+        pick: { reason: 'deals' },
+        among: { reason: [{ field: 'stage', op: 'eq', value: among }] },
+      } as unknown as View);
+    expect(draw(await form({ $param: 'stage' }))).not.toContain('>Beta</option>');
+    expect(calls.some((c) => c.startsWith('LIST deals'))).toBe(false);
+    await form('won' as never);
+    expect(calls).toContain('LIST deals {"stage":{"eq":"won"}} 100');
+  });
+
   it('an action form draws a `pick` input as a picker of the collection', async () => {
     const { client } = fakeClient();
     const html = draw(

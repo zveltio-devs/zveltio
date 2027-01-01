@@ -512,7 +512,7 @@ who reads it there. A target they may not read answers exactly as one that does 
 - **A job that a public route queued** writes for whoever sent the request, so its new links are asked as the `public`
   role: a target that `public` may read links, and so does a record the same run created; any other needs the permit
   below. The job's own reads are not changed. This holds for each of its retries and for jobs that were in the queue when the engine was updated.
-- An extension's own SQL (`ctx.db`, `ctx.internals`) and an SQL function meet the foreign key alone. So do a virtual collection's records,
+- An SQL function meets the foreign key alone; an extension has no SQL of its own, and its `host` calls are asked as above. So do a virtual collection's records,
   which only their source checks, and a relation that points at one. An `m2a` field has no foreign key: there, and in a write with no
   person behind it, the engine looks for the record itself, past the row rules, among the rows of the units the write reaches.
 

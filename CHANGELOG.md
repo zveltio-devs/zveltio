@@ -8,9 +8,13 @@ All notable changes to Zveltio will be documented in this file.
 
 **`extension-api v2` is frozen, as published in 3.0.0-beta.158** (ADR 0108). An extension written for it keeps working on later versions: the API only grows, and a breaking change needs a v3. What it covers is in `docs/extensions/authoring.md`, "What stays stable". Signing a person in from an extension (`signIn`, `signInRefused`, `signInProviders`, the permission `auth:session`) stays experimental, outside the promise.
 
-**A file upload can go on in another run** (`uploadInParts` of `@zveltio/sdk/upload`): `onOpened` gives the upload's id before the first byte, `resume` takes it back. What is sent may be anything with a size and a `slice`.
+**Mail shows a message's images when you ask, and offers your contacts while you write** (extension 5.1.0). Images from the internet stay blocked, because they tell the sender the message was opened; **Show images** loads those of one message and **Always show from this sender** remembers the choice on the sender's contact. To, Cc and Bcc offer contacts as you type, and the lists of identities and folders hold only those of the account in use.
+
+**Three additions to `view/2`**, for any extension: `remote` on a `richtext` field (whose images are shown without asking), `suggest` on a text or `tags` field (records offered while typing), and `among` on a relation field or a picked input (which records the picker offers). See `docs/extensions/ui-model.md`.
 
 **One request can write lists of records in several collections** (ADR 0086). In `POST /api/data`, a `create` takes `records`, a list, in place of `data`, and a later operation names one of them by its place: `{ "$ref": "rows", "index": 3 }`. A `uuid` field takes a `$ref` too. All the lists of a request hold at most 1000 records.
+
+**A file upload can go on in another run** (`uploadInParts` of `@zveltio/sdk/upload`): `onOpened` gives the upload's id before the first byte, `resume` takes it back. What is sent may be anything with a size and a `slice`.
 
 ### Breaking
 
@@ -18,15 +22,21 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Fixed
 
-**`zveltio adopt files` brings folders and public files as they were, and never a file twice.** A Supabase bucket and the folders in an object's name, or a Directus folder, become folders of the library; the files of a public bucket stay public; `--visibility tenant` shows the others to everyone in the tenant. Files are read and sent a part at a time, those in S3 too, so a large one no longer has to fit in memory. A run stopped anywhere is finished by the next one, in the middle of a file too. Needs `developer/byod` 2.2.0.
-
 **`zveltio adopt data` can be stopped at any moment and run again.** A batch of rows and the record of where they came from are now written in one request, so a lost connection no longer makes the next run copy them twice. The links it writes at the end (a row that points at a later one, or at its own table) are finished by the next run, and by `adopt sync`. Its key maps are kept on disk, not in memory, and read by cursor. A PostgreSQL column of a domain, nested ones too, is read as the type under it: `money` and `timestamp` under a domain failed or lost their time zone.
 
+**The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.
+
 **`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
+
+**`GET /api/admin/extensions/health` no longer says an extension runs inside the engine.** An active extension that has no code answered `isolation: "inline"`; it now answers `none`. No extension's code runs in the engine's process (ADR 0062), and the documents that still described it are corrected.
 
 **`zveltio extension validate` refuses what the engine refuses in a collection file:** a row rule other than the owner-only one, `fieldPermits`, `readReach`, `writeReach`, and a relation that adds a column to a collection the extension does not declare. It let them pass, and the extension then did not load.
 
 **A collection that was just created says so until its table exists.** `POST /api/collections` answers before the table is made, and for that second or two `/api/data/<name>` answered 500. It answers `503 collection_not_ready` with `Retry-After` now.
+
+**`zveltio adopt files` brings folders and public files as they were, and never a file twice.** A Supabase bucket and the folders in an object's name, or a Directus folder, become folders of the library; the files of a public bucket stay public; `--visibility tenant` shows the others to everyone in the tenant. Files are read and sent a part at a time, those in S3 too, so a large one no longer has to fit in memory. A run stopped anywhere is finished by the next one, in the middle of a file too. Needs `developer/byod` 2.2.0.
+
+**A scheduled job no longer misses its turn because of a bad moment.** A turn that came while the database did not answer, or on an engine instance that had not loaded the extension yet, was skipped. It is tried again for about five minutes, on any instance, and still runs once per organization.
 
 ## [3.0.0-beta.158] - 2027-01-01
 

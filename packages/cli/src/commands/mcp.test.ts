@@ -127,7 +127,7 @@ describe('zveltio mcp', () => {
 
   test('an engine without GET /api/actions keeps the fixed tools', async () => {
     for (const call of [
-      fake(404, '{"error":"Not found"}').call,
+      fake(404, '{"detail":"Not found"}').call,
       async () => {
         throw new Error('ECONNREFUSED');
       },
@@ -201,7 +201,7 @@ describe('zveltio mcp', () => {
   });
 
   test("the engine's refusal reaches the agent as a tool error with its reason", async () => {
-    const f = fake(403, '{"error":"Forbidden","code":"permission_required"}');
+    const f = fake(403, '{"detail":"Forbidden","code":"permission_required"}');
     const r = await callTool('get_record', { collection: 'payroll', id: '1' }, f.call);
     expect(r.result.isError).toBe(true);
     expect(r.result.content[0].text).toContain('HTTP 403');
