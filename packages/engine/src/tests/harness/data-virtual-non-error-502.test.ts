@@ -76,7 +76,7 @@ d('data virtual non-Error failures (in-process)', () => {
     const res = await app.request(`/api/data/${COLLECTION}`, { headers: { cookie } });
     expect(res.status).toBe(502);
     const body = (await res.json()) as { detail?: string; error?: string };
-    expect(body.detail ?? body.error).toBe('Virtual source error');
+    expect(body.detail ?? body.error).toBe('Virtual source could not be reached');
   });
 
   it('returns 502 with a generic message when virtual get-one fetch throws a string', async () => {
@@ -90,6 +90,6 @@ d('data virtual non-Error failures (in-process)', () => {
     });
     expect(res.status).toBe(502);
     const body = (await res.json()) as { detail?: string; error?: string };
-    expect(body.detail ?? body.error).toBe('Virtual source error');
+    expect(body.detail ?? body.error).toBe('Virtual source could not be reached');
   });
 });

@@ -8,6 +8,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **`extension-api v2` is frozen, as published in 3.0.0-beta.158** (ADR 0108). An extension written for it keeps working on later versions: the API only grows, and a breaking change needs a v3. What it covers is in `docs/extensions/authoring.md`, "What stays stable". Signing a person in from an extension (`signIn`, `signInRefused`, `signInProviders`, the permission `auth:session`) stays experimental, outside the promise.
 
+**A virtual collection's records have a history.** Each write made through Zveltio keeps a revision, listed with the others, and a record can be taken back to one. Changes made directly at the source are not in it, so `?as_of=` on a virtual collection answers 400.
+
 **Mail shows a message's images when you ask, and offers your contacts while you write** (extension 5.1.0). Images from the internet stay blocked, because they tell the sender the message was opened; **Show images** loads those of one message and **Always show from this sender** remembers the choice on the sender's contact. To, Cc and Bcc offer contacts as you type, and the lists of identities and folders hold only those of the account in use.
 
 **Every address of a public site works, and its text is complete from the first answer** (`content/pages` 2.20.0). A page whose address has `/` in it (`shop/chairs`) and a page that shows a record (`/product/chair`) answered 404 on the site Zveltio serves; now they open. Headings, links and lists of a text are in what the server sends, where search engines and link previews read them, and not only after the page's script ran. In the App, `/app/pages/<site>` opens a members' site at its homepage.
@@ -28,13 +30,19 @@ All notable changes to Zveltio will be documented in this file.
 
 **The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.
 
+**A virtual collection no longer overwrites a change it has not seen.** Where a rule was checked on a record, and the record then changed at its source, the write answers `409 record_changed` and nothing is written.
+
+**An error of a virtual collection's source no longer carries the source's own text**, which could repeat the credential in a form the masking missed. The answer has the source's status and the code `virtual_source_failed`.
+
 **`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
+
+**An engine whose clock is over a day ahead writes no audit anchor.** One dated in the future made every later check of the audit trail fail until that date. The check now names such an anchor and says what to do.
 
 **`GET /api/admin/extensions/health` no longer says an extension runs inside the engine.** An active extension that has no code answered `isolation: "inline"`; it now answers `none`. No extension's code runs in the engine's process (ADR 0062), and the documents that still described it are corrected.
 
 **A deleted record of the audit trail no longer stops the trail's retention in silence.** When somebody deletes one from the database directly, the nightly purge cannot go past it. It is logged as an error each night and is a critical finding of the Advisor.
 
-**The audit anchor knows the retention window.** A row removed from the audit trail before its window had passed, by someone with the database owner's rights, could pass for the nightly purge's work once a day had gone by. Each anchor now states the chain's window, the purge anchors before it cuts (and purges no audit row when it cannot), and `GET /api/admin/audit/verify` answers `changed` for any other cut. `AUDIT_ANCHOR_INTERVAL_MINUTES` (5 to 60) says how often the chains are anchored. Nothing is anchored while the engine's clock is over an hour ahead of the database's.
+**The audit anchor knows the retention window.** A row removed from the audit trail before its window had passed, by someone with the database owner's rights, could pass for the nightly purge's work once a day had gone by. Each anchor now states the chain's window, the purge anchors before it cuts (and purges no audit row when it cannot), and `GET /api/admin/audit/verify` answers `changed` for any other cut. `AUDIT_ANCHOR_INTERVAL_MINUTES` (5 to 60) says how often the chains are anchored. A shorter retention window is the purge's a day after you set it. Nothing is anchored while the engine's clock and the database's are over an hour apart.
 
 **The instance's audit trail shows a purged company's rows**, until retention takes them, and verify finds a row outside every chain whatever tenant it names, also where the engine connects as a role with no superuser rights (migration 176).
 

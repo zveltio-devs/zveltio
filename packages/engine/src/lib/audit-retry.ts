@@ -26,19 +26,23 @@ export function startAuditRetryWorker(): void {
   setLateAuditWriter(queueAuditRow);
   onJobQueueStart(async (boss: JobQueue) => {
     await boss.createQueue(AUDIT_RETRY_QUEUE, QUEUE_RETENTION);
-    await boss.work<AuditEvent>(AUDIT_RETRY_QUEUE, { includeMetadata: true }, async ([j]) => {
-      const { id, data, retryCount, retryLimit } = j!;
-      try {
-        await runOutsideTenantContext(() => putAuditRow(getDb(), data, { id, again: true }));
-      } catch (err) {
-        if (retryCount >= retryLimit) {
-          console.error(
-            `[Audit] Gave up on an audit event (${(err as Error)?.message ?? err}):`,
-            JSON.stringify({ id, ...data }),
-          );
+    await boss.work<AuditEvent, void, { includeMetadata: true }>(
+      AUDIT_RETRY_QUEUE,
+      { includeMetadata: true },
+      async ([j]) => {
+        const { id, data, retryCount, retryLimit } = j!;
+        try {
+          await runOutsideTenantContext(() => putAuditRow(getDb(), data, { id, again: true }));
+        } catch (err) {
+          if (retryCount >= retryLimit) {
+            console.error(
+              `[Audit] Gave up on an audit event (${(err as Error)?.message ?? err}):`,
+              JSON.stringify({ id, ...data }),
+            );
+          }
+          throw err;
         }
-        throw err;
-      }
-    });
+      },
+    );
   });
 }

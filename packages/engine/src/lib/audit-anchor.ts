@@ -200,6 +200,14 @@ async function readAnchors(t: Target, since?: number): Promise<AnchorFile[]> {
         a = JSON.parse(text);
       } catch {}
       const name = batch[k]!.name;
+      const at = Date.parse((a as AnchorFile | null)?.at ?? '');
+      if (at > Date.now() + SKEW_MS) {
+        throw new Error(
+          `the audit anchor ${name} is dated in the future: a clock was wrong when it was written, ` +
+            'or the engine did not write it. Once you know which, point AUDIT_ANCHOR_TARGET at a ' +
+            'new directory or prefix',
+        );
+      }
       if (!wellFormed(a, name.slice(name.lastIndexOf('/') + 1))) {
         throw new Error(`the audit anchor ${name} is malformed`);
       }

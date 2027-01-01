@@ -79,6 +79,6 @@ d('data virtual delete non-Error failure (in-process)', () => {
     });
     expect(res.status).toBe(502);
     const body = (await res.json()) as { detail?: string };
-    expect(body.detail).toBe('Virtual source error');
+    expect(body.detail).toBe('Virtual source could not be reached');
   });
 });

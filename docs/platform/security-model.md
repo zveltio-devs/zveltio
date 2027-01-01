@@ -597,7 +597,9 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   newest: it judges the chain against every entry any anchor names for it, each
   at the latest time an anchor named it, and answers its worst status. An anchor
   file must be well formed, named for its own date, and dated no later than a
-  day ahead; any other fails verify (`error`). Per anchored chain: `ok` (the anchored entry is still on the chain, unchanged),
+  day ahead; any other fails verify (`error`). If the clocks were wrong and an
+  anchor is dated in the future, verify says so: set the clocks right, then point
+  `AUDIT_ANCHOR_TARGET` at a new directory or prefix. Per anchored chain: `ok` (the anchored entry is still on the chain, unchanged),
   `covered` (a cut past it, the purge's: dated no sooner after the anchor than
   the chain's retention window, less an hour of clock slack, and not over an
   hour ahead of now),
@@ -611,9 +613,9 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   anchor at once, so a fresh install answers `missing` only until then.
   Entries past an anchored head were not on the chain when the anchor was
   written, so they are younger than it, and the purge cuts none of them before
-  the window has passed. The window is the one the anchors of the day before the
-  cut state (the longest of them, so that an added anchor cannot shorten it), or
-  the one set now when that is shorter. The purge anchors before it cuts, and
+  the window has passed. The window is the longest one the anchors of the day before the
+  cut state, so an added anchor cannot shorten it; the purge keeps to the same
+  one, so a window you shorten is the purge's a day later. The purge anchors before it cuts, and
   purges nothing when it cannot: so a cut with no anchor in the three hours
   before it is not the purge's either. Any other cut is a row the database owner
   wrote into `zv_audit_chain_cut`, or the purge role used with a window of its
@@ -633,9 +635,11 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   anchors in the same way, so a restore needs that re-baseline too.
 - What the anchor does not show: rows written after the latest anchor, so at
   most `AUDIT_ANCHOR_INTERVAL_MINUTES` of them. A shorter interval makes more
-  files, and verify reads each one. Nothing is anchored while the engine's clock
-  is more than an hour ahead of the database's: an anchor dated ahead would make
-  a later purge read `changed`. If both clocks were ahead, re-baseline. A row the
+  files, and verify reads each one. Nothing is anchored while the engine's clock and
+  the database's are more than an hour apart: an anchor dated ahead would make a
+  later purge read `changed`. A cut the purge made while the anchor was off (the
+  target unset, or an engine older than 3.0.0-beta.159 for a time) reads
+  `changed` as well: re-baseline when you turn the anchor on again. A row the
   owner imports with an old date and the purge then cuts sooner than a window
   after an anchor that had not seen it reads `changed` too. Write access to
   the target is outside the anchor's threat model: whoever can delete or replace
