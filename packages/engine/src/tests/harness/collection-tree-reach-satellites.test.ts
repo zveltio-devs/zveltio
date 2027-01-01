@@ -659,6 +659,7 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
     const sets = new Map<string, Set<string>>();
     const impl: Record<string, (...a: never[]) => Promise<unknown>> = {
       get: async (k: string) => kv.get(k) ?? null,
+      mget: async (...ks: string[]) => ks.map((k) => kv.get(k) ?? null),
       setex: async (k: string, _t: number, v: string) => kv.set(k, v) && 'OK',
       sadd: async (k: string, m: string) => {
         if (!sets.has(k)) sets.set(k, new Set());

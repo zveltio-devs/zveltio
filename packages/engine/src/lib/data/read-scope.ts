@@ -51,6 +51,12 @@ export interface ReadScope {
    * this scope only while it is current (`realtimeScopeCurrent`).
    */
   generation: number;
+  /**
+   * What this scope lets through, as text: the caller's role, the row filters
+   * and the hidden columns. An answer kept for later is filed under it, so one
+   * shaped by other rules is never found again, on any instance.
+   */
+  readonly fingerprint: string;
   /** Row policies, for readers that render them themselves (`?as_of=` in SQL). */
   rls: RlsFilter[];
   columns: ColumnAccess;
@@ -288,6 +294,9 @@ async function scopeOf(
   return {
     table,
     generation,
+    get fingerprint() {
+      return JSON.stringify([user.role, rls, [...columns.hidden].sort()]);
+    },
     rls,
     columns,
     get altersRestrict() {
