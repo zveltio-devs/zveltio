@@ -64,6 +64,7 @@ import { registerVirtualSourceRoutes } from './virtual-collections.js';
 import { deleteTenantlessUsers, type TenantlessUsers } from '../lib/users.js';
 import {
   casbinTenantRole as casbinRole,
+  addTenantMembership,
   grantTenantMembership,
   READ_SCOPES,
   SUBTREE_WRITE_READ_SCOPES,
@@ -100,6 +101,8 @@ const MemberSchema = z
     read_scope: z.enum(READ_SCOPES).optional(),
     scope_list: z.array(TenantIdSchema).min(1).max(1000).optional(),
     write_scope: z.enum(WRITE_SCOPES).optional(),
+    /** Leave a membership that is there as it is: for an import that runs again. */
+    if_absent: z.boolean().optional(),
   })
   .superRefine((v, ctx) => {
     if (v.write_scope && !v.read_scope) {
@@ -796,7 +799,8 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       return c.json({ error: 'Forbidden' }, 403);
     }
     const tenantId = c.req.param('id');
-    const { user_email, role, read_scope, scope_list, write_scope } = c.req.valid('json');
+    const { user_email, role, read_scope, scope_list, write_scope, if_absent } =
+      c.req.valid('json');
 
     const tenant = await db
       .selectFrom('zv_tenants')
@@ -856,15 +860,31 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     // that lapsed (`valid_to` passed) or has not started yet is reopened, or the
     // 201 below would describe a member every membership check refuses.
     // The Casbin grant in the tenant's domain is replaced to match.
+    const opts = {
+      invitedBy: user.id,
+      reach: read_scope
+        ? { read_scope, scope_list: scope_list ?? null, write_scope: write_scope ?? 'self' }
+        : undefined,
+    } as const;
     const reach = await inUnit(tenant.id, (trx) =>
-      grantTenantMembership(trx, tenant, target.id, role, {
-        invitedBy: user.id,
-        reopen: true,
-        reach: read_scope
-          ? { read_scope, scope_list: scope_list ?? null, write_scope: write_scope ?? 'self' }
-          : undefined,
-      }),
+      if_absent
+        ? addTenantMembership(trx, tenant, target.id, role, opts)
+        : grantTenantMembership(trx, tenant, target.id, role, { ...opts, reopen: true }),
     );
+    if (!reach) {
+      const kept = await db
+        .selectFrom('zv_tenant_users')
+        .select([
+          'role',
+          'read_scope',
+          sql<string[] | null>`scope_list::text[]`.as('scope_list'),
+          'write_scope',
+        ])
+        .where('tenant_id', '=', tenant.id)
+        .where('user_id', '=', target.id)
+        .executeTakeFirst();
+      return c.json({ success: true, user_id: target.id, ...kept }, 200);
+    }
     // Their open subscriptions read through the old reach until re-resolved (DR-33).
     if (read_scope) revalidateSocketsEverywhere(target.id);
 
