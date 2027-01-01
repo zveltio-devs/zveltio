@@ -39,6 +39,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **A factor or an API key added by a session that ends in that moment is taken back.** A request to add a passkey, an authenticator or a key, let in just before a password reset and finished just after it, left that factor or key on the account. It now answers 401 and adds nothing.
 
+**An AI agent can propose a schema change, and a person applies it.** `zveltio mcp --schema <dir>` adds two tools: `read_schema` answers the schema files, and `propose_schema` checks a change, writes its files in `<dir>` and answers the steps. Nothing changes in the instance until somebody runs `zveltio schema apply --dir <dir>`.
+
 **`zveltio adopt users` keeps one person one account, and changes nobody's role.** A single sign-on user and a password user with the same confirmed address are one account; they were refused as two people. A user the source bars, whose address is an active account's already, gets no membership with `--tenant`. Someone who became a member while the command ran keeps their role: `POST /api/tenants/:id/members` takes `if_absent`.
 
 **`zveltio adopt data` can be stopped at any moment and run again.** A batch of rows and the record of where they came from are now written in one request, so a lost connection no longer makes the next run copy them twice. The links it writes at the end (a row that points at a later one, or at its own table) are finished by the next run, and by `adopt sync`. Its key maps are kept on disk, not in memory, and read by cursor. A PostgreSQL column of a domain, nested ones too, is read as the type under it: `money` and `timestamp` under a domain failed or lost their time zone.

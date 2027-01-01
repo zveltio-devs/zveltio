@@ -84,10 +84,10 @@ export async function sessionCall(call: () => Promise<Response>): Promise<Respon
   }
 }
 
-type Step = { change: string; target: string; action: string; destructive?: boolean };
+export type Step = { change: string; target: string; action: string; destructive?: boolean };
 
 /** The schema files under `dir`, as `{ path: content }` — what the engine reads. */
-function readSchemaDir(dir: string): Record<string, string> {
+export function readSchemaDir(dir: string): Record<string, string> {
   const files: Record<string, string> = {};
   for (const path of ['zveltio-schema.json', 'roles.json']) {
     if (existsSync(join(dir, path))) files[path] = readFileSync(join(dir, path), 'utf8');
