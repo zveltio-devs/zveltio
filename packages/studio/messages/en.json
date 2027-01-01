@@ -5390,5 +5390,6 @@
   "workflow.checklists.ui.quarterly": "Quarterly",
   "workflow.checklists.ui.weekly": "Weekly",
   "workflow.checklists.weight": "Weight (0 takes the item out)",
-  "workflow.checklists.weights": "Weights"
+  "workflow.checklists.weights": "Weights",
+  "passkeys.elsewhere": "Passkeys work on {address} only. Here, use an authenticator app."
 }
