@@ -398,18 +398,14 @@ jobs:
       - name: The API answers what it did, or the changelog says otherwise
         # ADR 0097: api-answers.json against the base branch's. The harness holds
         # the engine to the file; this holds the file to what clients were promised.
-        # On a pull request the base is the one its merge commit was made on, not
-        # the branch as it is now: with a full queue, another pull request that
-        # adds an answer in between would read here as an answer taken away.
+        #
+        # The base is the one this checkout was merged onto (its first parent), not
+        # the branch as it is by now: an answer another pull request added in the
+        # hours a run waits read as an answer this one took away.
         env:
-          BASE_REF: FETCH_HEAD
-          BASE: ${{ github.base_ref || 'master' }}
+          BASE_REF: HEAD^1
         run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            git fetch --quiet --depth=2 origin "$GITHUB_SHA"
-            BASE=$(git rev-parse "$GITHUB_SHA^1")
-          fi
-          git fetch --quiet --depth=1 origin "$BASE"
+          git fetch --quiet --deepen=1
           bun run check:api-answers
       - name: A release carries the catalogue of its extensions
         # Only on the pull request that changes the version: extensions merge on
