@@ -171,7 +171,7 @@ export function revisionsRoutes(db: Database, auth: any): Hono {
     }
     const scope = scopes.get(revision.collection)!;
 
-    const patch = await revertPatch(reqDb(c, db), scope, revision);
+    const { patch, skipped } = await revertPatch(reqDb(c, db), scope, revision);
 
     // A revert is an update, so it is the data API's PATCH: collection
     // `update`, writable columns, row rules, entity access, hooks, and the
@@ -188,7 +188,7 @@ export function revisionsRoutes(db: Database, auth: any): Hono {
     });
     if (res.status !== 200) return res;
     const record = await shapeRevisionData(db, scope, revision.collection, await res.json());
-    return c.json({ success: true, record });
+    return c.json({ success: true, record, skipped });
   });
 
   // GET /record/:collection/:id/comments — Get comments for a record

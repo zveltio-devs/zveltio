@@ -30,7 +30,7 @@ import '../setup.js';
 import { E2E } from '../../../../e2e/setup/env.js';
 import { openConfigWindowOver } from '../../../engine/src/testing/step-up.js';
 
-const BASE = process.env.STUDIO_IT_BASE_URL ?? 'http://127.0.0.1:3399';
+const BASE = process.env.STUDIO_IT_BASE_URL ?? 'http://localhost:3399';
 const EMAIL = process.env.STUDIO_IT_EMAIL ?? 'e2e-admin@test.invalid';
 const PASSWORD = process.env.STUDIO_IT_PASSWORD ?? 'E2ePassw0rd!';
 

@@ -4375,6 +4375,7 @@
   "record.restoreMsg": "Pui la loc valorile din {when}? Ce s-a schimbat de atunci se suprascrie și rămâne în istoric. Modificările scrise aici și nesalvate se pierd.",
   "record.restoreTitle": "Restaurează această versiune",
   "record.restored": "Versiunea anterioară a fost restaurată",
+  "record.restoredWithout": "Versiunea anterioară a fost restaurată, fără înregistrările legate șterse între timp: {fields}",
   "record.save": "Salvează înregistrarea",
   "record.update": "Actualizează înregistrarea",
   "record.updated": "Înregistrare actualizată",
@@ -5413,5 +5414,6 @@
   "workflow.checklists.ui.quarterly": "Trimestrial",
   "workflow.checklists.ui.weekly": "Săptămânal",
   "workflow.checklists.weight": "Pondere (0 scoate elementul)",
-  "workflow.checklists.weights": "Ponderi"
+  "workflow.checklists.weights": "Ponderi",
+  "passkeys.elsewhere": "Cheile de acces funcționează doar pe {address}. Aici, folosește o aplicație de autentificare."
 }

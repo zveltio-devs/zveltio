@@ -1534,6 +1534,7 @@
   "record.restoreMsg": "Visszaállítja a(z) {when} időpont értékeit? Az azóta történt módosítások felülíródnak, de az előzményekben megmaradnak. Az itt beírt, nem mentett módosítások elvesznek.",
   "record.restoreTitle": "Változat visszaállítása",
   "record.restored": "A korábbi változat visszaállt",
+  "record.restoredWithout": "A korábbi változat visszaállt, az azóta törölt kapcsolt rekordok nélkül: {fields}",
   "record.save": "Rekord mentése",
   "record.update": "Rekord frissítése",
   "record.updated": "Rekord frissítve",
@@ -2688,5 +2689,6 @@
   "users.confirmAddressDone": "{email} megerősítve",
   "users.inviteLinkNote": "Ez a link nem erősíti meg a címet, az e-mailben lévő igen.",
   "audit.event.userAddressConfirmed": "Rendszergazda által megerősített cím",
-  "audit.event.userRecoveredByMail": "Fiók visszaszerezve jelszó-visszaállítással"
+  "audit.event.userRecoveredByMail": "Fiók visszaszerezve jelszó-visszaállítással",
+  "passkeys.elsewhere": "Az azonosítókulcsok csak itt működnek: {address}. Ezen a címen használj hitelesítő alkalmazást."
 }

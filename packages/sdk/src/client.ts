@@ -913,12 +913,16 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
     },
     get: (id: string) =>
       this.request<{ revision: Revision }>('GET', `/api/revisions/${encodeURIComponent(id)}`),
-    /** Write a revision's values back, as an ordinary update of the record. */
+    /**
+     * Write a revision's values back, as an ordinary update of the record.
+     * `skipped` names, by field, the linked records that are deleted since.
+     */
     revert: (id: string) =>
-      this.request<{ success: true; record: Record<string, unknown> }>(
-        'POST',
-        `/api/revisions/${encodeURIComponent(id)}/revert`,
-      ),
+      this.request<{
+        success: true;
+        record: Record<string, unknown>;
+        skipped: { field: string; ids: string[] }[];
+      }>('POST', `/api/revisions/${encodeURIComponent(id)}/revert`),
     comments: (collection: string, recordId: string) =>
       this.request<{ comments: RecordComment[] }>('GET', commentsPath(collection, recordId)),
     addComment: (collection: string, recordId: string, comment: string) =>

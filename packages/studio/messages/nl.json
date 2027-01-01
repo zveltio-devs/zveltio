@@ -4363,6 +4363,7 @@
   "record.restoreMsg": "De waarden van {when} terugzetten? Wat sindsdien is gewijzigd, wordt overschreven en blijft in de geschiedenis. Hier getypte, niet opgeslagen wijzigingen gaan verloren.",
   "record.restoreTitle": "Deze versie herstellen",
   "record.restored": "De eerdere versie is hersteld",
+  "record.restoredWithout": "De eerdere versie is terug, zonder gekoppelde records die sindsdien zijn verwijderd: {fields}",
   "record.save": "Record opslaan",
   "record.update": "Record bijwerken",
   "record.updated": "Record bijgewerkt",
@@ -5392,5 +5393,6 @@
   "workflow.checklists.ui.quarterly": "Quarterly",
   "workflow.checklists.ui.weekly": "Weekly",
   "workflow.checklists.weight": "Gewicht (0 haalt het item eruit)",
-  "workflow.checklists.weights": "Gewichten"
+  "workflow.checklists.weights": "Gewichten",
+  "passkeys.elsewhere": "Passkeys werken alleen op {address}. Gebruik hier een authenticator-app."
 }

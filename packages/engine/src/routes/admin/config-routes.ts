@@ -290,7 +290,8 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
           .executeTakeFirst();
         const after = await trx
           .updateTable('zvd_column_permissions')
-          .set({ ...data, updated_at: new Date() })
+          // An extension's permission changed here is the administrator's from now on (173).
+          .set({ ...data, owner_extension: null, updated_at: new Date() })
           .where('id', '=', c.req.param('id'))
           .returningAll()
           .executeTakeFirst();

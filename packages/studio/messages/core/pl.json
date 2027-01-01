@@ -1545,6 +1545,7 @@
   "record.restoreMsg": "Przywrócić wartości z {when}? Późniejsze zmiany zostaną nadpisane i pozostaną w historii. Zmiany wpisane tutaj i niezapisane przepadną.",
   "record.restoreTitle": "Przywróć tę wersję",
   "record.restored": "Przywrócono wcześniejszą wersję",
+  "record.restoredWithout": "Przywrócono wcześniejszą wersję, bez powiązanych rekordów usuniętych od tego czasu: {fields}",
   "record.save": "Zapisz rekord",
   "record.update": "Zaktualizuj rekord",
   "record.updated": "Rekord zaktualizowany",
@@ -2708,5 +2709,6 @@
   "users.confirmAddressDone": "Adres {email} jest potwierdzony",
   "users.inviteLinkNote": "Ten link nie potwierdza adresu; robi to link z e-maila.",
   "audit.event.userAddressConfirmed": "Adres potwierdzony przez administratora",
-  "audit.event.userRecoveredByMail": "Konto odzyskane przez reset hasła"
+  "audit.event.userRecoveredByMail": "Konto odzyskane przez reset hasła",
+  "passkeys.elsewhere": "Klucze dostępu działają tylko na {address}. Tutaj użyj aplikacji uwierzytelniającej."
 }

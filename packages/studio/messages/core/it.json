@@ -1534,6 +1534,7 @@
   "record.restoreMsg": "Riportare i valori del {when}? Ciò che è cambiato da allora viene sovrascritto e resta nella cronologia. Le modifiche scritte qui e non salvate vanno perse.",
   "record.restoreTitle": "Ripristina questa versione",
   "record.restored": "La versione precedente è stata ripristinata",
+  "record.restoredWithout": "La versione precedente è ripristinata, senza i record collegati eliminati nel frattempo: {fields}",
   "record.save": "Salva il record",
   "record.update": "Aggiorna il record",
   "record.updated": "Record aggiornato",
@@ -2688,5 +2689,6 @@
   "users.confirmAddressDone": "{email} è confermato",
   "users.inviteLinkNote": "Questo link non conferma l'indirizzo; quello nell'e-mail sì.",
   "audit.event.userAddressConfirmed": "Indirizzo confermato da un amministratore",
-  "audit.event.userRecoveredByMail": "Account recuperato reimpostando la password"
+  "audit.event.userRecoveredByMail": "Account recuperato reimpostando la password",
+  "passkeys.elsewhere": "Le passkey funzionano solo su {address}. Qui usa un'app di autenticazione."
 }
