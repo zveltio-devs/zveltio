@@ -10,6 +10,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Fixed
 
+**The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.
+
 **`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
 
 **`GET /api/admin/extensions/health` no longer says an extension runs inside the engine.** An active extension that has no code answered `isolation: "inline"`; it now answers `none`. No extension's code runs in the engine's process (ADR 0062), and the documents that still described it are corrected.

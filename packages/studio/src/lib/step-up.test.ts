@@ -49,7 +49,7 @@ describe('stepUp', () => {
   it('sends the TOTP code when the account has no passkey, and keeps the dialog on a wrong one', async () => {
     apiFetch
       .mockResolvedValueOnce(json({ method: 'totp' }))
-      .mockResolvedValueOnce(json({ error: 'The code is not valid' }, 403))
+      .mockResolvedValueOnce(json({ detail: 'The code is not valid' }, 403))
       .mockResolvedValueOnce(json({ token: 'tok-2' }));
     const token = stepUp.token('extension.enable:crm');
     await vi.waitFor(() => expect(stepUp.pending?.method).toBe('totp'));

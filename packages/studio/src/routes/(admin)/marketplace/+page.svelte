@@ -1,4 +1,5 @@
 <script lang="ts">
+import { withReasons } from '@zveltio/ui/view/reasons';
 import { m } from '#lib/i18n.svelte.js';
 import { onMount } from 'svelte';
 import { page } from '$app/state';
@@ -211,9 +212,9 @@ async function api(path: string, opts: RequestInit = {}, action?: string) {
     },
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: m['mkt.requestFailed']() }));
+    const err = await res.json().catch(() => ({}));
     if (err.code === 'step_up_enrollment_required') throw new StepUpEnrollmentRequired();
-    throw new Error(err.error || `HTTP ${res.status}`);
+    throw new Error(withReasons(err.detail, err.errors) || err.title || m['mkt.requestFailed']());
   }
   return res.json();
 }
