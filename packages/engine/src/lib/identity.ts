@@ -674,16 +674,13 @@ async function writeMembership(
     }
     RETURNING read_scope, scope_list::text[] AS scope_list, write_scope
   `.execute(db);
-<<<<<<< HEAD
   if (onlyNew && r.rows.length === 0) return null;
-=======
   // From its first membership on, the parent has no say in who administers it (ADR 0110).
   // A request's role only reads `zv_tenants`.
   await asEngineRole(db, () =>
     sql`UPDATE zv_tenants SET awaiting_first_admin = false
          WHERE id = ${tenant.id} AND awaiting_first_admin`.execute(db),
   );
->>>>>>> 998895d34 (A unit's administrator creates units below it (ADR 0110))
   await afterCommit(async () => {
     const e = await getEnforcer();
     for (const r of TENANT_ROLES) {

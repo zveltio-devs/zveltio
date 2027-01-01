@@ -6,6 +6,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Added
 
+**A unit's administrator creates organizations below it** (ADR 0110). The installation's administrator sets how many on the Tenants screen; it is 0 until then, so nothing changes by itself. Each new one gets its first administrator by e-mail, and the person who created it has no access to its data. Studio: **Members**, "Organizations below this one". API: `/api/tenants/current/children`. Migration 174.
+
 **`extension-api v2` is frozen, as published in 3.0.0-beta.158** (ADR 0108). An extension written for it keeps working on later versions: the API only grows, and a breaking change needs a v3. What it covers is in `docs/extensions/authoring.md`, "What stays stable". Signing a person in from an extension (`signIn`, `signInRefused`, `signInProviders`, the permission `auth:session`) stays experimental, outside the promise.
 
 **A virtual collection's records have a history.** Each write made through Zveltio keeps a revision, listed with the others, and a record can be taken back to one. Changes made directly at the source are not in it, so `?as_of=` on a virtual collection answers 400.
@@ -25,8 +27,6 @@ All notable changes to Zveltio will be documented in this file.
 ### Breaking
 
 - **`POST /api/data` answers `records`, and no `record`, for an operation that sends `records`** (ADR 0086). Every operation a client could send before is answered as before; a generated type now has `results[].record` as optional.
-
-**A unit's administrator creates organizations below it** (ADR 0110). The installation's administrator sets how many on the Tenants screen; it is 0 until then, so nothing changes by itself. Each new one gets its first administrator by e-mail, and the person who created it has no access to its data. Studio: **Members**, "Organizations below this one". API: `/api/tenants/current/children`. Migration 174.
 
 ### Fixed
 
@@ -49,8 +49,6 @@ All notable changes to Zveltio will be documented in this file.
 **A virtual collection no longer overwrites a change it has not seen.** Where a rule was checked on a record, and the record then changed at its source, the write answers `409 record_changed` and nothing is written.
 
 **An error of a virtual collection's source no longer carries the source's own text**, which could repeat the credential in a form the masking missed. The answer has the source's status and the code `virtual_source_failed`.
-
-**A rule of an extension that an administrator removed or changed stays that way.** A row rule, a column permission or a validation rule that an extension declares came back, or went back to what the extension says, the next time the extension loaded; switching the extension on for a unit was refused meanwhile. And a rule an administrator had written, equal to one that a version of the extension declared, was deleted by a later version that no longer declared it. The engine now records who wrote each rule (migration 173): an extension's load touches only its own, as long as nobody changed them. `GET /api/admin/column-permissions` shows it as `owner_extension`.
 
 **`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
 
