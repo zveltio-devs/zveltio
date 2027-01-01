@@ -26,6 +26,8 @@ All notable changes to Zveltio will be documented in this file.
 
 - **`POST /api/data` answers `records`, and no `record`, for an operation that sends `records`** (ADR 0086). Every operation a client could send before is answered as before; a generated type now has `results[].record` as optional.
 
+**A unit's administrator creates organizations below it** (ADR 0110). The installation's administrator sets how many on the Tenants screen; it is 0 until then, so nothing changes by itself. Each new one gets its first administrator by e-mail, and the person who created it has no access to its data. Studio: **Members**, "Organizations below this one". API: `/api/tenants/current/children`. Migration 174.
+
 ### Fixed
 
 **`zveltio adopt users` keeps one person one account, and changes nobody's role.** A single sign-on user and a password user with the same confirmed address are one account; they were refused as two people. A user the source bars, whose address is an active account's already, gets no membership with `--tenant`. Someone who became a member while the command ran keeps their role: `POST /api/tenants/:id/members` takes `if_absent`.
