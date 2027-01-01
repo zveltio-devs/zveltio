@@ -109,8 +109,10 @@ any other widget.
 
 Untrusted content is a field renderer's duty: a `richtext` value is untrusted on
 display, and every front end sanitises it and shows it without scripts (a
-sandboxed `srcdoc` frame or equivalent). Remote images stay blocked: whether a
-reader may load them is not decided (ADR 0042 decision 10). A `file` field holds
+sandboxed `srcdoc` frame or equivalent). Remote images are blocked until the
+reader asks for them, for one record or, where the view's `remote` says how it is
+remembered, for everything from the same source (ADR 0042 decision 10 as amended
+2027-01-01). A front end that draws no images has nothing to ask. A `file` field holds
 stored files by id (`{ id, name, size, type }`, a list of them with
 `options.multiple`), never an address: a front end uploads through the file API
 and opens a file through a signed URL, both as the user.
@@ -201,6 +203,24 @@ What the specification holds:
   `{ "any": [{ "field": "status", "op": "eq", "value": "open" }, { "field": "due_on", "op": "lt", "value": { "$today": true } }] }`,
   or `$.any($.where(...), $.where(...))`. It works in `filter`, `when`,
   `emphasisWhen` and `busyWhen`, and holds conditions, not another `any`.
+- **Fields** are a name, or an object that adds to it: `label`, `display`,
+  `tones`, `readOnly`, `fallback`, and
+  - `among` (a relation field of a form): a filter on the related collection,
+    for what its picker offers; `$record` is the record as edited, so a draft
+    offers the identities of its own account;
+  - `suggest` (a text or `tags` field of a form):
+    `{ "collection", "value", "label"? }` offers records of a collection while
+    the person types, and writes the chosen one's `value`. Anything else may
+    still be typed. In a `tags` field it completes the word after the last comma;
+  - `remote` (a `richtext` field of a detail): whose remote images are shown
+    without asking. They are always blocked first, and the person may show those
+    of the record on screen. `trusted`, a `collection` and a `filter`, names the
+    records that say "always" (read as the user), and `trust`, an `action` with
+    its `label` and `input`, is the button that makes one. Mail's inbox keeps it
+    on the sender's contact.
+
+  An engine older than 3.0.0-beta.159 refuses these three and a button's
+  `among`: set the extension's `zveltioMinVersion`.
 - **Buttons** run an action (`action`, `input`, `prompt`, `confirm`, `when`),
   open a view (`navigate`, `params`) or save a form (`save`). A `prompt` asks
   only for inputs that `input` leaves open; naming a bound one is refused. An
@@ -235,6 +255,13 @@ What the specification holds:
     action `form` takes the same `pick` for its inputs (there is no `prompt`
     or `input` on a form). A collection form needs none: its `m2o` and
     `reference` fields are drawn as the same picker;
+  - `among`: `{ "<input name>": <filter> }` narrows what a `pick` offers, a
+    filter on the picked collection: a message moves to a folder of its own
+    account with
+    `{ "folder_id": [{ "field": "account_id", "op": "eq", "value": { "$selected": "account" } }] }`.
+    While a reference in it has no value the picker offers nothing. An action
+    `form` and a `report` take it too. It is a help, not a rule: the action
+    still checks what it is sent;
   - `busyWhen`: conditions on the same record that hold while the work the
     action started is under way (a job's status: `queued`, `sending`). The
     button is busy, and the front end reads the record again until they no
@@ -407,10 +434,15 @@ attributes (mail layout: tables, `font`, `center`; no `script`, `iframe`,
 `background` and `poster` is moved aside, and a `style` holding a `(` other than
 a plain colour function (`rgb()`, `hsla()`, ...) or a `\` is dropped (CSS loads
 through `image-set()` or an escaped `url(` too), so opening a message does not
-tell its sender. The result is drawn in an `<iframe srcdoc>` with
+tell its sender. Above a value with remote images stand **Show images** and, with
+the field's `remote.trust`, its button. Shown, an `<img src>` loads over https with
+no referrer; the other attributes, an address without a host of its own and any
+address of the instance itself (it would be fetched with the reader's session)
+stay blocked. The result is drawn in an `<iframe srcdoc>` with
 `sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"` (no
 `allow-scripts`: nothing in it runs; the same origin only lets Studio size it)
-and a `default-src 'none'` Content-Security-Policy of its own. Links open in a
+and a `default-src 'none'` Content-Security-Policy of its own (with `img-src data:
+https:` only once images are shown). Links open in a
 new tab with no opener. In a list cell the value is its text.
 
 While a button's `busyWhen` holds, Studio and `@zveltio/react`'s

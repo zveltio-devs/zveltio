@@ -64,9 +64,9 @@ function engine(
     if (opts.kmThrows) throw new Error('net');
     if (opts.commitThen500) {
       for (const r of body.records) km.push({ tenant: tenant ?? '', ...r });
-      return reply(500, { error: 'boom' });
+      return reply(500, { title: 'Internal Server Error', detail: 'boom' });
     }
-    if (opts.failKeyMap) return reply(500, { error: 'boom' });
+    if (opts.failKeyMap) return reply(500, { title: 'Internal Server Error', detail: 'boom' });
     for (const r of body.records) km.push({ tenant: tenant ?? '', ...r });
     return reply(201, { records: [] });
   };
@@ -74,9 +74,9 @@ function engine(
     if (opts.uploadThrows === name) throw new Error('net');
     uploads.push({ name, owner, size: blob.size });
     if (opts.noId) return reply(201, { file: {} });
-    if (opts.uploadStatus) return reply(opts.uploadStatus, { error: 'no' });
+    if (opts.uploadStatus) return reply(opts.uploadStatus, { title: 'Refused', detail: 'no' });
     if (opts.maxBytes && blob.size > opts.maxBytes)
-      return reply(413, { error: 'File too large. Maximum allowed size is 0 MB.' });
+      return reply(413, { detail: 'File too large. Maximum allowed size is 0 MB.' });
     return reply(201, { file: { id: `${opts.idPrefix ?? ''}F${++n}` } });
   };
   return { call, upload, km, uploads, deleted };
@@ -381,7 +381,15 @@ describe('adopt files: the real upload', () => {
         });
         if (req.method === 'POST') {
           meta = h.get('upload-metadata') ?? '';
-          if (full) return Response.json({ error: 'Storage quota exceeded' }, { status: 413 });
+          if (full)
+            return Response.json(
+              {
+                title: 'Payload Too Large',
+                code: 'quota_exceeded',
+                detail: 'Storage quota exceeded',
+              },
+              { status: 413 },
+            );
           return new Response(null, {
             status: 201,
             headers: { location: '/api/storage/uploads/F2' },

@@ -129,7 +129,7 @@ function fake(opts: { refuse?: (coll: string, records: any[]) => any; failKeyMap
       text: JSON.stringify(json),
     });
     if (method === 'GET') return reply(200, { records: [] });
-    if (path.includes('byod_key_map') && opts.failKeyMap) return reply(500, { error: 'boom' });
+    if (path.includes('byod_key_map') && opts.failKeyMap) return reply(500, { detail: 'boom' });
     if (method === 'DELETE') return reply(200, {});
     if (method === 'PATCH') return reply(200, {});
     const coll = path.split('/')[3];
@@ -752,7 +752,7 @@ describe('adopt data: file references', () => {
       path.startsWith('/api/storage/')
         ? stored[path.split('/')[3]]
           ? { status: 200, json: { file: stored[path.split('/')[3]] }, text: '' }
-          : { status: 404, json: { error: 'File not found' }, text: '' }
+          : { status: 404, json: { detail: 'File not found' }, text: '' }
         : f.call(method, path, body, tenant),
   });
   const runF = (f: ReturnType<typeof fakeStore>, data: any, extra: any = {}) =>
