@@ -442,7 +442,9 @@
   "colPerms.permUpdated": "Recht bijgewerkt",
   "colPerms.read": "Lezen",
   "colPerms.ruleCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} regel",
       "countPlural=*": "{count} regels"
@@ -454,14 +456,18 @@
   "colPerms.write": "Schrijven",
   "collections.blank": "Leeg",
   "collections.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} collectie en al haar gegevens definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
       "countPlural=*": "{count} collecties en al hun gegevens definitief verwijderen? Dit kan niet ongedaan worden gemaakt."
     }
   },
   "collections.bulkDeleteTitle": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} collectie verwijderen",
       "countPlural=*": "{count} collecties verwijderen"
@@ -475,7 +481,9 @@
   "collections.deleteMsg": "Collectie '{name}' verwijderen? Dit kan niet ongedaan worden gemaakt.",
   "collections.deleteSelected": "Geselecteerde collecties verwijderen",
   "collections.dropped": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} collectie verwijderd.",
       "countPlural=*": "{count} collecties verwijderd."
@@ -677,7 +685,9 @@
   "common.selectPlaceholder": "— selecteren —",
   "common.selected": "geselecteerd",
   "common.selectedCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} geselecteerd",
       "countPlural=*": "{count} geselecteerd"
@@ -1168,7 +1178,6 @@
   "content.documents.toast.generated": "Document gegenereerd.",
   "content.documents.ui.signer_email": "E-mail ondertekenaar *",
   "content.documents.ui.signer_name": "Naam ondertekenaar",
-  "content.documents.variablesCount": "{n} variable(s)",
   "content.drafts.btn.approve": "Goedkeuren",
   "content.drafts.btn.publish": "Publiceren",
   "content.drafts.btn.publishDue": "Verlopen publiceren",
@@ -1238,8 +1247,6 @@
   "content.media.ui.search": "Media zoeken…",
   "content.media.ui.tags": "Tags",
   "content.media.ui.upload_files": "Bestanden uploaden",
-  "content.media.uploadFiles": "{n} bestand(en) uploaden",
-  "content.media.uploadFilesCount": "{n} bestand(en) uploaden",
   "content.pages.allSites": "Alle sites",
   "content.pages.anySignedIn": "elke ingelogde gebruiker",
   "content.pages.builder": "Paginabouwer",
@@ -1538,7 +1545,9 @@
   "dashboard.step.webhook": "Een webhook instellen",
   "dashboard.step.webhookHint": "Andere diensten waarschuwen als gegevens wijzigen.",
   "dashboard.stepsLeft": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "nog {count}",
       "countPlural=*": "nog {count}"
@@ -1558,7 +1567,9 @@
   "data.deleteRecord": "Record verwijderen",
   "data.deleteSelected": "{count} verwijderen",
   "data.deleteSelected.message": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} record verwijderen? Dit kan niet ongedaan worden gemaakt.",
       "countPlural=*": "{count} records verwijderen? Dit kan niet ongedaan worden gemaakt."
@@ -1886,7 +1897,9 @@
   "erd.beingCreated": "Collectie \"{name}\" wordt aangemaakt.",
   "erd.cardTitle": "Sleep om te verplaatsen · klik om te openen",
   "erd.collectionCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} collectie",
       "countPlural=*": "{count} collecties"
@@ -1926,7 +1939,9 @@
   "erd.noCollections": "Nog geen collecties.",
   "erd.pngFailed": "PNG-codering mislukt",
   "erd.relationCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} relatie",
       "countPlural=*": "{count} relaties"
@@ -2422,7 +2437,9 @@
   "flowEdit.stepAria": "Stap {position}: {name}. Alt+Pijl omhoog of Alt+Pijl omlaag om te herschikken.",
   "flowEdit.stepConfig": "Stapconfiguratie",
   "flowEdit.stepCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} stap",
       "countPlural=*": "{count} stappen"
@@ -3087,7 +3104,15 @@
   "invoicing.status.sent": "Verzonden",
   "invoicing.subtitle": "Facturen en betalingen aanmaken en beheren",
   "invoicing.suggestions.overdueHint": "Bekijk en stuur herinneringen vanuit Facturatie.",
-  "invoicing.suggestions.overdueTitle": "{count} achterstallige factuur/facturen",
+  "invoicing.suggestions.overdueTitle": {
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
+    "match": {
+      "countPlural=one": "{count} achterstallige factuur",
+      "countPlural=*": "{count} achterstallige facturen"
+    }
+  },
   "invoicing.title": "Facturatie",
   "invoicing.toast.created": "Factuur aangemaakt",
   "invoicing.toast.deleted": "Factuur verwijderd",
@@ -3285,7 +3310,9 @@
   "notif.empty": "Nog geen meldingen.",
   "notif.markAllRead": "Alles als gelezen markeren",
   "notif.unreadCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} ongelezen melding",
       "countPlural=*": "{count} ongelezen meldingen"
@@ -4596,7 +4623,9 @@
   "settings.theme.border": "Randdikte",
   "settings.theme.colors": "Kleuren",
   "settings.theme.contrastLow": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} tekstkleur is niet leesbaar op haar vlak (WCAG AA vraagt {min}:1). Pas die aan om op te slaan.",
       "countPlural=*": "{count} tekstkleuren zijn niet leesbaar op hun vlak (WCAG AA vraagt {min}:1). Pas ze aan om op te slaan."
@@ -4623,7 +4652,9 @@
   "settings.theme.importHint": "Plak een thema uit de daisyUI-themagenerator of een [data-theme]-regel.",
   "settings.theme.importNothing": "Niets te importeren: geen daisyUI-themawaarden gevonden",
   "settings.theme.imported": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} waarde geïmporteerd",
       "countPlural=*": "{count} waarden geïmporteerd"
@@ -4648,7 +4679,9 @@
   "settings.theme.sample": "Voorbeeld",
   "settings.theme.save": "Thema opslaan",
   "settings.theme.savedWarnings": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Thema opgeslagen. {count} tekstkleur blijft onder het aanbevolen contrast: {pairs}",
       "countPlural=*": "Thema opgeslagen. {count} tekstkleuren blijven onder het aanbevolen contrast: {pairs}"
@@ -4828,14 +4861,18 @@
   "stor.testing": "Testen…",
   "stor.title": "Opslag",
   "storage.bulkDeleteFailed": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} bestand kon niet worden verwijderd",
       "countPlural=*": "{count} bestanden konden niet worden verwijderd"
     }
   },
   "storage.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} bestand verwijderen? Dit kan niet ongedaan worden gemaakt.",
       "countPlural=*": "{count} bestanden verwijderen? Dit kan niet ongedaan worden gemaakt."
@@ -4977,7 +5014,9 @@
   "tenants.deleteUsers": "Ook gebruikersaccounts zonder tenant verwijderen",
   "tenants.deleteUsersHint": "Accounts zonder andere tenant en zonder andere rol worden verwijderd. De eigenaar van de instantie, beheerders en u blijven behouden.",
   "tenants.deletedUsers": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} gebruikersaccount verwijderd",
       "countPlural=*": "{count} gebruikersaccounts verwijderd"
@@ -5089,7 +5128,9 @@
   "users.blockedUntil": "tot {date}",
   "users.bulkDeleteDone": "Verwijderde gebruikers: {count}",
   "users.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} geselecteerde gebruiker definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
       "countPlural=*": "{count} geselecteerde gebruikers definitief verwijderen? Dit kan niet ongedaan worden gemaakt."
@@ -5097,7 +5138,9 @@
   },
   "users.bulkDeleteSome": "{done} van {count} verwijderd. {reason}",
   "users.bulkDeleteTitle": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} gebruiker verwijderen",
       "countPlural=*": "{count} gebruikers verwijderen"
@@ -5187,7 +5230,9 @@
   "virtualCollections.collectionName": "Collectienaam *",
   "virtualCollections.connectDesc": "Verbind externe API's en blader door hun gegevens vanuit Studio.",
   "virtualCollections.connectionOkRows": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Verbonden — de bron gaf {count} rij terug",
       "countPlural=*": "Verbonden — de bron gaf {count} rijen terug"

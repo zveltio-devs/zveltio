@@ -442,7 +442,9 @@
   "colPerms.permUpdated": "Permiso actualizado",
   "colPerms.read": "Lectura",
   "colPerms.ruleCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} regla",
       "countPlural=*": "{count} reglas"
@@ -454,14 +456,18 @@
   "colPerms.write": "Escritura",
   "collections.blank": "En blanco",
   "collections.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "¿Eliminar definitivamente {count} colección y todos sus datos? No se puede deshacer.",
       "countPlural=*": "¿Eliminar definitivamente {count} colecciones y todos sus datos? No se puede deshacer."
     }
   },
   "collections.bulkDeleteTitle": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Eliminar {count} colección",
       "countPlural=*": "Eliminar {count} colecciones"
@@ -475,7 +481,9 @@
   "collections.deleteMsg": "¿Eliminar la colección «{name}»? Esta acción no se puede deshacer.",
   "collections.deleteSelected": "Eliminar colecciones seleccionadas",
   "collections.dropped": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Se eliminó {count} colección.",
       "countPlural=*": "Se eliminaron {count} colecciones."
@@ -677,7 +685,9 @@
   "common.selectPlaceholder": "— seleccionar —",
   "common.selected": "seleccionados",
   "common.selectedCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} seleccionado",
       "countPlural=*": "{count} seleccionados"
@@ -1168,7 +1178,6 @@
   "content.documents.toast.generated": "Documento generado.",
   "content.documents.ui.signer_email": "Correo del firmante *",
   "content.documents.ui.signer_name": "Nombre del firmante",
-  "content.documents.variablesCount": "{n} variable(s)",
   "content.drafts.btn.approve": "Aprobar",
   "content.drafts.btn.publish": "Publicar",
   "content.drafts.btn.publishDue": "Publicar pendientes",
@@ -1238,8 +1247,6 @@
   "content.media.ui.search": "Buscar medios…",
   "content.media.ui.tags": "Etiquetas",
   "content.media.ui.upload_files": "Subir archivos",
-  "content.media.uploadFiles": "Subir {n} archivo(s)",
-  "content.media.uploadFilesCount": "Subir {n} archivo(s)",
   "content.pages.allSites": "Todos los sitios",
   "content.pages.anySignedIn": "cualquier usuario autenticado",
   "content.pages.builder": "Constructor de páginas",
@@ -1538,7 +1545,9 @@
   "dashboard.step.webhook": "Configurar un webhook",
   "dashboard.step.webhookHint": "Avisa a otros servicios cuando cambian los datos.",
   "dashboard.stepsLeft": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} pendiente",
       "countPlural=*": "{count} pendientes"
@@ -1558,7 +1567,9 @@
   "data.deleteRecord": "Eliminar registro",
   "data.deleteSelected": "Eliminar {count}",
   "data.deleteSelected.message": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "¿Eliminar {count} registro? No se puede deshacer.",
       "countPlural=*": "¿Eliminar {count} registros? No se puede deshacer."
@@ -1886,7 +1897,9 @@
   "erd.beingCreated": "Se está creando la colección «{name}».",
   "erd.cardTitle": "Arrastra para mover · haz clic para abrir",
   "erd.collectionCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} colección",
       "countPlural=*": "{count} colecciones"
@@ -1926,7 +1939,9 @@
   "erd.noCollections": "Aún no hay colecciones.",
   "erd.pngFailed": "No se pudo codificar el PNG",
   "erd.relationCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} relación",
       "countPlural=*": "{count} relaciones"
@@ -2422,7 +2437,9 @@
   "flowEdit.stepAria": "Paso {position}: {name}. Alt+Flecha arriba o Alt+Flecha abajo para reordenar.",
   "flowEdit.stepConfig": "Configuración del paso",
   "flowEdit.stepCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} paso",
       "countPlural=*": "{count} pasos"
@@ -3087,7 +3104,15 @@
   "invoicing.status.sent": "Enviado",
   "invoicing.subtitle": "Crea y gestiona facturas y pagos",
   "invoicing.suggestions.overdueHint": "Revisa y envía recordatorios desde Facturación.",
-  "invoicing.suggestions.overdueTitle": "{count} factura(s) vencida(s)",
+  "invoicing.suggestions.overdueTitle": {
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
+    "match": {
+      "countPlural=one": "{count} factura vencida",
+      "countPlural=*": "{count} facturas vencidas"
+    }
+  },
   "invoicing.title": "Facturación",
   "invoicing.toast.created": "Factura creada",
   "invoicing.toast.deleted": "Factura eliminada",
@@ -3285,7 +3310,9 @@
   "notif.empty": "Aún no hay notificaciones.",
   "notif.markAllRead": "Marcar todo como leído",
   "notif.unreadCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} notificación sin leer",
       "countPlural=*": "{count} notificaciones sin leer"
@@ -4596,7 +4623,9 @@
   "settings.theme.border": "Grosor del borde",
   "settings.theme.colors": "Colores",
   "settings.theme.contrastLow": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} color de texto no se lee sobre su fondo (WCAG AA exige {min}:1). Corríjalo para guardar.",
       "countPlural=*": "{count} colores de texto no se leen sobre su fondo (WCAG AA exige {min}:1). Corríjalos para guardar."
@@ -4623,7 +4652,9 @@
   "settings.theme.importHint": "Pega un tema del generador de temas de daisyUI o una regla [data-theme].",
   "settings.theme.importNothing": "Nada que importar: no se encontraron valores de tema de daisyUI",
   "settings.theme.imported": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} valor importado",
       "countPlural=*": "{count} valores importados"
@@ -4648,7 +4679,9 @@
   "settings.theme.sample": "Ejemplo",
   "settings.theme.save": "Guardar tema",
   "settings.theme.savedWarnings": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Tema guardado. {count} color de texto queda por debajo del contraste recomendado: {pairs}",
       "countPlural=*": "Tema guardado. {count} colores de texto quedan por debajo del contraste recomendado: {pairs}"
@@ -4828,14 +4861,18 @@
   "stor.testing": "Probando…",
   "stor.title": "Almacenamiento",
   "storage.bulkDeleteFailed": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "No se pudo eliminar {count} archivo",
       "countPlural=*": "No se pudieron eliminar {count} archivos"
     }
   },
   "storage.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "¿Eliminar {count} archivo? Esta acción no se puede deshacer.",
       "countPlural=*": "¿Eliminar {count} archivos? Esta acción no se puede deshacer."
@@ -4977,7 +5014,9 @@
   "tenants.deleteUsers": "Eliminar también las cuentas que quedan sin inquilino",
   "tenants.deleteUsersHint": "Se eliminan las cuentas sin otro inquilino ni otro rol. El propietario de la instancia, los administradores y usted se conservan.",
   "tenants.deletedUsers": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} cuenta de usuario eliminada",
       "countPlural=*": "{count} cuentas de usuario eliminadas"
@@ -5089,7 +5128,9 @@
   "users.blockedUntil": "hasta {date}",
   "users.bulkDeleteDone": "Usuarios eliminados: {count}",
   "users.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "¿Eliminar definitivamente {count} usuario seleccionado? No se puede deshacer.",
       "countPlural=*": "¿Eliminar definitivamente {count} usuarios seleccionados? No se puede deshacer."
@@ -5097,7 +5138,9 @@
   },
   "users.bulkDeleteSome": "Se eliminaron {done} de {count}. {reason}",
   "users.bulkDeleteTitle": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Eliminar {count} usuario",
       "countPlural=*": "Eliminar {count} usuarios"
@@ -5187,7 +5230,9 @@
   "virtualCollections.collectionName": "Nombre de la colección *",
   "virtualCollections.connectDesc": "Conecta API externas y explora sus datos desde Studio.",
   "virtualCollections.connectionOkRows": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Conectado: la fuente devolvió {count} fila",
       "countPlural=*": "Conectado: la fuente devolvió {count} filas"

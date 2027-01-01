@@ -442,7 +442,9 @@
   "colPerms.permUpdated": "Permission updated",
   "colPerms.read": "Read",
   "colPerms.ruleCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} rule",
       "countPlural=*": "{count} rules"
@@ -454,14 +456,18 @@
   "colPerms.write": "Write",
   "collections.blank": "Blank",
   "collections.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Permanently drop {count} collection and all its data? This cannot be undone.",
       "countPlural=*": "Permanently drop {count} collections and all their data? This cannot be undone."
     }
   },
   "collections.bulkDeleteTitle": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Delete {count} collection",
       "countPlural=*": "Delete {count} collections"
@@ -475,7 +481,9 @@
   "collections.deleteMsg": "Delete collection \"{name}\"? This cannot be undone.",
   "collections.deleteSelected": "Delete selected collections",
   "collections.dropped": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Dropped {count} collection.",
       "countPlural=*": "Dropped {count} collections."
@@ -677,7 +685,9 @@
   "common.selectPlaceholder": "— select —",
   "common.selected": "selected",
   "common.selectedCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} selected",
       "countPlural=*": "{count} selected"
@@ -1168,7 +1178,6 @@
   "content.documents.toast.generated": "Document generated.",
   "content.documents.ui.signer_email": "Signer Email *",
   "content.documents.ui.signer_name": "Signer Name",
-  "content.documents.variablesCount": "{n} variable(s)",
   "content.drafts.btn.approve": "Approve",
   "content.drafts.btn.publish": "Publish",
   "content.drafts.btn.publishDue": "Publish due",
@@ -1238,8 +1247,6 @@
   "content.media.ui.search": "Search media…",
   "content.media.ui.tags": "Tags",
   "content.media.ui.upload_files": "Upload Files",
-  "content.media.uploadFiles": "Upload {n} file(s)",
-  "content.media.uploadFilesCount": "Upload {n} file(s)",
   "content.pages.allSites": "All sites",
   "content.pages.anySignedIn": "any signed-in user",
   "content.pages.builder": "Page builder",
@@ -1538,7 +1545,9 @@
   "dashboard.step.webhook": "Set up a webhook",
   "dashboard.step.webhookHint": "Notify other services when data changes.",
   "dashboard.stepsLeft": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} left",
       "countPlural=*": "{count} left"
@@ -1558,7 +1567,9 @@
   "data.deleteRecord": "Delete record",
   "data.deleteSelected": "Delete {count}",
   "data.deleteSelected.message": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Delete {count} record? This cannot be undone.",
       "countPlural=*": "Delete {count} records? This cannot be undone."
@@ -1886,7 +1897,9 @@
   "erd.beingCreated": "Collection '{name}' is being created.",
   "erd.cardTitle": "Drag to move · click to open",
   "erd.collectionCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} collection",
       "countPlural=*": "{count} collections"
@@ -1926,7 +1939,9 @@
   "erd.noCollections": "No collections yet.",
   "erd.pngFailed": "Failed to encode PNG",
   "erd.relationCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} relation",
       "countPlural=*": "{count} relations"
@@ -2422,7 +2437,9 @@
   "flowEdit.stepAria": "Step {position}: {name}. Alt+Arrow Up or Alt+Arrow Down to reorder.",
   "flowEdit.stepConfig": "Step config",
   "flowEdit.stepCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} step",
       "countPlural=*": "{count} steps"
@@ -3087,7 +3104,15 @@
   "invoicing.status.sent": "Sent",
   "invoicing.subtitle": "Create and manage invoices and payments",
   "invoicing.suggestions.overdueHint": "Review and send reminders from Invoicing.",
-  "invoicing.suggestions.overdueTitle": "{count} overdue invoice(s)",
+  "invoicing.suggestions.overdueTitle": {
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
+    "match": {
+      "countPlural=one": "{count} overdue invoice",
+      "countPlural=*": "{count} overdue invoices"
+    }
+  },
   "invoicing.title": "Invoicing",
   "invoicing.toast.created": "Invoice created",
   "invoicing.toast.deleted": "Invoice deleted",
@@ -3285,7 +3310,9 @@
   "notif.empty": "No notifications yet.",
   "notif.markAllRead": "Mark all read",
   "notif.unreadCount": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} unread notification",
       "countPlural=*": "{count} unread notifications"
@@ -4596,7 +4623,9 @@
   "settings.theme.border": "Border width",
   "settings.theme.colors": "Colours",
   "settings.theme.contrastLow": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} text colour does not read on its surface (WCAG AA needs {min}:1). Fix it to save.",
       "countPlural=*": "{count} text colours do not read on their surface (WCAG AA needs {min}:1). Fix them to save."
@@ -4623,7 +4652,9 @@
   "settings.theme.importHint": "Paste a theme from the daisyUI theme generator or a [data-theme] rule.",
   "settings.theme.importNothing": "Nothing to import: no daisyUI theme values found",
   "settings.theme.imported": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Imported {count} value",
       "countPlural=*": "Imported {count} values"
@@ -4648,7 +4679,9 @@
   "settings.theme.sample": "Sample",
   "settings.theme.save": "Save theme",
   "settings.theme.savedWarnings": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Theme saved. {count} text colour reads below the advised contrast: {pairs}",
       "countPlural=*": "Theme saved. {count} text colours read below the advised contrast: {pairs}"
@@ -4828,14 +4861,18 @@
   "stor.testing": "Testing…",
   "stor.title": "Storage",
   "storage.bulkDeleteFailed": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} file could not be deleted",
       "countPlural=*": "{count} files could not be deleted"
     }
   },
   "storage.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Delete {count} file? This cannot be undone.",
       "countPlural=*": "Delete {count} files? This cannot be undone."
@@ -4977,7 +5014,9 @@
   "tenants.deleteUsers": "Also delete the user accounts left in no tenant",
   "tenants.deleteUsersHint": "Accounts that belong to no other tenant and hold no other role are deleted. Instance owners, admins and you are kept.",
   "tenants.deletedUsers": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "{count} user account deleted",
       "countPlural=*": "{count} user accounts deleted"
@@ -5089,7 +5128,9 @@
   "users.blockedUntil": "until {date}",
   "users.bulkDeleteDone": "Users deleted: {count}",
   "users.bulkDeleteMsg": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Permanently remove {count} selected user? This cannot be undone.",
       "countPlural=*": "Permanently remove {count} selected users? This cannot be undone."
@@ -5097,7 +5138,9 @@
   },
   "users.bulkDeleteSome": "Deleted {done} of {count}. {reason}",
   "users.bulkDeleteTitle": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Delete {count} user",
       "countPlural=*": "Delete {count} users"
@@ -5187,7 +5230,9 @@
   "virtualCollections.collectionName": "Collection name *",
   "virtualCollections.connectDesc": "Connect external APIs and browse their data from Studio.",
   "virtualCollections.connectionOkRows": {
-    "declarations": ["local countPlural = count: plural"],
+    "declarations": [
+      "local countPlural = count: plural"
+    ],
     "match": {
       "countPlural=one": "Connected — the source returned {count} row",
       "countPlural=*": "Connected — the source returned {count} rows"
