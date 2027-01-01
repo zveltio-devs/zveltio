@@ -388,6 +388,9 @@ export function emptyStaticList(op: string, source: string): string | null {
   return 'the list is empty: `in` would hide every row and `not_in` would exclude nothing';
 }
 
+/** `CAST('5.0' AS integer)` fails, so a rule that says it failed every request. */
+const INTEGERS = new Set(['integer', 'bigint', 'smallint']);
+
 /**
  * Why this rule cannot be enforced, or `null` when it can.
  *
@@ -460,7 +463,7 @@ export function describeRuleProblem(
     if (items.length === 0) return 'the static list is empty';
     for (const item of items) {
       const ok = numeric.has(pgType)
-        ? /^-?\d+(\.\d+)?$/.test(item)
+        ? (INTEGERS.has(pgType) ? /^-?\d+$/ : /^-?\d+(\.\d+)?$/).test(item)
         : pgType === 'boolean'
           ? /^(true|false|t|f|1|0)$/i.test(item)
           : /^[0-9a-fA-F-]{36}$/.test(item);

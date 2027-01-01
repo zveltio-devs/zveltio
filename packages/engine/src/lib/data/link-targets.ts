@@ -15,11 +15,13 @@
 
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
+import { strangersRunOf } from '../flow-chain.js';
 import { type FieldError, fieldError, fieldErrorText, problem } from '../problem.js';
 import {
   ANONYMOUS_SUBJECT,
   asIdentityOn,
   entityAccessRegistry,
+  getCurrentTenantTrx,
   getCurrentTrxTenant,
   inWriteUnit,
   isRoleSubject,
@@ -43,8 +45,6 @@ export interface LinkWriter {
   user: RequestUser;
   authType: Parameters<typeof readableRows>[4];
   canRead: boolean;
-  /** A stranger's request queued the job that writes: its targets are `public`'s to read. */
-  forPublic?: boolean;
   /**
    * What the run that writes created itself (`<collection>:<id>`): it may link
    * these whoever may read them (ADR 0102 d5).
@@ -71,6 +71,15 @@ async function keyedFields(
   collection: string,
   plain: FieldConfig[],
 ): Promise<FieldConfig[]> {
+  const keys = await relationKeys(db, collection);
+  return plain.flatMap((f) => {
+    const key = keys.find((k) => k.column === f.name);
+    return key ? [{ ...f, options: { ...f.options, related_collection: key.parent } }] : [];
+  });
+}
+
+/** The columns of `collection` that hold a relation's key. */
+async function relationKeys(db: Database, collection: string) {
   const relations = await db
     .selectFrom('zvd_relations')
     .select(['type', 'source_collection', 'source_field', 'target_collection', 'target_field'])
@@ -81,10 +90,7 @@ async function keyedFields(
       ]),
     )
     .execute();
-  return plain.flatMap((f) => {
-    const key = relations.map(relationKey).find((k) => k?.column === f.name);
-    return key ? [{ ...f, options: { ...f.options, related_collection: key.parent } }] : [];
-  });
+  return relations.flatMap((r) => relationKey(r) ?? []).filter((k) => k.holder === collection);
 }
 
 /**
@@ -122,10 +128,12 @@ export function linkTargets(
   writer: LinkWriter | null,
   sent: Row[],
 ) {
-  const person = writer && (writer.forPublic || !nobodyWrites(writer.user)) ? writer : null;
+  // A public route's job, and what it starts: the targets are `public`'s to read.
+  const run = strangersRunOf(getCurrentTenantTrx());
+  const person = writer && (run || !nobodyWrites(writer.user)) ? writer : null;
   const canRead = writer?.canRead ?? true;
   const ofType = (type: string) => normalizeFields(def).filter((f) => f.type === type);
-  const fields = person ? linkFields(def) : [];
+  const fields = linkFields(def);
   const sets = person ? ofType('m2m') : [];
   // Asked for nobody too: these links have no foreign key.
   const lists = ofType('m2a');
@@ -137,17 +145,13 @@ export function linkTargets(
     fields.push(...keyed);
   };
   /** The rows of `target` that whoever is asked may read. */
-  const readable = async (
-    target: string,
-    ids: string[],
-    { user, authType, forPublic }: LinkWriter,
-  ) =>
-    forPublic
+  const readable = async (target: string, ids: string[], { user, authType }: LinkWriter) =>
+    run
       ? asIdentityOn(db, await publicRlsIdentity(), () =>
           readableRows(db, target, ids, anyone(), 'anonymous', true),
         )
       : readableRows(db, target, ids, user, authType, true);
-  /** Per target collection, whether each id asked about is readable; null: not asked of it. */
+  /** Per target collection, whether each id asked about is readable; null: it has no table. */
   const answers = new Map<string, Map<string, boolean> | null>();
 
   const answersOf = async (target: string): Promise<Map<string, boolean> | null> => {
@@ -158,6 +162,16 @@ export function linkTargets(
       answers.set(target, known);
     }
     return known;
+  };
+
+  /**
+   * Whether a foreign key answers for `field` when nobody writes. One made while
+   * its target was not there, or whose target was dropped, has none.
+   */
+  let keys: Promise<Set<string>> | undefined;
+  const hasKey = async (field: string): Promise<boolean> => {
+    keys ??= relationKeys(db, def!.name!).then((of) => new Set(of.map((k) => k.column)));
+    return (await keys).has(field);
   };
 
   /** What `row`, as it was sent, links to in `target`, by any of its fields. */
@@ -195,7 +209,10 @@ export function linkTargets(
         ? (await readable(target, [...asked], person))?.rows
         : await existing(db, target, [...asked]);
       for (const row of found ?? []) known.set(String(row.id), true);
-      for (const id of asked) if (writer?.created?.has(`${target}:${id}`)) known.set(id, true);
+      for (const id of asked) {
+        const key = `${target}:${id}`;
+        if (writer?.created?.has(key) || run?.has(key)) known.set(id, true);
+      }
     }
     return ids.filter((id) => !known.get(id));
   };
@@ -318,6 +335,7 @@ export function linkTargets(
       const id = recordId(value);
       if (id === undefined) continue;
       const target = String(options!.related_collection);
+      if (!person && (await answersOf(target)) && (await hasKey(name))) continue;
       if (id !== null) {
         // Only one who may see the stored value is told it is the same.
         if (before && recordId(before[name]) === id && (await shows(before))) {
@@ -327,8 +345,8 @@ export function linkTargets(
         if (target === def!.name && own.has(id)) continue;
       }
       const no = await unreadable(target, id === null ? [] : [id]);
-      // No table of the engine's own to read: the database decides, as before.
-      if (!no || (id !== null && (await withoutPermitted(name, target, no)).length === 0)) continue;
+      // A target with no table holds no record, and no key would say so.
+      if (no && id !== null && (await withoutPermitted(name, target, no)).length === 0) continue;
       refused.push(missingTarget(name));
     }
     for (const field of lists) {

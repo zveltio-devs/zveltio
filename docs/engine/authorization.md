@@ -512,8 +512,12 @@ who reads it there. A target they may not read answers exactly as one that does 
 - **A job that a public route queued** writes for whoever sent the request, so its new links are asked as the `public`
   role: a target that `public` may read links, and so does a record the same run created; any other needs the permit
   below. The job's own reads are not changed. This holds for each of its retries and for jobs that were in the queue when the engine was updated.
+  It holds as well for what the job's writes start: a flow on the new record, an action that flow runs, a job they queue, a flow
+  started by the flow. Each may link the record that started it and what the runs before it created (the last 100). A flow run
+  from its dead letter is asked the same.
 - An SQL function meets the foreign key alone; an extension has no SQL of its own, and its `host` calls are asked as above. So do a virtual collection's records,
-  which only their source checks, and a relation that points at one. An `m2a` field has no foreign key: there, and in a write with no
+  which only their source checks. A relation whose target is not there, or is virtual, links nothing: each new link is refused.
+  A relation made before its target has no foreign key, so the engine looks for the record. An `m2a` field has no foreign key: there, and in a write with no
   person behind it, the engine looks for the record itself, past the row rules, among the rows of the units the write reaches.
 
 #### Permit a field to link records its writer cannot read
@@ -532,7 +536,8 @@ it for one field: the button on the field in the collection's **Schema** tab, `P
 - It is a rule about a field, as a column rule is: no role, no Casbin object. It follows the field when it is renamed, goes
   when the field or the collection it points at is dropped, and giving or taking it back is in the audit log.
 - An extension cannot give it to itself: `fieldPermits` in an extension's collection file is refused. An administrator may give it
-  on an extension's collection, and an update of the extension keeps it.
+  on an extension's collection, and an update of the extension keeps it, unless the update lets an `m2a` field point at more
+  collections: the permit was given for the old ones, so it is removed and the engine's log says so.
 
 ### Several writes in one request are held one by one
 
@@ -580,6 +585,9 @@ cannot run under `SUM`, and the engine does not read the rows to approximate it.
 A caller with no id or no email (an anonymous request, a key or job with no
 author) owns no row through `user_id` / `user_email`: the rule hides every
 row it covers, on every operator, in the engine and in the database policy.
+
+A number field is compared as a number, on a virtual collection too: `static:5.0` names the
+rows that hold 5. A text field is compared as text. An integer field takes whole numbers only.
 
 A key principal is its author to a row rule, so `* created_by eq user_id` keeps
 a member's rows private to them through the UI, their API keys and the jobs

@@ -20,7 +20,13 @@ import { DDLManager, SYSTEM_COLUMNS } from '../ddl-manager.js';
 import { fieldTypeRegistry } from '../field-type-registry.js';
 import { engineEvents, AbortHookError } from '../../runtime/index.js';
 import { queryAlterRegistry, TIME_TRAVEL_ALTERED } from '../query-alter.js';
-import { entityAccessRegistry, insertUnitOf, inWriteUnit } from '../../tenancy/index.js';
+import { strangersRunOf } from '../../flow-chain.js';
+import {
+  entityAccessRegistry,
+  getCurrentTenantTrx,
+  insertUnitOf,
+  inWriteUnit,
+} from '../../tenancy/index.js';
 import {
   changesNoColumn,
   dynamicInsert,
@@ -113,12 +119,7 @@ export interface WriteRequest {
    */
   writtenBy?: string;
   /**
-   * A stranger's request to a public route queued the job that writes: its new
-   * links are judged as `public` (ADR 0102). Set by the engine (`jobs.ts`).
-   */
-  forPublic?: boolean;
-  /**
-   * What the action's or that job's run itself created, as `<collection>:<id>`,
+   * What the action's run itself created, as `<collection>:<id>`,
    * which it may link though its caller may not read it. Set by the engine.
    */
   created?: ReadonlySet<string>;
@@ -626,7 +627,7 @@ export async function createRecord(
     unit ? { tenant_id: unit } : null,
   );
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
-  const asked = { user, authType: w.authType, canRead, forPublic: w.forPublic, created: w.created };
+  const asked = { user, authType: w.authType, canRead, created: w.created };
   const targets = linkTargets(effectiveDb, collectionDef, asked, [finalInsert]);
   const { refused } = await targets.judge(finalInsert);
   if (refused.length > 0) return c.json(missingTargetBody(refused), 422);
@@ -650,6 +651,8 @@ export async function createRecord(
       created: true,
       rows: [{ id: record.id, unit: record.tenant_id, links }],
     });
+    // Before its events: what they start may link it.
+    strangersRunOf(getCurrentTenantTrx())?.add(`${collection}:${record.id}`);
     await afterWrite(effectiveDb, {
       collection,
       recordId: record.id,
@@ -1072,7 +1075,7 @@ export async function patchRecord(
     beforeRow,
   );
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
-  const asked = { user, authType: w.authType, canRead, forPublic: w.forPublic, created: w.created };
+  const asked = { user, authType: w.authType, canRead, created: w.created };
   const targets = linkTargets(effectiveDb, collectionDef, asked, [finalPatch]);
   const { refused, held } = await targets.judge(finalPatch, beforeRow, ownIds([beforeRow.id]));
   if (refused.length > 0) return c.json(missingTargetBody(refused), 422);
@@ -1235,6 +1238,8 @@ export async function deleteRecord(
     await releaseRowFiles(effectiveDb, w.tenantId, existing.tenant_id, collectionDef, [
       { before: existing, after: null },
     ]);
+    // An `m2a` link has no foreign key to miss it.
+    strangersRunOf(getCurrentTenantTrx())?.delete(`${collection}:${existing.id}`);
 
     await afterWrite(effectiveDb, {
       collection,
