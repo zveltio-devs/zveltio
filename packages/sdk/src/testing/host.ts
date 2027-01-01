@@ -119,6 +119,8 @@ export class TestDataRefusal extends Error {
 }
 
 const SYSTEM = new Set(['id', 'created_at', 'updated_at', 'created_by', 'updated_by', 'tenant_id']);
+/** Field types kept as `numeric` or `bigint`. */
+const EXACT = new Set(['number', 'decimal', 'money', 'integer']);
 const refuse = (status: number, code: string, message: string): never => {
   throw new TestDataRefusal(status, code, message);
 };
@@ -222,6 +224,16 @@ export function testHost(options: TestHostOptions): TestHost {
   for (const [collection, rows] of Object.entries(options.rows ?? {}))
     for (const row of rows) table(collection).push(withDefaults(collection, row));
 
+  /** A record as the data API answers it: an exact number as text, so no digit is lost. */
+  const served = <T extends TestRow | null>(collection: string, row: T): T => {
+    const out = structuredClone(row);
+    if (out)
+      for (const f of fields.get(collection) ?? [])
+        if (EXACT.has(f.type ?? '') && typeof out[f.name] === 'number')
+          (out as TestRow)[f.name] = String(out[f.name]);
+    return out;
+  };
+
   const known = (collection: string, field: string) => {
     const declared = fields.get(collection);
     return !declared || SYSTEM.has(field) || declared.some((f) => f.name === field);
@@ -298,9 +310,10 @@ export function testHost(options: TestHostOptions): TestHost {
     const names = only?.split(',').map((n) => n.trim());
     const records = found
       .slice(from, from + limit)
-      .map((r) => (names ? Object.fromEntries(['id', ...names].map((n) => [n, r[n]])) : { ...r }));
+      .map((r) => served(collection, r))
+      .map((r) => (names ? Object.fromEntries(['id', ...names].map((n) => [n, r[n]])) : r));
     return {
-      records: structuredClone(records),
+      records,
       pagination: {
         total: count === 'none' && more ? undefined : found.length,
         page,
@@ -353,7 +366,7 @@ export function testHost(options: TestHostOptions): TestHost {
     return {
       read: async (c, id) => {
         declared('reads', c);
-        return structuredClone(table(c).find((r) => r.id === id) ?? null) as never;
+        return served(c, table(c).find((r) => r.id === id) ?? null) as never;
       },
       list: async (c, query) => {
         declared('reads', c);
@@ -365,7 +378,7 @@ export function testHost(options: TestHostOptions): TestHost {
         const row = withDefaults(c, data);
         check(c, row, data);
         table(c).push(row);
-        return structuredClone(row);
+        return served(c, row);
       },
       update: async (c, id, data, o) => {
         declared('writes', c);
@@ -385,7 +398,7 @@ export function testHost(options: TestHostOptions): TestHost {
         const next = structuredClone({ ...row, ...sent, updated_at: now() });
         check(c, next, data);
         Object.assign(row, next);
-        return structuredClone(row);
+        return served(c, row);
       },
       delete: async (c, id) => {
         declared('writes', c);
