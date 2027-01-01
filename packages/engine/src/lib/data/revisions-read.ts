@@ -13,6 +13,8 @@
  *   - otherwise: only revisions of a record they can read NOW. A delete
  *     revision, or any revision of a record since deleted, has no live row to
  *     judge, so it is not theirs.
+ *   - a virtual collection's record is judged at its source, one at a time: what
+ *     narrows its reader then shows the history of a named record only.
  *
  * Both `/api/revisions` and `/api/admin/revisions` read through here. The list
  * used to show `r.*` for every row of a readable collection (`?record_id=` of a
@@ -29,9 +31,10 @@ import type { Database } from '../../db/index.js';
 import { checkPermission, entityAccessRegistry } from '../tenancy/index.js';
 import { DDLManager, SYSTEM_COLUMNS } from './ddl-manager.js';
 import { collectionScopeId, readScope, type ReadScope } from './read-scope.js';
-import { dynamicDb, isUuid, selectReadable } from './write-pipeline.js';
+import { dynamicDb, getVirtualConfig, isUuid, selectReadable } from './write-pipeline.js';
 import { normalizeFields, serializeSnapshot, withBytesAsBase64 } from './shape.js';
 import type { CollectionDef } from './types.js';
+import { virtualGetOne } from '../virtual-collection-adapter.js';
 
 export interface RevisionQuery {
   id?: string;
@@ -122,6 +125,24 @@ export async function shapeRevisionData(
   return shaped;
 }
 
+const isVirtual = async (db: Database, collection: string): Promise<boolean> =>
+  ((await DDLManager.getCollection(db, collection)) as CollectionDef | null)?.source_type ===
+  'virtual';
+
+/** A virtual collection's record as its source holds it now; null when it has none or fails. */
+async function sourceRecord(
+  db: Database,
+  collection: string,
+  id: string,
+): Promise<Record<string, unknown> | null> {
+  try {
+    const config = await getVirtualConfig(db, collection);
+    return config && (await virtualGetOne(config, id));
+  } catch {
+    return null;
+  }
+}
+
 export async function readableRevisions(
   db: Database,
   effectiveDb: Database,
@@ -152,10 +173,33 @@ export async function readableRevisions(
   const distinct = new Set(units.values());
   const shared = distinct.size === 1 ? [...distinct][0] : null;
 
-  const visible = [...scopes].map(([name, scope]) => {
+  /** The record the query names, by its own id or by one of its revisions. */
+  const namedRecord = async (name: string): Promise<string | undefined> => {
+    if (q.record_id || !q.id) return q.record_id;
+    const r = await sql<{ record_id: string }>`
+      SELECT record_id FROM zvv__revisions WHERE id = ${q.id}::uuid AND collection = ${name}
+    `.execute(effectiveDb);
+    return r.rows[0]?.record_id;
+  };
+  const visible: RawBuilder<unknown>[] = [];
+  for (const [name, scope] of scopes) {
     const unit = shared ? null : units.get(name);
     const own = sql`r.collection = ${name} AND ${unit ? sql`r.tenant_id = ${unit}::uuid AND ` : sql``}${sinceCreated('r.created_at', name)}`;
-    if (scope.rls.length === 0 && !scope.altersRestrict) return sql`(${own})`;
+    const narrowed = scope.rls.length > 0 || scope.altersRestrict;
+    if (await isVirtual(db, name)) {
+      if (!narrowed && !entityAccessRegistry.hasChecksFor(scope.table)) {
+        visible.push(sql`(${own})`);
+        continue;
+      }
+      const id = await namedRecord(name);
+      const live = id === undefined ? null : await sourceRecord(effectiveDb, name, id);
+      if (live && (await scope.admits(live))) visible.push(sql`(${own} AND r.record_id = ${id})`);
+      continue;
+    }
+    if (!narrowed) {
+      visible.push(sql`(${own})`);
+      continue;
+    }
     // The live row, through the caller's row rules and alters. `record_id` is
     // text; the guarded cast keeps the probe on the primary key.
     const live = scope.query(
@@ -168,8 +212,9 @@ export async function readableRevisions(
           sql`CASE WHEN r.record_id ~* ${UUID_PATTERN} THEN r.record_id::uuid END`,
         ),
     );
-    return sql`(${own} AND EXISTS ${live})`;
-  });
+    visible.push(sql`(${own} AND EXISTS ${live})`);
+  }
+  if (visible.length === 0) return none;
 
   const where = sql`${shared ? sql`r.tenant_id = ${shared}::uuid AND ` : sql``}(${sql.join(visible, sql` OR `)})
     ${q.id ? sql`AND r.id = ${q.id}::uuid` : sql``}
@@ -193,7 +238,7 @@ export async function readableRevisions(
     // Entity access is a callback, not SQL: asked per row on this page.
     // ponytail: one lookup per row, and `total` does not subtract the refusals;
     // batch per collection if an entity check ever sits on a hot audit list.
-    if (entityAccessRegistry.hasChecksFor(scope.table)) {
+    if (entityAccessRegistry.hasChecksFor(scope.table) && !(await isVirtual(db, row.collection))) {
       const live = isUuid(row.record_id)
         ? await scope
             .query((await selectReadable(effectiveDb, scope.table)).where('id', '=', row.record_id))
@@ -232,19 +277,21 @@ export async function revertPatch(
   scope: ReadScope,
   revision: RevisionRow,
 ): Promise<Record<string, unknown>> {
-  const live: Record<string, unknown> = isUuid(revision.record_id)
-    ? withBytesAsBase64(
-        (await (
-          await selectReadable(effectiveDb, scope.table)
+  const def = (await DDLManager.getCollection(effectiveDb, revision.collection)) as CollectionDef;
+  const live: Record<string, unknown> = (await isVirtual(effectiveDb, revision.collection))
+    ? ((await sourceRecord(effectiveDb, revision.collection, revision.record_id)) ?? {})
+    : isUuid(revision.record_id)
+      ? withBytesAsBase64(
+          (await (
+            await selectReadable(effectiveDb, scope.table)
+          )
+            .where('id', '=', revision.record_id)
+            .executeTakeFirst()) ?? {},
         )
-          .where('id', '=', revision.record_id)
-          .executeTakeFirst()) ?? {},
-      )
-    : {};
+      : {};
   const json = (v: unknown) =>
     JSON.stringify(v ?? null, (_k, x) => (typeof x === 'bigint' ? x.toString() : x));
   // Worked out again from the fields that are put back (ADR 0089).
-  const def = (await DDLManager.getCollection(effectiveDb, revision.collection)) as CollectionDef;
   const computed = new Set(
     normalizeFields(def)
       .filter((f) => f.computed)
