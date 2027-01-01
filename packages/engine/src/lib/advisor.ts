@@ -237,9 +237,7 @@ const CHECKS: Check[] = [
     check: 'console_shares_host',
     level: 'info',
     run: async () =>
-      isProduction() && !process.env.ZVELTIO_CONSOLE_HOST
-        ? [{ id: 'instance', label: '' }]
-        : [],
+      isProduction() && !process.env.ZVELTIO_CONSOLE_HOST ? [{ id: 'instance', label: '' }] : [],
   },
   { check: 'public_read', level: 'info', run: (db) => openTo(db, ['read']) },
   {
