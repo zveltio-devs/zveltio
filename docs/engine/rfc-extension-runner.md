@@ -251,7 +251,7 @@ container it sees the image's files, the nodes directly under `/data` (`.env`,
 `storage`, `extensions` and each extension's directory, 0700: nothing beneath
 them) and which pids run under which uid (`/proc`, no file of them). It lists
 no directory and reads no file. That is less than the same extension's worker
-sees on the same host, which runs without Landlock, so it tells an extension
+sees on the same host, whose Landlock refuses writes alone, so it tells an extension
 nothing it does not have. A private mount namespace per job would hide it, and
 the container runner cannot make one: with `CAP_SETUID`, `CAP_SETGID` and
 `CAP_KILL` and Docker's default seccomp profile, `unshare(CLONE_NEWNS)`,
