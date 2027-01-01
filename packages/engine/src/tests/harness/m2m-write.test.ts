@@ -439,6 +439,23 @@ d('m2m links are written with the row (ADR 0079 d3, d4)', () => {
     expect((await links(POST, rec.id)).map((l) => l.tgt)).toEqual([t[0]!]);
   });
 
+  it('a revert leaves out a record deleted since, and names it', async () => {
+    const gone = await create(TAG, { title: 'gone' });
+    const rec = await create(POST, { title: 'before', tags: [t[0], gone.id] });
+    await call('PATCH', `/api/data/${POST}/${rec.id}`, { title: 'after', tags: [] });
+    expect((await call('DELETE', `/api/data/${TAG}/${gone.id}`)).status).toBe(200);
+    const first = await asEveryTenant(db, (x) =>
+      sql<{ id: string }>`SELECT id FROM zv_revisions WHERE collection = ${POST}
+          AND record_id = ${rec.id} AND action = 'create'`.execute(x),
+    );
+    const res = await call('POST', `/api/revisions/${first.rows[0]!.id}/revert`, {});
+    expect(res).toMatchObject({
+      status: 200,
+      body: { record: { title: 'before' }, skipped: [{ field: 'tags', ids: [gone.id] }] },
+    });
+    expect((await links(POST, rec.id)).map((l) => l.tgt)).toEqual([t[0]!]);
+  });
+
   it('expect naming an m2m field is refused', async () => {
     const rec = await create(POST, { title: 'x', tags: [t[0]] });
     const res = await withTenantIsolation(

@@ -242,7 +242,8 @@ const result = await client.savedQueries.run(queries[0].id, { limit: 20 });
 ```typescript
 // For the tenant's administrators, signed in
 const { revisions } = await client.revisions.list({ collection: 'orders', recordId: id });
-await client.revisions.revert(revisions[1].id); // an ordinary update of the record
+// An ordinary update of the record; `skipped` names linked records deleted since
+const { skipped } = await client.revisions.revert(revisions[1].id);
 
 // For whoever may read the record
 await client.revisions.addComment('orders', id, 'Called the customer.');

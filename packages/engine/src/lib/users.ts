@@ -477,6 +477,8 @@ export interface ClearedFactors {
 /** Delete `userId`'s passkeys and TOTP, and their push devices, on `db`'s transaction. */
 export async function clearUserFactors(db: Database, userId: string): Promise<ClearedFactors> {
   return asEngineRole(db, async () => {
+    // First: a factor being added is in by then, or waits and finds its session gone.
+    await sql`SELECT 1 FROM "user" WHERE id = ${userId} FOR UPDATE`.execute(db);
     const passkeys = await sql<{ id: string }>`
       DELETE FROM passkey WHERE "userId" = ${userId} RETURNING id`.execute(db);
     const totp = await sql<{ id: string }>`

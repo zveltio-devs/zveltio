@@ -30,6 +30,12 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Fixed
 
+**A trusted device gives the code again after the authenticator is replaced.** A device trusted for 30 days went on skipping the code when an authenticator was removed, or reset by an administrator, and another was set up. Setting one up now ends every trusted device of the account, with the links and codes already mailed for it.
+
+**With Valkey, two changes of one session at the same moment are both kept.** The later one used to put back what it had read, so a second factor just proved could be forgotten, a session just ended could come back, and a sign-in could be missing from the sessions that "sign out everywhere" ends.
+
+**A factor or an API key added by a session that ends in that moment is taken back.** A request to add a passkey, an authenticator or a key, let in just before a password reset and finished just after it, left that factor or key on the account. It now answers 401 and adds nothing.
+
 **`zveltio adopt users` keeps one person one account, and changes nobody's role.** A single sign-on user and a password user with the same confirmed address are one account; they were refused as two people. A user the source bars, whose address is an active account's already, gets no membership with `--tenant`. Someone who became a member while the command ran keeps their role: `POST /api/tenants/:id/members` takes `if_absent`.
 
 **`zveltio adopt data` can be stopped at any moment and run again.** A batch of rows and the record of where they came from are now written in one request, so a lost connection no longer makes the next run copy them twice. The links it writes at the end (a row that points at a later one, or at its own table) are finished by the next run, and by `adopt sync`. Its key maps are kept on disk, not in memory, and read by cursor. A PostgreSQL column of a domain, nested ones too, is read as the type under it: `money` and `timestamp` under a domain failed or lost their time zone.
@@ -69,6 +75,8 @@ All notable changes to Zveltio will be documented in this file.
 **A list from the cache is never older than the access or the write that came after it.** With Valkey, a list answered for up to ten seconds (`query_cache_ttl_seconds`) what the reader could no longer see when the grant that showed it was a role's or a grant to read every row or column. It also answered the old rows when a write finished while the list was being read, and a page in another unit kept the id of a deleted record. None of the three is possible now.
 
 **A built-in backup is written again when a database role appeared while it ran.** Its first lines create the engine's roles and were read just before the dump, so a role made in between was missing and the restore stopped.
+
+**A record goes back to an earlier version even when a record it was linked to is deleted since.** The whole restore was refused; now the rest is put back and the Studio names the fields whose links could not be. `POST /api/revisions/:id/revert` lists them in `skipped`.
 
 **The refusal to start on a preset `zveltio.*` setting says where it was found:** in the connection strings, or on the new connection. Without `NATIVE_DATABASE_URL` it also says that a pooler's old connection can be the cause.
 
