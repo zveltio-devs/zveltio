@@ -72,6 +72,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **A list from the cache is never older than the access or the write that came after it.** With Valkey, a list answered for up to ten seconds (`query_cache_ttl_seconds`) what the reader could no longer see when the grant that showed it was a role's or a grant to read every row or column. It also answered the old rows when a write finished while the list was being read, and a page in another unit kept the id of a deleted record. None of the three is possible now.
 
+**`testHost` answers a number as the data API does**: a `number`, `integer`, `decimal`, `money` or `float` field given as text (`'12.50'`) comes back as the number 12.5, and as text only where a JSON number would lose a digit. Before, it came back as the test had written it. The engine's own test now compares every value `testHost` answers with the data API's, not the titles alone.
+
 **A built-in backup is written again when a database role appeared while it ran.** Its first lines create the engine's roles and were read just before the dump, so a role made in between was missing and the restore stopped.
 
 **A record goes back to an earlier version even when a record it was linked to is deleted since.** The whole restore was refused; now the rest is put back and the Studio names the fields whose links could not be. `POST /api/revisions/:id/revert` lists them in `skipped`.
@@ -81,8 +83,6 @@ All notable changes to Zveltio will be documented in this file.
 **A collection that was just created says so until its table exists.** `POST /api/collections` answers before the table is made, and for that second or two `/api/data/<name>` answered 500. It answers `503 collection_not_ready` with `Retry-After` now.
 
 **A scheduled job no longer misses its turn because of a bad moment.** A turn that came while the database did not answer, or on an engine instance that had not loaded the extension yet, was skipped. It is tried again for about five minutes, on any instance, and still runs once per organization.
-
-**`testHost` answers a number as the data API does**: a `number`, `integer`, `decimal`, `money` or `float` field given as text (`'12.50'`) comes back as the number 12.5, and as text only where a JSON number would lose a digit. Before, it came back as the test had written it. The engine's own test now compares every value `testHost` answers with the data API's, not the titles alone.
 
 **An extension's process always ends when the engine stops it.** In development, where the engine starts the process itself, it asked it to end (SIGTERM) and a bundle that ignores the signal kept running after the extension was reloaded or disabled. The engine now ends it at once, as the production runner already did.
 
