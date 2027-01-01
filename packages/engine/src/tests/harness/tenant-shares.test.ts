@@ -15,7 +15,7 @@ import type { Database } from '../../db/index.js';
 import { _settleAuditWrites } from '../../lib/audit.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { generateApiKey, hashApiKey } from '../../lib/security/index.js';
-import { DEFAULT_TENANT_ID, getEnforcer } from '../../lib/tenancy/index.js';
+import { DEFAULT_TENANT_ID, getEnforcer, membershipStanding } from '../../lib/tenancy/index.js';
 import {
   asEveryTenant,
   createGodSession,
@@ -272,6 +272,16 @@ d('unit shares through /api/tenants/:id/shares', () => {
         })
       ).status,
     ).toBe(403);
+    // While hr is suspended nobody is a member of it, as the unit's own requests
+    // are refused: this route is asked from another unit.
+    await sql`UPDATE zv_tenants SET status = 'suspended' WHERE id = ${ids.hr}::uuid`.execute(db);
+    try {
+      expect((await call(member.cookie, 'GET', path)).status).toBe(403);
+      expect(await membershipStanding(db, member.userId, ids.hr)).toBe('lapsed');
+    } finally {
+      await sql`UPDATE zv_tenants SET status = 'active' WHERE id = ${ids.hr}::uuid`.execute(db);
+    }
+    expect((await call(member.cookie, 'GET', path)).status).toBe(200);
     // A member of hr's parent (even reading its subtree), child or sibling is not a member of hr.
     for (const p of [
       await person('nat', { read_scope: 'subtree' }),

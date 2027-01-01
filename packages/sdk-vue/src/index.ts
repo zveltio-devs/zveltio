@@ -9,8 +9,10 @@ export { useSyncStatus } from './composables/useSyncStatus.js';
 export { useRealtime } from './composables/useRealtime.js';
 export { useAuth } from './composables/useAuth.js';
 export { useStorage } from './composables/useStorage.js';
+export { DRAWN, ExtensionView, extensionPages, loadView, ViewRenderer } from './view.js';
 
 export type { CollectionOptions, SyncStatus } from './types.js';
+export type { Column, ExtensionPage, Loaded, ViewHost } from './view.js';
 
 // Re-export core client for convenience
 export { ZveltioClient, createZveltioClient } from '@zveltio/sdk';

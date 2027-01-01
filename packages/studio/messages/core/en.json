@@ -285,6 +285,15 @@
   "col.reach.write.needsRead": "Available only when the read reach is Tree.",
   "col.reach.warn.read": "Every unit of the tree reads every row of this collection, whatever each person's read scope. A unit of another tree reads nothing.",
   "col.reach.warn.unique": "Unique fields become unique across the whole instance. If rows of different units already share a value, the change is refused.",
+  "col.reach.keys": "Unique across the whole instance from now on: {fields}",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields}: {count} value is held by more than one unit. Change these records first:",
+      "countPlural=*": "{fields}: {count} values are held by more than one unit. Change these records first:"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields}: too many records to check here. Saving checks them.",
   "col.reach.warn.files": "Attached files follow the row, read only, only through file fields that own their files (ownsFile), and only files visible to the unit.",
   "col.reach.warn.unownedFiles": "Files in {fields} stay readable by the uploading unit only: these fields do not own their files.",
   "col.reach.warn.write": "Any unit of the tree updates any row in place. Adding and deleting rows stay with the own unit, and a row never changes unit when edited.",

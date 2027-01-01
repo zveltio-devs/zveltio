@@ -504,6 +504,14 @@ across units (the key becomes instance-wide on `tree`, per unit on `member`).
 Open realtime subscriptions re-resolve their reach. See
 [multi-tenancy § A collection that reads the whole tree](../platform/multi-tenancy.md#a-collection-that-reads-the-whole-tree-adr-0074).
 
+### GET /api/collections/:name/reach-keys
+
+What a change to `readReach: "tree"` does to the unique keys, before it is asked.
+`{ "keys": [{ "fields": ["cui"], "repeated": 1, "records": [{ "id", "tenant_id", "tenant_name" }] }] }`:
+each key that becomes instance-wide, how many of its values more than one unit holds
+(`null` when the collection is too large to count within 5 s), and up to 20 of the records
+that hold them. Ids and units, never the values. For the instance administrator.
+
 ### DELETE /api/collections/:name
 
 Delete a collection and its data. 404 when there is none of that name; 400,
@@ -604,7 +612,8 @@ GET /api/data/invoices?fields=number,customer_id.name&expand=customer_id
 `<field>.<column>` (`<field>.<next>.<column>` at the second level) narrows that row to the columns named, beside its `id` and
 `_label`, what the row is called: its `name`, `full_name` or `display_name`, a
 person's `first_name` and `last_name`, its `title`, `label` or `email`, or the
-start of its id. Without `fields`, the answer carries every field the caller may read.
+start of its id. A record that has a `code` beside its name is called by both,
+as in `401 · Suppliers`. Without `fields`, the answer carries every field the caller may read.
 
 It only narrows: column permissions apply first. A field that does not exist and
 one the caller may not read both answer `400` `Unknown field: '<name>'`. Filters
@@ -844,6 +853,11 @@ Create a new record.
 ```
 
 A caller who may create but not read gets only `{ "id": "rec_xyz789" }`.
+
+**An id of your own.** `?id=<uuid>` gives the new record that id, so a request whose answer was lost can be sent again
+without making a second record. The second time it answers 409 `record_exists`. An id held by a record you
+did not create is refused with 403, which does not say that the record exists. An `id` in the body is ignored, as before. A
+virtual collection ignores the parameter: its source names its records.
 
 **The row's unit.** A row lands in the unit the request signed in to. A person
 with `write_scope: "subtree"` there (ADR 0075 decision 9) names another unit of
@@ -1159,8 +1173,8 @@ does not sync: `pull` and `held` answer `400`, and `push` an `error` for each of
 
 Up to 500 writes (`create`, `update`, `delete`) made offline, each under the write
 rules of `/api/data`. A create keeps its `recordId`. `results` holds one entry per
-write, matched by `recordId`, not by order: `ok`, `conflict` (a create's id is taken,
-or the row of an update or delete is not there for the caller) or `error` with the
+write, matched by `recordId`, not by order: `ok`, `conflict` (a create's id is taken
+by a row the caller may read, or the row of an update or delete is not there for the caller) or `error` with the
 reason and, for a field, `errors`. One refused write does not stop the others.
 
 ### POST /api/sync/pull

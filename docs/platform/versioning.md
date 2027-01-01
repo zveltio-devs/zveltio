@@ -105,15 +105,22 @@ The gate (`scripts/release-gate.ts`) asserts, with real checks:
 - HEAD's migrations are a strict superset of the last release's — nothing
   renamed/renumbered/deleted (reuses the H-11 invariant);
 - `package.json` version matches the tag;
-- the required CI checks are green on the release-candidate commit (H-09
-  adversarial + H-11 upgrade-path run inside integration; Type Check, Lint,
-  Unit, Integration, Perf Smoke, Handler Coverage);
-- the latest soak run is green (H-15);
+- every check in `REQUIRED_CHECKS` of the script is green **on the release
+  commit**: the CI jobs, E2E, Native install, Upgrade Path, DR Smoke and the
+  60-minute soak (H-15). The newest run of a check counts, and every job of a
+  matrix. A green run of another commit does not count;
 - there are no open `P0` issues.
 
 Any failure blocks the stable publish. Run it yourself before proposing a stable
 cut: `bun run scripts/release-gate.ts 3.0.0` (add `RELEASE_GATE_SKIP_NETWORK=1`
 to skip the GitHub-API checks offline).
+
+A push to `master` does not start the last three. Start them when the release
+commit is the head of `master`, and push the tag when they are green:
+
+```bash
+for w in upgrade-path dr-smoke soak; do gh workflow run $w.yml --ref master; done
+```
 
 ## What triggers what
 

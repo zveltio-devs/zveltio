@@ -25,7 +25,6 @@ import type {
 import type { DataApiAnswer } from './host-types.js';
 import { getDb } from '../../db/index.js';
 import { auditLog } from '../audit.js';
-import { auditLogRetried } from '../audit-retry.js';
 import { type FieldError, problem, ProblemException, toFieldErrors } from '../problem.js';
 import { egressAllows } from '../edge-functions/egress.js';
 import {
@@ -1138,7 +1137,7 @@ export function ownCollections(
     const audit = (outcome: 'success' | 'not_found' | 'refused' | 'failure', read: string[]) =>
       // The declared pattern, never `sub`: a token in the webhook's URL stays out of the trail.
       afterRequestSettles(c as Context, () =>
-        auditLogRetried(getDb(), {
+        auditLog(getDb(), {
           type: 'extension.route.read',
           resourceType: 'collection',
           resourceId: collection,

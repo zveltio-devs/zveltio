@@ -630,7 +630,7 @@ export const stripeWebhook: RouteHandler = async (request, { params, host }) => 
 
 A page is `manifest.studio.pages[].schema` naming a `zveltio.view/2` document
 under `studio/schemas/`. It names collections, fields and actions, never
-URLs; Studio, `@zveltio/react` and any other front end draw it, and nothing
+URLs; Studio, `@zveltio/react`, `@zveltio/vue` and any other front end draw it, and nothing
 is built when the extension is enabled. The format, the kinds and what
 `extension validate` checks are in [ui-model.md](ui-model.md). A view's
 labels are keys in `studio/messages/en.json`; `common.*` keys come from the

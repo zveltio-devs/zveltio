@@ -962,7 +962,7 @@ step does, where the engine's URL is a public address.
 
 A page is a `zveltio.view/2` document under `studio/schemas/`, named by
 `manifest.studio.pages[].schema`. It names collections, fields and actions;
-Studio, `@zveltio/react` and any other front end draw it, and nothing is
+Studio, `@zveltio/react`, `@zveltio/vue` and any other front end draw it, and nothing is
 built (ADR 0042). The format, the kinds, navigation and what
 `extension validate` checks: [ui-model.md](ui-model.md). No extension code
 runs in a browser; a screen that needs code is a front-end package outside

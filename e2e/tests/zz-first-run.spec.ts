@@ -6,7 +6,8 @@ import { E2E } from '../setup/env';
 
 /**
  * The first quarter of an hour with a new instance, on the screens: the wizard,
- * what everyone may do, a colleague invited, and the colleague at work.
+ * what everyone may do, a colleague invited, the colleague at work, then blocked
+ * and let back in, each with a fresh proof.
  *
  * Every other journey opens the configuration window behind the screen
  * (admin-window.ts), so none of them saw that the first collection of a new
@@ -26,7 +27,7 @@ test.afterAll(forgetFactors);
 test('a new administrator sets up a collection, and an invited colleague works in it', async ({
   browser,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const context = await browser.newContext({ baseURL: E2E.baseURL, locale: 'en-US' });
   const page = await context.newPage();
   await page.goto('/admin/login');
@@ -46,14 +47,21 @@ test('a new administrator sets up a collection, and an invited colleague works i
   await enroll.locator('#totp-password').fill(E2E.admin.password);
   await enroll.getByRole('button', { name: 'Enable' }).click();
   const secret = (await enroll.locator('code').innerText()).trim();
-  const code = () => totpCode(`otpauth://totp/x?secret=${secret}`);
+  const code = (step = 0) => totpCode(`otpauth://totp/x?secret=${secret}`, step);
   await enroll.locator('#totp-code').fill(code());
   await enroll.getByRole('button', { name: 'Confirm' }).click();
   await enroll.getByRole('button', { name: 'Done' }).click();
   await enroll.getByRole('button', { name: 'Continue' }).click();
   const confirm = page.getByRole('dialog', { name: 'Confirm it is you' });
-  await confirm.getByRole('textbox').fill(code());
-  await confirm.getByRole('button', { name: 'Verify code' }).click();
+  // A code is taken once: each proof uses one of the three the engine accepts now.
+  const used = new Set<string>();
+  const prove = async () => {
+    const next = [0, 1, -1].map(code).find((c) => !used.has(c)) as string;
+    used.add(next);
+    await confirm.getByRole('textbox').fill(next);
+    await confirm.getByRole('button', { name: 'Verify code' }).click();
+  };
+  await prove();
   await expect(page.locator('main').getByText('Lucrări în curs').first()).toBeVisible();
 
   // What every account may do has its place in the matrix.
@@ -75,7 +83,6 @@ test('a new administrator sets up a collection, and an invited colleague works i
   const link = page.getByRole('dialog').locator('input[readonly]');
   await expect(link).toHaveValue(new RegExp(`^${E2E.baseURL}/accept-invite\\?token=`));
   const url = await link.inputValue();
-  await context.close();
 
   const other = await browser.newContext({ baseURL: E2E.baseURL, locale: 'en-US' });
   const app = await other.newPage();
@@ -100,5 +107,31 @@ test('a new administrator sets up a collection, and an invited colleague works i
     .or(app.getByRole('link', { name: 'New' }))
     .click();
   await expect(app.getByRole('textbox').first()).toBeVisible();
+
+  // Blocked, the colleague is signed out and cannot come back in; unblocked, they can.
+  await page.goto('/admin/users');
+  await page.getByRole('button', { name: `Block ${email}` }).click();
+  const block = page.getByRole('dialog', { name: 'Block user' });
+  await block.getByRole('textbox').fill('Left the company');
+  await block.getByRole('button', { name: 'Block' }).click();
+  await prove();
+  await expect(page.getByText(`${email} is blocked`)).toBeVisible();
+  await app.goto('/app');
+  await app.waitForURL(/\/auth\/login/);
+  const signIn = async () => {
+    await app.locator('input[type=email]').fill(email);
+    await app.locator('input[type=password]').fill('Another-long-passphrase-7');
+    await app.keyboard.press('Enter');
+  };
+  await signIn();
+  await expect(app.getByRole('alert')).toBeVisible();
+  await expect(app).toHaveURL(/\/auth\/login/);
+  await page.getByRole('button', { name: `Unblock ${email}` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Unblock' }).click();
+  await prove();
+  await expect(page.getByText(`${email} is unblocked`)).toBeVisible();
+  await signIn();
+  await app.waitForURL(/\/app$/);
   await other.close();
+  await context.close();
 });

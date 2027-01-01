@@ -243,7 +243,7 @@ const json = (v: unknown) => JSON.stringify(v, null, 2);
   {#if loading}
     <PageSpinner />
   {:else if loadError}
-    <div class="alert alert-error">
+    <div role="alert" class="alert alert-error">
       <span>{loadError}</span>
       <button class="btn btn-sm btn-ghost" onclick={load}>{m['common.retry']()}</button>
     </div>

@@ -159,85 +159,85 @@ function checkVersionConsistency(version: string): CheckResult {
   };
 }
 
+/**
+ * What a stable release must have passed, by the start of the check's name, on
+ * the release commit itself. A result of another commit says nothing about
+ * this one. The last three do not run on a push to master: start them on the
+ * release commit first (docs/platform/versioning.md).
+ *
+ * `Handler Coverage` measures coverage on this commit and enforces the floor,
+ * the ratchet and the stable target (scripts/coverage-gate.ts). Reading
+ * quality-gates/coverage-baseline.json here instead would only compare two
+ * recorded numbers to each other.
+ */
+export const REQUIRED_CHECKS = [
+  'Type Check',
+  'Lint',
+  'Unit Tests',
+  'Integration Tests',
+  'Integration as a non-superuser owner',
+  'Harness as a non-superuser owner',
+  'Perf Smoke',
+  'Handler Coverage',
+  'Installed schema',
+  'Extension contract',
+  'Extension runner isolation',
+  'Extension runner on systemd',
+  'Studio integration',
+  'Browser smoke', // e2e.yml
+  'Native install',
+  'Release → HEAD upgrade smoke', // upgrade-path.yml
+  'pg_dump + restore round-trip', // dr-smoke.yml
+  '60-minute mixed-traffic soak', // soak.yml
+];
+
+export interface CheckRun {
+  name: string;
+  conclusion: string | null;
+  started_at: string | null;
+}
+
+/** What blocks the release: a required check with no run, or whose newest run is not green. */
+export function missingChecks(runs: CheckRun[]): string[] {
+  // A check started twice has two runs; the newest one counts. A matrix has one
+  // name for each of its jobs, and every one of them must be green.
+  const newest = new Map<string, CheckRun>();
+  for (const r of runs) {
+    const seen = newest.get(r.name);
+    if (!seen || (r.started_at ?? '') >= (seen.started_at ?? '')) newest.set(r.name, r);
+  }
+  return REQUIRED_CHECKS.flatMap((name) => {
+    const hits = [...newest.values()].filter((c) => c.name.startsWith(name));
+    if (hits.length === 0) return [`${name}: no run`];
+    return hits
+      .filter((c) => c.conclusion !== 'success')
+      .map((c) => `${c.name}: ${c.conclusion ?? 'not finished'}`);
+  });
+}
+
 async function checkRequiredCIGreen(): Promise<CheckResult> {
-  if (SKIP_NETWORK)
-    return { name: 'required CI green (RC SHA)', ok: true, detail: 'skipped (offline)' };
+  const name = 'required checks green on the release commit';
+  if (SKIP_NETWORK) return { name, ok: true, detail: 'skipped (offline)' };
   const sha = process.env.GITHUB_SHA || (await run(['git', 'rev-parse', 'HEAD'])).out.trim();
-  // `Handler Coverage` measures coverage on this commit and enforces the floor,
-  // the ratchet and the stable target (scripts/coverage-gate.ts). Reading
-  // quality-gates/coverage-baseline.json here instead would only compare two
-  // recorded numbers to each other.
-  const required = [
-    'Type Check',
-    'Lint',
-    'Unit Tests',
-    'Integration Tests',
-    'Perf Smoke',
-    'Handler Coverage',
-  ];
   const r = await run([
     'gh',
     'api',
-    `repos/{owner}/{repo}/commits/${sha}/check-runs`,
+    `repos/{owner}/{repo}/commits/${sha}/check-runs?per_page=100`,
     '--paginate',
+    '--jq',
+    '.check_runs[] | {name, conclusion, started_at} | tojson',
   ]);
-  if (r.code !== 0)
-    return {
-      name: 'required CI green (RC SHA)',
-      ok: false,
-      detail: `gh api failed: ${r.err.trim()}`,
-    };
-  let runs: Array<{ name: string; conclusion: string }> = [];
-  try {
-    // --paginate concatenates JSON objects; take check_runs from each.
-    runs = r.out
-      .trim()
+  if (r.code !== 0) return { name, ok: false, detail: `gh api failed: ${r.err.trim()}` };
+  const missing = missingChecks(
+    r.out
       .split('\n')
-      .flatMap((line) => {
-        try {
-          return (JSON.parse(line) as { check_runs?: typeof runs }).check_runs ?? [];
-        } catch {
-          return [];
-        }
-      });
-  } catch {
-    /* fall through */
-  }
-  const missing: string[] = [];
-  for (const name of required) {
-    const hit = runs.filter((c) => c.name.startsWith(name));
-    if (hit.length === 0) missing.push(`${name}: no run`);
-    else if (!hit.some((c) => c.conclusion === 'success')) missing.push(`${name}: not green`);
-  }
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as CheckRun),
+  );
   return {
-    name: 'required CI green (RC SHA)',
+    name,
     ok: missing.length === 0,
-    detail: missing.length === 0 ? `${required.length} required checks green` : missing.join('; '),
-  };
-}
-
-async function checkLatestSoak(): Promise<CheckResult> {
-  if (SKIP_NETWORK)
-    return { name: 'latest soak green (H-15)', ok: true, detail: 'skipped (offline)' };
-  const r = await run([
-    'gh',
-    'run',
-    'list',
-    '--workflow=soak.yml',
-    '--limit',
-    '1',
-    '--json',
-    'conclusion,status',
-  ]);
-  if (r.code !== 0)
-    return { name: 'latest soak green (H-15)', ok: false, detail: `gh failed: ${r.err.trim()}` };
-  const runs = JSON.parse(r.out || '[]') as Array<{ conclusion: string; status: string }>;
-  if (runs.length === 0)
-    return { name: 'latest soak green (H-15)', ok: false, detail: 'no soak run found' };
-  return {
-    name: 'latest soak green (H-15)',
-    ok: runs[0]!.conclusion === 'success',
-    detail: `latest soak: ${runs[0]!.conclusion || runs[0]!.status}`,
+    detail: missing.length === 0 ? `${REQUIRED_CHECKS.length} green` : missing.join('; '),
   };
 }
 
@@ -309,7 +309,6 @@ async function main(): Promise<void> {
     checkMigrationSuperset(),
     checkVersionConsistency(version),
     await checkRequiredCIGreen(),
-    await checkLatestSoak(),
     await checkNoOpenP0(),
   ];
 
@@ -336,4 +335,4 @@ async function main(): Promise<void> {
   );
 }
 
-await main();
+if (import.meta.main) await main();

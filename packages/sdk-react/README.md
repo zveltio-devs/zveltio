@@ -179,7 +179,7 @@ See [docs/engine/sdk.md](https://github.com/zveltio-devs/zveltio/blob/master/doc
 ## Extension views (`view/2`)
 
 Draws the views extensions declare (ADR 0042). See
-[`docs/extensions/ui-model.md`](../../docs/extensions/ui-model.md#in-react-zveltioreact).
+[`docs/extensions/ui-model.md`](../../docs/extensions/ui-model.md#in-react-zveltioreact-and-vue-zveltiovue).
 
 ```tsx
 import { useEffect, useState } from 'react';

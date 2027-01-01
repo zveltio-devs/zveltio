@@ -527,23 +527,16 @@ export function withFacets(
   return added.length ? ([...(filter ?? []), ...added] as Conditions) : filter;
 }
 
-const LABEL_FIELDS = [
-  'name',
-  'full_name',
-  'display_name',
-  'title',
-  'label',
-  'email',
-  'slug',
-  'code',
-  'number',
-];
+const NAME_FIELDS = ['name', 'full_name', 'display_name', 'title', 'label'];
+const LABEL_FIELDS = [...NAME_FIELDS, 'email', 'slug', 'code', 'number'];
 const SYSTEM_FIELDS = /^(id|tenant_id|created_.*|updated_.*)$/;
 const ID_VALUE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
  * What a record is called where only one text fits (a picker's option): its
- * name (a person's `first_name` and `last_name`), else its code or number
+ * name (a person's `first_name` and `last_name`), after its `code` if it has
+ * one (`401 · Suppliers`: who works by codes looks for the code), else its
+ * code or number
  * (`order_number`), else its first own value that is not another record's id,
  * else the start of its id.
  */
@@ -560,5 +553,11 @@ export function recordLabel(record: Record<string, unknown>): string {
       record[k] !== '' &&
       !ID_VALUE.test(String(record[k])),
   );
-  return key ? String(record[key]) : String(record.id ?? '—').slice(0, 8);
+  if (!key) return String(record.id ?? '—').slice(0, 8);
+  const { code } = record;
+  const coded =
+    NAME_FIELDS.includes(key) &&
+    (typeof code === 'number' || (typeof code === 'string' && code !== '' && !ID_VALUE.test(code)));
+  const label = String(record[key]);
+  return coded && String(code) !== label ? `${code} · ${label}` : label;
 }

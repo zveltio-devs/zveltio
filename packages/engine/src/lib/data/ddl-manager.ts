@@ -27,6 +27,7 @@ import { sqlState } from '../../db/bun-sql-quirks.js';
 import { toJsonb } from '../jsonb.js';
 import { invalidateRulesCache } from '../validation-engine.js';
 import { withSavepoint } from '../savepoint.js';
+import { TOO_COSTLY, underCeiling } from '../statement-ceiling.js';
 import { dimensionsRefusal } from './vector-near.js';
 import { hasWrittenBy, writtenByNeedsOwner } from './written-by.js';
 
@@ -94,6 +95,35 @@ export class ReachRefusal extends Error {
   }
 }
 
+/** A unique key a change of reach would make instance-wide, and what stands in its way. */
+export interface ReachKey {
+  fields: string[];
+  /** Values held more than once across units; null: too many rows to count here. */
+  repeated: number | null;
+  /** Some of the records that hold them, those with one value together. */
+  records: Array<{ id: string; tenant_id: string; tenant_name: string | null }>;
+}
+
+/** How many records of one key `reachKeys` names. */
+const REACH_KEY_RECORDS = 20;
+
+/** The unique keys of a table, with their columns in order. */
+async function uniqueKeysOf(
+  db: Database,
+  tableName: string,
+): Promise<Array<{ name: string; cols: string }>> {
+  const { rows } = await sql<{ name: string; cols: string }>`
+    SELECT k.conname AS name,
+           (SELECT string_agg(a.attname, ',' ORDER BY u.o)
+              FROM unnest(k.conkey) WITH ORDINALITY AS u(n, o)
+              JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = u.n) AS cols
+      FROM pg_constraint k
+     WHERE k.conrelid = to_regclass(quote_ident(${tableName})) AND k.contype = 'u'
+     ORDER BY 1
+  `.execute(db);
+  return rows;
+}
+
 /**
  * ADR 0074 §6: builds, CONCURRENTLY, the counterpart of every unique key of
  * `tableName` for the other reach — `(tenant_id, …cols)` → `(…cols)` toward
@@ -106,15 +136,7 @@ async function rebuildUniqueKeys(
   tableName: string,
   toTree: boolean,
 ): Promise<Array<{ from: string; to: string }>> {
-  const { rows } = await sql<{ name: string; cols: string }>`
-    SELECT k.conname AS name,
-           (SELECT string_agg(a.attname, ',' ORDER BY u.o)
-              FROM unnest(k.conkey) WITH ORDINALITY AS u(n, o)
-              JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = u.n) AS cols
-      FROM pg_constraint k
-     WHERE k.conrelid = to_regclass(quote_ident(${tableName})) AND k.contype = 'u'
-     ORDER BY 1
-  `.execute(db);
+  const rows = await uniqueKeysOf(db, tableName);
   const swaps: Array<{ from: string; to: string }> = [];
   try {
     for (const r of rows) {
@@ -2006,6 +2028,57 @@ export class DDLManager {
       SELECT read_reach FROM zvd_collections WHERE name = ${tableName.slice('zvd_'.length)}
     `.execute(db);
     return r.rows[0]?.read_reach === 'tree';
+  }
+
+  /**
+   * ADR 0074: the unique keys `readReach: "tree"` would make instance-wide, each
+   * with the records that hold one value in several units: what the 409 of
+   * `setReach` is about, before it is asked. Read as the table's owner, past the
+   * row rules, which the key does not know either. Ids and units, never values.
+   */
+  static async reachKeys(db: Database, name: string): Promise<ReachKey[]> {
+    const tableName = this.getTableName(name);
+    const { publishEveryTenant } = await import('../tenancy/index.js');
+    return db.transaction().execute(async (trx) => {
+      await publishEveryTenant(trx);
+      const out: ReachKey[] = [];
+      for (const { cols } of await uniqueKeysOf(trx, tableName)) {
+        const [first, ...fields] = cols.split(',');
+        if (first !== 'tenant_id' || fields.length === 0) continue;
+        const key = sql.join(fields.map((f) => sql.id('t', f)));
+        const found = await underCeiling(trx, () =>
+          sql<{ repeated: number; id: string; tenant_id: string; tenant_name: string | null }>`
+            WITH held AS (
+              SELECT t.id, t.tenant_id,
+                     count(*) OVER (PARTITION BY ${key}) AS n,
+                     dense_rank() OVER (ORDER BY ${key}) AS value
+                FROM ${sql.table(tableName)} t
+               WHERE ${sql.join(
+                 fields.map((f) => sql`${sql.id('t', f)} IS NOT NULL`),
+                 sql` AND `,
+               )}
+            ), repeated AS (SELECT * FROM held WHERE n > 1)
+            SELECT (SELECT count(DISTINCT value)::int FROM repeated) AS repeated,
+                   r.id::text AS id, r.tenant_id::text AS tenant_id, u.name AS tenant_name
+              FROM repeated r LEFT JOIN zv_tenants u ON u.id = r.tenant_id
+             ORDER BY r.value, u.name, r.id
+             LIMIT ${REACH_KEY_RECORDS}`.execute(trx),
+        );
+        if (found === TOO_COSTLY) out.push({ fields, repeated: null, records: [] });
+        else {
+          out.push({
+            fields,
+            repeated: found.rows[0]?.repeated ?? 0,
+            records: found.rows.map(({ id, tenant_id, tenant_name }) => ({
+              id,
+              tenant_id,
+              tenant_name,
+            })),
+          });
+        }
+      }
+      return out;
+    });
   }
 
   /**

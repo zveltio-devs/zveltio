@@ -52,6 +52,31 @@ describe('ReachSettings (ADR 0074)', () => {
     );
   });
 
+  it('names the unique fields, and the records that repeat a value across units', async () => {
+    const loadKeys = vi.fn(async () => [
+      {
+        fields: ['code'],
+        repeated: 1,
+        records: [
+          { id: 'rec-1', tenant_id: 'u1', tenant_name: 'North' },
+          { id: 'rec-2', tenant_id: 'u2', tenant_name: null },
+        ],
+      },
+      { fields: ['serial'], repeated: 0, records: [] },
+      { fields: ['tag'], repeated: null, records: [] },
+    ]);
+    render(ReachSettings, { loadKeys, onsave: vi.fn() });
+    expect(loadKeys).not.toHaveBeenCalled();
+    await fireEvent.change(readSelect(), { target: { value: 'tree' } });
+    await screen.findByText(m['col.reach.keys']({ fields: 'code; serial; tag' }));
+    expect(screen.getByText('rec-1').parentElement?.textContent).toContain('North');
+    expect(screen.getByText('rec-2').parentElement?.textContent).toContain('u2');
+    expect(screen.getByText(m['col.reach.keyUnchecked']({ fields: 'tag' }))).toBeTruthy();
+    expect(
+      screen.queryByText(m['col.reach.keyRepeats']({ fields: 'serial', count: 0 })),
+    ).toBeNull();
+  });
+
   it("shows the engine's refusal", async () => {
     const onsave = vi.fn(async () => {
       throw new Error('unique key "code" already repeats across units');

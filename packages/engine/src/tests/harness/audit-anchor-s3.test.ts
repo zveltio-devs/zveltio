@@ -4,11 +4,11 @@
  * the store production runs. Gated on S3_ENDPOINT, like storage-s3.test.ts: the
  * CI step that starts SeaweedFS runs it, and a skip there is a failure.
  */
-import { afterAll, beforeAll, describe, expect, it, setSystemTime } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { _settleAuditWrites, type AuditEventType } from '../../lib/audit.js';
-import { anchorAuditChains, verifyAnchor } from '../../lib/audit-anchor.js';
+import { anchorAuditChains, anchorName, verifyAnchor } from '../../lib/audit-anchor.js';
 import { asAuditOwner, asTenant, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() && process.env.S3_ENDPOINT ? describe : describe.skip;
@@ -83,14 +83,12 @@ d('the audit anchor on an object store', () => {
   });
 
   it("an anchor the store wrote long after the anchor's own date fails verify", async () => {
-    setSystemTime(new Date(Date.now() - 3 * 3_600_000));
-    try {
-      // Its own prefix: the anchors above are dated after this clock.
-      process.env.AUDIT_ANCHOR_TARGET = `s3://${process.env.S3_BUCKET}/${TAG}/old`;
-      await anchorAuditChains(db);
-    } finally {
-      setSystemTime();
-    }
+    // The same anchor, dated three hours ago and stored now, under a prefix of its own.
+    const [key] = await keys();
+    const at = new Date(Date.now() - 3 * 3_600_000);
+    const aged = { ...(await s3.file(key!).json()), at: at.toISOString() };
+    await s3.write(`${TAG}/old/${anchorName(at.getTime())}`, JSON.stringify(aged));
+    process.env.AUDIT_ANCHOR_TARGET = `s3://${process.env.S3_BUCKET}/${TAG}/old`;
     expect(await verifyAnchor(db)).toMatchObject({ error: expect.stringContaining('replaced') });
   });
 });
