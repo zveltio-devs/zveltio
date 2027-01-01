@@ -88,6 +88,34 @@ export async function putFieldPermit(
   });
 }
 
+/**
+ * An extension's file made `field` link to collections it did not before, so the
+ * administrator's permit, given for the old list, does not pass to the new one.
+ */
+export async function dropWidenedPermit(
+  db: Database,
+  collection: string,
+  field: string,
+): Promise<void> {
+  const { rows } = await sql`
+    DELETE FROM zv_field_permits
+     WHERE collection_name = ${collection} AND field_name = ${field} AND permit = 'link_unreadable'
+    RETURNING id`.execute(db);
+  if (rows.length === 0) return;
+  console.warn(
+    `[collections] "${collection}"."${field}" links to more collections than before: its ` +
+      '`link_unreadable` permit was removed. Give it again if the new ones are meant too.',
+  );
+}
+
+/** Whether `next` admits a collection that `was` does not. No list admits all. */
+export const widensLinks = (was: unknown, next: unknown): boolean => {
+  const list = (o: unknown) =>
+    (o as { related_collections?: string[] } | null)?.related_collections;
+  const [old, now] = [list(was), list(next)];
+  return old !== undefined && (now === undefined || now.some((c) => !old.includes(c)));
+};
+
 /** Whether an administrator gave `permit` on `field`. */
 export async function hasFieldPermit(
   db: Database,

@@ -1541,6 +1541,7 @@
   "record.restoreMsg": "Die Werte vom {when} zurückholen? Spätere Änderungen werden überschrieben und bleiben im Verlauf. Hier eingegebene, nicht gespeicherte Änderungen gehen verloren.",
   "record.restoreTitle": "Diese Version wiederherstellen",
   "record.restored": "Die frühere Version ist wiederhergestellt",
+  "record.restoredWithout": "Die frühere Version ist wieder da, ohne seither gelöschte verknüpfte Datensätze: {fields}",
   "record.save": "Datensatz speichern",
   "record.update": "Datensatz aktualisieren",
   "record.updated": "Datensatz aktualisiert",
@@ -2695,5 +2696,6 @@
   "users.confirmAddressDone": "{email} ist bestätigt",
   "users.inviteLinkNote": "Dieser Link bestätigt die Adresse nicht, der in der E-Mail schon.",
   "audit.event.userAddressConfirmed": "Adresse von einem Administrator bestätigt",
-  "audit.event.userRecoveredByMail": "Konto durch Zurücksetzen des Passworts wiederhergestellt"
+  "audit.event.userRecoveredByMail": "Konto durch Zurücksetzen des Passworts wiederhergestellt",
+  "passkeys.elsewhere": "Passkeys funktionieren nur auf {address}. Verwenden Sie hier eine Authenticator-App."
 }

@@ -1541,6 +1541,7 @@
   "record.restoreMsg": "De waarden van {when} terugzetten? Wat sindsdien is gewijzigd, wordt overschreven en blijft in de geschiedenis. Hier getypte, niet opgeslagen wijzigingen gaan verloren.",
   "record.restoreTitle": "Deze versie herstellen",
   "record.restored": "De eerdere versie is hersteld",
+  "record.restoredWithout": "De eerdere versie is terug, zonder gekoppelde records die sindsdien zijn verwijderd: {fields}",
   "record.save": "Record opslaan",
   "record.update": "Record bijwerken",
   "record.updated": "Record bijgewerkt",
@@ -2695,5 +2696,6 @@
   "users.confirmAddressDone": "{email} is bevestigd",
   "users.inviteLinkNote": "Deze link bevestigt het adres niet; die in de e-mail wel.",
   "audit.event.userAddressConfirmed": "Adres bevestigd door een beheerder",
-  "audit.event.userRecoveredByMail": "Account hersteld door het wachtwoord te resetten"
+  "audit.event.userRecoveredByMail": "Account hersteld door het wachtwoord te resetten",
+  "passkeys.elsewhere": "Passkeys werken alleen op {address}. Gebruik hier een authenticator-app."
 }

@@ -1553,6 +1553,7 @@
   "record.restoreMsg": "Pui la loc valorile din {when}? Ce s-a schimbat de atunci se suprascrie și rămâne în istoric. Modificările scrise aici și nesalvate se pierd.",
   "record.restoreTitle": "Restaurează această versiune",
   "record.restored": "Versiunea anterioară a fost restaurată",
+  "record.restoredWithout": "Versiunea anterioară a fost restaurată, fără înregistrările legate șterse între timp: {fields}",
   "record.save": "Salvează înregistrarea",
   "record.update": "Actualizează înregistrarea",
   "record.updated": "Înregistrare actualizată",
@@ -2716,5 +2717,6 @@
   "users.confirmAddressDone": "{email} este confirmată",
   "users.inviteLinkNote": "Acest link nu confirmă adresa; cel din e-mail o confirmă.",
   "audit.event.userAddressConfirmed": "Adresă confirmată de un administrator",
-  "audit.event.userRecoveredByMail": "Cont recuperat prin resetarea parolei"
+  "audit.event.userRecoveredByMail": "Cont recuperat prin resetarea parolei",
+  "passkeys.elsewhere": "Cheile de acces funcționează doar pe {address}. Aici, folosește o aplicație de autentificare."
 }

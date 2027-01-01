@@ -1541,6 +1541,7 @@
   "record.restoreMsg": "Remettre les valeurs du {when} ? Ce qui a changé depuis est remplacé et reste dans l'historique. Les modifications saisies ici et non enregistrées sont perdues.",
   "record.restoreTitle": "Restaurer cette version",
   "record.restored": "La version antérieure est rétablie",
+  "record.restoredWithout": "La version précédente est rétablie, sans les enregistrements liés supprimés depuis : {fields}",
   "record.save": "Enregistrer",
   "record.update": "Mettre à jour",
   "record.updated": "Enregistrement mis à jour",
@@ -2695,5 +2696,6 @@
   "users.confirmAddressDone": "{email} est confirmée",
   "users.inviteLinkNote": "Ce lien ne confirme pas l'adresse ; celui de l'e-mail la confirme.",
   "audit.event.userAddressConfirmed": "Adresse confirmée par un administrateur",
-  "audit.event.userRecoveredByMail": "Compte récupéré par réinitialisation du mot de passe"
+  "audit.event.userRecoveredByMail": "Compte récupéré par réinitialisation du mot de passe",
+  "passkeys.elsewhere": "Les clés d’accès ne fonctionnent que sur {address}. Ici, utilisez une application d’authentification."
 }
