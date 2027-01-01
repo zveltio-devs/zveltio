@@ -69,7 +69,13 @@ import {
   withCollectionRead,
   writesOtherUnits,
 } from '../tenancy/index.js';
-import { isVirtualId, type VirtualConfig, virtualAuthAad } from '../virtual-collection-adapter.js';
+import {
+  isVirtualId,
+  type VirtualConfig,
+  VirtualRecordChanged,
+  VirtualSourceError,
+  virtualAuthAad,
+} from '../virtual-collection-adapter.js';
 
 /** Returns the tenant-isolated transaction DB when in multi-tenant mode, else
  * the pool. */
@@ -235,6 +241,22 @@ export async function isRecordId(db: Database, collection: string, id: string): 
   const meta = (await DDLManager.getCollection(db, collection)) as CollectionDef | null;
   return meta?.source_type === 'virtual' && isVirtualId(id);
 }
+
+/** The answer of a virtual collection whose source failed, or changed the record meanwhile. */
+export function virtualFailure(c: Context, err: unknown): Response {
+  if (err instanceof VirtualRecordChanged) {
+    const error = 'The record changed at its source meanwhile. Nothing was written; read it again.';
+    return c.json({ error, code: 'record_changed' }, 409);
+  }
+  if (err instanceof VirtualSourceError) {
+    return c.json({ error: err.message, code: err.code }, 502);
+  }
+  throw err;
+}
+
+/** A virtual collection's past is what was written through the engine, not what its source held. */
+export const AS_OF_VIRTUAL =
+  'as_of is not available on a virtual collection: its source may change a record without the engine';
 
 /**
  * A bulk write goes to a table, and a virtual collection has none: it reached a
@@ -1159,8 +1181,6 @@ export async function afterWrite(
 /**
  * Tells the rest of the engine that a record was written: webhooks and flows
  * (jobs on this transaction), realtime, the bus, the query cache and `record.*`.
- * Apart from `afterWrite` because a virtual collection's record announces itself
- * too and keeps no revision.
  */
 export async function announceWrite(
   db: Database,
@@ -1269,8 +1289,8 @@ export async function announceWrite(
   //
   // The row's unit, and the writer's too when they differ: the writer's cached
   // list of a tree collection holds the row as well.
-  // ponytail: a third unit that reads the row stays stale until TTL; ADR 0075
-  // slice 6 stops caching a response that spans units.
+  // A response that spans units is not cached (ADR 0075 decision 6), so no third
+  // unit holds it.
   for (const unit of crossUnit ? [tenantId, requestUnit] : [tenantId]) {
     onAfterCommit(() =>
       invalidateQueryCache(collection, unit ?? null).catch((err) => {

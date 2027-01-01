@@ -30,6 +30,10 @@
       "svelte": "./src/StepUpDialog.svelte",
       "default": "./src/StepUpDialog.svelte"
     },
+    "./passkeys": {
+      "types": "./src/passkeys.ts",
+      "default": "./src/passkeys.ts"
+    },
     "./step-up": {
       "types": "./src/step-up.svelte.ts",
       "default": "./src/step-up.svelte.ts"

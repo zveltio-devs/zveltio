@@ -47,7 +47,13 @@ import {
   START_CURSOR,
 } from '../query-parse.js';
 import type { ParsedQuery } from '../query-parse.js';
-import { getDb, selectReadable, getVirtualConfig } from '../write-pipeline.js';
+import {
+  AS_OF_VIRTUAL,
+  getDb,
+  getVirtualConfig,
+  selectReadable,
+  virtualFailure,
+} from '../write-pipeline.js';
 import { sinceCreated } from '../revisions-read.js';
 import { checkAccess } from '../auth.js';
 import { fieldTypeRegistry } from '../field-type-registry.js';
@@ -97,6 +103,12 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     return c.json({ error: 'Forbidden' }, 403);
   }
 
+  // Every row, column and extension rule this caller reads under. Before the
+  // cache, whose entries were filtered by it: filed under the user alone, a page
+  // outlived a role's place in the hierarchy, or a grant to read every row, by
+  // the TTL.
+  const scope = await readScope(getDb(c, db), collection, user, c.get('authType'));
+
   // ── Query result cache (Valkey) ────────────────────────────────
   // Only cache standard offset queries (no time-travel, no cursor, no virtual sources)
   // Tenant id is part of the cache namespace so a user who is a member of
@@ -117,7 +129,9 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     !c.get('freshRead') && !query.as_of && !query.cursor && !c.req.query('expand')
       ? await collectionScopeId(getDb(c, db), collection)
       : null;
-  const qcKey = qcUnit && buildQueryCacheKey(collection, user.id, c.req.url, qcUnit);
+  const qcKey =
+    qcUnit &&
+    (await buildQueryCacheKey(collection, user.id, `${c.req.url}|${scope.fingerprint}`, qcUnit));
   if (qcKey) {
     const cached = await getQueryCache(qcKey);
     if (cached) {
@@ -130,10 +144,6 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
       return c.json(cached);
     }
   }
-
-  // Every row, column and extension rule this caller reads under — below the
-  // cache, whose entries were already filtered by it.
-  const scope = await readScope(getDb(c, db), collection, user, c.get('authType'));
 
   // Judged before anything is read, like a filter: a name it cannot serve is a
   // 400 on every path below. Only the live path expands.
@@ -167,6 +177,11 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
 
   // ── Time Travel: reconstruct state at a given point in time ────
   if (query.as_of) {
+    const asOfDef = (await DDLManager.getCollection(
+      getDb(c, db),
+      collection,
+    )) as CollectionDef | null;
+    if (asOfDef?.source_type === 'virtual') return c.json({ error: AS_OF_VIRTUAL }, 400);
     const asOf = new Date(query.as_of);
     if (Number.isNaN(asOf.getTime())) return c.json({ error: 'Invalid as_of date' }, 400);
     // A snapshot page applies no filter or search: skipped, they answered every
@@ -399,7 +414,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
         },
       });
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : 'Virtual source error' }, 502);
+      return virtualFailure(c, err);
     }
   }
 

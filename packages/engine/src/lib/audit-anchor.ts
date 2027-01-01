@@ -181,6 +181,14 @@ async function readAnchors(t: Target, since?: number): Promise<AnchorFile[]> {
         a = JSON.parse(text);
       } catch {}
       const name = batch[k]!.name;
+      const at = Date.parse((a as AnchorFile | null)?.at ?? '');
+      if (at > Date.now() + SKEW_MS) {
+        throw new Error(
+          `the audit anchor ${name} is dated in the future: a clock was wrong when it was written, ` +
+            'or the engine did not write it. Once you know which, point AUDIT_ANCHOR_TARGET at a ' +
+            'new directory or prefix',
+        );
+      }
       if (!wellFormed(a, name.slice(name.lastIndexOf('/') + 1))) {
         throw new Error(`the audit anchor ${name} is malformed`);
       }
@@ -453,6 +461,15 @@ export async function anchorAuditChains(
 ): Promise<{ written: boolean; at?: string; carried?: (string | null)[] }> {
   const target = anchorTarget();
   if (!target) return { written: false };
+  // An anchor dated further ahead than SKEW_MS fails every verify until that
+  // date, so a clock this wrong writes none.
+  const clock = await sql<{ ms: number }>`
+    SELECT (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS ms`.execute(db);
+  if (Date.now() > Number(clock.rows[0]!.ms) + SKEW_MS) {
+    throw new Error(
+      "the engine's clock is over a day ahead of the database's; nothing is anchored",
+    );
+  }
   // The anchors of the last day (and the newest): verify reads every one, so
   // an added newer anchor cannot hide a cut from it, and reading them all each
   // hour would grow with the target. A day, because a cut past an entry
