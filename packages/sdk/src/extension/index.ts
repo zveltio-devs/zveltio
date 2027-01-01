@@ -441,8 +441,7 @@ export interface HostCollections {
   ): Promise<T | null>;
   /**
    * `GET /api/data/:collection`'s body: `{ records, … }`. `T` is the record as
-   * the caller declares it (`zveltio extension types` writes one per
-   * collection); nothing checks it when it runs.
+   * the caller declares it; nothing checks it when it runs.
    */
   list<T extends { [K in keyof T]: unknown } = Record<string, unknown>>(
     collection: string,

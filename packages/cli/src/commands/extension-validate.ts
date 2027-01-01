@@ -186,23 +186,60 @@ export function checkOperatorFieldNames(dir: string, manifest: unknown): Validat
 }
 
 /**
+ * What `planExtensionSchema` and `createCollection` refuse in an extension's file
+ * and take in the instance's own: reach, permits and row rules are the operator's.
+ */
+function operatorOnly(file: Record<string, unknown>, declared: readonly unknown[]): string[] {
+  const list = (key: string) =>
+    (Array.isArray(file[key]) ? file[key] : []) as Record<string, unknown>[];
+  const out: string[] = [];
+  for (const key of ['readReach', 'writeReach']) {
+    if (file[key]) out.push(`${key} is the instance's setting; an extension cannot declare it`);
+  }
+  if (file.fieldPermits !== undefined) {
+    out.push("fieldPermits is the instance administrator's; an extension declares none");
+  }
+  for (const r of list('rowRules')) {
+    if (r.field !== 'created_by' || r.op !== 'eq' || r.value !== 'user_id') {
+      out.push(
+        `row rule ${r.role}: ${r.field} ${r.op} ${r.value}: an extension declares only the ` +
+          "owner-only rule created_by eq user_id; any other is the operator's",
+      );
+    }
+  }
+  for (const r of list('relations')) {
+    if (r.type === 'o2m' && !declared.includes(r.target)) {
+      out.push(
+        `relation ${r.name} would add a column to ${r.target}, which this extension does not declare`,
+      );
+    }
+  }
+  return out;
+}
+
+/**
  * Each declared collection's file, as `zveltio schema validate` reads one: the
  * engine refuses the same at load. `writtenBy` and `defaultGrants` are an
  * extension's alone, so that check does not get to see them.
  */
 export function checkCollectionFiles(dir: string, manifest: unknown): ValidationError[] {
-  const declared = (manifest as { collections?: unknown } | null)?.collections;
+  const listed = (manifest as { collections?: unknown } | null)?.collections;
+  const declared: unknown[] = Array.isArray(listed) ? listed : [];
+  const refused: ValidationError[] = [];
   const files: Record<string, string> = {
     'zveltio-schema.json': JSON.stringify({ format: SCHEMA_FILE_RULES.format }),
     'roles.json': '{}',
   };
-  for (const name of Array.isArray(declared) ? declared : []) {
+  for (const name of declared) {
     const rel = `collections/${String(name)}.json`;
     const path = join(dir, 'schema', rel);
     if (!existsSync(path)) continue; // file presence reports it
     const text = readFileSync(path, 'utf8');
     try {
       const { defaultGrants: _, ...file } = JSON.parse(text);
+      for (const message of operatorOnly(file, declared)) {
+        refused.push({ code: 'COLLECTION_FILE', message, file: `schema/${rel}` });
+      }
       // On the collection, and on a field of it.
       files[rel] = JSON.stringify(file, (key, value) => (key === 'writtenBy' ? undefined : value));
     } catch {
@@ -216,6 +253,7 @@ export function checkCollectionFiles(dir: string, manifest: unknown): Validation
     file: `schema/${e.file}`,
   });
   return [
+    ...refused,
     ...errors.map(report),
     // That an expression is compiled only at load asks nothing of the author. A
     // field key nobody reads is refused at an extension's load, so it is an error.
