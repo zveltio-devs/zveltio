@@ -604,7 +604,8 @@ GET /api/data/invoices?fields=number,customer_id.name&expand=customer_id
 `<field>.<column>` (`<field>.<next>.<column>` at the second level) narrows that row to the columns named, beside its `id` and
 `_label`, what the row is called: its `name`, `full_name` or `display_name`, a
 person's `first_name` and `last_name`, its `title`, `label` or `email`, or the
-start of its id. Without `fields`, the answer carries every field the caller may read.
+start of its id. A record that has a `code` beside its name is called by both,
+as in `401 · Suppliers`. Without `fields`, the answer carries every field the caller may read.
 
 It only narrows: column permissions apply first. A field that does not exist and
 one the caller may not read both answer `400` `Unknown field: '<name>'`. Filters

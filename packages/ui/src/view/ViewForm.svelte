@@ -205,7 +205,7 @@ const shownOnly = (name: string, hint: { readOnly?: boolean } | null) =>
 /** A write-only field of a stored record: nobody says whether it has a value, so an empty one is kept and never asked for. */
 const kept = (f: FormField): FormField =>
   recordId && isWriteOnly(f.fieldType)
-    ? { ...f, required: false, help: m['common.keptIfEmpty']() }
+    ? { ...f, required: false, help: m['common.keptIfEmpty'](), clearable: !f.required }
     : f;
 /** Editable fields, as `SchemaForm` draws them, per section. A view naming a
  * system, computed or read-only field shows it; it never makes it writable. */

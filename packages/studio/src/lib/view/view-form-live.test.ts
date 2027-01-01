@@ -58,7 +58,10 @@ vi.mock('#lib/api.js', () => ({
             {
               name: 'accounts',
               fields: [{ name: 'user', type: 'text' }],
-              write_only_fields: [{ name: 'api_key', type: 'secret', required: true }],
+              write_only_fields: [
+                { name: 'api_key', type: 'secret', required: true },
+                { name: 'webhook_secret', type: 'secret' },
+              ],
             },
             {
               name: 'invoice_lines',
@@ -155,6 +158,22 @@ describe('a field no one is shown (`secret`)', () => {
     await fireEvent.input(input(), { target: { value: '' } });
     await fireEvent.click(getByText('Save'));
     await waitFor(() => expect(update).toHaveBeenCalledWith('accounts', 'a1', { user: 'u' }));
+  });
+
+  it('is removed with "Clear" on a stored record, unless it is required', async () => {
+    tables.accounts = [{ id: 'a1', user: 'u' }];
+    const { getByText, getAllByRole } = await page({
+      ...VIEW,
+      fields: ['user', 'api_key', 'webhook_secret'],
+    });
+    const clear = () => getAllByRole('button', { name: /^Clear: / });
+    await waitFor(() => expect(clear()).toHaveLength(1));
+    await fireEvent.click(clear()[0]!);
+    expect(clear()[0]!.getAttribute('aria-pressed')).toBe('true');
+    await fireEvent.click(getByText('Save'));
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith('accounts', 'a1', { user: 'u', webhook_secret: null }),
+    );
   });
 });
 

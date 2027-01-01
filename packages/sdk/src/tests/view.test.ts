@@ -110,6 +110,14 @@ describe('viewNameIssues', () => {
     ]);
   });
 
+  it('refuses on an action form what only a collection form does', () => {
+    const extra = { lines: { collection: 'mail_drafts', fk: 'a' }, autosave: true };
+    const form = (of: object) => ({ spec: VIEW_SPEC, view: { type: 'form', ...of, ...extra } });
+    const at = (v: unknown) => viewNameIssues(v, names).map((i) => i.path.split('/').at(-1));
+    expect(at(form({ action: 'send' }))).toEqual(['lines', 'autosave']);
+    expect(at(form({ collection: 'mail_drafts' }))).toEqual([]);
+  });
+
   it("reads an action's input as values: a key named action or collection is not a reference", () => {
     const v = view.document(
       view.list({

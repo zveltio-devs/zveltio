@@ -332,7 +332,8 @@ const MESSAGE_KEY = /^[a-z][a-z0-9]*(\.[a-z0-9_]+)+$/i;
  * What the schema cannot see in a (valid) view: a collection or action its
  * extension does not own, a `$selected` that names no earlier pane, a pane id
  * used twice, a `navigate`/`open` to no view of the extension, a message key
- * the extension does not ship, a field its collection does not have. (`fallback` is an inline view, not a reference.)
+ * the extension does not ship, a field its collection does not have, `lines` or
+ * `autosave` on an action form, which no front end draws. (`fallback` is an inline view, not a reference.)
  */
 export function viewNameIssues(view: unknown, names: ViewNames): ViewIssue[] {
   const collections = new Set(names.collections);
@@ -370,6 +371,15 @@ export function viewNameIssues(view: unknown, names: ViewNames): ViewIssue[] {
         if (isObj(pane) && typeof pane.id === 'string') earlier.add(pane.id);
       });
       scope = earlier;
+    }
+    if (!valuesOnly && v.type === 'form' && v.action !== undefined) {
+      const why = {
+        lines: 'its lines come from its input schema',
+        autosave: 'it runs when it is submitted',
+      };
+      for (const [k, says] of Object.entries(why)) {
+        if (v[k] !== undefined) issue(`${path}/${k}`, `an action form takes no "${k}": ${says}`);
+      }
     }
     const known = !valuesOnly && typeof v.collection === 'string' && fields?.get(v.collection);
     if (known) {
