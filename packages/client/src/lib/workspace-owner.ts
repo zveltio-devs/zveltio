@@ -4,6 +4,7 @@
  * one person, however their session ended and however the next one signs in.
  */
 import { forgetWorkspace } from '#lib/offline.js';
+import { releaseUnit } from '#lib/tenant.js';
 import { sync } from '#lib/zveltio.js';
 
 const KEY = 'zveltio.workspaceOwner';
@@ -22,6 +23,7 @@ export async function ownWorkspace(userId: string): Promise<boolean> {
   await forgetWorkspace();
   try {
     await sync.clearLocalData();
+    releaseUnit();
     // Last: what could not be deleted is tried again the next time.
     localStorage.setItem(KEY, userId);
   } catch {

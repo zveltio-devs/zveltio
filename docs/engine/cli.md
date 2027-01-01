@@ -435,6 +435,13 @@ The data API takes 60 writes a minute, and the commands wait when they reach it.
 Until the last `sync` the source is the one that decides: `sync` writes the whole row again when any of its columns changed, over what was
 edited in Zveltio since.
 
+**Files.** `files` puts each file in its folder: of a Supabase object, its bucket and the folders in its name; of a Directus file, its
+folder. A file of a public Supabase bucket stays public, at an address anyone can open. Any other file is private, seen in the library by
+its owner and the administrators; `--visibility tenant` shows each to everyone in its tenant (the API key then needs `update` on `$storage`).
+Directus keeps who may open a file in its permissions, which are not read: its files arrive private. Bytes are read and sent a part at a
+time, so a file's size is limited only by the largest upload set in Settings. A run that is stopped goes on where it was, in the middle of a
+large file too, if the next one starts within 24 hours; no file is stored twice.
+
 **Into an extension's collection.** To bring a table into a collection that is there already, one of an extension you enabled for example,
 change its `"collection"` in `plan.json` before `adopt schema`; `"field"` on a column names the field it fills, when the names differ:
 
