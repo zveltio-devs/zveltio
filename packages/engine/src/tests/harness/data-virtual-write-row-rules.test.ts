@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { DDLManager, dataApiWriteDetached } from '../../lib/data/index.js';
+import { DDLManager, dataApiWriteDetached, readableRevisions } from '../../lib/data/index.js';
 import { toJsonb } from '../../lib/jsonb.js';
 import { DEFAULT_TENANT_ID } from '../../lib/route-db.js';
 import { invalidateRlsCache } from '../../lib/tenancy/rls.js';
@@ -213,6 +213,71 @@ d('virtual collection writes meet the row rules (in-process)', () => {
     const changed = await send('PATCH', me.cookie, { title: 'y' });
     expect(changed.status).toBe(200);
     expect(await changed.json()).toEqual({ success: true, id: ID });
+  });
+
+  /** A source whose record moves between the engine's read and its write. */
+  const moving = (o: { etag?: string; refusesTags?: boolean; to?: Record<string, unknown> }) => {
+    let reads = 0;
+    const tags: (string | null)[] = [];
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      const headers = o.etag ? { ETag: o.etag } : undefined;
+      if (method === 'GET') {
+        const answer = Response.json(stored, { headers });
+        if (++reads === 1 && o.to) stored = { ...stored, ...o.to };
+        return answer;
+      }
+      const tag = new Headers(init?.headers).get('If-Match');
+      tags.push(tag);
+      if (tag && (o.to || o.refusesTags)) return new Response('no', { status: 412 });
+      writes.push({ method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      return method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json(stored);
+    }) as unknown as typeof fetch;
+    return tags;
+  };
+
+  it('a record that changed after its rule was judged is not written over', async () => {
+    for (const etag of [undefined, '"v1"', 'W/"v1"']) {
+      for (const method of ['PATCH', 'DELETE']) {
+        stored = { id: ID, title: 'mine', usr: me.userId };
+        const tags = moving({ etag, to: { usr: 'someone-else' } });
+        const res = await send(method, me.cookie, method === 'DELETE' ? undefined : { title: 'x' });
+        expect(res.status).toBe(409);
+        expect(((await res.json()) as { code: string }).code).toBe('record_changed');
+        // The source is asked to compare only by a strong tag.
+        expect(tags).toEqual(etag === '"v1"' ? ['"v1"'] : []);
+        expect(writes).toEqual([]);
+      }
+    }
+  });
+
+  it('an unchanged record is written, also where the source refuses its own tag', async () => {
+    expect(moving({ etag: '"v1"' })).toEqual([]);
+    expect((await send('PATCH', me.cookie, { title: 'x' })).status).toBe(200);
+    const tags = moving({ etag: '"v1-gzip"', refusesTags: true });
+    expect((await send('PATCH', me.cookie, { title: 'x' })).status).toBe(200);
+    expect(tags).toEqual(['"v1-gzip"', null]);
+    // A field the collection does not declare may move.
+    moving({ to: { seen_at: 2 } });
+    expect((await send('PATCH', me.cookie, { title: 'x' })).status).toBe(200);
+    expect(writes.length).toBe(3);
+  });
+
+  it('the history of a record shows to whoever the source and the rule show it', async () => {
+    expect((await send('PATCH', me.cookie, { title: 'kept' })).status).toBe(200);
+    const seen = (q: { collection?: string; record_id?: string; id?: string }) =>
+      withTenantIsolation(DEFAULT_TENANT_ID, (trx) =>
+        readableRevisions(db, trx, { id: me.userId }, { ...q, limit: 5, offset: 0 }),
+      ).then((r) => r.rows);
+    const mine = await seen({ collection: OWNED, record_id: ID });
+    expect(mine[0]).toMatchObject({ action: 'update', data: { title: 'kept' } });
+    expect(await seen({ id: mine[0]!.id })).toHaveLength(1);
+    // No record named: the source is not asked for each, so nothing is shown.
+    expect(await seen({ collection: OWNED })).toEqual([]);
+    expect((await seen({})).filter((r) => r.collection === OWNED)).toEqual([]);
+    stored = { ...stored, usr: 'someone-else' };
+    expect(await seen({ collection: OWNED, record_id: ID })).toEqual([]);
+    expect(await seen({ id: mine[0]!.id })).toEqual([]);
   });
 
   it("an extension's write, host.collections, takes the same path", async () => {

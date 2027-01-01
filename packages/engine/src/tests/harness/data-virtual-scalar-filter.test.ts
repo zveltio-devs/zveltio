@@ -76,6 +76,7 @@ d('data virtual list scalar filter (in-process)', () => {
       expect(u).not.toContain('%5Beq%5D');
       return {
         ok: true,
+        headers: new Headers(),
         status: 200,
         json: async () => ({
           items: [{ id: 's1', name: 'needle' }],

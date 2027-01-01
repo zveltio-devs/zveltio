@@ -112,7 +112,13 @@ d('virtual collection write column permission (in-process)', () => {
     fetchCalled = false;
     globalThis.fetch = (async () => {
       fetchCalled = true;
-      return { ok: true, status: 200, json: async () => ({ id: ID }), text: async () => '' };
+      return {
+        ok: true,
+        headers: new Headers(),
+        status: 200,
+        json: async () => ({ id: ID }),
+        text: async () => '',
+      };
     }) as unknown as typeof fetch;
   };
 
