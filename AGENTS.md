@@ -273,6 +273,9 @@ generated).
   rollback below it is refused. It is GENERATED (`scripts/gen-baseline.ts`), never
   edited; `tests/harness/baseline-equivalence.test.ts` proves both paths build the
   same database. New migrations go in `sql/` as 063+, as before.
+- A migration that alters `zv_audit_log` does it **before** it writes any audit row:
+  each row leaves a deferred trigger pending until COMMIT, and Postgres refuses DDL on
+  a table with pending trigger events (55006). Migrations 129 and 130 are the example.
 - Collections are dynamic — routine user schema changes need no code-side
   migration; the DDL manager lives in `packages/engine/src/lib/data/`.
 - **Tenant isolation is Postgres-enforced**: FORCE RLS keyed on a

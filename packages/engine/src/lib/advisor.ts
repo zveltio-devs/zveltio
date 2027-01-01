@@ -5,6 +5,7 @@
  */
 import { type RawBuilder, sql } from 'kysely';
 import type { Database } from '../db/index.js';
+import { stoppedChains } from './audit.js';
 import { withEveryTenant } from './tenancy/index.js';
 
 export type AdvisorLevel = 'critical' | 'warning' | 'info';
@@ -110,6 +111,25 @@ const CHECKS: Check[] = [
            WHERE COALESCE(b.last, '-infinity') < now() - interval '7 days'
              AND (SELECT min("createdAt") FROM "user") < now() - interval '7 days'`,
       ),
+  },
+  {
+    // The retention purge stops there, and only somebody past the append-only trigger deletes one.
+    check: 'audit_row_missing',
+    level: 'critical',
+    run: async (db) => {
+      const names = new Map(
+        (await db.selectFrom('zv_tenants').select(['id', 'name']).execute()).map((t) => [
+          t.id,
+          t.name,
+        ]),
+      );
+      return (await stoppedChains(db)).map((s) => ({
+        id: s.audit_id,
+        label: s.audit_id,
+        detail: { entry: s.seq },
+        ...(s.tenant_id ? { tenant: names.get(s.tenant_id) ?? s.tenant_id } : {}),
+      }));
+    },
   },
   { check: 'public_create', level: 'warning', run: (db) => openTo(db, ['create']) },
   {

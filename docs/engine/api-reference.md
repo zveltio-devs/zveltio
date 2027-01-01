@@ -1078,8 +1078,12 @@ At most 100 operations, run in order; all of them are kept, or none is.
   `POST ?on=` above: `{ "op": "upsert", "collection": "customers", "on": ["code"], "data": { ... } }`.
 - `as` names the record a `create`, `update` or `upsert` writes, and `{ "$ref": "<as>" }`
   in a later operation stands for its id: as the operation's `id`, as the whole
-  value of an m2o or `reference` field, or as an entry of an m2m list. Anywhere
-  else, in a `json` field for example, `$ref` is ordinary data.
+  value of an m2o, `reference` or `uuid` field, or as an entry of an m2m list.
+  Anywhere else, in a `json` field for example, `$ref` is ordinary data.
+- A `create` takes `records`, a list, in place of `data`: the bulk insert, with its
+  rules. Its result holds `records` in the order sent, and a later operation names
+  one of them by its place: `{ "$ref": "<as>", "index": 3 }`, from 0. All the lists
+  of a request hold at most 1000 records, and each of them at most 500.
 - The first refused operation ends the request and nothing is written. The
   answer is that operation's own status and `code`, with its `errors` placed
   under it: `/operations/3/data/qty`. Later operations are not checked, since
@@ -1321,6 +1325,24 @@ A page a function answers runs in an origin of its own (`Content-Security-Policy
 sandbox allow-scripts …`): its scripts run, but cannot use the session of whoever
 opens it, nor read cookies or `localStorage`. `Set-Cookie`, `Clear-Site-Data` and
 `Service-Worker-Allowed` are dropped from the answer.
+
+`fetch` reaches the hosts in the function's `egress` list: `host`, or `host:port`
+for a port other than the scheme's own. Every address is checked against internal
+networks first.
+
+**A function can work in development and be refused in production.** With
+`NODE_ENV=development` or `test` it runs as a child of the engine, and the engine's
+log says so once:
+
+| | Development | Production |
+|---|---|---|
+| `fetch` with no `egress` list | reaches any public host | refused: "declares no egress" |
+| `fetch` with an `egress` list | the listed hosts | the listed hosts |
+| Runs under | the engine's own user | another user, which cannot read the engine's files, environment or processes |
+
+So list the hosts before you deploy. A flow's `run_script` step follows the same
+rule, with the list in its `egress` setting. To develop as in production, set
+`ZVELTIO_EDGE_TRANSPORT=runner` on a machine that has the extension runner.
 
 ---
 

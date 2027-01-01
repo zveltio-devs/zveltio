@@ -190,19 +190,32 @@ export async function applyFailClosedTenantSetting(
   const enabled = failClosedTenantEnabled();
   await storeSetting(db, enabled);
   const fresh = await freshConnection(directUrl || url);
-  const named = startupOptionNames(`${url} ${directUrl ?? ''} ${process.env.PGOPTIONS ?? ''}`);
-  const stored = await storedNames(db, [...loginOf(url), ...loginOf(directUrl)]);
-  const preset = [
-    ...new Set([...fresh.preset, ...[...named, ...stored].filter((n) => n !== FCT)]),
-  ].sort();
+  const extra = (names: string[]) =>
+    [...new Set(names)].filter((n) => n !== FCT && !fresh.preset.includes(n)).sort();
+  const written = extra(
+    startupOptionNames(`${url} ${directUrl ?? ''} ${process.env.PGOPTIONS ?? ''}`),
+  );
+  const stored = extra(await storedNames(db, [...loginOf(url), ...loginOf(directUrl)])).filter(
+    (n) => !written.includes(n),
+  );
   // Never a mode, in any environment: a contextless statement would run as
   // whatever tenant, actor or grant the connection was handed.
-  if (preset.length > 0) {
+  if (fresh.preset.length + written.length + stored.length > 0) {
+    const found = [
+      fresh.preset.length > 0 && `a new connection already carries ${fresh.preset.join(', ')}`,
+      written.length > 0 && `DATABASE_URL or PGOPTIONS sets ${written.join(', ')}`,
+      stored.length > 0 && `the database or its login role keeps ${stored.join(', ')}`,
+    ].filter(Boolean);
     throw new Error(
-      `a new connection already carries ${preset.join(', ')}: the engine's ` +
+      `${found.join(', and ')}: the engine's ` +
         'per-transaction context, preset for every statement on the connection (a ' +
         'preset zveltio.current_tenant runs contextless queries as that tenant). Remove it ' +
-        "from options=-c in DATABASE_URL, PGOPTIONS, or the login role's or database's settings.",
+        "from options=-c in DATABASE_URL, PGOPTIONS, or the login role's or database's settings." +
+        // Without a direct URL the "new" connection may be a pooler's old one.
+        (directUrl
+          ? ''
+          : ' Behind a transaction pooler this may be an old connection of the pooler: set ' +
+            'NATIVE_DATABASE_URL, so the check opens its own.'),
     );
   }
   const problems: string[] = [];

@@ -208,7 +208,7 @@ d('a session context preset by a startup option', () => {
       ).resolves.toBeUndefined();
       const pooled = withStartupOption(URL_, `-c zveltio.current_tenant=${OTHER}`);
       await expect(applyFailClosedTenantSetting(db, pooled, URL_)).rejects.toThrow(
-        'zveltio.current_tenant',
+        'DATABASE_URL or PGOPTIONS sets zveltio.current_tenant',
       );
       // Postgres matches a setting's name in any case: this one presets
       // zveltio.current_tenant as surely as the lowercase spelling.

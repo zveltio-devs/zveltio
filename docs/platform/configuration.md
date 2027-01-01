@@ -128,7 +128,7 @@ DATABASE_PORT_DIRECT=5432
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `BETTER_AUTH_SECRET` | — | **Required** unless `BETTER_AUTH_SECRETS` is set. Session signing secret. In production the engine does not start with one shorter than 32 characters. Beside `BETTER_AUTH_SECRETS` it is only the key that decrypts values written before the list |
-| `BETTER_AUTH_SECRETS` | — | Versioned secrets for rotation, Better Auth's format `<version>:<secret>,<version>:<secret>`. The **first** entry is current: everything is signed and encrypted with it; older entries only decrypt what they wrote. A malformed list stops the engine at boot. See [Rotating the auth secret](security.md#rotating-better_auth_secret) |
+| `BETTER_AUTH_SECRETS` | — | Versioned secrets for rotation, Better Auth's format `<version>:<secret>,<version>:<secret>`. The **first** entry is current: everything is signed and encrypted with it; older entries only decrypt what they wrote. A malformed list stops the engine at boot. Do not leave an `AUTH_SECRET` in the environment: with the list set and `BETTER_AUTH_SECRET` absent, the Better Auth library also tries that name as the old key that only decrypts. The engine itself never reads it. See [Rotating the auth secret](security.md#rotating-better_auth_secret) |
 | `BETTER_AUTH_URL` | — | **Required.** Public engine URL for OAuth callbacks |
 
 Generate a secure secret:
