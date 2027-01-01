@@ -45,6 +45,8 @@
   "advisor.backup_on_this_machine_only.why": "A disk that fails takes the data and the backups together. Send a copy to other storage.",
   "advisor.clear": "Nothing to repair",
   "advisor.clearDesc": "The Advisor looks again every hour while health is watched, or when you ask.",
+  "advisor.console_shares_host": "Studio answers on the App's address",
+  "advisor.console_shares_host.why": "A script that gets into a page of the App could act as an administrator who is signed in. Give Studio an address of its own with ZVELTIO_CONSOLE_HOST.",
   "advisor.created": "Made: {time}",
   "advisor.critical": "Critical",
   "advisor.failed": "These checks could not run:",

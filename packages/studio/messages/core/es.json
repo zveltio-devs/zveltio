@@ -33,6 +33,8 @@
   "advisor.backup_on_this_machine_only.why": "Un disco que falla se lleva los datos y las copias a la vez. Envíe una copia a otro almacenamiento.",
   "advisor.clear": "Nada que reparar",
   "advisor.clearDesc": "El asesor vuelve a comprobar cada hora mientras se vigila el estado del sistema, o cuando se le pide.",
+  "advisor.console_shares_host": "Studio responde en la dirección de la aplicación",
+  "advisor.console_shares_host.why": "Un script que entre en una página de la aplicación podría actuar como el administrador conectado. Dé a Studio su propia dirección con ZVELTIO_CONSOLE_HOST.",
   "advisor.created": "Creada: {time}",
   "advisor.critical": "Crítico",
   "advisor.failed": "Estas comprobaciones no se pudieron ejecutar:",

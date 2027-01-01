@@ -45,6 +45,8 @@
   "advisor.backup_on_this_machine_only.why": "Un disc defect ia și datele, și copiile. Trimite o copie într-un alt spațiu de stocare.",
   "advisor.clear": "Nimic de reparat",
   "advisor.clearDesc": "Consilierul verifică din nou la fiecare oră cât timp starea sistemului este urmărită, sau când îi ceri.",
+  "advisor.console_shares_host": "Studio răspunde la adresa aplicației",
+  "advisor.console_shares_host.why": "Un script ajuns într-o pagină a aplicației ar putea acționa ca administratorul conectat. Dați-i lui Studio o adresă a lui, cu ZVELTIO_CONSOLE_HOST.",
   "advisor.created": "Creată: {time}",
   "advisor.critical": "Critic",
   "advisor.failed": "Aceste verificări nu au putut rula:",

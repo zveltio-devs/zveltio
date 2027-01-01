@@ -45,6 +45,8 @@
   "advisor.backup_on_this_machine_only.why": "Egy meghibásodott lemez az adatokat és a mentéseket is elviszi. Küldjön másolatot egy másik tárhelyre.",
   "advisor.clear": "Nincs mit javítani",
   "advisor.clearDesc": "A tanácsadó óránként újra ellenőriz, amíg a rendszer állapotát figyelik, vagy kérésre.",
+  "advisor.console_shares_host": "A Studio az alkalmazás címén válaszol",
+  "advisor.console_shares_host.why": "Az alkalmazás egyik oldalára bejutó szkript a bejelentkezett rendszergazda nevében járhatna el. Adjon a Studiónak saját címet a ZVELTIO_CONSOLE_HOST beállítással.",
   "advisor.created": "Létrehozva: {time}",
   "advisor.critical": "Kritikus",
   "advisor.failed": "Ezek az ellenőrzések nem tudtak lefutni:",

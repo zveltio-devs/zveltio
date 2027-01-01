@@ -45,6 +45,8 @@
   "advisor.backup_on_this_machine_only.why": "Eine defekte Festplatte nimmt Daten und Sicherungen zugleich mit. Senden Sie eine Kopie an einen anderen Speicher.",
   "advisor.clear": "Nichts zu beheben",
   "advisor.clearDesc": "Der Berater prüft stündlich, solange der Systemzustand überwacht wird, oder auf Anfrage.",
+  "advisor.console_shares_host": "Studio antwortet unter der Adresse der App",
+  "advisor.console_shares_host.why": "Ein Skript, das in eine Seite der App gelangt, könnte als angemeldeter Administrator handeln. Geben Sie Studio mit ZVELTIO_CONSOLE_HOST eine eigene Adresse.",
   "advisor.created": "Erstellt: {time}",
   "advisor.critical": "Kritisch",
   "advisor.failed": "Diese Prüfungen konnten nicht laufen:",

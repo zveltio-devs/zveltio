@@ -230,6 +230,16 @@ const CHECKS: Check[] = [
       return (await isRegistrationEnabled(db)) ? [{ id: 'instance', label: '' }] : [];
     },
   },
+  {
+    // The Console and the App on one host share a session: a script that gets into
+    // a page of the App can act as the administrator who is signed in (ADR 0006).
+    check: 'console_shares_host',
+    level: 'info',
+    run: async () =>
+      process.env.NODE_ENV === 'production' && !process.env.ZVELTIO_CONSOLE_HOST
+        ? [{ id: 'instance', label: '' }]
+        : [],
+  },
   { check: 'public_read', level: 'info', run: (db) => openTo(db, ['read']) },
   {
     // `ZVELTIO_PUBLIC` lets anyone call it (routes/edge-functions.ts); what it does is its code's.

@@ -132,6 +132,28 @@ d('advisor', () => {
     expect(mine(await accept(false))).toBe(false);
   });
 
+  it('says in production that Studio shares the host of the App', async () => {
+    const saved = { NODE_ENV: process.env.NODE_ENV, host: process.env.ZVELTIO_CONSOLE_HOST };
+    const found = async () => {
+      const url = 'http://admin.example.com/api/admin/advisor?fresh=1';
+      const res = await app.request(url, { headers: { cookie: god } });
+      const { findings } = (await res.json()) as AdvisorReport;
+      return findings.some((f) => f.check === 'console_shares_host');
+    };
+    try {
+      delete process.env.ZVELTIO_CONSOLE_HOST;
+      expect(await found()).toBe(false);
+      process.env.NODE_ENV = 'production';
+      expect(await found()).toBe(true);
+      process.env.ZVELTIO_CONSOLE_HOST = 'admin.example.com';
+      expect(await found()).toBe(false);
+    } finally {
+      process.env.NODE_ENV = saved.NODE_ENV;
+      if (saved.host === undefined) delete process.env.ZVELTIO_CONSOLE_HOST;
+      else process.env.ZVELTIO_CONSOLE_HOST = saved.host;
+    }
+  });
+
   it('refuses to accept a check that does not exist', async () => {
     const res = await app.request('/api/admin/advisor/accepted', {
       method: 'PUT',

@@ -103,7 +103,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `MICROSOFT_TENANT_ID` | contract | `common` |  | lib/auth.ts |
 | `MIGRATIONS_AUTO` | escape-hatch | — |  | db/auto-migrate.ts |
 | `NATIVE_DATABASE_URL` | contract | — |  | index.ts, lib/runtime/realtime-bus.ts, routes/backup.ts |
-| `NODE_ENV` | contract | — | yes | lib/operational-modes.ts, lib/startup-guards.ts, lib/worker-extension-runtime-source.generated.ts +1 |
+| `NODE_ENV` | contract | — | yes | lib/advisor.ts, lib/operational-modes.ts, lib/startup-guards.ts +2 |
 | `NOTIFY_SOCKET` | internal | — |  | lib/ext-runner.ts |
 | `OPENAPI_PUBLIC` | escape-hatch | — | yes | routes/openapi.ts |
 | `OPERATOR_PUBLIC_KEYS_JSON` | contract | — |  | lib/security/registry-keys.ts |
@@ -155,7 +155,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `ZVELTIO_ALLOW_PLAINTEXT_ENCRYPTED_FIELDS` | escape-hatch | — | yes | lib/data/field-crypto.ts |
 | `ZVELTIO_CATALOG_PATH` | internal | — |  | lib/extensions/extension-catalog.ts |
 | `ZVELTIO_CLIENT_SSR` | tuning | — |  | lib/client-ssr.ts |
-| `ZVELTIO_CONSOLE_HOST` | contract | — |  | middleware/console-host.ts |
+| `ZVELTIO_CONSOLE_HOST` | contract | — |  | lib/advisor.ts, middleware/console-host.ts |
 | `ZVELTIO_DB_DRIVER` | tuning | `bun` |  | db/pg-dialect.ts |
 | `ZVELTIO_EDGE_TRANSPORT` | escape-hatch | — | yes | lib/edge-functions/subprocess-runner.ts, lib/startup-guards.ts |
 | `ZVELTIO_ENGINE_UID` | internal | — |  | lib/ext-runner.ts |

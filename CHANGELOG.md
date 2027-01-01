@@ -6,6 +6,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Added
 
+**The Advisor says when Studio shares the App's address.** In production, without `ZVELTIO_CONSOLE_HOST`, a script that gets into a page of the App could act as an administrator who is signed in. Whether there is a newer release (`GET /api/health/update-check`) is now answered to administrators of the instance only.
+
 **`extension-api v2` is frozen, as published in 3.0.0-beta.158** (ADR 0108). An extension written for it keeps working on later versions: the API only grows, and a breaking change needs a v3. What it covers is in `docs/extensions/authoring.md`, "What stays stable". Signing a person in from an extension (`signIn`, `signInRefused`, `signInProviders`, the permission `auth:session`) stays experimental, outside the promise.
 
 **A virtual collection's records have a history.** Each write made through Zveltio keeps a revision, listed with the others, and a record can be taken back to one. Changes made directly at the source are not in it, so `?as_of=` on a virtual collection answers 400.
