@@ -14,6 +14,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **Three additions to `view/2`**, for any extension: `remote` on a `richtext` field (whose images are shown without asking), `suggest` on a text or `tags` field (records offered while typing), and `among` on a relation field or a picked input (which records the picker offers). See `docs/extensions/ui-model.md`.
 
+**Extension screens in Vue.** `@zveltio/vue` draws the views extensions declare (`ExtensionView`, `ViewRenderer`, `loadView`, `extensionPages`), the same HTML as `@zveltio/react`. What both share is in `@zveltio/sdk/view/reader`, for any other front end.
+
 ### Fixed
 
 **The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.

@@ -102,7 +102,7 @@ jobs:
         # every panel on those pages 404'd on load for as long as the code shows.
         # Runnable locally: `bun run scripts/check-studio-api-prefix.ts`
         run: bun run scripts/check-studio-api-prefix.ts
-      - name: React draws every extension view (ADR 0042 acceptance)
+      - name: React and Vue draw every extension view, alike (ADR 0042 acceptance)
         # A front end without Svelte, importing only the SDK, lists the
         # extensions' pages and draws their views, fallbacks included.
         run: cd packages/sdk-react && bun run proof:views

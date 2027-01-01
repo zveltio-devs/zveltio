@@ -158,6 +158,36 @@ async function handleFile(e: Event) {
 `list(folderId?)` and `remove(fileId)` are returned as well. The folder argument is a
 folder **id**; omit it for the root.
 
+### Extension views (`view/2`)
+
+Draws the views extensions declare, the same as `@zveltio/react` does. See
+[`docs/extensions/ui-model.md`](../../docs/extensions/ui-model.md#in-react-zveltioreact-and-vue-zveltiovue).
+
+```vue
+<script setup lang="ts">
+import { inject, onMounted, shallowRef } from 'vue';
+import { type ExtensionPage, ExtensionView, extensionPages, ZVELTIO_CLIENT_KEY } from '@zveltio/vue';
+
+const props = defineProps<{ path: string }>();
+const client = inject(ZVELTIO_CLIENT_KEY)!;
+const page = shallowRef<ExtensionPage>();
+onMounted(async () => {
+  page.value = (await extensionPages(client)).find((p) => p.path === props.path);
+});
+</script>
+
+<template>
+  <ExtensionView
+    v-if="page?.view.ok"
+    :extension="page.extension"
+    :view="page.view.view"
+    @navigate="(id, params) => go(id, params)"
+  />
+</template>
+```
+
+On a server, `loadView`, then `renderToString(createSSRApp(() => h(ViewRenderer, { node, host })))`.
+
 ## Links
 
 - [Documentation](https://zveltio.com/docs)
