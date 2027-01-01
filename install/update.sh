@@ -158,6 +158,35 @@ if [[ -z "${ZVELTIO_UPDATER_REFRESHED:-}" && "$ZVELTIO_VERSION" != "master" ]] \
   fi
 fi
 
+# >>> valkey from source (the same in install.sh and update.sh: each is downloaded on its own)
+# Only where the distribution has no Valkey package (Debian 12), so nothing else
+# updates it: keep it on the newest patch. 8.0.2 had CVE-2025-49844.
+VALKEY_VER="8.0.14"
+VALKEY_SHA256="a7258b90c79586d2b74300457932f2c6610d0eb568d944f1704c8093d8b1123e"
+
+# valkey_is_current: the one this script built is VALKEY_VER or newer.
+valkey_is_current() {
+  local have
+  have="$(/usr/local/bin/valkey-server --version 2>/dev/null | sed -nE 's/.* v=([0-9.]+).*/\1/p' || true)"
+  [[ -n "$have" && "$(printf '%s\n' "$VALKEY_VER" "$have" | sort -V | tail -1)" == "$have" ]]
+}
+
+build_valkey() {
+  local dir; dir="$(mktemp -d)"
+  apt-get install -y -qq build-essential >/dev/null 2>&1 || true
+  if wget -q "https://github.com/valkey-io/valkey/archive/refs/tags/${VALKEY_VER}.tar.gz" -O "${dir}/src.tar.gz" \
+    && echo "${VALKEY_SHA256}  ${dir}/src.tar.gz" | sha256sum -c --quiet \
+    && tar -xzf "${dir}/src.tar.gz" -C "$dir" \
+    && make -C "${dir}/valkey-${VALKEY_VER}" -j"$(nproc)" install >"${dir}/build.log" 2>&1; then
+    rm -rf "$dir"
+    return 0
+  fi
+  [[ -f "${dir}/build.log" ]] && tail -20 "${dir}/build.log" >&2
+  rm -rf "$dir"
+  return 1
+}
+# <<< valkey from source
+
 # =============================================================================
 # DOCKER UPDATE
 # =============================================================================
@@ -248,9 +277,23 @@ if [[ "$ZVELTIO_VERSION" != "master" ]]; then
   done
 fi
 
+# ── Valkey, where install.sh built it ────────────────────────────────────────
+# No package manager updates that one: an install kept the Valkey of the day it
+# was made, security fixes included.
+VALKEY_BUILT=""
+if [[ -x /usr/local/bin/valkey-server && -f /etc/systemd/system/valkey.service ]] && ! valkey_is_current; then
+  info "Building Valkey ${VALKEY_VER} (this takes a few minutes; Zveltio still runs)..."
+  if build_valkey; then VALKEY_BUILT=1
+  else warn "Valkey stays on its old version; the next update tries again."; fi
+fi
+
 # ── Stop service ──────────────────────────────────────────────────────────────
 info "Stopping Zveltio..."
 systemctl stop zveltio
+if [[ -n "$VALKEY_BUILT" ]]; then
+  if systemctl restart valkey; then success "Valkey is now ${VALKEY_VER}"
+  else warn "Valkey ${VALKEY_VER} does not start: journalctl -u valkey -n 50"; fi
+fi
 
 # ── Backup current binary/engine ─────────────────────────────────────────────
 BACKUP_DIR="${ZVELTIO_DIR}/backups/engine-$(date +%Y%m%d-%H%M%S)"

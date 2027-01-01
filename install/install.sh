@@ -60,6 +60,35 @@ export HOME="${HOME:-/root}"
 DOWNLOADS="$(mktemp -d)"
 trap 'rm -rf "$DOWNLOADS"' EXIT
 
+# >>> valkey from source (the same in install.sh and update.sh: each is downloaded on its own)
+# Only where the distribution has no Valkey package (Debian 12), so nothing else
+# updates it: keep it on the newest patch. 8.0.2 had CVE-2025-49844.
+VALKEY_VER="8.0.14"
+VALKEY_SHA256="a7258b90c79586d2b74300457932f2c6610d0eb568d944f1704c8093d8b1123e"
+
+# valkey_is_current: the one this script built is VALKEY_VER or newer.
+valkey_is_current() {
+  local have
+  have="$(/usr/local/bin/valkey-server --version 2>/dev/null | sed -nE 's/.* v=([0-9.]+).*/\1/p' || true)"
+  [[ -n "$have" && "$(printf '%s\n' "$VALKEY_VER" "$have" | sort -V | tail -1)" == "$have" ]]
+}
+
+build_valkey() {
+  local dir; dir="$(mktemp -d)"
+  apt-get install -y -qq build-essential >/dev/null 2>&1 || true
+  if wget -q "https://github.com/valkey-io/valkey/archive/refs/tags/${VALKEY_VER}.tar.gz" -O "${dir}/src.tar.gz" \
+    && echo "${VALKEY_SHA256}  ${dir}/src.tar.gz" | sha256sum -c --quiet \
+    && tar -xzf "${dir}/src.tar.gz" -C "$dir" \
+    && make -C "${dir}/valkey-${VALKEY_VER}" -j"$(nproc)" install >"${dir}/build.log" 2>&1; then
+    rm -rf "$dir"
+    return 0
+  fi
+  [[ -f "${dir}/build.log" ]] && tail -20 "${dir}/build.log" >&2
+  rm -rf "$dir"
+  return 1
+}
+# <<< valkey from source
+
 # Detect OS
 if [[ -f /etc/os-release ]]; then
   . /etc/os-release
@@ -329,90 +358,25 @@ EOF
   local VALKEY_PKG_MANAGED=false
   dpkg -s valkey-server &>/dev/null && VALKEY_PKG_MANAGED=true
   if ! command -v valkey-server &>/dev/null; then
-    # Only where the distribution has no package (Ubuntu 22.04), so nothing else updates it:
-    # keep it on the newest patch. 8.0.2 had CVE-2025-49844 (fixed in 8.0.6).
-    local VALKEY_VER="8.0.14"
     local VALKEY_INSTALLED=false
 
-    # 1. Package manager — fastest path, works on most distros (valkey.io/topics/installation/)
-    case "${OS_ID:-}" in
-      ubuntu|debian|raspbian|devuan|linuxmint)
-        if apt-get install -y -qq valkey 2>/dev/null; then
-          VALKEY_INSTALLED=true; VALKEY_PKG_MANAGED=true; success "Valkey installed via apt"
-        fi ;;
-      fedora)
-        if dnf install -y -q valkey 2>/dev/null; then
-          VALKEY_INSTALLED=true; VALKEY_PKG_MANAGED=true; success "Valkey installed via dnf"
-        fi ;;
-      centos|rhel|rocky|almalinux)
-        dnf install -y -q epel-release 2>/dev/null || yum install -y -q epel-release 2>/dev/null || true
-        if dnf install -y -q valkey 2>/dev/null || yum install -y -q valkey 2>/dev/null; then
-          VALKEY_INSTALLED=true; VALKEY_PKG_MANAGED=true; success "Valkey installed via yum/dnf"
-        fi ;;
-      arch|manjaro)
-        if pacman -Sy --noconfirm valkey 2>/dev/null; then
-          VALKEY_INSTALLED=true; VALKEY_PKG_MANAGED=true; success "Valkey installed via pacman"
-        fi ;;
-      alpine)
-        if apk add -q valkey 2>/dev/null; then
-          VALKEY_INSTALLED=true; VALKEY_PKG_MANAGED=true; success "Valkey installed via apk"
-        fi ;;
-    esac
-
-    # 2. Pre-built binary — fallback for older distros where package not yet available
-    if [[ "$VALKEY_INSTALLED" == "false" ]]; then
-      warn "Valkey not in package repos — trying pre-built binary..."
-      local ARCH
-      ARCH=$(dpkg --print-architecture 2>/dev/null || uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-
-      if [[ "$ARCH" == "amd64" || "$ARCH" == "arm64" ]]; then
-        local DISTRO_CODENAME
-        DISTRO_CODENAME=$(lsb_release -cs 2>/dev/null || echo "")
-        local URLS=()
-        [[ -n "$DISTRO_CODENAME" ]] && \
-          URLS+=("https://github.com/valkey-io/valkey/releases/download/${VALKEY_VER}/valkey-${VALKEY_VER}-${DISTRO_CODENAME}-${ARCH}.tar.gz")
-        URLS+=("https://github.com/valkey-io/valkey/releases/download/${VALKEY_VER}/valkey-${VALKEY_VER}-noble-${ARCH}.tar.gz")
-        URLS+=("https://github.com/valkey-io/valkey/releases/download/${VALKEY_VER}/valkey-${VALKEY_VER}-bookworm-${ARCH}.tar.gz")
-        URLS+=("https://github.com/valkey-io/valkey/releases/download/${VALKEY_VER}/valkey-${VALKEY_VER}-jammy-${ARCH}.tar.gz")
-
-        for url in "${URLS[@]}"; do
-          info "Trying ${url##*/}..."
-          if wget -q "$url" -O "${DOWNLOADS}/valkey.tar.gz" 2>/dev/null; then
-            local VALKEY_DIR
-            VALKEY_DIR=$(tar -tzf "${DOWNLOADS}/valkey.tar.gz" 2>/dev/null | head -1 | cut -d/ -f1)
-            tar -xzf "${DOWNLOADS}/valkey.tar.gz" -C "$DOWNLOADS"
-            if [[ -f "${DOWNLOADS}/${VALKEY_DIR}/bin/valkey-server" ]]; then
-              mv "${DOWNLOADS}/${VALKEY_DIR}/bin/valkey-server" /usr/local/bin/
-              mv "${DOWNLOADS}/${VALKEY_DIR}/bin/valkey-cli" /usr/local/bin/
-              VALKEY_INSTALLED=true
-            elif [[ -f "${DOWNLOADS}/${VALKEY_DIR}/valkey-server" ]]; then
-              mv "${DOWNLOADS}/${VALKEY_DIR}/valkey-server" /usr/local/bin/
-              mv "${DOWNLOADS}/${VALKEY_DIR}/valkey-cli" /usr/local/bin/
-              VALKEY_INSTALLED=true
-            fi
-            rm -rf "${DOWNLOADS}"/valkey* "${DOWNLOADS}/${VALKEY_DIR}" 2>/dev/null || true
-            if [[ "$VALKEY_INSTALLED" == "true" ]]; then
-              success "Valkey ${VALKEY_VER} binary installed"; break
-            fi
-          fi
-        done
-      fi
+    # 1. The distribution's package
+    if apt-get install -y -qq valkey 2>/dev/null; then
+      VALKEY_INSTALLED=true; VALKEY_PKG_MANAGED=true; success "Valkey installed via apt"
     fi
 
-    # 3. Build from source — last resort
+    # 2. Build from source. (Valkey publishes no binary for the systems without a package.)
     if [[ "$VALKEY_INSTALLED" == "false" ]]; then
       warn "Building Valkey from source (this takes a few minutes)..."
-      apt-get install -y -qq build-essential 2>/dev/null || \
-        dnf install -y -q gcc make 2>/dev/null || \
-        yum install -y -q gcc make 2>/dev/null || \
-        pacman -Sy --noconfirm base-devel 2>/dev/null || true
-      wget -q "https://github.com/valkey-io/valkey/archive/refs/tags/${VALKEY_VER}.tar.gz" \
-        -O "${DOWNLOADS}/valkey-src.tar.gz"
-      tar -xzf "${DOWNLOADS}/valkey-src.tar.gz" -C "$DOWNLOADS"
-      make -C "${DOWNLOADS}/valkey-${VALKEY_VER}" -j"$(nproc)" install
-      rm -rf "${DOWNLOADS}/valkey-src.tar.gz" "${DOWNLOADS}/valkey-${VALKEY_VER}"
+      if ! build_valkey; then
+        error "Valkey ${VALKEY_VER} could not be downloaded, verified or built."
+        exit 1
+      fi
       success "Valkey ${VALKEY_VER} built from source"
     fi
+  elif [[ "$VALKEY_PKG_MANAGED" == "false" && -x /usr/local/bin/valkey-server ]] && ! valkey_is_current; then
+    warn "Building Valkey ${VALKEY_VER} from source (this takes a few minutes)..."
+    build_valkey || warn "Valkey stays on its old version; run the installer again."
   else
     info "Valkey already installed"
   fi

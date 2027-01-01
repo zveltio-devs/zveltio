@@ -701,13 +701,25 @@ adminMarketplace
 
 adminMarketplace
   .command('approve <nameOrId>')
-  .description('Approve a pending submission (status → published)')
+  .description('Publish a waiting version')
   .option('--registry-url <url>', 'Registry base URL')
   .option('--cookie <cookie>', 'Admin session cookie')
+  .option('--certify', 'You read the source of this version: it is published as `verified`')
   .option('--note <note>', 'Optional internal note for the audit trail')
   .action(async (nameOrId: string, opts) => {
     const { adminMarketplaceApprove } = await import('./commands/admin-marketplace.js');
     await adminMarketplaceApprove(nameOrId, opts);
+  });
+
+adminMarketplace
+  .command('certify <versionId>')
+  .description('Mark a published version as `verified`: you read its source')
+  .option('--registry-url <url>', 'Registry base URL')
+  .option('--cookie <cookie>', 'Admin session cookie')
+  .option('--note <note>', 'Optional internal note for the audit trail')
+  .action(async (versionId: string, opts) => {
+    const { adminMarketplaceCertify } = await import('./commands/admin-marketplace.js');
+    await adminMarketplaceCertify(versionId, opts);
   });
 
 adminMarketplace
