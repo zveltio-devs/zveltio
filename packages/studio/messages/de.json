@@ -35,6 +35,8 @@
   "advisor.account_idle.why": "In einem Konto, das niemand beachtet, bleibt ein Einbruch unbemerkt. Sperren oder löschen Sie nicht benötigte Konten.",
   "advisor.admin_without_second_factor": "Administratoren ohne zweiten Faktor",
   "advisor.admin_without_second_factor.why": "Ein gestohlenes Passwort genügt, um Administrator zu werden. Bitten Sie alle, einen Passkey oder Authenticator hinzuzufügen.",
+  "advisor.audit_row_missing": "Ein Eintrag des Audit-Protokolls fehlt",
+  "advisor.audit_row_missing.why": "Er wurde direkt in der Datenbank gelöscht, was Zveltio nie tut. Ältere Einträge desselben Protokolls werden nach ihrer Aufbewahrungsfrist nicht mehr gelöscht. Finden Sie heraus, wer in die Datenbank schreiben kann.",
   "advisor.backup_failed": "Eine geplante Sicherung ist fehlgeschlagen",
   "advisor.backup_failed.why": "Der letzte Lauf wurde nicht fertig. Die Sicherungsseite nennt den Grund.",
   "advisor.backup_missing": "Keine Sicherung in den letzten sieben Tagen",

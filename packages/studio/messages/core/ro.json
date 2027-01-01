@@ -23,6 +23,8 @@
   "advisor.account_idle.why": "Un cont de care nu se ocupă nimeni este locul în care o intruziune trece neobservată. Blochează sau șterge conturile de care nu este nevoie.",
   "advisor.admin_without_second_factor": "Administratori fără al doilea factor",
   "advisor.admin_without_second_factor.why": "O parolă furată ajunge pentru a deveni administrator. Cere fiecăruia să adauge o cheie de acces sau un autentificator.",
+  "advisor.audit_row_missing": "Lipsește o înregistrare din jurnalul de audit",
+  "advisor.audit_row_missing.why": "A fost ștearsă direct din baza de date, ceea ce Zveltio nu face niciodată. Înregistrările vechi ale aceluiași jurnal nu se mai șterg după perioada lor de păstrare. Aflați cine poate scrie în baza de date.",
   "advisor.backup_failed": "O copie de siguranță programată a eșuat",
   "advisor.backup_failed.why": "Ultima rulare nu s-a terminat. Pagina copiilor de siguranță spune de ce.",
   "advisor.backup_missing": "Nicio copie de siguranță în ultimele șapte zile",
