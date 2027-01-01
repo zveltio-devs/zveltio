@@ -133,6 +133,8 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
   // The tenant and who is already in it, before any write.
   let tenantId = '';
   const members = new Set<string>();
+  /** Barred users of the source that map to an account already there. */
+  const barredOnto = new Set<string>();
   if (o.tenant) {
     const t = await o.admin('GET', '/api/tenants');
     if (t.status !== 200) return stop(`cannot list the tenants: ${why(t)}`);
@@ -192,6 +194,7 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
   /** Engine account of an address made or mapped in this run, and its address as the engine holds it. */
   const runEmail = new Map<string, string>(); // lowercase email -> id
   const engineEmail = new Map<string, string>(); // id -> address
+  const withoutPassword = new Set<string>(); // addresses this run imported without one
   /** The first source user seen with an address: a second one must carry the same hash. */
   const seen = new Map<string, SrcUser>();
 
@@ -204,13 +207,21 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
       const email = u.email?.trim().toLowerCase();
       // One account per address: a second source user is refused unless it has the same password.
       const first = email ? seen.get(email) : undefined;
-      if (email && first && first.key !== u.key && (first.hash ?? null) !== (u.hash ?? null)) {
+      // Or one of the two has no password (single sign-on) and the source confirmed the address of
+      // both: the same person, who signs in with the password the other one has.
+      if (
+        email &&
+        first &&
+        first.key !== u.key &&
+        (first.hash ?? null) !== (u.hash ?? null) &&
+        !((first.hash === null || u.hash === null) && first.verified && u.verified)
+      ) {
         rep.refused.push(
           `${u.key}: same address as ${first.key} with a different password hash, not mapped to that account`,
         );
         continue;
       }
-      if (email && !first) seen.set(email, u);
+      if (email && (!first || (first.hash === null && u.hash !== null))) seen.set(email, u);
       const have = keymap.get(u.key);
       if (have) {
         rep.skipped++;
@@ -228,6 +239,11 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
       } else if (runEmail.has(email)) {
         ids.set(u.key, runEmail.get(email)!); // an account made or mapped earlier in this run
         rep.mapped++;
+        if (u.blocked) barredOnto.add(u.key);
+        if (u.hash && withoutPassword.has(email))
+          rep.notes.push(
+            `${u.key}: ${email} was imported before without a password, and keeps none: a reset sets one`,
+          );
       } else todo.set(email, [...(todo.get(email) ?? []), u]);
     }
 
@@ -235,13 +251,16 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
     for (let pass = 0; todo.size && pass < 2; pass++) {
       const pending = [...todo.entries()];
       const res = await o.admin('POST', '/api/users/import', {
-        users: pending.map(([email, [u]]) => ({
-          email,
-          ...(u.name ? { name: u.name.slice(0, 255) } : {}),
-          email_verified: u.verified,
-          ...(u.hash ? { password_hash: u.hash } : {}),
-          ...(u.blocked ? { banned: true, ...(u.until ? { banned_until: u.until } : {}) } : {}),
-        })),
+        users: pending.map(([email, us]) => {
+          const u = us.find((x) => x.hash) ?? us[0];
+          return {
+            email,
+            ...(u.name ? { name: u.name.slice(0, 255) } : {}),
+            email_verified: u.verified,
+            ...(u.hash ? { password_hash: u.hash } : {}),
+            ...(u.blocked ? { banned: true, ...(u.until ? { banned_until: u.until } : {}) } : {}),
+          };
+        }),
       });
       if (res.status === 201) {
         const out = (res.json as unknown as { users: { id: string; email: string }[] }).users;
@@ -249,6 +268,7 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
           for (const u of us) ids.set(u.key, out[i].id);
           runEmail.set(email, out[i].id);
           engineEmail.set(out[i].id, email);
+          if (!us.some((u) => u.hash)) withoutPassword.add(email);
           rep.imported++;
           rep.mapped += us.length - 1; // the same address twice in the source: one account
           todo.delete(email);
@@ -276,7 +296,10 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
           todo.delete(email);
           continue;
         }
-        for (const u of us) ids.set(u.key, id);
+        for (const u of us) {
+          ids.set(u.key, id);
+          if (u.blocked && !d.banned.has(id)) barredOnto.add(u.key);
+        }
         runEmail.set(email, id);
         engineEmail.set(id, d.byId.get(id)!);
         rep.mapped += us.length;
@@ -307,6 +330,14 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
       for (const u of rows) {
         const id = ids.get(u.key);
         if (!id || members.has(id)) continue;
+        // The source bars this user, the account is somebody's who was here before: their rows are
+        // that account's, a place in the tenant is not given.
+        if (barredOnto.has(u.key)) {
+          rep.notes.push(
+            `${u.key}: barred in the source and mapped to an account that is not, not added to ${o.tenant}`,
+          );
+          continue;
+        }
         // The address the engine holds now (an account mapped earlier may have changed it).
         const email = engineEmail.get(id) ?? (await directory()).byId.get(id);
         if (!email) {
@@ -315,7 +346,14 @@ export async function runAdoptUsers(o: Opts): Promise<UsersReport> {
           );
           continue;
         }
-        const r = await o.admin('POST', MEMBERS(tenantId), { user_email: email });
+        const r = await o.admin('POST', MEMBERS(tenantId), {
+          user_email: email,
+          if_absent: true, // someone may have made them a member, with a role, since the list was read
+        });
+        if (r.status === 200) {
+          members.add(id);
+          continue;
+        }
         if (r.status !== 201) return stop(`cannot add ${u.key} to ${o.tenant}: ${why(r)}`);
         members.add(id);
         rep.members++;
