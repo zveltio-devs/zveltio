@@ -1237,6 +1237,26 @@ export function runnerInterpreterArgs(_isCompiledBinary: boolean): string[] {
     mode: 'append',
   },
   {
+    // A row that names a version the manifest does not: what a release cut
+    // without `bun run sync-catalog` publishes. `expect` is the planted version,
+    // because between releases other rows may lag for real.
+    gate: 'sync-extension-catalog',
+    expect: '0.0.1-planted',
+    cmd: 'bun run check:catalog',
+    file: 'docs/extensions/catalog.md',
+    body: '\n| `crm` | CRM | 0.0.1-planted | preview | planted by audit-gates |\n',
+    mode: 'append',
+  },
+  {
+    // The second shape: the two sides list different extensions.
+    gate: 'sync-extension-catalog',
+    expect: 'planted/only-here',
+    cmd: 'bun run scripts/sync-extension-catalog.ts --check',
+    file: 'packages/engine/src/lib/extensions/catalog.json',
+    body: '{ "entries": [{ "name": "planted/only-here" }] }\n',
+    mode: 'replace',
+  },
+  {
     // The gate that keeps the others honest, kept honest itself.
     //
     // The violation is a NEW gate joining CI without either a planted case or a
