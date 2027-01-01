@@ -54,6 +54,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **A scheduled job no longer misses its turn because of a bad moment.** A turn that came while the database did not answer, or on an engine instance that had not loaded the extension yet, was skipped. It is tried again for about five minutes, on any instance, and still runs once per organization.
 
+**A stable release asks for every proof, on its own commit.** The release gate now also requires E2E, Native install, Upgrade Path, DR Smoke and the extension checks, and the soak of that commit; before, a soak of any commit was enough, and one green job of a matrix hid a red one.
+
 ### Documentation
 
 **What an edge function may do in development and not in production** is in the API reference: without an `egress` list, `fetch` works in development and is refused in production.
