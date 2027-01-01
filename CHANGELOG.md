@@ -14,7 +14,15 @@ All notable changes to Zveltio will be documented in this file.
 
 **Three additions to `view/2`**, for any extension: `remote` on a `richtext` field (whose images are shown without asking), `suggest` on a text or `tags` field (records offered while typing), and `among` on a relation field or a picked input (which records the picker offers). See `docs/extensions/ui-model.md`.
 
+**One request can write lists of records in several collections** (ADR 0086). In `POST /api/data`, a `create` takes `records`, a list, in place of `data`, and a later operation names one of them by its place: `{ "$ref": "rows", "index": 3 }`. A `uuid` field takes a `$ref` too. All the lists of a request hold at most 1000 records.
+
+### Breaking
+
+- **`POST /api/data` answers `records`, and no `record`, for an operation that sends `records`** (ADR 0086). Every operation a client could send before is answered as before; a generated type now has `results[].record` as optional.
+
 ### Fixed
+
+**`zveltio adopt data` can be stopped at any moment and run again.** A batch of rows and the record of where they came from are now written in one request, so a lost connection no longer makes the next run copy them twice. The links it writes at the end (a row that points at a later one, or at its own table) are finished by the next run, and by `adopt sync`. Its key maps are kept on disk, not in memory, and read by cursor. A PostgreSQL column of a domain, nested ones too, is read as the type under it: `money` and `timestamp` under a domain failed or lost their time zone.
 
 **The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.
 

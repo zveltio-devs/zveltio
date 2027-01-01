@@ -59,7 +59,7 @@ function engine(
       const all = km.filter(
         (r) => r.collection === p.get('collection[eq]') && r.tenant === (tenant ?? ''),
       );
-      return reply(200, { records: p.get('page') === '1' ? all : [] });
+      return reply(200, { records: all });
     }
     if (opts.kmThrows) throw new Error('net');
     if (opts.commitThen500) {
@@ -267,10 +267,14 @@ describe('adopt files: review fixes', () => {
       record_id: `r${i}`,
     }));
     const capped = async (_m: string, path: string) => {
-      const page = Number(new URL(`http://x${path}`).searchParams.get('page'));
-      return reply(200, { records: all.slice((page - 1) * 100, page * 100) });
+      const from = Number(new URL(`http://x${path}`).searchParams.get('cursor'));
+      const next = from + 100 < all.length ? { next_cursor: String(from + 100) } : {};
+      return reply(200, { records: all.slice(from, from + 100), ...next });
     };
-    expect((await loadKeyMap(capped, 'c')).size).toBe(250);
+    const map = await loadKeyMap(capped, 'c');
+    expect(all.every((r) => map.get(r.source_key) === r.record_id)).toBe(true);
+    map.delete('k249');
+    expect([map.has('k249'), map.get('k249')]).toEqual([false, undefined]);
   });
 
   it('refuses a file whose owner is not a member of the target tenant', async () => {

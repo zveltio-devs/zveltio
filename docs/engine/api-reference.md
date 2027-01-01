@@ -1078,8 +1078,12 @@ At most 100 operations, run in order; all of them are kept, or none is.
   `POST ?on=` above: `{ "op": "upsert", "collection": "customers", "on": ["code"], "data": { ... } }`.
 - `as` names the record a `create`, `update` or `upsert` writes, and `{ "$ref": "<as>" }`
   in a later operation stands for its id: as the operation's `id`, as the whole
-  value of an m2o or `reference` field, or as an entry of an m2m list. Anywhere
-  else, in a `json` field for example, `$ref` is ordinary data.
+  value of an m2o, `reference` or `uuid` field, or as an entry of an m2m list.
+  Anywhere else, in a `json` field for example, `$ref` is ordinary data.
+- A `create` takes `records`, a list, in place of `data`: the bulk insert, with its
+  rules. Its result holds `records` in the order sent, and a later operation names
+  one of them by its place: `{ "$ref": "<as>", "index": 3 }`, from 0. All the lists
+  of a request hold at most 1000 records, and each of them at most 500.
 - The first refused operation ends the request and nothing is written. The
   answer is that operation's own status and `code`, with its `errors` placed
   under it: `/operations/3/data/qty`. Later operations are not checked, since
