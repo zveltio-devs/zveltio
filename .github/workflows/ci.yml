@@ -596,10 +596,9 @@ jobs:
         # Blocks a merge that introduces a high/critical CVE. Moderates/lows are
         # reported (above) but not gated. The planned bumps have landed
         # (DOMPurify 3.4.11, nodemailer 6→9, kysely 0.27→0.29, hono 4.12.28,
-        # dropped dead @auth/kysely-adapter), so the gate is now at `high`. The
-        # highs that remain are triaged + ignored by GHSA id — a NEW high (not on
-        # this list) fails the build. Re-triage when deps move (drop an id once
-        # its advisory clears upstream):
+        # dropped dead @auth/kysely-adapter), so the gate is now at `high`,
+        # and nothing is ignored: any high fails the build. A high with no fix to
+        # pin is triaged here and ignored by its GHSA id until it has one.
         # (The three undici highs — GHSA-vmh5-mc38-953g / -vxpw-j846-p89q /
         # -hm92-r4w5-c3mj — are now actually fixed: the root `undici` override pins
         # 7.30.1 (also GHSA-xjj6-f33q-929c), which patches all of them, so their ignores were dropped. expr-eval
@@ -637,25 +636,12 @@ jobs:
         #     vulnerable 2.x copy back and bring the ignore back with it, which is
         #     the worse trade. Revisit if archiver ever moves to minimatch 10.
         #
-        #   GHSA-vfj7-8cjw-p6xm  braces <=3.0.3 stack-exhaustion DoS on deeply nested
-        #     patterns (published 2026-10-02). No patched release exists (3.0.3 is
-        #     the latest), so there is no override to pin. Every copy is build-time
-        #     only: micromatch 4 via fast-glob and via tailwindcss 3 (client,
-        #     @layerstack) / chokidar 3. The patterns come from repository config
-        #     files, never from a request, so no runtime path reaches it. Drop the
-        #     ignore when braces ships a fix (override it then) or those tools move
-        #     to picomatch-only matching.
-        #
-        #   GHSA-fc5q-39xc-vjpf  picomatch <=4.0.7 ReDoS on single-branch repeated
-        #     extglobs (published 2026-10-19). No patched release exists (4.0.7 is
-        #     the latest; fix pending upstream in micromatch/picomatch#254). Every copy is build or test tooling: vite, vitest and
-        #     @vitest/ui (the engine reaches it only through better-auth's optional
-        #     vitest peer), tinyglobby, fdir, unplugin, and picomatch 2
-        #     via micromatch / anymatch / readdirp (tailwindcss 3, chokidar). The
-        #     patterns come from repository config, never from a request. Accepted
-        #     by the owner 2026-11-17. Drop the ignore when picomatch ships a fix
-        #     (override it then).
-        run: bun audit --audit-level=high --ignore=GHSA-vfj7-8cjw-p6xm --ignore=GHSA-fc5q-39xc-vjpf
+        #   GHSA-vfj7-8cjw-p6xm (braces) and GHSA-fc5q-39xc-vjpf (picomatch) — dropped
+        #     2027-01-01: the advisory database no longer reports either id for the
+        #     versions in bun.lock, at any level, so the flags suppressed nothing.
+        #     Should one come back: every copy is build or test tooling, and its
+        #     patterns come from repository config, never from a request.
+        run: bun audit --audit-level=high
 
   ext-runner-isolation:
     name: Extension runner isolation

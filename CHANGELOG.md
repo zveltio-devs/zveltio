@@ -16,6 +16,14 @@ All notable changes to Zveltio will be documented in this file.
 
 **A collection that was just created says so until its table exists.** `POST /api/collections` answers before the table is made, and for that second or two `/api/data/<name>` answered 500. It answers `503 collection_not_ready` with `Retry-After` now.
 
+**A built-in backup is written again when a database role appeared while it ran.** Its first lines create the engine's roles and were read just before the dump, so a role made in between was missing and the restore stopped.
+
+**The refusal to start on a preset `zveltio.*` setting says where it was found:** in the connection strings, or on the new connection. Without `NATIVE_DATABASE_URL` it also says that a pooler's old connection can be the cause.
+
+### Documentation
+
+**What an edge function may do in development and not in production** is in the API reference: without an `egress` list, `fetch` works in development and is refused in production.
+
 ## [3.0.0-beta.158] - 2027-01-01
 
 ### Breaking
@@ -8432,6 +8440,10 @@ version number. The extensions + marketplace API remain API-stable;
 engine internals + Studio keep iterating toward stable `3.0.0`.
 
 Everything in `1.0.0-beta.3` below ships unchanged under this version.
+
+## Before 3.0.0
+
+The versions below, 1.0.0-alpha and 1.0.0-beta, are kept as history. Their sections were never given a `### Breaking` list, and the documents some of them link to no longer exist. None of them can be upgraded to 3.0.0: the migrations were rewritten in between, and the engine refuses to start on a database from that time. Install a new instance and import the data.
 
 ## [1.0.0-beta.3] - 2026-06-14
 
