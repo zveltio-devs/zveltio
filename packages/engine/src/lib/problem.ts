@@ -389,6 +389,27 @@ export async function problemOnError(err: Error, c: Context): Promise<Response> 
     );
   }
 
+  // 57014 (query_canceled): the statement was stopped while it ran — a database
+  // `statement_timeout` an operator set, or an operator's `pg_cancel_backend`.
+  // Nothing is wrong with the request. A route with a ceiling of its own
+  // (`statement-ceiling.ts`) answers its timeout itself. Logged: the operator
+  // who did not stop it has a setting to look at.
+  if (state === '57014') {
+    console.warn(`[db] a statement was cancelled (${c.req.method} ${instance}): ${err.message}`);
+    return toResponse(
+      {
+        type: 'about:blank',
+        title: statusTitle(503),
+        status: 503,
+        code: 'query_canceled',
+        detail: 'The database stopped this request before it finished; retry shortly.',
+        instance,
+        traceId,
+      },
+      5,
+    );
+  }
+
   // 40P01 (deadlock_detected): two requests waited for each other and PostgreSQL
   // ended this one. The data API answers it itself, with the same code.
   if (state === '40P01') {

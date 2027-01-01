@@ -97,6 +97,27 @@ export function createDb(connectionString: string, max = resolvePoolMax()): Data
   );
 }
 
+/** The URL of the engine's own database, once `initDatabase` has opened it. */
+let engineUrl: string | null = null;
+
+/**
+ * Cancel what backend `pid` runs now, while it is still in the transaction that
+ * began at `started`. On a connection of its own, opened for this and closed
+ * after it: a pool whose connections all wait has none to lend, and that is when
+ * a cancel is needed most. (The protocol's own cancel request needs a key that
+ * neither driver shows.)
+ */
+export async function cancelBackend(at: { pid: number; started: string }): Promise<void> {
+  if (!engineUrl) return;
+  const own = createDb(engineUrl, 1);
+  try {
+    await sql`SELECT pg_cancel_backend(pid) FROM pg_stat_activity
+               WHERE pid = ${at.pid}::int AND xact_start = ${at.started}::timestamptz`.execute(own);
+  } finally {
+    await own.destroy();
+  }
+}
+
 /**
  * Ask Postgres to end a transaction nobody is going to finish.
  *
@@ -224,6 +245,7 @@ export async function initDatabase(): Promise<Database> {
   // TEMP DIAGNOSTIC (ZVELTIO_TRACE_SQL_ERRORS=1): print every failed statement.
   // 25P02 only says "an earlier statement failed"; this says WHICH.
   const traceSqlErrors = process.env.ZVELTIO_TRACE_SQL_ERRORS === '1';
+  engineUrl = databaseUrl;
   const dialectConfig = {
     connectionString: databaseUrl,
     // The engine's own database. It owns the module-level pool handles that

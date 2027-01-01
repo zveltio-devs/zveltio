@@ -21,7 +21,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
-import type { Database } from '../../db/index.js';
+import { activePoolMax, type Database } from '../../db/index.js';
+import { getActiveBunPool } from '../../db/bun-sql-dialect.js';
 import { finalizeExtensionLoad } from '../../lib/extensions/register.js';
 import type { ExtensionLoader } from '../../lib/extensions/extension-loader.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
@@ -322,44 +323,59 @@ d('a worker-isolated extension fails alone (ADR 0056 s2)', () => {
       .getHealth()
       .find((h) => h.name === name)!;
 
-  it('cancels an engine statement the action waits in, which no statement timeout bounds', async () => {
-    const id = await insertRow('locked');
-    let release = () => {};
-    const released = new Promise<void>((r) => {
-      release = r;
-    });
-    let locked = () => {};
-    const holding = new Promise<void>((r) => {
-      locked = r;
-    });
-    // Another transaction holds the row for longer than the test runs.
-    const holder = asDefaultTenant(db, async (trx) => {
-      await sql`SELECT id FROM ${sql.table(`zvd_${C}`)} WHERE id = ${id} FOR UPDATE`.execute(trx);
-      locked();
-      await Promise.race([released, Bun.sleep(20_000)]);
-    });
-    await holding;
-    const errors = spyOn(console, 'error');
-    _internalForTests.setRequestTxnTimeoutMs(TIMEOUT_MS);
-    try {
-      const started = Date.now();
-      const res = await act('waitOnLock', { id });
-      const at = Date.now() - started;
-      expect(res.status).toBe(504);
-      expect(at).toBeLessThan(TIMEOUT_MS + 3_000);
-      // Named: the extension and its signing key (none until ADR 0056 s3).
-      expect(
-        errors.mock.calls.some((c) =>
-          String(c[0]).startsWith(`[ext:${EXT} key=test-operator] timeout: action "waitOnLock"`),
-        ),
-      ).toBe(true);
-    } finally {
-      _internalForTests.setRequestTxnTimeoutMs();
-      errors.mockRestore();
-      release();
-      await holder;
-    }
-  }, 30_000);
+  // With every connection of the pool taken too: that is when statements wait.
+  it.each(['a free', 'a full'])(
+    'cancels an engine statement the action waits in, which no statement timeout bounds (%s pool)',
+    async (pool) => {
+      const id = await insertRow('locked');
+      let release = () => {};
+      const released = new Promise<void>((r) => {
+        release = r;
+      });
+      let locked = () => {};
+      const holding = new Promise<void>((r) => {
+        locked = r;
+      });
+      // Another transaction holds the row for longer than the test runs.
+      const holder = asDefaultTenant(db, async (trx) => {
+        await sql`SELECT id FROM ${sql.table(`zvd_${C}`)} WHERE id = ${id} FOR UPDATE`.execute(trx);
+        locked();
+        await Promise.race([released, Bun.sleep(20_000)]);
+      });
+      await holding;
+      const errors = spyOn(console, 'error');
+      _internalForTests.setRequestTxnTimeoutMs(TIMEOUT_MS);
+      try {
+        const started = Date.now();
+        const answer = act('waitOnLock', { id });
+        let busy: Promise<unknown> = Promise.resolve();
+        if (pool === 'a full') {
+          await Bun.sleep(500);
+          const taken = getActiveBunPool()!;
+          busy = Promise.all(
+            Array.from({ length: activePoolMax() }, () => taken.unsafe('SELECT pg_sleep(7)')),
+          );
+        }
+        const res = await answer;
+        const at = Date.now() - started;
+        expect(res.status).toBe(504);
+        expect(at).toBeLessThan(TIMEOUT_MS + 3_000);
+        await busy;
+        // Named: the extension and its signing key (none until ADR 0056 s3).
+        expect(
+          errors.mock.calls.some((c) =>
+            String(c[0]).startsWith(`[ext:${EXT} key=test-operator] timeout: action "waitOnLock"`),
+          ),
+        ).toBe(true);
+      } finally {
+        _internalForTests.setRequestTxnTimeoutMs();
+        errors.mockRestore();
+        release();
+        await holder;
+      }
+    },
+    30_000,
+  );
 
   it('refuses a request past the extension’s concurrency limit, and counts actions in health', async () => {
     const limit = health(EXT).concurrencyLimit;

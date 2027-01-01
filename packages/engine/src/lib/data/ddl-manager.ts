@@ -1503,13 +1503,29 @@ export class DDLManager {
     }
   }
 
-  /** `dropCollection` on a transaction the caller owns; returns the Casbin rules it deleted. */
+  /**
+   * `dropCollection` on a transaction the caller owns; returns the Casbin rules
+   * it deleted. The tables go last: the key from `created_by` makes the DROP lock
+   * `"user"`, which every session lookup reads, until the transaction ends. A
+   * caller with more to do after it uses `forgetInTransaction`.
+   */
   static async dropInTransaction(
+    db: Database,
+    name: string,
+    opts: { force?: boolean; gone?: boolean },
+  ): Promise<string[][]> {
+    const { rules, drop } = await DDLManager.forgetInTransaction(db, name, opts);
+    await drop();
+    return rules;
+  }
+
+  /** The first half of `dropInTransaction`: all but the tables, which `drop` takes. */
+  static async forgetInTransaction(
     db: Database,
     name: string,
     /** `gone`: the table was already dropped (an extension's DOWN SQL); clear the rest. */
     opts: { force?: boolean; gone?: boolean },
-  ): Promise<string[][]> {
+  ): Promise<{ rules: string[][]; drop: () => Promise<void> }> {
     const tableName = this.getTableName(name);
 
     if (!opts.gone && !(await this.tableExists(db, name))) {
@@ -1557,42 +1573,17 @@ export class DDLManager {
     //
     // A drop that cannot enumerate what it is dropping must not proceed.
 
-    for (const rel of m2mRelations) {
-      // Use stored junction_table name if available; fall back to legacy naming
-      const junctionName: string =
-        rel.junction_table || `zvd_jnc_${rel.source_collection}_${rel.target_collection}`;
-      // Only a table the engine made for the m2m (`zvd_jnc_`). A relation that
-      // joins through a collection of its own (crm's contact_organizations)
-      // names that collection's `zvd_` table, and dropping the far side
-      // dropped it, rows and all, under a collection still registered.
-      if (DDLManager.isEngineJunction(junctionName)) {
-        await withLockTimeout(db, async (trx) => {
-          // raw-ident-ok: isEngineJunction admits only ^zvd_jnc_[a-z][a-z0-9_]*$
-          await sql.raw(`DROP TABLE IF EXISTS "${junctionName}" CASCADE`).execute(trx);
-        }).catch((err: Error) => {
-          // Rethrown, not warned past. Continuing here left the junction table
-          // in place and then deleted the relation rows that named it, which is
-          // the same orphan by a different route.
-          throw new Error(
-            `Cannot drop collection "${name}": its junction table ${junctionName} could not be ` +
-              `dropped (${err.message}). Nothing has been deleted.`,
-          );
-        });
-      }
-    }
-
-    const { dropMaskView } = await import('./sealed-columns.js');
-    await withLockTimeout(db, async (trx) => {
-      // The view first, as a reader takes it: CASCADE would take it after the table.
-      await dropMaskView(trx, tableName);
-      // An imported collection is a view over a source table that is not ours:
-      // the view goes, the source stays.
-      const kind = await sql<{ relkind: string }>`
-        SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'public' AND c.relname = ${tableName}`.execute(trx);
-      const what = kind.rows[0]?.relkind === 'v' ? 'VIEW' : 'TABLE';
-      await sql.raw(`DROP ${what} IF EXISTS ${tableName} CASCADE`).execute(trx);
-    });
+    // Use stored junction_table name if available; fall back to legacy naming.
+    // Only a table the engine made for the m2m (`zvd_jnc_`). A relation that
+    // joins through a collection of its own (crm's contact_organizations)
+    // names that collection's `zvd_` table, and dropping the far side
+    // dropped it, rows and all, under a collection still registered.
+    const junctions = m2mRelations
+      .map(
+        (rel): string =>
+          rel.junction_table || `zvd_jnc_${rel.source_collection}_${rel.target_collection}`,
+      )
+      .filter((j) => DDLManager.isEngineJunction(j));
 
     // The field another collection holds for a relation to this one with no
     // column behind it — its m2m, its o2m alias — named a junction or a table
@@ -1620,9 +1611,9 @@ export class DDLManager {
         .execute();
     }
 
-    // Clean up relation metadata for both sides — the FK constraint is
-    // already gone (DROP TABLE CASCADE handled it), but the zvd_relations
-    // rows persist and would re-emerge as ghost relations in the schema view.
+    // Clean up relation metadata for both sides — the FK constraint goes with
+    // the table (DROP TABLE CASCADE), but the zvd_relations rows would persist
+    // and re-emerge as ghost relations in the schema view.
     await db
       .deleteFrom('zvd_relations')
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -1660,9 +1651,40 @@ export class DDLManager {
     await db.deleteFrom('zv_field_permits').where('collection_name', '=', name).execute();
 
     DDLManager.invalidateCache(name);
-    return deleted.map((r) =>
+    const rules = deleted.map((r) =>
       [r.v0, r.v1, r.v2, r.v3, r.v4, r.v5].filter((v): v is string => v !== null),
     );
+    return { rules, drop: () => DDLManager.dropTables(db, name, junctions) };
+  }
+
+  /** The junctions, the masking view and the table of a collection whose metadata went. */
+  private static async dropTables(db: Database, name: string, junctions: string[]): Promise<void> {
+    const tableName = this.getTableName(name);
+    for (const junction of junctions) {
+      await withLockTimeout(db, async (trx) => {
+        // raw-ident-ok: isEngineJunction admits only ^zvd_jnc_[a-z][a-z0-9_]*$
+        await sql.raw(`DROP TABLE IF EXISTS "${junction}" CASCADE`).execute(trx);
+      }).catch((err: Error) => {
+        // Rethrown, not warned past: the relation rows that named it are gone in
+        // this transaction, and committing them would orphan the table.
+        throw new Error(
+          `Cannot drop collection "${name}": its junction table ${junction} could not be ` +
+            `dropped (${err.message}). Nothing has been deleted.`,
+        );
+      });
+    }
+    const { dropMaskView } = await import('./sealed-columns.js');
+    await withLockTimeout(db, async (trx) => {
+      // The view first, as a reader takes it: CASCADE would take it after the table.
+      await dropMaskView(trx, tableName);
+      // An imported collection is a view over a source table that is not ours:
+      // the view goes, the source stays.
+      const kind = await sql<{ relkind: string }>`
+        SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname = ${tableName}`.execute(trx);
+      const what = kind.rows[0]?.relkind === 'v' ? 'VIEW' : 'TABLE';
+      await sql.raw(`DROP ${what} IF EXISTS ${tableName} CASCADE`).execute(trx);
+    });
   }
 
   /**
@@ -2291,6 +2313,10 @@ export class DDLManager {
           .set({ fields: toJsonb(list), updated_at: new Date() })
           .where('name', '=', collectionName)
           .execute();
+        // With the metadata, not after it: a rebuild that read the fields before
+        // this one was among them has taken the seal off its column, and from
+        // the commit on the column may hold values.
+        if (colDDL) await sealColumns(trx, collectionName, list);
         return list;
       };
       fields = (db as unknown as { isTransaction?: boolean }).isTransaction

@@ -191,6 +191,11 @@ At boot the engine probes this directory and warns loudly if it is not writable
 (uploads would otherwise fail with a 502). Grant the service user write access,
 point `STORAGE_LOCAL_DIR` at a writable path, or switch to `s3`.
 
+A whole file that the engine passes on from a store on the same server goes out without a `Content-Length`: Bun,
+the runtime, sends a stream in chunks and drops the header (checked up to Bun 1.5.0). The bytes are the same, but a
+browser shows no progress for such a download. A part of a file (`Range`) says the whole size in `Content-Range`, and
+a file on the engine's own disk has its length.
+
 ### SeaweedFS / S3-compatible example
 
 ```env
