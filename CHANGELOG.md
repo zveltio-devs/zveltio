@@ -8,17 +8,25 @@ All notable changes to Zveltio will be documented in this file.
 
 **`extension-api v2` is frozen, as published in 3.0.0-beta.158** (ADR 0108). An extension written for it keeps working on later versions: the API only grows, and a breaking change needs a v3. What it covers is in `docs/extensions/authoring.md`, "What stays stable". Signing a person in from an extension (`signIn`, `signInRefused`, `signInProviders`, the permission `auth:session`) stays experimental, outside the promise.
 
+**Mail shows a message's images when you ask, and offers your contacts while you write** (extension 5.1.0). Images from the internet stay blocked, because they tell the sender the message was opened; **Show images** loads those of one message and **Always show from this sender** remembers the choice on the sender's contact. To, Cc and Bcc offer contacts as you type, and the lists of identities and folders hold only those of the account in use.
+
+**Three additions to `view/2`**, for any extension: `remote` on a `richtext` field (whose images are shown without asking), `suggest` on a text or `tags` field (records offered while typing), and `among` on a relation field or a picked input (which records the picker offers). See `docs/extensions/ui-model.md`.
+
 ### Fixed
 
-**A rule of an extension that an administrator removed or changed stays that way.** A row rule, a column permission or a validation rule that an extension declares came back, or went back to what the extension says, the next time the extension loaded; switching the extension on for a unit was refused meanwhile. And a rule an administrator had written, equal to one that a version of the extension declared, was deleted by a later version that no longer declared it. The engine now records who wrote each rule (migration 173): an extension's load touches only its own, as long as nobody changed them. `GET /api/admin/column-permissions` shows it as `owner_extension`.
+**The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.
 
 **`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
+
+**A rule of an extension that an administrator removed or changed stays that way.** A row rule, a column permission or a validation rule that an extension declares came back, or went back to what the extension says, the next time the extension loaded; switching the extension on for a unit was refused meanwhile. And a rule an administrator had written, equal to one that a version of the extension declared, was deleted by a later version that no longer declared it. The engine now records who wrote each rule (migration 173): an extension's load touches only its own, as long as nobody changed them. `GET /api/admin/column-permissions` shows it as `owner_extension`.
 
 **`GET /api/admin/extensions/health` no longer says an extension runs inside the engine.** An active extension that has no code answered `isolation: "inline"`; it now answers `none`. No extension's code runs in the engine's process (ADR 0062), and the documents that still described it are corrected.
 
 **`zveltio extension validate` refuses what the engine refuses in a collection file:** a row rule other than the owner-only one, `fieldPermits`, `readReach`, `writeReach`, and a relation that adds a column to a collection the extension does not declare. It let them pass, and the extension then did not load.
 
 **A collection that was just created says so until its table exists.** `POST /api/collections` answers before the table is made, and for that second or two `/api/data/<name>` answered 500. It answers `503 collection_not_ready` with `Retry-After` now.
+
+**A scheduled job no longer misses its turn because of a bad moment.** A turn that came while the database did not answer, or on an engine instance that had not loaded the extension yet, was skipped. It is tried again for about five minutes, on any instance, and still runs once per organization.
 
 ## [3.0.0-beta.158] - 2027-01-01
 

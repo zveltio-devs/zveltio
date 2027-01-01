@@ -8,7 +8,23 @@
     "$param": "id"
   },
   "fields": [
-    "title",
+    {
+      "field": "title",
+      "suggest": {
+        "collection": "devices",
+        "value": "id",
+        "label": "id"
+      }
+    },
+    {
+      "field": "technician",
+      "among": [
+        {
+          "field": "name",
+          "op": "not_null"
+        }
+      ]
+    },
     {
       "field": "total",
       "readOnly": true
