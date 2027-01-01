@@ -12754,12 +12754,18 @@
         "type": "object",
         "additionalProperties": true
        },
+       "records": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": true
+        }
+       },
        "status": {
         "type": "number"
        }
       },
       "required": [
-       "record",
        "status"
       ]
      }

@@ -156,8 +156,9 @@ export async function bulkCreate(
   db: Database,
   /** The records an upsert found no match for; the body's otherwise. */
   given?: unknown[],
+  /** The collection an operation of `POST /api/data` names; the path's otherwise. */
+  collection: string = c.req.param('collection')!,
 ): Promise<Response> {
-  const collection = c.req.param('collection')!;
   const user = c.get('user');
   const author = rowAuthorId(user);
 
