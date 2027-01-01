@@ -6,6 +6,7 @@ import { forgetWorkspace, openWorkspace } from '#lib/offline.js';
 import { mayLose } from '#lib/offline-writes.svelte.js';
 import { sync } from '#lib/zveltio.js';
 import { afterSignIn } from '#lib/guards.js';
+import { passkeys } from '#lib/passkeys.js';
 import { ownWorkspace } from '#lib/workspace-owner.js';
 
 /** Signed in: on to the page asked for, with nothing of whoever was here before. */
@@ -75,6 +76,11 @@ export function useAuth() {
       });
       if (!error) await enter(data);
       return { error };
+    },
+
+    /** A passkey proves both factors at once. Throws what stopped it (`passkeyProblem`). */
+    async signInWithPasskey() {
+      await enter(await passkeys.signIn());
     },
 
     async signUp(data: { email: string; password: string; name: string }) {

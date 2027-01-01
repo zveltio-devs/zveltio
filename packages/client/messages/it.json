@@ -533,5 +533,16 @@
   "invite.switch": "Accedi con l’altro account",
   "confirmAddress.intro": "Conferma prima il tuo indirizzo: inviamo un link a {email}. Aprilo in questo browser, con l'accesso effettuato, poi aggiungi il metodo di verifica.",
   "confirmAddress.send": "Invia il link",
-  "confirmAddress.sent": "Il link è stato inviato a {email}. Se non arriva, chiedi a un amministratore di confermare il tuo indirizzo."
+  "confirmAddress.sent": "Il link è stato inviato a {email}. Se non arriva, chiedi a un amministratore di confermare il tuo indirizzo.",
+  "passkeys.title": "Passkey",
+  "passkeys.intro": "Accedi con l'impronta, il volto o una chiave di sicurezza invece della password.",
+  "passkeys.none": "Ancora nessuna passkey.",
+  "passkeys.name": "Nome, ad esempio «Portatile di lavoro»",
+  "passkeys.add": "Aggiungi passkey",
+  "passkeys.added": "Aggiunta il {date}",
+  "passkeys.delete": "Elimina passkey",
+  "passkeys.deleteConfirm": "Eliminare questa passkey? Non potrà più accedere con essa.",
+  "passkeys.unnamed": "Passkey senza nome",
+  "passkeys.elsewhere": "Le passkey funzionano solo su {address}. Qui usa un'app di autenticazione.",
+  "auth.passkey": "Accedi con passkey"
 }

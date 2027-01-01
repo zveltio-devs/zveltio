@@ -129,13 +129,14 @@ interface RuleGroupRow {
   logic: string;
   rule_ids: string[];
   is_active: boolean;
+  owner_extension: string | null;
 }
 
 /** The instance's validation rule groups (instance-wide since migration 091). */
 async function ruleGroups(db: Database): Promise<RuleGroupRow[]> {
   // rule_ids may arrive as the text form `{a,b}` (see toIdArray).
   const rows = await sql<Omit<RuleGroupRow, 'rule_ids'> & { rule_ids: unknown }>`
-    SELECT name, collection, field_name, description, logic, rule_ids, is_active
+    SELECT name, collection, field_name, description, logic, rule_ids, is_active, owner_extension
       FROM zvd_validation_rule_groups`.execute(db);
   return rows.rows.map((r) => ({ ...r, rule_ids: toIdArray(r.rule_ids) }));
 }
@@ -176,13 +177,17 @@ async function compositeUniques(db: Database): Promise<Map<string, string[][]>> 
  * `owner` exports one extension's collections instead of the instance's: an
  * extension's declared collections belong to its package (ADR 0012), so the
  * instance artifact leaves them out, and its plan is made against them alone.
+ * `ownEntries` leaves out of its rules, permissions and validation the ones an
+ * administrator wrote (migration 173).
  */
 export async function exportSchema(
   db: Database,
-  opts: { owner?: string } = {},
+  opts: { owner?: string; ownEntries?: true } = {},
 ): Promise<Record<string, string>> {
   // `isDefaultGrant` below tells a default from a grant by it.
   await loadWithheldCollections(db);
+  const entriesOf = <T extends { owner_extension: string | null }>(rows: T[]) =>
+    opts.ownEntries ? rows.filter((r) => r.owner_extension === opts.owner) : rows;
   const [
     collections,
     relations,
@@ -215,7 +220,9 @@ export async function exportSchema(
       filter_value_source: string;
       is_enabled: boolean;
       description: string | null;
-    }>`SELECT collection, role, filter_field, filter_op, filter_value_source, is_enabled, description
+      owner_extension: string | null;
+    }>`SELECT collection, role, filter_field, filter_op, filter_value_source, is_enabled, description,
+                  owner_extension
            FROM zvd_rls_policies`
       .execute(db)
       .then((r) => r.rows),
@@ -326,7 +333,7 @@ export async function exportSchema(
           metadata: r.metadata,
         }))
         .sort(byKey((r) => r.name)),
-      rowRules: rowRules
+      rowRules: entriesOf(rowRules)
         .filter((r) => r.collection === name)
         .map((r) => ({
           role: r.role,
@@ -344,7 +351,7 @@ export async function exportSchema(
             (r) => r.value,
           ),
         ),
-      columnPermissions: columnPerms
+      columnPermissions: entriesOf(columnPerms)
         .filter((p) => p.collection_name === name)
         .map((p) => ({ role: p.role, column: p.column_name, read: p.can_read, write: p.can_write }))
         .sort(
@@ -365,7 +372,7 @@ export async function exportSchema(
               ),
             )
         : undefined,
-      validation: validation
+      validation: entriesOf(validation)
         .filter((v) => v.collection === name)
         .map((v) => ({
           field: v.field_name,
@@ -382,7 +389,7 @@ export async function exportSchema(
             (v) => JSON.stringify(normalize(v.config)),
           ),
         ),
-      validationGroups: groups
+      validationGroups: entriesOf(groups)
         .filter((g) => g.collection === name)
         .map((g) => ({
           name: g.name,

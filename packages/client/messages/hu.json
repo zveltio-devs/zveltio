@@ -533,5 +533,16 @@
   "invite.switch": "Bejelentkezés a másik fiókkal",
   "confirmAddress.intro": "Először erősítsd meg a címedet: linket küldünk ide: {email}. Nyisd meg ebben a böngészőben, bejelentkezve, majd add hozzá az ellenőrzési módot.",
   "confirmAddress.send": "Link küldése",
-  "confirmAddress.sent": "A linket elküldtük ide: {email}. Ha nem érkezik meg, kérj meg egy rendszergazdát, hogy erősítse meg a címedet."
+  "confirmAddress.sent": "A linket elküldtük ide: {email}. Ha nem érkezik meg, kérj meg egy rendszergazdát, hogy erősítse meg a címedet.",
+  "passkeys.title": "Azonosítókulcsok",
+  "passkeys.intro": "Jelentkezz be ujjlenyomattal, arccal vagy biztonsági kulccsal a jelszavad helyett.",
+  "passkeys.none": "Még nincs azonosítókulcs.",
+  "passkeys.name": "Név, például „Munkahelyi laptop”",
+  "passkeys.add": "Azonosítókulcs hozzáadása",
+  "passkeys.added": "Hozzáadva: {date}",
+  "passkeys.delete": "Azonosítókulcs törlése",
+  "passkeys.deleteConfirm": "Törli ezt az azonosítókulcsot? Ezután nem tud vele bejelentkezni.",
+  "passkeys.unnamed": "Névtelen azonosítókulcs",
+  "passkeys.elsewhere": "Az azonosítókulcsok csak itt működnek: {address}. Ezen a címen használj hitelesítő alkalmazást.",
+  "auth.passkey": "Bejelentkezés belépési kulccsal"
 }

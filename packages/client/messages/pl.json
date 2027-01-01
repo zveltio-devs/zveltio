@@ -536,5 +536,16 @@
   "invite.switch": "Zaloguj się na drugie konto",
   "confirmAddress.intro": "Najpierw potwierdź swój adres: wyślemy link na {email}. Otwórz go w tej przeglądarce, będąc zalogowanym, a potem dodaj metodę weryfikacji.",
   "confirmAddress.send": "Wyślij link",
-  "confirmAddress.sent": "Link wysłano na {email}. Jeśli nie dotrze, poproś administratora o potwierdzenie adresu."
+  "confirmAddress.sent": "Link wysłano na {email}. Jeśli nie dotrze, poproś administratora o potwierdzenie adresu.",
+  "passkeys.title": "Klucze dostępu",
+  "passkeys.intro": "Zaloguj się odciskiem palca, twarzą lub kluczem bezpieczeństwa zamiast hasłem.",
+  "passkeys.none": "Nie masz jeszcze kluczy dostępu.",
+  "passkeys.name": "Nazwa, na przykład „Laptop służbowy”",
+  "passkeys.add": "Dodaj klucz dostępu",
+  "passkeys.added": "Dodano {date}",
+  "passkeys.delete": "Usuń klucz dostępu",
+  "passkeys.deleteConfirm": "Usunąć ten klucz dostępu? Nie zalogujesz się już za jego pomocą.",
+  "passkeys.unnamed": "Klucz dostępu bez nazwy",
+  "passkeys.elsewhere": "Klucze dostępu działają tylko na {address}. Tutaj użyj aplikacji uwierzytelniającej.",
+  "auth.passkey": "Zaloguj się kluczem dostępu"
 }

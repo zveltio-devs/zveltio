@@ -4361,6 +4361,7 @@
   "record.restoreMsg": "Visszaállítja a(z) {when} időpont értékeit? Az azóta történt módosítások felülíródnak, de az előzményekben megmaradnak. Az itt beírt, nem mentett módosítások elvesznek.",
   "record.restoreTitle": "Változat visszaállítása",
   "record.restored": "A korábbi változat visszaállt",
+  "record.restoredWithout": "A korábbi változat visszaállt, az azóta törölt kapcsolt rekordok nélkül: {fields}",
   "record.save": "Rekord mentése",
   "record.update": "Rekord frissítése",
   "record.updated": "Rekord frissítve",
@@ -5390,5 +5391,6 @@
   "workflow.checklists.ui.quarterly": "Quarterly",
   "workflow.checklists.ui.weekly": "Weekly",
   "workflow.checklists.weight": "Súly (0 kiveszi a tételt)",
-  "workflow.checklists.weights": "Súlyok"
+  "workflow.checklists.weights": "Súlyok",
+  "passkeys.elsewhere": "Az azonosítókulcsok csak itt működnek: {address}. Ezen a címen használj hitelesítő alkalmazást."
 }

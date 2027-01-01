@@ -533,5 +533,16 @@
   "invite.switch": "Se connecter avec l’autre compte",
   "confirmAddress.intro": "Confirmez d'abord votre adresse : nous envoyons un lien à {email}. Ouvrez-le dans ce navigateur, en étant connecté, puis ajoutez votre méthode de vérification.",
   "confirmAddress.send": "Envoyer le lien",
-  "confirmAddress.sent": "Le lien a été envoyé à {email}. S'il n'arrive pas, demandez à un administrateur de confirmer votre adresse."
+  "confirmAddress.sent": "Le lien a été envoyé à {email}. S'il n'arrive pas, demandez à un administrateur de confirmer votre adresse.",
+  "passkeys.title": "Clés d’accès",
+  "passkeys.intro": "Connectez-vous avec votre empreinte, votre visage ou une clé de sécurité au lieu du mot de passe.",
+  "passkeys.none": "Aucune clé d’accès pour l’instant.",
+  "passkeys.name": "Nom, par exemple « Ordinateur du bureau »",
+  "passkeys.add": "Ajouter une clé d’accès",
+  "passkeys.added": "Ajoutée le {date}",
+  "passkeys.delete": "Supprimer la clé d’accès",
+  "passkeys.deleteConfirm": "Supprimer cette clé d'accès ? Vous ne pourrez plus vous connecter avec.",
+  "passkeys.unnamed": "Clé d'accès sans nom",
+  "passkeys.elsewhere": "Les clés d’accès ne fonctionnent que sur {address}. Ici, utilisez une application d’authentification.",
+  "auth.passkey": "Se connecter avec une clé d'accès"
 }

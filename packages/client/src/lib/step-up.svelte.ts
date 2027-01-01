@@ -7,7 +7,7 @@ import { createStepUp } from '@zveltio/ui/step-up';
 import { m } from '#lib/i18n.svelte.js';
 import { workspaceFetch } from '#lib/tenant.js';
 
-const ENGINE_URL: string =
+export const ENGINE_URL: string =
   import.meta.env.PUBLIC_ENGINE_URL ||
   (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000');
 

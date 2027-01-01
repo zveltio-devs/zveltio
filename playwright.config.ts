@@ -38,7 +38,7 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['list']] : [['list']],
 
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:3399',
+    baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3399',
     // Both on failure only — a blank page is exactly the failure this suite
     // exists for, and a screenshot of it is worth more than the assertion text.
     screenshot: 'only-on-failure',
@@ -89,7 +89,7 @@ export default defineConfig({
 
   webServer: {
     command: 'bun e2e/setup/boot.ts',
-    url: 'http://127.0.0.1:3399/health',
+    url: 'http://localhost:3399/health',
     // Migrations plus a Studio-serving boot; generous, because a timeout here
     // reads as "the app is broken" when it means "the machine was busy".
     timeout: 180_000,

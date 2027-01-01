@@ -533,5 +533,16 @@
   "invite.switch": "Mit dem anderen Konto anmelden",
   "confirmAddress.intro": "Bestätigen Sie zuerst Ihre Adresse: Wir senden einen Link an {email}. Öffnen Sie ihn in diesem Browser, während Sie angemeldet sind, und fügen Sie dann Ihre Verifizierungsmethode hinzu.",
   "confirmAddress.send": "Link senden",
-  "confirmAddress.sent": "Der Link wurde an {email} gesendet. Kommt er nicht an, bitten Sie einen Administrator, Ihre Adresse zu bestätigen."
+  "confirmAddress.sent": "Der Link wurde an {email} gesendet. Kommt er nicht an, bitten Sie einen Administrator, Ihre Adresse zu bestätigen.",
+  "passkeys.title": "Passkeys",
+  "passkeys.intro": "Melden Sie sich mit Fingerabdruck, Gesicht oder Sicherheitsschlüssel statt mit dem Passwort an.",
+  "passkeys.none": "Noch keine Passkeys.",
+  "passkeys.name": "Name, zum Beispiel „Arbeitslaptop“",
+  "passkeys.add": "Passkey hinzufügen",
+  "passkeys.added": "Hinzugefügt am {date}",
+  "passkeys.delete": "Passkey löschen",
+  "passkeys.deleteConfirm": "Diesen Passkey löschen? Sie können sich damit nicht mehr anmelden.",
+  "passkeys.unnamed": "Unbenannter Passkey",
+  "passkeys.elsewhere": "Passkeys funktionieren nur auf {address}. Verwenden Sie hier eine Authenticator-App.",
+  "auth.passkey": "Mit Passkey anmelden"
 }

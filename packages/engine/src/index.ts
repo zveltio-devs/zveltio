@@ -1460,6 +1460,9 @@ async function bootstrap() {
   // WebhookManager — init with db so trigger() can query webhooks
   WebhookManager.init(db);
 
+  const { warnRlsBypassKeys } = await import('./lib/data/index.js');
+  await warnRlsBypassKeys(db);
+
   // ═══ PARALLEL — independent services ═══
   const parallelStart = Date.now();
   // _tempApp receives extension routes during loadAll/loadFromDB (routes discarded

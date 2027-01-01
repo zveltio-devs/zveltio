@@ -411,7 +411,14 @@ d('extension jobs run after the request commits, in its tenant, as the extension
         ).rows[0]?.data,
       (d) => d !== undefined,
     );
-    expect(payload).toEqual({ ...as, parentJob: id, input: { label: 'bound-next' } });
+    // A stranger set the first one off: the next is told, and what it may link (ADR 0102).
+    expect(payload).toEqual({
+      ...as,
+      parentJob: id,
+      flowChain: ['public'],
+      linkable: [],
+      input: { label: 'bound-next' },
+    });
   });
 
   it('goes on past a write PostgreSQL refuses, and keeps the others', async () => {

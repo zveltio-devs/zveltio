@@ -533,5 +533,16 @@
   "invite.switch": "Inloggen met het andere account",
   "confirmAddress.intro": "Bevestig eerst je adres: we sturen een link naar {email}. Open die in deze browser terwijl je bent ingelogd en voeg daarna je verificatiemethode toe.",
   "confirmAddress.send": "Link versturen",
-  "confirmAddress.sent": "De link is naar {email} gestuurd. Komt hij niet aan, vraag dan een beheerder om je adres te bevestigen."
+  "confirmAddress.sent": "De link is naar {email} gestuurd. Komt hij niet aan, vraag dan een beheerder om je adres te bevestigen.",
+  "passkeys.title": "Passkeys",
+  "passkeys.intro": "Log in met je vingerafdruk, je gezicht of een beveiligingssleutel in plaats van je wachtwoord.",
+  "passkeys.none": "Nog geen passkeys.",
+  "passkeys.name": "Naam, bijvoorbeeld ‘Werklaptop’",
+  "passkeys.add": "Passkey toevoegen",
+  "passkeys.added": "Toegevoegd op {date}",
+  "passkeys.delete": "Passkey verwijderen",
+  "passkeys.deleteConfirm": "Deze passkey verwijderen? U kunt er niet meer mee inloggen.",
+  "passkeys.unnamed": "Naamloze passkey",
+  "passkeys.elsewhere": "Passkeys werken alleen op {address}. Gebruik hier een authenticator-app.",
+  "auth.passkey": "Inloggen met passkey"
 }

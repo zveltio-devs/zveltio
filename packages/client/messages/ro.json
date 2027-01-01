@@ -536,5 +536,16 @@
   "invite.switch": "Autentifică-te cu celălalt cont",
   "confirmAddress.intro": "Confirmă-ți întâi adresa: trimitem un link la {email}. Deschide-l în acest browser, cât timp ești autentificat, apoi adaugă metoda de verificare.",
   "confirmAddress.send": "Trimite linkul",
-  "confirmAddress.sent": "Linkul a fost trimis la {email}. Dacă nu ajunge, cere-i unui administrator să-ți confirme adresa."
+  "confirmAddress.sent": "Linkul a fost trimis la {email}. Dacă nu ajunge, cere-i unui administrator să-ți confirme adresa.",
+  "passkeys.title": "Chei de acces",
+  "passkeys.intro": "Te autentifici cu amprenta, cu fața sau cu o cheie de securitate, în loc de parolă.",
+  "passkeys.none": "Încă nu ai nicio cheie de acces.",
+  "passkeys.name": "Nume, de exemplu „Laptop de serviciu”",
+  "passkeys.add": "Adaugă o cheie de acces",
+  "passkeys.added": "Adăugată la {date}",
+  "passkeys.delete": "Șterge cheia de acces",
+  "passkeys.deleteConfirm": "Ștergi această cheie de acces? Nu te vei mai putea autentifica cu ea.",
+  "passkeys.unnamed": "Cheie de acces fără nume",
+  "passkeys.elsewhere": "Cheile de acces funcționează doar pe {address}. Aici, folosește o aplicație de autentificare.",
+  "auth.passkey": "Autentificare cu cheie de acces"
 }

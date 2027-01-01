@@ -533,5 +533,16 @@
   "invite.switch": "Iniciar sesión con la otra cuenta",
   "confirmAddress.intro": "Confirma primero tu dirección: enviamos un enlace a {email}. Ábrelo en este navegador, con la sesión iniciada, y después añade tu método de verificación.",
   "confirmAddress.send": "Enviar el enlace",
-  "confirmAddress.sent": "El enlace se envió a {email}. Si no llega, pide a un administrador que confirme tu dirección."
+  "confirmAddress.sent": "El enlace se envió a {email}. Si no llega, pide a un administrador que confirme tu dirección.",
+  "passkeys.title": "Claves de acceso",
+  "passkeys.intro": "Inicia sesión con tu huella, tu cara o una llave de seguridad en lugar de la contraseña.",
+  "passkeys.none": "Aún no hay claves de acceso.",
+  "passkeys.name": "Nombre, por ejemplo «Portátil del trabajo»",
+  "passkeys.add": "Añadir clave de acceso",
+  "passkeys.added": "Añadida el {date}",
+  "passkeys.delete": "Eliminar clave de acceso",
+  "passkeys.deleteConfirm": "¿Eliminar esta clave de acceso? Ya no podrá iniciar sesión con ella.",
+  "passkeys.unnamed": "Clave de acceso sin nombre",
+  "passkeys.elsewhere": "Las claves de acceso solo funcionan en {address}. Aquí, usa una aplicación de autenticación.",
+  "auth.passkey": "Iniciar sesión con clave de acceso"
 }

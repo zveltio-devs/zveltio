@@ -19,6 +19,7 @@
 import type { BetterAuthPlugin } from 'better-auth';
 import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { sql } from 'kysely';
+import { dropSingleUse, refuseEnded } from './address-proof.js';
 import { authPool, getAuth } from './auth.js';
 import { secondFactorRequired } from './service-settings.js';
 import { hasStepUpFactor, isSsoSignIn, userVerified } from './step-up.js';
@@ -181,6 +182,7 @@ export function secondFactorProof(): BetterAuthPlugin {
           matcher: (ctx) =>
             ctx.path === '/sign-in/email' ||
             FACTOR_SHOWN.has(ctx.path ?? '') ||
+            ctx.path === '/two-factor/enable' ||
             FACTOR_REMOVED.has(ctx.path ?? ''),
           // Awaited, and a failure fails the call: a proof is never left standing
           // after its factor, nor a person told they are in who is not.
@@ -189,6 +191,15 @@ export function secondFactorProof(): BetterAuthPlugin {
             if (ctx.path === '/sign-in/email') {
               const s = ctx.context.newSession;
               if (s?.user.twoFactorEnabled) await confirmSecondFactor(s.user.id, s.session.id);
+              return;
+            }
+            await refuseEnded(ctx);
+            if (ctx.path === '/two-factor/enable') {
+              // A device trusted with the authenticator before this one gave no code of
+              // this one: its cookie names a record that goes, with every other link
+              // and code already sent for the account.
+              const user = ctx.context.session?.user;
+              if (user) await dropSingleUse(user);
               return;
             }
             // Without a live session the code was a sign-in, and the create hook's.

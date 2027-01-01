@@ -17,7 +17,8 @@ const PG_ADMIN = process.env.E2E_PG_ADMIN ?? 'postgres://postgres:postgres@local
 
 export const E2E = {
   port: PORT,
-  baseURL: process.env.E2E_BASE_URL ?? `http://127.0.0.1:${PORT}`,
+  // A name, not an IP address: a browser makes no passkey for an address.
+  baseURL: process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`,
   dbName: DB_NAME,
   pgAdminUrl: PG_ADMIN,
   dbUrl: PG_ADMIN.replace(/\/[^/]*$/, `/${DB_NAME}`),
