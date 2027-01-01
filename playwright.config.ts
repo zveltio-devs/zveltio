@@ -89,7 +89,7 @@ export default defineConfig({
 
   webServer: {
     command: 'bun e2e/setup/boot.ts',
-    url: 'http://127.0.0.1:3399/health',
+    url: 'http://localhost:3399/health',
     // Migrations plus a Studio-serving boot; generous, because a timeout here
     // reads as "the app is broken" when it means "the machine was busy".
     timeout: 180_000,
