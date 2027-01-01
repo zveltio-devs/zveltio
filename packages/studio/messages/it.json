@@ -35,6 +35,8 @@
   "advisor.account_idle.why": "In un account che nessuno sorveglia un'intrusione passa inosservata. Bloccate o eliminate quelli che non servono.",
   "advisor.admin_without_second_factor": "Amministratori senza secondo fattore",
   "advisor.admin_without_second_factor.why": "Una password rubata basta per diventare amministratore. Chiedete a ciascuno di aggiungere una passkey o un autenticatore.",
+  "advisor.audit_row_missing": "Manca una registrazione del registro di controllo",
+  "advisor.audit_row_missing.why": "È stata cancellata direttamente dal database, cosa che Zveltio non fa mai. Le registrazioni più vecchie dello stesso registro non vengono più cancellate dopo il periodo di conservazione. Scoprite chi può scrivere nel database.",
   "advisor.backup_failed": "Un backup pianificato non è riuscito",
   "advisor.backup_failed.why": "L'ultima esecuzione non è terminata. La pagina dei backup dice perché.",
   "advisor.backup_missing": "Nessun backup negli ultimi sette giorni",

@@ -12,6 +12,12 @@ All notable changes to Zveltio will be documented in this file.
 
 **`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
 
+**A deleted record of the audit trail no longer stops the trail's retention in silence.** When somebody deletes one from the database directly, the nightly purge cannot go past it. It is logged as an error each night and is a critical finding of the Advisor.
+
+**The record of what a public extension route read is not lost when the database does not take it at once:** a job writes it later, with the time of the read.
+
+**The hourly and nightly work on the audit trail no longer reads the whole trail** to find whose records it holds.
+
 **`zveltio extension validate` refuses what the engine refuses in a collection file:** a row rule other than the owner-only one, `fieldPermits`, `readReach`, `writeReach`, and a relation that adds a column to a collection the extension does not declare. It let them pass, and the extension then did not load.
 
 **A collection that was just created says so until its table exists.** `POST /api/collections` answers before the table is made, and for that second or two `/api/data/<name>` answered 500. It answers `503 collection_not_ready` with `Retry-After` now.

@@ -23,6 +23,8 @@
   "advisor.account_idle.why": "An account nobody watches is where an intrusion goes unseen. Ban or delete those that are not needed.",
   "advisor.admin_without_second_factor": "Administrators without a second factor",
   "advisor.admin_without_second_factor.why": "A stolen password is enough to become an administrator. Ask each of them to add a passkey or an authenticator.",
+  "advisor.audit_row_missing": "A record of the audit trail is missing",
+  "advisor.audit_row_missing.why": "It was deleted from the database directly, which Zveltio never does. Older records of the same trail are no longer deleted after their retention period. Find out who can write to the database.",
   "advisor.backup_failed": "A scheduled backup failed",
   "advisor.backup_failed.why": "Its last run did not finish. The backup page says why.",
   "advisor.backup_missing": "No backup in the last seven days",

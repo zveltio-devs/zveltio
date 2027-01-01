@@ -541,7 +541,8 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   there, from the genesis when every entry was cut. A row deleted any other
   way — the owner with the append-only trigger off — cuts nothing, and verify
   reports it `row_missing`. A row that is missing stops the purge of its chain
-  at that row. Migration 130 cut, once, the leading run of entries whose rows
+  at that row, for good: the nightly run logs it as an error, naming the chain
+  and the entry, and the Advisor shows it as critical. Migration 130 cut, once, the leading run of entries whose rows
   the purge had deleted under 129 (which left them); a missing row after a row
   still there it left as it was.
 - Erasing a user (`DELETE /api/me`, an admin, SCIM, `compliance/gdpr`) deletes

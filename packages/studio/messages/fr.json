@@ -35,6 +35,8 @@
   "advisor.account_idle.why": "Dans un compte que personne ne surveille, une intrusion passe inaperçue. Bloquez ou supprimez ceux qui ne servent plus.",
   "advisor.admin_without_second_factor": "Administrateurs sans second facteur",
   "advisor.admin_without_second_factor.why": "Un mot de passe volé suffit pour devenir administrateur. Demandez à chacun d'ajouter une clé d'accès ou un authentificateur.",
+  "advisor.audit_row_missing": "Un enregistrement du journal d'audit manque",
+  "advisor.audit_row_missing.why": "Il a été supprimé directement dans la base de données, ce que Zveltio ne fait jamais. Les anciens enregistrements du même journal ne sont plus supprimés après leur durée de conservation. Cherchez qui peut écrire dans la base de données.",
   "advisor.backup_failed": "Une sauvegarde planifiée a échoué",
   "advisor.backup_failed.why": "Sa dernière exécution ne s'est pas terminée. La page des sauvegardes dit pourquoi.",
   "advisor.backup_missing": "Aucune sauvegarde ces sept derniers jours",

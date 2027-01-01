@@ -18,7 +18,10 @@ import {
   type AuditEventType,
   auditLog,
   verifyAuditChains,
+  stoppedChains,
 } from '../../lib/audit.js';
+import { chainsIn } from '../../lib/audit-anchor.js';
+import { advise } from '../../lib/advisor.js';
 import { runGarbageCollector } from '../../lib/runtime/garbage-collector.js';
 import { ensureRlsEnforcementRole, withTenantIsolation } from '../../lib/tenancy/index.js';
 import {
@@ -143,6 +146,37 @@ d('audit retention per tenant, chain cut from the oldest end (ADR 0060 decision 
     const chain = await chainOf(T.owner);
     expect(chain).toMatchObject({ ok: false, verified: 0, genesis: null });
     expect(chain?.broken).toMatchObject({ seq: 1, reason: 'row_missing' });
+
+    // The purge cannot go past it: said in the log and by the Advisor, and only of this chain
+    // (the other tenants' have rows inside their window at that end).
+    const stopped = (await stoppedChains(db)).filter((s) =>
+      (Object.values(T) as string[]).includes(s.tenant_id ?? ''),
+    );
+    expect(stopped).toMatchObject([{ tenant_id: T.owner, seq: 1 }]);
+    const said: string[] = [];
+    const real = console.error;
+    console.error = (...a: unknown[]) => void said.push(a.join(' '));
+    try {
+      await runGarbageCollector(db);
+    } finally {
+      console.error = real;
+    }
+    expect(said.filter((l) => l.includes(T.owner))).toHaveLength(1);
+    expect(said.find((l) => l.includes(T.owner))).toContain(stopped[0]!.audit_id);
+    const finding = (await advise(db, true)).findings.find((f) => f.check === 'audit_row_missing');
+    expect(finding?.level).toBe('critical');
+    expect(finding?.items.map((i) => i.id)).toContain(stopped[0]!.audit_id);
+  });
+
+  it('the chains are listed by their index, as a DISTINCT lists them', async () => {
+    for (const table of ['zv_audit_chain', 'zv_audit_chain_cut'] as const) {
+      const stepped = await chainsIn(table).execute(db);
+      const distinct = await sql<{ tenant_id: string | null }>`
+        SELECT DISTINCT tenant_id::text AS tenant_id FROM ${sql.table(table)}`.execute(db);
+      const sorted = (rows: { tenant_id: string | null }[]) =>
+        rows.map((r) => r.tenant_id ?? 'instance').sort();
+      expect(sorted(stepped.rows)).toEqual(sorted(distinct.rows));
+    }
   });
 
   it("the purge role deletes only the stated chain's rows older than its window, from the oldest end", async () => {
