@@ -1168,7 +1168,6 @@
   "content.documents.toast.generated": "Document gegenereerd.",
   "content.documents.ui.signer_email": "E-mail ondertekenaar *",
   "content.documents.ui.signer_name": "Naam ondertekenaar",
-  "content.documents.variablesCount": "{n} variable(s)",
   "content.drafts.btn.approve": "Goedkeuren",
   "content.drafts.btn.publish": "Publiceren",
   "content.drafts.btn.publishDue": "Verlopen publiceren",
@@ -1238,8 +1237,6 @@
   "content.media.ui.search": "Media zoeken…",
   "content.media.ui.tags": "Tags",
   "content.media.ui.upload_files": "Bestanden uploaden",
-  "content.media.uploadFiles": "{n} bestand(en) uploaden",
-  "content.media.uploadFilesCount": "{n} bestand(en) uploaden",
   "content.pages.allSites": "Alle sites",
   "content.pages.anySignedIn": "elke ingelogde gebruiker",
   "content.pages.builder": "Paginabouwer",
@@ -3087,7 +3084,13 @@
   "invoicing.status.sent": "Verzonden",
   "invoicing.subtitle": "Facturen en betalingen aanmaken en beheren",
   "invoicing.suggestions.overdueHint": "Bekijk en stuur herinneringen vanuit Facturatie.",
-  "invoicing.suggestions.overdueTitle": "{count} achterstallige factuur/facturen",
+  "invoicing.suggestions.overdueTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} achterstallige factuur",
+      "countPlural=*": "{count} achterstallige facturen"
+    }
+  },
   "invoicing.title": "Facturatie",
   "invoicing.toast.created": "Factuur aangemaakt",
   "invoicing.toast.deleted": "Factuur verwijderd",

@@ -1168,7 +1168,6 @@
   "content.documents.toast.generated": "Dokumentum létrehozva.",
   "content.documents.ui.signer_email": "Aláíró e-mail *",
   "content.documents.ui.signer_name": "Aláíró neve",
-  "content.documents.variablesCount": "{n} variable(s)",
   "content.drafts.btn.approve": "Jóváhagyás",
   "content.drafts.btn.publish": "Közzététel",
   "content.drafts.btn.publishDue": "Esedékesek közzététele",
@@ -1238,8 +1237,6 @@
   "content.media.ui.search": "Média keresése…",
   "content.media.ui.tags": "Címkék",
   "content.media.ui.upload_files": "Fájlok feltöltése",
-  "content.media.uploadFiles": "{n} fájl feltöltése",
-  "content.media.uploadFilesCount": "{n} fájl feltöltése",
   "content.pages.allSites": "Összes webhely",
   "content.pages.anySignedIn": "bármely bejelentkezett felhasználó",
   "content.pages.builder": "Oldalszerkesztő",
@@ -3087,7 +3084,13 @@
   "invoicing.status.sent": "Elküldve",
   "invoicing.subtitle": "Számlák és fizetések létrehozása és kezelése",
   "invoicing.suggestions.overdueHint": "Ellenőrizd és küldj emlékeztetőt a Számlázásból.",
-  "invoicing.suggestions.overdueTitle": "{count} lejárt számla",
+  "invoicing.suggestions.overdueTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} lejárt számla",
+      "countPlural=*": "{count} lejárt számla"
+    }
+  },
   "invoicing.title": "Számlázás",
   "invoicing.toast.created": "Számla létrehozva",
   "invoicing.toast.deleted": "Számla törölve",
