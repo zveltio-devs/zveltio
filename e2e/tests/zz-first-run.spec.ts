@@ -46,14 +46,11 @@ test('a new administrator sets up a collection, and an invited colleague works i
   await enroll.locator('#totp-password').fill(E2E.admin.password);
   await enroll.getByRole('button', { name: 'Enable' }).click();
   const secret = (await enroll.locator('code').innerText()).trim();
-  const code = () => totpCode(`otpauth://totp/x?secret=${secret}`);
-  await enroll.locator('#totp-code').fill(code());
+  await enroll.locator('#totp-code').fill(totpCode(`otpauth://totp/x?secret=${secret}`));
   await enroll.getByRole('button', { name: 'Confirm' }).click();
   await enroll.getByRole('button', { name: 'Done' }).click();
   await enroll.getByRole('button', { name: 'Continue' }).click();
-  const confirm = page.getByRole('dialog', { name: 'Confirm it is you' });
-  await confirm.getByRole('textbox').fill(code());
-  await confirm.getByRole('button', { name: 'Verify code' }).click();
+  // Adding the factor confirmed the change that waited: nothing else is asked.
   await expect(page.locator('main').getByText('Lucrări în curs').first()).toBeVisible();
 
   // What every account may do has its place in the matrix.
