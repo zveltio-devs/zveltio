@@ -223,13 +223,19 @@ export async function recordManifest(db: Database, name: string, dir: string): P
   if (rows.length === 0) return false;
   const held = rows[0]?.manifest ?? null;
   if (olderVersion(manifest, held)) return false;
+  // What the record kept closed with v1's `sensitiveResources` stays closed: the
+  // boot grants before the extension's files are applied (`defaultGrants: false`).
   const { rows: written } = await sql<{ changed: boolean }>`
-    UPDATE zv_extension_registry SET manifest = ${toJsonb(manifest)}
+    WITH put AS (UPDATE zv_extension_registry SET manifest = ${toJsonb(manifest)}
      WHERE name = ${name} AND tenant_id IS NULL
        AND ${held === null ? sql`manifest IS NULL` : sql`manifest = ${toJsonb(held)}`}
-    RETURNING ${held === null ? sql`FALSE` : sql`${toJsonb(held)} <> ${toJsonb(manifest)}`} AS changed`.execute(
-    db,
-  );
+    RETURNING ${held === null ? sql`FALSE` : sql`${toJsonb(held)} <> ${toJsonb(manifest)}`} AS changed
+    ), kept AS (
+      UPDATE zvd_collections SET default_grants = FALSE
+       WHERE owner_extension = ${name} AND default_grants AND EXISTS (SELECT 1 FROM put)
+         AND name IN (SELECT btrim(s #>> '{}')
+                        FROM jsonb_path_query(${toJsonb(held)}, '$.sensitiveResources[*]') s)
+    ) SELECT changed FROM put`.execute(db);
   if (written.length === 0) return false;
   // A new manifest over a recorded one: the consent keeps only what it still asks for.
   if (written[0]?.changed) await pruneConsent(db, name, manifest);
