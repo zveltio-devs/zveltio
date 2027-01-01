@@ -10,9 +10,9 @@
  * to know which config to pass. Its tag list mirrors the Studio preview's,
  * packages/page-builder/src/lib/sanitize.ts.
  *
- * Public pages are drawn on the server too (ADR 0005), where there is no DOM to
- * sanitize with: there the words are kept without their markup, and the browser
- * draws them again with it (`RichText` in @zveltio/ui).
+ * On a server there is no DOM to sanitize with, so this one keeps the words
+ * without their markup. The public pages do not use it: their renderer is the
+ * content/pages extension's, and `hooks.server.ts` gives it a server sanitizer.
  */
 
 import DOMPurify from 'dompurify';

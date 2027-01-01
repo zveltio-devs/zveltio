@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { expect, it, vi } from 'vitest';
+import { safeHtml } from '#lib/ext/content/pages/sanitize.js';
 import { handleFetch } from './hooks.server';
 
 const refusal = () =>
@@ -29,4 +30,10 @@ it('never sends a write again without the session', async () => {
   const { res, engineFetch } = await load({ method: 'POST' });
   expect(res.status).toBe(403);
   expect(engineFetch).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the headings and links of authored text in what the server draws', () => {
+  expect(safeHtml('<h2>Chairs</h2><a href="/shop">shop</a><script>x()</script>')).toBe(
+    '<h2>Chairs</h2><a href="/shop">shop</a>',
+  );
 });
