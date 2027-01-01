@@ -44,6 +44,7 @@ const T = {
   missing: crypto.randomUUID(),
   purged: crypto.randomUUID(),
   link: crypto.randomUUID(),
+  snapshot: crypto.randomUUID(),
 };
 
 d('zv_audit_log hash chain (ADR 0060 decision 3)', () => {
@@ -174,6 +175,76 @@ d('zv_audit_log hash chain (ADR 0060 decision 3)', () => {
          WHERE a.event_type = ${EV} AND a.resource_id = 'canon'`.execute(trx),
     );
     expect(r.rows[0]!.stored).toBe(r.rows[0]!.now);
+  });
+
+  it('covers every column of the trail', async () => {
+    // A new column is outside the hash until the canonical form has a version 2:
+    // give it one (and verify both), then add the column here.
+    const { rows } = await sql<{ column: string }>`
+      SELECT attname AS column FROM pg_attribute
+       WHERE attrelid = 'zv_audit_log'::regclass AND attnum > 0 AND NOT attisdropped
+       ORDER BY attname`.execute(db);
+    expect(rows.map((c) => c.column)).toEqual(
+      [
+        'id',
+        'event_type',
+        'user_id',
+        'resource_id',
+        'resource_type',
+        'metadata',
+        'ip',
+        'created_at',
+        'tenant_id',
+      ].sort(),
+    );
+  });
+
+  it('a second writer in REPEATABLE READ fails as a serialization failure, and the chain holds', async () => {
+    const second = db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .execute(async (trx) => {
+        await sql`SELECT set_config('zveltio.current_tenant', ${T.snapshot}, true)`.execute(trx);
+        await sql`SELECT 1 FROM zv_audit_chain LIMIT 1`.execute(trx);
+        await write(T.snapshot, 'first');
+        await sql`INSERT INTO zv_audit_log (event_type, resource_id, tenant_id)
+                  VALUES (${EV}, 'second', ${T.snapshot}::uuid)`.execute(trx);
+      });
+    await expect(second).rejects.toThrow(/could not serialize access/);
+    expect(await chainOf(T.snapshot)).toMatchObject({ ok: true, verified: 1 });
+  });
+
+  it('a row outside every chain is found whatever tenant it names', async () => {
+    const nobody = crypto.randomUUID();
+    const chainTrigger = (on: boolean) =>
+      sql.raw(`ALTER TABLE zv_audit_log ${on ? 'ENABLE' : 'DISABLE'} TRIGGER zv_audit_log_chain`);
+    await asAuditOwner(db, async (trx) => {
+      await chainTrigger(false).execute(trx);
+      await sql`INSERT INTO zv_audit_log (event_type, resource_id, tenant_id, created_at)
+                VALUES (${EV}, 'forged', ${nobody}::uuid, now() - interval '9000 days')`.execute(
+        trx,
+      );
+      await chainTrigger(true).execute(trx);
+    });
+    try {
+      expect((await verifyAuditChains(db)).unchained?.tenant_id).toBe(nobody);
+    } finally {
+      await asAuditOwner(db, (trx) =>
+        sql`DELETE FROM zv_audit_log WHERE tenant_id = ${nobody}::uuid`.execute(trx),
+      );
+    }
+  });
+
+  it("the whole trail is the owner's to read: the request role that asks for it gets its tenant's", async () => {
+    await write(T.canon, 'not-yours');
+    const seen = await withTenantIsolation(T.held, async (trx) => {
+      await sql`SELECT set_config('zveltio.audit_whole_trail', 'on', true)`.execute(trx);
+      return (
+        await sql<{ tenant_id: string }>`
+          SELECT DISTINCT tenant_id::text AS tenant_id FROM zv_audit_log`.execute(trx)
+      ).rows;
+    });
+    expect(seen.map((x) => x.tenant_id).filter((x) => x !== T.held)).toEqual([]);
   });
 
   it('the table owner may not rewrite, delete or truncate the trail or its chain', async () => {
