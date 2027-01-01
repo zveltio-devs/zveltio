@@ -2686,5 +2686,6 @@
   "users.confirmAddressDone": "{email} is confirmed",
   "users.inviteLinkNote": "This link does not confirm the address; the one in the e-mail does.",
   "audit.event.userAddressConfirmed": "Address confirmed by an administrator",
-  "audit.event.userRecoveredByMail": "Account recovered by a password reset"
+  "audit.event.userRecoveredByMail": "Account recovered by a password reset",
+  "passkeys.elsewhere": "Passkeys work on {address} only. Here, use an authenticator app."
 }

@@ -2686,5 +2686,6 @@
   "users.confirmAddressDone": "{email} ist bestätigt",
   "users.inviteLinkNote": "Dieser Link bestätigt die Adresse nicht, der in der E-Mail schon.",
   "audit.event.userAddressConfirmed": "Adresse von einem Administrator bestätigt",
-  "audit.event.userRecoveredByMail": "Konto durch Zurücksetzen des Passworts wiederhergestellt"
+  "audit.event.userRecoveredByMail": "Konto durch Zurücksetzen des Passworts wiederhergestellt",
+  "passkeys.elsewhere": "Passkeys funktionieren nur auf {address}. Verwenden Sie hier eine Authenticator-App."
 }
