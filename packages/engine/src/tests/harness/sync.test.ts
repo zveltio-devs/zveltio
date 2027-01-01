@@ -234,7 +234,7 @@ d('sync routes (in-process)', () => {
     expect(first.results[0]?.status).toBe('ok');
 
     const second = (await (await push('SECOND')).json()) as { results: { status: string }[] };
-    expect(second.results[0]?.status).toBe('conflict');
+    expect(second.results[0]).toMatchObject({ status: 'conflict' });
 
     const rows = await asDefaultTenant(
       db,

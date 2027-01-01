@@ -22,6 +22,12 @@ All notable changes to Zveltio will be documented in this file.
 
 **The engine refuses to start on a connection that carries any preset of its own request settings** (`zveltio.*`): in the options of `DATABASE_URL`, `NATIVE_DATABASE_URL` or `PGOPTIONS`, or stored for the database or for the role that signs in, the role of `DATABASE_URL` behind a pooler included. It used to miss the settings that only row rules read on an instance without a row rule, and the role behind a pooler.
 
+**Nobody counts as a member of a suspended or archived unit any more, on any route.** Requests to such a unit were refused already; a few routes that ask about another unit than the request's own still took its people for members, and so did the sign-in providers it has.
+
+**Two extensions of which one's name continues the other's (`crm` and `crm/mail`) no longer load together.** Both answered under `/ext/crm/mail`, so the permissions of one guarded the code of the other. The second is refused, with the reason in the Marketplace. No catalogue extension is concerned.
+
+**`POST /api/sync/push` no longer tells that a record exists which the caller may not see.** A create under its id answered `conflict`; it answers the `error` of any refused row now.
+
 **`zveltio extension validate` refuses what the engine refuses in a collection file:** a row rule other than the owner-only one, `fieldPermits`, `readReach`, `writeReach`, and a relation that adds a column to a collection the extension does not declare. It let them pass, and the extension then did not load.
 
 **A collection that was just created says so until its table exists.** `POST /api/collections` answers before the table is made, and for that second or two `/api/data/<name>` answered 500. It answers `503 collection_not_ready` with `Retry-After` now.
