@@ -238,7 +238,7 @@ Sources of truth: ADR 0010 and the code in
 - **A session needs its window open.** `POST /api/auth/step-up/verify`
   `{ action, code }` with a TOTP code (or `{ action, response }` with a passkey
   assertion) opens it for **300 s** from then, not extended by use
-  (`CONFIG_WINDOW_SECONDS`). Without it: `403` `code: step_up_required`,
+  (`CONFIG_WINDOW_SECONDS`). Adding a passkey or a TOTP opens it too. Without it: `403` `code: step_up_required`,
   `errors.action: "config"` — step up for `config` and resend. With no factor
   enrolled: `403 step_up_enrollment_required`.
 - **Per-action tokens** (extensions, sign-in factors): `verify` also returns a

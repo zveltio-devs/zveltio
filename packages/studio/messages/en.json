@@ -5041,6 +5041,7 @@
   "tenants.environments": "Environments",
   "tenants.memberAdded": "Member added",
   "tenants.memberRemoved": "Member removed",
+  "tenants.memberUnconfirmed": "{email} was added, but nobody has confirmed that address. Make sure the account is theirs.",
   "tenants.membersRoles": "Members & roles",
   "tenants.mustExist": "Must already exist",
   "tenants.newTenant": "New tenant",

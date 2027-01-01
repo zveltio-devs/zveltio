@@ -1907,6 +1907,7 @@
   "tenants.environments": "Környezetek",
   "tenants.memberAdded": "Tag hozzáadva",
   "tenants.memberRemoved": "Tag eltávolítva",
+  "tenants.memberUnconfirmed": "{email} hozzáadva, de ezt a címet senki sem erősítette meg. Győződjön meg róla, hogy a fiók az övé.",
   "tenants.membersRoles": "Tagok és szerepkörök",
   "tenants.reachKeep": "Hatókör: megtartás",
   "tenants.reachSelf": "Saját egységet olvassa",

@@ -162,7 +162,7 @@ The client names the action, confirms it, and sends the token it gets back as
   app only when TOTP is enrolled). Passkey sign-in is unchanged.
 - A refused mutation answers 403 with `code`: `step_up_required` (missing, spent,
   expired or for another action/session) or `step_up_enrollment_required` (no
-  passkey and no TOTP on the account; add one first). From `options`, that refusal
+  passkey and no TOTP on the account; add one first). That refusal
   carries `errors.first_factor`: `password`, `recent_sign_in` (no password, and an
   OAuth, magic-link or SSO sign-in created this session under 5 minutes ago: nothing to ask),
   `sign_in_again` or `confirm_address` (the first factor waits for a
@@ -175,7 +175,8 @@ The client names the action, confirms it, and sends the token it gets back as
 (except `/bootstrap`), `/api/relations`, `/api/settings`, `/api/tenants`,
 `/api/users`, `/api/validation`, `/api/webhooks`, and the function registry under `/api/rpc` (calling `POST
 /api/rpc/:fn` is not) — also needs the session's step-up window: any successful
-`verify` opens it for 5 minutes from then (not extended by use). Without it the answer
+`verify` opens it for 5 minutes from then (not extended by use), and so does adding a passkey
+or an authenticator app. Without it the answer
 is 403 `step_up_required` with `errors.action: "config"` (step up for that action and
 resend) or `step_up_enrollment_required`. An API key never makes a configuration
 change (403; it has no session to step up). Data, files, `/api/me`, notifications and
@@ -2315,16 +2316,16 @@ The routes below are the instance administrator's (god, or `admin` in the root t
 |---|---|---|
 | `GET /api/tenants` | `?slug=` (optional, exact) | `{ tenants: [{ id, slug, name, status, parent_id, closed_at, merged_into, settings, created_at, updated_at }] }`, `[]` when no slug matches |
 | `GET /api/tenants/me` | | `{ tenants, current }`: the tenants the caller may work in (every one, for an instance administrator), and the slug of the one this request is answered from |
-| `POST /api/tenants` | `{ slug, name, admin_user_email, parent_id? }` (`parent_id`: uuid or null) | 201 `{ tenant, environments }` |
+| `POST /api/tenants` | `{ slug, name, admin_user_email, parent_id? }` (`parent_id`: uuid or null) | 201 `{ tenant, environments, email_verified }` (of `admin_user_email`) |
 | `PATCH /api/tenants/:id` | `{ name?, status?, settings?, parent_id? }` (`null` detaches) | 200 `{ tenant }` |
 | `GET /api/tenants/:id/members` | | `{ members: [{ user_id, email, name, role, joined_at, read_scope, scope_list, write_scope }] }` |
-| `POST /api/tenants/:id/members` | `{ user_email, role?, read_scope?, scope_list?, write_scope?, if_absent? }` | 201 `{ success, user_id, role, read_scope, scope_list, write_scope }` |
+| `POST /api/tenants/:id/members` | `{ user_email, role?, read_scope?, scope_list?, write_scope?, if_absent? }` | 201 `{ success, user_id, email_verified, role, read_scope, scope_list, write_scope }` |
 | `GET /api/tenants/:id/shares` | | `{ shares: [{ id, owner_tenant_id, grantee_tenant_id, collection, access, expires_at, created_by, created_at, owner_tenant_name, grantee_tenant_name }] }`: what unit `:id` shares out; the two names are the units' names (the POST answer has none) |
 | `GET /api/tenants/:id/shared-with-me` | | the same shape, names included: what other units share with unit `:id`; `created_by` is `null` unless the caller administers `:id` |
 | `POST /api/tenants/:id/shares` | `{ grantee_tenant_id, collection, access: "read" \| "read_write", expires_at? }` | 201 `{ share }`, 200 when it changed an existing share (upsert on grantee + collection + owner) |
 | `DELETE /api/tenants/:id/shares/:shareId` | | `{ success: true }` |
 
-`POST …/members` adds or updates (upsert). With `if_absent: true` a membership that is there, an ended one too, stays as it is, and the answer is 200 with its role and reach. Without `read_scope` a new member reads `self` and an existing one keeps its reach; with it, the reach is replaced. `scope_list` (uuid[], 1–1000) is required with `read_scope: "list"` and refused with any other. `write_scope` (`self` | `subtree`, ADR 0075 decision 9) comes only with a `read_scope`, since the reach is replaced whole (omitted, it is `self`); `subtree` only beside `read_scope` `subtree` or `org`, and it covers the same tenants, so it needs no further administration check. Every change to the tree or a reach re-resolves open realtime subscriptions at once (DR-33).
+`POST …/members` adds or updates (upsert). With `if_absent: true` a membership that is there, an ended one too, stays as it is, and the answer is 200 with its role and reach. `email_verified: false` in the answer: nobody has shown that this account belongs to the owner of the address, so make sure of it, or have them confirm it, before you trust it with data. Without `read_scope` a new member reads `self` and an existing one keeps its reach; with it, the reach is replaced. `scope_list` (uuid[], 1–1000) is required with `read_scope: "list"` and refused with any other. `write_scope` (`self` | `subtree`, ADR 0075 decision 9) comes only with a `read_scope`, since the reach is replaced whole (omitted, it is `self`); `subtree` only beside `read_scope` `subtree` or `org`, and it covers the same tenants, so it needs no further administration check. Every change to the tree or a reach re-resolves open realtime subscriptions at once (DR-33).
 
 **Shares (ADR 0080, slice a).** A share says: unit `:id` (the owner) lets another unit of its tree (the grantee) read, or read and write, one collection. The routes need an instance administrator who administers `:id`; the grantee need not consent. `shared-with-me` is read-only and open to any member of `:id` (a membership in force there, as `tenant.membership_required` asks it, or an administrator of `:id`): a member of its parent, even one reading the subtree, of a child or of a sibling is not a member of `:id` and gets 403 `tenant.membership_required`; an API key gets 401/403 as on every `/api/tenants` route (session only). Refused with 422: the unit itself (`tenant.share_self`), a unit of another tree (`tenant.share_cross_tree`), a grantee that is an ancestor of the owner (`tenant.share_upward`; sideways and downward are allowed), an unknown unit or collection (`tenant.share_grantee_not_found`, `tenant.share_collection_not_found`); 403 `tenant.share_not_administered` for a unit the caller does not administer; a past `expires_at` is 400. A move (`PATCH …/:id` with `parent_id`) that makes a share cross-tree or upward deletes it in the same transaction. Every create, change and delete writes `tenant.share_added` / `tenant.share_changed` / `tenant.share_removed` to the audit trail (a move's deletions carry `reason: "moved"`). Dropping a unit or a collection removes its shares. This release stores and administers shares only: a share does not yet change what any request reads or writes.
 

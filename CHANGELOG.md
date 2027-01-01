@@ -48,6 +48,12 @@ All notable changes to Zveltio will be documented in this file.
 
 **The engine says at start how many active API keys read past row rules.**
 
+**Adding your first authenticator app or passkey no longer asks for a second confirmation right after.** The change that was waiting for it goes on. Adding a factor opens the five minutes for configuration changes, as confirming one does.
+
+**Adding somebody to a tenant says when nobody has confirmed their address.** `POST /api/tenants/:id/members` and `POST /api/tenants` answer `email_verified`; Studio and `zveltio tenant create` warn when it is false.
+
+**A configuration change refused for want of a second factor says what adds the first one** (`errors.first_factor`), as `POST /api/auth/step-up/options` already did.
+
 **The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.
 
 **A virtual collection no longer overwrites a change it has not seen.** Where a rule was checked on a record, and the record then changed at its source, the write answers `409 record_changed` and nothing is written.

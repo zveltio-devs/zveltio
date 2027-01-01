@@ -18,6 +18,7 @@ import { _settleAuditWrites } from '../../lib/audit.js';
 import { getAuth, passkeyRelyingParty } from '../../lib/auth.js';
 import { _internalForTests as emailInternals } from '../../lib/email.js';
 import { refreshServiceSettings } from '../../lib/service-settings.js';
+import { _setTuningForTests } from '../../lib/tuning.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 import {
@@ -802,6 +803,34 @@ d('an address somebody else registered first', () => {
       expect(confirmed).toEqual(['m170-god', 'm170-invited']);
       expect(again).toBe(0);
     });
+  });
+
+  it('every way of signing in opens a session of the length that is set', async () => {
+    const s = await signUp();
+    const pk = await addPasskey(s.cookie);
+    await sql`UPDATE "user" SET "emailVerified" = true WHERE id = ${s.id}`.execute(db);
+    await github_({ id: `gh-${s.id}`, email: s.email }, s.cookie);
+    await sql`DELETE FROM session WHERE "userId" = ${s.id}`.execute(db);
+    _setTuningForTests({ session_expiry_hours: 2 });
+    try {
+      for (const [how, enter] of [
+        ['password', () => byPassword(s.email, STRANGER)],
+        ['passkey', () => byPasskey(pk)],
+        ['sign-in link', () => magic(s.email)],
+        ['social', () => github_({ id: `gh-${s.id}`, email: s.email })],
+      ] as const) {
+        await enter();
+        const { rows } = await sql<{ h: number }>`
+          DELETE FROM session WHERE "userId" = ${s.id}
+          RETURNING (extract(epoch FROM "expiresAt" - now()) / 3600)::float8 AS h`.execute(db);
+        expect({ how, hours: rows.map((r) => Math.round(r.h * 10) / 10) }).toEqual({
+          how,
+          hours: [2],
+        });
+      }
+    } finally {
+      _setTuningForTests({});
+    }
   });
 
   it('a social sign-in does not join the account until its address is confirmed', async () => {

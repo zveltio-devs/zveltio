@@ -90,11 +90,14 @@ async function createTenant() {
   creating = true;
   createError = '';
   try {
-    await api.post('/api/tenants', {
+    const created = await api.post<{ email_verified?: boolean }>('/api/tenants', {
       slug: createForm.slug,
       name: createForm.name,
       admin_user_email: createForm.admin_user_email,
     });
+    if (created.email_verified === false) {
+      toast.warning(m['tenants.memberUnconfirmed']({ email: createForm.admin_user_email }));
+    }
     showCreateModal = false;
     createForm = { slug: '', name: '', admin_user_email: '' };
     await loadTenants();
@@ -252,14 +255,16 @@ async function addMember(tenantId: string) {
   if (!form.email) return;
   addingMember = tenantId;
   try {
-    await api.post(`/api/tenants/${tenantId}/members`, {
+    const added = await api.post<{ email_verified?: boolean }>(`/api/tenants/${tenantId}/members`, {
       user_email: form.email,
       role: form.role || 'member',
       ...REACHES[form.reach],
     });
     memberForm[tenantId] = { ...EMPTY_MEMBER };
     await loadMembers(tenantId);
-    toast.success(m['tenants.memberAdded']());
+    if (added.email_verified === false) {
+      toast.warning(m['tenants.memberUnconfirmed']({ email: form.email }));
+    } else toast.success(m['tenants.memberAdded']());
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   } catch (e: any) {
     toast.error(e?.message ?? m['tenants.addMemberFailed']());

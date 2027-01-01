@@ -1907,6 +1907,7 @@
   "tenants.environments": "Ambienti",
   "tenants.memberAdded": "Membro aggiunto",
   "tenants.memberRemoved": "Membro rimosso",
+  "tenants.memberUnconfirmed": "{email} è stato aggiunto, ma nessuno ha confermato l'indirizzo. Verifica che l'account sia suo.",
   "tenants.membersRoles": "Membri e ruoli",
   "tenants.reachKeep": "Portata: mantieni",
   "tenants.reachSelf": "Legge la propria unità",
