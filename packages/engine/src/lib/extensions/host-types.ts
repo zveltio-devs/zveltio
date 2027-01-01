@@ -3,16 +3,6 @@
  * inline model: an extension is called with a `host` and sees none of these.
  */
 
-/**
- * One row-level-security condition, as `getRlsFilters` produces it and
- * `applyRlsFilters` consumes it. Opaque in practice — an extension passes the
- * array straight through rather than reading it.
- */
-export interface RlsFilter {
-  readonly field: string;
-  readonly condition: { readonly op: string; readonly value?: unknown };
-}
-
 /** What the data API answered a `ctx.internals` write: its HTTP status and JSON body. */
 export interface DataApiAnswer {
   status: number;
