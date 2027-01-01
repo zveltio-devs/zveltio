@@ -14,7 +14,6 @@ import {
 } from '../../lib/tenancy/index.js';
 import { clientIpForAudit, csvCell } from '../../lib/security/index.js';
 import { apiKeyUsable, escapeLike, memberKeyScopeRefusal } from '../../lib/data/index.js';
-import { currentApiKeyHashVersion, generateApiKey, hashApiKey } from '../../lib/security/index.js';
 import { invalidateColumnPermCache } from '../../lib/tenancy/index.js';
 import { fieldTypeRegistry } from '../../lib/data/index.js';
 import { DDLManager, enqueueDDLJob, readableRevisions } from '../../lib/data/index.js';
@@ -30,6 +29,7 @@ import {
   SchemaApplyRefused,
 } from '../../lib/schema-artifact/apply.js';
 import type { RequestUser } from '../data.js';
+import { createApiKey, newApiKeyBody } from './api-key-mint.js';
 import { invalidateRateLimitCache } from '../../middleware/rate-limit.js';
 import { tuning } from '../../lib/tuning.js';
 import { paging } from '../../lib/utils.js';
@@ -130,76 +130,7 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
   });
 
   // POST /api-keys — Create API key
-  app.post(
-    '/api-keys',
-    zValidator(
-      'json',
-      z.object({
-        name: z.string().min(1),
-        scopes: z
-          .array(
-            z.object({
-              collection: z.string(),
-              actions: z.array(z.string()),
-            }),
-          )
-          .default([]),
-        // The key's own limit, requests per hour; null = none. Counted next to
-        // the tier's and god's `apikey:<id>` override, so it only tightens.
-        rate_limit: z.number().int().min(1).max(1_000_000).nullable().default(null),
-        expires_at: z.string().optional(),
-      }),
-    ),
-    async (c) => {
-      const user = c.get('user') as RequestUser;
-      const { name, scopes, rate_limit, expires_at } = c.req.valid('json');
-
-      // Generate key
-      const rawKey = generateApiKey();
-      const prefix = rawKey.substring(0, 12);
-
-      // Security: HMAC-SHA256 with the auth secret as a salt.
-      // SHA-256 without a secret is vulnerable to rainbow table attacks because
-      // API keys follow a predictable format (zvk_ prefix + 32 hex chars).
-      // `hashApiKey`, not a copy of it. Both routes that MINT a key had this
-      // fourteen-line HMAC written out by hand, while `validateApiKey()` — the
-      // only code that ever checks one — calls the helper. They agree today by
-      // coincidence, and the helper's own docstring says what that costs: change
-      // the hash there and every key minted here becomes unverifiable, silently.
-      const keyHash = await hashApiKey(rawKey);
-
-      const apiKey = await db
-        .insertInto('zv_api_keys')
-        .values({
-          name,
-          key_hash: keyHash,
-          key_hash_version: currentApiKeyHashVersion(),
-          key_prefix: prefix,
-          // See lib/jsonb.ts — the second writer of this column, and it had
-          // the same defect.
-          scopes: toJsonb(scopes),
-          rate_limit,
-          expires_at: expires_at ? new Date(expires_at) : null,
-          created_by: user.id,
-          is_active: true,
-          request_count: 0,
-          tenant_id: tenantId(c),
-        })
-        .returningAll()
-        .executeTakeFirst();
-
-      await auditLog(db, {
-        type: 'api_key.created',
-        userId: user.id,
-        resourceId: apiKey?.id,
-        resourceType: 'api_key',
-        metadata: { name, scopes },
-      });
-
-      // Return the raw key only once
-      return c.json({ ...apiKey, key: rawKey });
-    },
-  );
+  app.post('/api-keys', zValidator('json', newApiKeyBody), createApiKey(db));
 
   // DELETE /api-keys/:id — Revoke API key
   app.delete('/api-keys/:id', async (c) => {
