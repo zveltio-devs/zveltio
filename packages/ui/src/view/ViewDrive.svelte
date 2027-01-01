@@ -5,7 +5,15 @@
  * API's, and every refusal is the engine's. The view adds its actions on a file
  * (`rowActions`) and a star (`mark`, a record of the extension's collection).
  */
-import { FolderPlus, Folder as FolderIcon, Star, Trash2, Upload, Users, Pencil } from '@lucide/svelte';
+import {
+  FolderPlus,
+  Folder as FolderIcon,
+  Star,
+  Trash2,
+  Upload,
+  Users,
+  Pencil,
+} from '@lucide/svelte';
 import type { FilesView, ViewScope } from '@zveltio/sdk/view';
 import { type Folder, fileSize, folderTrail } from '@zveltio/sdk/view/reader';
 import ConfirmModal from './ConfirmModal.svelte';
@@ -72,9 +80,7 @@ $effect(() => {
     mark
       ? dataApi.list(mark.collection, { limit: 500 }).catch(() => ({ records: [] }))
       : { records: [] },
-    api
-      .get<{ used_bytes: number; quota_bytes: number }>('/api/storage/quota')
-      .catch(() => null),
+    api.get<{ used_bytes: number; quota_bytes: number }>('/api/storage/quota').catch(() => null),
   ])
     .then(([read, all, marked, space]) => {
       if (mine !== seq) return;

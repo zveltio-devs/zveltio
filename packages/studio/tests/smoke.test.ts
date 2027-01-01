@@ -42,4 +42,3 @@ describe('Vitest harness', () => {
     await expect(mod.goto('/foo')).resolves.toBeUndefined();
   });
 });
-

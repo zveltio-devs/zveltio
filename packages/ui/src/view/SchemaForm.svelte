@@ -50,14 +50,7 @@ interface Props {
   editor?: Snippet<[FormField]>;
 }
 
-let {
-  formId,
-  schema,
-  values = $bindable(),
-  class: cls = '',
-  owns,
-  editor,
-}: Props = $props();
+let { formId, schema, values = $bindable(), class: cls = '', owns, editor }: Props = $props();
 
 // Visible fields = all minus hidden. Hidden fields still persist
 // (server-side defaults apply) but don't render.

@@ -111,10 +111,7 @@ const SECTIONS: Section[] = [
     focus:
       'Destination copies of extension UI. Editing them here is erased by the next sync — ' +
       'they are reviewed in the sibling repository, against its own checklist.',
-    match: [
-      `${S}lib/ext/`,
-      'packages/client/src/lib/ext/',
-    ],
+    match: [`${S}lib/ext/`, 'packages/client/src/lib/ext/'],
   },
   {
     id: 'X02',

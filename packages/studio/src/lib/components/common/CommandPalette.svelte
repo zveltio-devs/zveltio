@@ -6,7 +6,17 @@ import { api, collectionsApi } from '#lib/api.js';
 import { m, i18n } from '#lib/i18n.svelte.js';
 import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import type { PaletteNavItem } from '#lib/nav-model.js';
-import { Search, Database, Plus, UserPlus, KeyRound, Webhook, Moon, LogOut, MessageSquare } from '@lucide/svelte';
+import {
+  Search,
+  Database,
+  Plus,
+  UserPlus,
+  KeyRound,
+  Webhook,
+  Moon,
+  LogOut,
+  MessageSquare,
+} from '@lucide/svelte';
 import type { Component } from 'svelte';
 
 type PaletteItem = {

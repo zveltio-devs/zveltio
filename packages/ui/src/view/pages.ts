@@ -126,9 +126,7 @@ export function menuPage(
   const mine = (a: string) => runs(a.includes('.') ? a : `${meta.name}.${a}`);
   return meta.studio?.pages?.find(
     (p) =>
-      !p.path.includes(':') &&
-      isViewDocument(p.schema) &&
-      reachable(p.schema as View, reads, mine),
+      !p.path.includes(':') && isViewDocument(p.schema) && reachable(p.schema as View, reads, mine),
   );
 }
 

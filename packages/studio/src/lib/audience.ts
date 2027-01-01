@@ -87,8 +87,6 @@ function needsStudio(meta: ExtensionMeta): boolean {
 export function elsewhere(slug: string): string | null {
   const active = extensions.meta.filter((x) => extensions.isActive(x.name));
   if (FOR_EVERYONE.has(slug) || findPage(active, slug, '/admin/')) return null;
-  // A page that is code has no schema, so `findPage` passes over it.
-  if (active.some((x) => x.studio?.pages?.some((p) => p.path === `/admin/${slug}`))) return null;
   if (!active.some(needsStudio)) return '/app';
   const first = buildExtensionNav(extensions)[0] ?? buildNavModel(extensions, false)[0]?.items[0];
   return first?.href ?? '/app';

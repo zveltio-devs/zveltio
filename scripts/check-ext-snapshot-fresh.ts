@@ -49,10 +49,7 @@ const SYNCS = [
 ];
 
 /** Exactly the trees those two scripts write into. */
-const SYNCED_TREES = [
-  join(STUDIO, 'src/lib/ext'),
-  join(CLIENT, 'src/lib/ext'),
-];
+const SYNCED_TREES = [join(STUDIO, 'src/lib/ext'), join(CLIENT, 'src/lib/ext')];
 
 const extRoot = process.argv[2] ?? SIBLING_ROOT;
 
