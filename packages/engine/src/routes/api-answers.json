@@ -14823,7 +14823,10 @@
            "type": "boolean"
           },
           "detail": {
-           "type": "object",
+           "type": [
+            "object",
+            "null"
+           ],
            "additionalProperties": true
           },
           "id": {
