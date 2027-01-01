@@ -62,6 +62,14 @@ All notable changes to Zveltio will be documented in this file.
 
 **`GET /api/admin/extensions/health` no longer says an extension runs inside the engine.** An active extension that has no code answered `isolation: "inline"`; it now answers `none`. No extension's code runs in the engine's process (ADR 0062), and the documents that still described it are corrected.
 
+**The engine refuses to start on a connection that carries any preset of its own request settings** (`zveltio.*`): in the options of `DATABASE_URL`, `NATIVE_DATABASE_URL` or `PGOPTIONS`, or stored for the database or for the role that signs in, the role of `DATABASE_URL` behind a pooler included. It used to miss the settings that only row rules read on an instance without a row rule, and the role behind a pooler.
+
+**Nobody counts as a member of a suspended or archived unit any more, on any route.** Requests to such a unit were refused already; a few routes that ask about another unit than the request's own still took its people for members, and so did the sign-in providers it has.
+
+**Two extensions of which one's name continues the other's (`crm` and `crm/mail`) no longer load together.** Both answered under `/ext/crm/mail`, so the permissions of one guarded the code of the other. The second is refused, with the reason in the Marketplace. No catalogue extension is concerned.
+
+**`POST /api/sync/push` no longer tells that a record exists which the caller may not see.** A create under its id answered `conflict`; it answers the `error` of any refused row now.
+
 **A deleted record of the audit trail no longer stops the trail's retention in silence.** When somebody deletes one from the database directly, the nightly purge cannot go past it. It is logged as an error each night and is a critical finding of the Advisor.
 
 **The record of what a public extension route read is not lost when the database does not take it at once:** a job writes it later, with the time of the read.
@@ -81,6 +89,8 @@ All notable changes to Zveltio will be documented in this file.
 **A collection that was just created says so until its table exists.** `POST /api/collections` answers before the table is made, and for that second or two `/api/data/<name>` answered 500. It answers `503 collection_not_ready` with `Retry-After` now.
 
 **A scheduled job no longer misses its turn because of a bad moment.** A turn that came while the database did not answer, or on an engine instance that had not loaded the extension yet, was skipped. It is tried again for about five minutes, on any instance, and still runs once per organization.
+
+**A stable release asks for every proof, on its own commit.** The release gate now also requires E2E, Native install, Upgrade Path, DR Smoke and the extension checks, and the soak of that commit; before, a soak of any commit was enough, and one green job of a matrix hid a red one.
 
 **An extension's process always ends when the engine stops it.** In development, where the engine starts the process itself, it asked it to end (SIGTERM) and a bundle that ignores the signal kept running after the extension was reloaded or disabled. The engine now ends it at once, as the production runner already did.
 

@@ -222,6 +222,46 @@ d('sync push guards (in-process)', () => {
     expect(written.rows[0]?.n).toBe(1);
   });
 
+  it('a create under the id of a row the caller cannot read is refused, not called a conflict', async () => {
+    await (await getEnforcer()).addPolicy(memberId, '*', COLUMNS, 'create');
+    await invalidateUserPermCache(memberId);
+    const create = (id: string) => ({
+      collection: `zvd_${COLUMNS}`,
+      recordId: id,
+      operation: 'create',
+      payload: { title: 'mine' },
+      clientTimestamp: Date.now(),
+    });
+    const answer = async (id: string) =>
+      ((await (await push(memberCookie, [create(id)])).json()) as { results: unknown[] })
+        .results[0] as { status: string; error?: string };
+    expect((await answer(recordId)).status).toBe('conflict');
+
+    const rule = await app.request('/api/admin/rls', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: godCookie },
+      body: JSON.stringify({
+        collection: COLUMNS,
+        role: 'member',
+        filter_field: 'created_by',
+        filter_value_source: 'user_id',
+      }),
+    });
+    expect(rule.status).toBe(201);
+    const hidden = await answer(recordId);
+    expect(hidden.status).toBe('error');
+    expect(hidden.error).toStartWith('The database refused this row');
+    // Their own, sent again because the first answer was lost.
+    const own = crypto.randomUUID();
+    expect((await answer(own)).status).toBe('ok');
+    expect((await answer(own)).status).toBe('conflict');
+    const { policy } = (await rule.json()) as { policy: { id: string } };
+    await app.request(`/api/admin/rls/${policy.id}`, {
+      method: 'DELETE',
+      headers: { cookie: godCookie },
+    });
+  });
+
   // Sync addressed any `zvd_` table by name — a junction (`zvd_jnc_*`), an
   // engine table such as `zvd_permissions` — behind a Casbin `data:<name>`
   // check that a god or a `*` grant passes. Only a registered collection syncs.
