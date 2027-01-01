@@ -58,7 +58,7 @@ export function validateView(input: unknown): ViewValidation {
   return issues.length === 0 ? { ok: true, view: input as ViewDocument } : { ok: false, issues };
 }
 
-const CONDITION_LISTS = new Set(['filter', 'when', 'emphasisWhen', 'busyWhen']);
+const CONDITION_LISTS = new Set(['filter', 'among', 'when', 'emphasisWhen', 'busyWhen']);
 
 /**
  * What the schema cannot say, checked across keys:
@@ -116,6 +116,14 @@ function crossChecks(v: unknown, path: string, out: ViewIssue[]): void {
       }
     }
   }
+  // `among` narrows a picker: an input (a form field's is a list, its own filter) needs its `pick`.
+  if (isObj(v.among)) {
+    for (const name of Object.keys(v.among)) {
+      if (!(isObj(v.pick) && Object.hasOwn(v.pick, name))) {
+        out.push({ path: `${path}/among/${name}`, message: 'names an input that is not a `pick`' });
+      }
+    }
+  }
   if (v.type === 'report' && typeof v.groupBy === 'string' && Array.isArray(v.columns)) {
     if (!v.columns.some((c) => isObj(c) && c.field === v.groupBy)) {
       out.push({ path: `${path}/groupBy`, message: 'is not one of the columns' });
@@ -164,6 +172,11 @@ function crossChecks(v: unknown, path: string, out: ViewIssue[]): void {
     });
   }
   for (const [k, x] of Object.entries(v)) {
+    if (k === 'among' && isObj(x)) {
+      for (const [name, f] of Object.entries(x))
+        crossChecks({ filter: f }, `${path}/among/${name}`, out);
+      continue;
+    }
     if (CONDITION_LISTS.has(k) && Array.isArray(x)) {
       const seen = new Set<string>();
       x.forEach((c, i) => {
@@ -376,6 +389,27 @@ export function viewNameIssues(view: unknown, names: ViewNames): ViewIssue[] {
           );
         }
       });
+    }
+    // What a picker is narrowed by, and what a field suggests, are fields of their own collection.
+    if (!valuesOnly && isObj(v.among) && isObj(v.pick)) {
+      for (const [name, filter] of Object.entries(v.among)) {
+        const c = v.pick[name];
+        const has = typeof c === 'string' && fields?.get(c);
+        if (!has) continue;
+        for (const [at, f] of fieldRefs({ filter })) {
+          if (!has.has(f))
+            issue(`${path}/among/${name}${at.slice(7)}`, `field "${f}" is not a field of "${c}"`);
+        }
+      }
+    }
+    if (!valuesOnly && isObj(v.suggest)) {
+      const s = v.suggest;
+      const has = typeof s.collection === 'string' && fields?.get(s.collection);
+      for (const k of ['value', 'label'] as const) {
+        const f = s[k];
+        if (has && typeof f === 'string' && !has.has(f))
+          issue(`${path}/suggest/${k}`, `field "${f}" is not a field of "${s.collection}"`);
+      }
     }
     const shown = valuesOnly ? undefined : v.collection;
     if (typeof shown === 'string' && readable.has(shown) && !collections.has(shown)) {

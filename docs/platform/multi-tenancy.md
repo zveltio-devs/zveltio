@@ -378,7 +378,7 @@ owned files are released there, and its revision and change events go to the
 row's unit with `actor_tenant_id` naming the writer's. This holds for `PATCH`,
 `PUT` and `DELETE /api/data/:collection/:id`, `POST /api/data/:collection` and
 the bulk insert, update and delete, and for an extension route's
-`host.collections.update` and `.delete` as the caller, inline or from a worker
+`host.collections.update` and `.delete` as the caller
 (they reach the same handlers on the request's transaction). An insert names its unit in the body's
 `tenant_id`; a unit outside the set answers 403 `unit_not_writable` (in a bulk
 insert, the batch is refused). A row of another unit of the set owns only a

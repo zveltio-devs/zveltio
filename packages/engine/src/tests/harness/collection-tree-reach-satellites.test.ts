@@ -20,9 +20,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
 import { type Kysely, sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { DDLManager } from '../../lib/data/index.js';
+import { DDLManager, processInput } from '../../lib/data/index.js';
 import { secretReveal } from '../../lib/extensions/actions.js';
-import { runFieldPipeline } from '../../lib/extensions/extension-context.js';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { FLOW_QUEUE } from '../../lib/flows/data-triggers.js';
 import { _setCacheForTests } from '../../lib/runtime/cache.js';
@@ -738,15 +737,16 @@ d('beside a tree collection: m2m links and revisions (ADR 0074)', () => {
     invalidateRulesCache(REG);
   };
 
-  it("(o) an extension's update is held to the row's unit's rules, or refused when it names no row", async () => {
+  it("(o) an update outside the data API is held to the row's unit's rules, or refused when it names no row", async () => {
     const asA = (patch: Record<string, unknown>, id: string | null) =>
       withTenantIsolation(
         A.id,
-        (trx) =>
-          runFieldPipeline(trx, `zvd_${REG}`, 'probe', patch, true, id).then(
-            () => 'written',
-            (e: Error) => e.message,
-          ),
+        async (trx) => {
+          const def = await DDLManager.getCollection(trx, REG);
+          const seal = id ? { db: trx, record: id } : ('unbound' as const);
+          const r = await processInput(patch, def, true, undefined, undefined, 'links', seal);
+          return r.errors.map((e) => e.detail).join('; ') || 'written';
+        },
         { userId: uA.userId },
       );
     try {

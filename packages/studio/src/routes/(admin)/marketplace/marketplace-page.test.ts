@@ -61,6 +61,7 @@ vi.mock('#lib/stores/toast.svelte.js', () => ({
 }));
 vi.mock('#lib/extensions.svelte.js', () => ({ refreshExtensions: vi.fn() }));
 
+import { toast } from '#lib/stores/toast.svelte.js';
 import Page from './+page.svelte';
 
 beforeEach(() => {
@@ -139,6 +140,37 @@ describe('marketplace update', () => {
             'X-Zveltio-Step-Up': 'token:extension.update:crm-ext',
           }),
         }),
+      ),
+    );
+  });
+});
+
+describe('marketplace refusal', () => {
+  it("shows the engine's reason, not HTTP 409", async () => {
+    const ok = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (path: string) =>
+      path.endsWith('/update')
+        ? (Response.json(
+            {
+              title: 'Conflict',
+              status: 409,
+              code: 'conflict',
+              detail: 'finance/invoicing needs crm-ext 1.0.x',
+            },
+            { status: 409 },
+          ) as never)
+        : ok(path),
+    );
+    const { container } = render(Page);
+    await waitFor(() => expect(document.body.textContent).toContain('crm-ext'));
+    (
+      [...container.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'Update',
+      ) as HTMLButtonElement
+    ).click();
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining('finance/invoicing needs crm-ext 1.0.x'),
       ),
     );
   });

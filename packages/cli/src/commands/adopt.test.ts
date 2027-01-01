@@ -176,7 +176,7 @@ describe('adopt schema', () => {
         if (path === '/api/collections/fleet_vehicles')
           return Response.json({ collection: { name: 'fleet_vehicles', fields: [] } });
         if (path.startsWith('/api/collections/'))
-          return Response.json({ error: 'Collection not found' }, { status: 404 });
+          return Response.json({ detail: 'Collection not found' }, { status: 404 });
         planned = ((await req.json()) as { files: Record<string, string> }).files;
         return Response.json({ steps: [] });
       },

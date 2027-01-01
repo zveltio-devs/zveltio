@@ -176,7 +176,7 @@ function submit(e: SubmitEvent) {
           {#if f.pick}
             <div class="form-control">
               <label class="label" for={`${uid}:${f.name}`}><span class="label-text">{f.label}</span></label>
-              <ViewPicker id={`${uid}:${f.name}`} collection={String(f.pick)} value={values[f.name]} onchange={(v) => (values[f.name] = v)} />
+              <ViewPicker id={`${uid}:${f.name}`} collection={String(f.pick)} value={values[f.name]} among={view.among?.[f.name]} {scope} onchange={(v) => (values[f.name] = v)} />
             </div>
           {:else}
             <!-- One form per input, so they stand in a row. -->
