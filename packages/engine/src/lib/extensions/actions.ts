@@ -25,6 +25,7 @@ import type {
 import type { DataApiAnswer } from './host-types.js';
 import { getDb } from '../../db/index.js';
 import { auditLog } from '../audit.js';
+import { auditLogRetried } from '../audit-retry.js';
 import { type FieldError, problem, ProblemException, toFieldErrors } from '../problem.js';
 import { egressAllows } from '../edge-functions/egress.js';
 import {
@@ -1098,8 +1099,8 @@ function extensionIo(
  * 0018). Never another extension's collection nor an engine table. Needs
  * `data:system`, as `asSystem` did. Each read, and each refused collection, is
  * audited with the declared route pattern and ids only (ADR 0060), on the pool
- * once the request settles (best effort, as the enqueue audit), so a
- * rolled-back request keeps it.
+ * once the request settles, so a rolled-back request keeps it; one that cannot
+ * be written then goes to the job queue (`audit-retry.ts`).
  */
 export function ownCollections(
   c: unknown,
@@ -1137,7 +1138,7 @@ export function ownCollections(
     const audit = (outcome: 'success' | 'not_found' | 'refused' | 'failure', read: string[]) =>
       // The declared pattern, never `sub`: a token in the webhook's URL stays out of the trail.
       afterRequestSettles(c as Context, () =>
-        auditLog(getDb(), {
+        auditLogRetried(getDb(), {
           type: 'extension.route.read',
           resourceType: 'collection',
           resourceId: collection,

@@ -10,6 +10,8 @@
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { tryAdvisoryLock } from '../../db/advisory-lock.js';
+import { stoppedChains } from '../audit.js';
+import { chainsIn } from '../audit-anchor.js';
 import { withEveryTenant } from '../tenancy/index.js';
 import { tuning } from '../tuning.js';
 
@@ -93,12 +95,10 @@ async function purgeAuditChains(
   tenantDays: Map<string, number>,
 ): Promise<number> {
   // As the purge role, which may read the chain: a plain-role pool may not.
-  // ponytail: a full scan of the chain's tenant column each night; a skip scan
-  // over (tenant_id, seq) when the chain is large enough for it to show.
   const chains = await db.transaction().execute(async (trx) => {
     await sql`SELECT set_config('role', 'zveltio_audit_purge', true)`.execute(trx);
     return sql<{ tenant_id: string | null }>`
-      SELECT DISTINCT tenant_id::text AS tenant_id FROM zv_audit_chain`.execute(trx);
+      SELECT tenant_id FROM (${chainsIn('zv_audit_chain')}) c`.execute(trx);
   });
   let total = 0;
   for (const { tenant_id } of chains.rows) {
@@ -137,6 +137,13 @@ async function purgeAuditChains(
     } catch (err) {
       console.warn(`[GC] zv_audit_log purge failed (${chain}):`, (err as Error).message);
     }
+  }
+  // As the owner: to the purge role a row inside the window looks missing too.
+  for (const { tenant_id, seq, audit_id } of await stoppedChains(db)) {
+    console.error(
+      `[GC] zv_audit_log: nothing of ${tenant_id ?? 'instance'} is purged past entry ${seq}: ` +
+        `its row ${audit_id} is gone, and not by a purge. See GET /api/admin/audit/verify.`,
+    );
   }
   return total;
 }

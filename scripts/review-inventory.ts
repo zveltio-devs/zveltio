@@ -477,6 +477,7 @@ const SECTIONS: Section[] = [
     match: [
       `${E}lib/audit.ts`,
       `${E}lib/audit-anchor.ts`,
+      `${E}lib/audit-retry.ts`,
       `${E}routes/settings.ts`,
       `${E}lib/tuning.ts`,
       // The theme validator behind the public settings and the tenant theme route.
