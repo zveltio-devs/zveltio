@@ -313,27 +313,75 @@ function refuseUnknownKeys(where: string, e: Obj, keys: readonly string[]) {
   if (unknown.length) throw new SchemaFileError(`${where} has unknown key ${unknown.join(', ')}`);
 }
 
+/** The lists an extension declares entries in and an administrator adds entries to. */
+const SHARED_LISTS = LISTS.filter(
+  (l) => l.entries && l.key !== 'indexes' && l.key !== 'fieldPermits',
+);
+
 /**
- * An extension's collection file as its load plans it (ADR 0012): of its row
- * rules, column permissions and validation, only the entries `declared` (its
- * file as its last apply wrote it) holds, by natural key. The others are an
- * operator's, which a load neither changes nor removes; so are the fields
- * named with the operator prefix and their relations (amendment 2).
+ * An extension's collection as its load plans it (ADR 0012): `current` and the
+ * new version's file `wanted`, without what is an administrator's. In the lists
+ * both write (row rules, column permissions, validation and its groups) the
+ * extension's entries are those its loads wrote and nobody changed since
+ * (`own`: the same export, of those rows alone). Out of its plan, so a load
+ * neither changes, removes nor makes them:
+ *
+ * - an entry an administrator wrote or changed, also where the file declares it;
+ * - an entry `declared` (its file as its last apply wrote it) holds and the
+ *   collection no longer has: an administrator removed it.
+ *
+ * So are the fields named with the operator prefix and their relations
+ * (amendment 2).
  */
-export function declaredEntriesOnly(current: string, declared: unknown): string {
+export function extensionEntriesOnly(
+  current: string,
+  own: string,
+  declared: unknown,
+  wanted: unknown,
+): { current: string; wanted: unknown } {
   const file = JSON.parse(current) as Obj;
+  const ours = JSON.parse(own) as Obj;
   const had = (declared ?? {}) as Obj;
-  const theirs = (name: unknown) => !isOperatorField(String(name));
-  file.fields = list(String(file.name), file.fields, 'fields').filter((f) => theirs(f.name));
-  file.relations = list(String(file.name), file.relations, 'relations').filter((r) =>
-    theirs(r.field),
-  );
-  for (const { key, entries, id } of LISTS) {
-    if (!entries || key === 'indexes') continue;
-    const ids = new Set(list('declared', had[key], key).map(id));
-    file[key] = list(String(file.name), file[key], key).filter((e) => ids.has(id(e)));
+  let want: Obj | undefined;
+  try {
+    want = JSON.parse(String(wanted)) as Obj;
+  } catch {
+    // The plan refuses it, naming the file.
   }
-  return serialize(file);
+  if (typeof want !== 'object' || want === null || Array.isArray(want)) want = undefined;
+  const theirs = (name: unknown) => !isOperatorField(String(name));
+  const where = String(file.name);
+  file.fields = list(where, file.fields, 'fields').filter((f) => theirs(f.name));
+  file.relations = list(where, file.relations, 'relations').filter((r) => theirs(r.field));
+  delete file.fieldPermits;
+  // Validation rules the plan leaves out: a group cannot name them as members.
+  const dropped = new Set<string>();
+  const ruleKey = (field: unknown, m: Obj) => `${field} ${memberKey(m)}`;
+  const withoutDropped = (g: Obj): Obj => ({
+    ...g,
+    rules: list(where, g.rules, 'rules').filter((m) => !dropped.has(ruleKey(g.field, m))),
+  });
+  for (const { key, id } of SHARED_LISTS) {
+    const keyed = (from: Obj) => new Map(list(where, from[key], key).map((e) => [id(e), e]));
+    const present = keyed(file);
+    const mine = keyed(ours);
+    const before = keyed(had);
+    const isGroups = key === 'validationGroups';
+    file[key] = [...mine.values()].map((e) => (isGroups ? withoutDropped(e) : e));
+    if (key === 'validation') {
+      for (const [k, e] of present) if (!mine.has(k)) dropped.add(ruleKey(e.field, e));
+    }
+    if (!want || want[key] === undefined) continue;
+    want[key] = list(where, want[key], key).flatMap((e) => {
+      const k = id(e);
+      if (mine.has(k) || (!present.has(k) && !before.has(k))) {
+        return [isGroups ? withoutDropped(e) : e];
+      }
+      if (key === 'validation') dropped.add(ruleKey(e.field, e));
+      return [];
+    });
+  }
+  return { current: serialize(file), wanted: want ? JSON.stringify(want) : wanted };
 }
 
 /**
@@ -735,14 +783,16 @@ function diffCollection(name: string, cur: Obj, des: Obj, sink: Sink) {
     ) {
       continue;
     }
-    const op: ApplyOp | undefined = canSet(key, want)
-      ? {
-          kind: 'setCollection',
-          collection: name,
-          key,
-          value: want ?? (key === 'translations' ? {} : null),
-        }
-      : undefined;
+    // An extension may withhold the default grants later; giving them is not its to do.
+    const op: ApplyOp | undefined =
+      canSet(key, want) || (key === 'defaultGrants' && want === false)
+        ? {
+            kind: 'setCollection',
+            collection: name,
+            key,
+            value: want ?? (key === 'translations' ? {} : null),
+          }
+        : undefined;
     step('~', `set ${key} ${show(cur[key])} → ${show(want)}`, false, op);
   }
 

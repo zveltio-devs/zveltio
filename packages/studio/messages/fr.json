@@ -5390,5 +5390,6 @@
   "workflow.checklists.ui.quarterly": "Quarterly",
   "workflow.checklists.ui.weekly": "Weekly",
   "workflow.checklists.weight": "Pondération (0 retire l’élément)",
-  "workflow.checklists.weights": "Pondérations"
+  "workflow.checklists.weights": "Pondérations",
+  "passkeys.elsewhere": "Les clés d’accès ne fonctionnent que sur {address}. Ici, utilisez une application d’authentification."
 }

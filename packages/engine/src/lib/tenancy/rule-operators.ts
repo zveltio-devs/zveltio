@@ -62,6 +62,11 @@
  * could not build its index) see each other's rows — the same mailbox.
  * ponytail: `lower(col)` misses a plain index on the column; an index on
  * `lower(col)` serves it if an email rule's table is large.
+ *
+ * **A number compares as a number.** A numeric column casts the rule's value, so
+ * `5.0` is 5 there and `5.00` is stored. In memory and over jsonb both sides are
+ * brought to one spelling first (`numericText`): as text, `neq static:5.0` hid a
+ * 5 on the table and delivered it over SSE. A text column's `5.0` is not `5`.
  */
 
 /** The operators a stored rule may use. Anything else fails closed, loudly. */
@@ -87,6 +92,24 @@ export interface OperatorSemantics {
 /** Whether a rule from this source compares without case. See the header. */
 export function foldsCase(source: string): boolean {
   return source === 'user_email';
+}
+
+/**
+ * The one spelling of a number, as `trim_scale(v::numeric)::text` writes it:
+ * `5.0`, `05` and `5e0` are `5`. Anything else comes back as it was.
+ */
+export function numericText(value: unknown): string {
+  const text = String(value);
+  const m = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d{1,3}))?$/i.exec(text);
+  if (!m) return text;
+  const [, sign, int = '', frac = '', exp = '0'] = m;
+  const point = int.length + Number(exp);
+  const digits = (int + frac).padStart(int.length + frac.length - Math.min(point, 0), '0');
+  const at = Math.max(point, 0);
+  const whole = digits.slice(0, at).padEnd(at, '0').replace(/^0+/, '') || '0';
+  const rest = digits.slice(at).replace(/0+$/, '');
+  const out = rest ? `${whole}.${rest}` : whole;
+  return sign && out !== '0' ? `-${out}` : out;
 }
 
 /** Text comparison — the one that agrees with Postgres. See the header. */

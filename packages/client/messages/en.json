@@ -529,5 +529,16 @@
   "invite.switch": "Sign in with the other account",
   "confirmAddress.intro": "Confirm your address first: we send a link to {email}. Open it in this browser, while you are signed in, then add your verification method.",
   "confirmAddress.send": "Send the link",
-  "confirmAddress.sent": "The link was sent to {email}. If it does not arrive, ask an administrator to confirm your address."
+  "confirmAddress.sent": "The link was sent to {email}. If it does not arrive, ask an administrator to confirm your address.",
+  "passkeys.title": "Passkeys",
+  "passkeys.intro": "Sign in with your fingerprint, your face or a security key instead of your password.",
+  "passkeys.none": "No passkeys yet.",
+  "passkeys.name": "Name, such as “Work laptop”",
+  "passkeys.add": "Add passkey",
+  "passkeys.added": "Added {date}",
+  "passkeys.delete": "Delete passkey",
+  "passkeys.deleteConfirm": "Delete this passkey? You will not be able to sign in with it anymore.",
+  "passkeys.unnamed": "Unnamed passkey",
+  "passkeys.elsewhere": "Passkeys work on {address} only. Here, use an authenticator app.",
+  "auth.passkey": "Sign in with passkey"
 }

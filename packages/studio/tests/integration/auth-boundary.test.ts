@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
  * shut, using the same `fetch` with an empty `cookie` header (the jar installed
  * in `tests/integration/setup.ts` only fills one in when the caller sent none).
  */
-const BASE = process.env.STUDIO_IT_BASE_URL ?? 'http://127.0.0.1:3399';
+const BASE = process.env.STUDIO_IT_BASE_URL ?? 'http://localhost:3399';
 
 describe('the session is what carries this lane', () => {
   it('refuses /api/collections without a cookie', async () => {

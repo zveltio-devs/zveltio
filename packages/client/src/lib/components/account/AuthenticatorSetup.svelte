@@ -4,16 +4,14 @@
   session without the second factor the instance demands ends up at (ADR 0087).
 -->
 <script lang="ts">
-import ConfirmAddress from '@zveltio/ui/ConfirmAddress.svelte';
 import type { FirstFactor } from '@zveltio/ui/step-up';
 import QRCode from 'qrcode';
 import type { Snippet } from 'svelte';
-import { authClient } from '#lib/auth-client.js';
-import { authPost, type Refusal, refusalText } from '#lib/auth-post.js';
-import { useAuth } from '#lib/stores/auth.svelte.js';
+import { authPost } from '#lib/auth-post.js';
 import { m } from '#lib/i18n.svelte.js';
 import { stepUp, StepUpCancelled } from '#lib/step-up.svelte.js';
 import BackupCodes from './BackupCodes.svelte';
+import ConfirmOwnAddress from './ConfirmOwnAddress.svelte';
 
 let {
   first,
@@ -29,9 +27,6 @@ let {
   intro?: Snippet;
   ondone: () => void;
 } = $props();
-
-const auth = useAuth();
-const email = $derived(auth.user?.email ?? '');
 
 let password = $state('');
 let code = $state('');
@@ -51,18 +46,6 @@ async function run(action: () => Promise<void>): Promise<void> {
   } finally {
     busy = false;
   }
-}
-
-async function askForLink() {
-  const { error } = await authClient.$fetch('/send-verification-email', {
-    method: 'POST',
-    body: { email, callbackURL: window.location.href },
-  });
-  if (!error) return;
-  const e = error as Refusal & { status: number };
-  // Confirmed meanwhile, in another tab or by an administrator.
-  if (e.code === 'EMAIL_ALREADY_VERIFIED') window.location.reload();
-  else throw new Error(refusalText(e, e.status));
 }
 
 const enable = () =>
@@ -90,14 +73,7 @@ const verify = () =>
 {#if problem}<div role="alert" class="alert alert-error text-sm">{problem}</div>{/if}
 
 {#if phase === 'start' && first === 'confirm_address'}
-  <ConfirmAddress
-    send={askForLink}
-    labels={{
-      intro: m['confirmAddress.intro']({ email }),
-      send: m['confirmAddress.send'](),
-      sent: m['confirmAddress.sent']({ email }),
-    }}
-  />
+  <ConfirmOwnAddress />
 {:else if phase === 'start'}
   {@render intro?.()}
   {#if first === 'sign_in_again'}
