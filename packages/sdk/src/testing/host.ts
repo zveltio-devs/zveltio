@@ -119,8 +119,14 @@ export class TestDataRefusal extends Error {
 }
 
 const SYSTEM = new Set(['id', 'created_at', 'updated_at', 'created_by', 'updated_by', 'tenant_id']);
-/** Field types kept as `numeric` or `bigint`. */
-const EXACT = new Set(['number', 'decimal', 'money', 'integer']);
+const NUMERIC = new Set(['number', 'decimal', 'money', 'integer', 'float']);
+/** As the data API answers a stored number: a JSON number, or its digits as text where a double would lose one. */
+const exactNumber = (v: string): number | string => {
+  const n = Number(v);
+  if (v.trim() === '' || !Number.isFinite(n)) return v;
+  const plain = v.includes('.') ? v.replace(/\.?0+$/, '') : v;
+  return plain.replace(/\D/g, '').replace(/^0+/, '').length <= 15 || String(n) === plain ? n : v;
+};
 const refuse = (status: number, code: string, message: string): never => {
   throw new TestDataRefusal(status, code, message);
 };
@@ -224,13 +230,13 @@ export function testHost(options: TestHostOptions): TestHost {
   for (const [collection, rows] of Object.entries(options.rows ?? {}))
     for (const row of rows) table(collection).push(withDefaults(collection, row));
 
-  /** A record as the data API answers it: an exact number as text, so no digit is lost. */
+  /** A record as the data API answers it: a number given as text is a number. */
   const served = <T extends TestRow | null>(collection: string, row: T): T => {
     const out = structuredClone(row);
     if (out)
       for (const f of fields.get(collection) ?? [])
-        if (EXACT.has(f.type ?? '') && typeof out[f.name] === 'number')
-          (out as TestRow)[f.name] = String(out[f.name]);
+        if (NUMERIC.has(f.type ?? '') && typeof out[f.name] === 'string')
+          (out as TestRow)[f.name] = exactNumber(out[f.name] as string);
     return out;
   };
 

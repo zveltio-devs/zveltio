@@ -30,8 +30,8 @@ const FIELDS = [
 // `bob` comes before `Cip`.
 const ROWS = [
   { title: 'Ana', code: 'a', qty: 2, price: 12.5, due: '2026-01-05', done: true },
-  { title: 'Bob', code: 'b', qty: 10, due: '2026-01-04' },
-  { title: 'Cip', qty: 9, status: 'sent' },
+  { title: 'Bob', code: 'b', qty: 10, price: '0.30', due: '2026-01-04' },
+  { title: 'Cip', qty: 9, price: '12345678901234567.25', status: 'sent' },
   { title: 'Dan', code: 'd', due: '2026-02-01' },
 ];
 type Row = Record<string, unknown>;
@@ -138,7 +138,7 @@ d('testHost answers as the engine', () => {
       expect(told.status).toBe(real.status);
       if (real.status !== 200) return;
       const seen = ({ body }: { body: Row }) => ({
-        // Every own value, as it is served: an exact number is text.
+        // Every own value, as it is served: a number, or text where a double would lose a digit.
         records: (body.records as Row[]).map((r) => FIELDS.map((f) => r[f.name])),
         pagination: body.pagination,
         more: body.next_cursor !== null && body.next_cursor !== undefined,

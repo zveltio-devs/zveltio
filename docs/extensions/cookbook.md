@@ -428,7 +428,7 @@ job; see [authoring.md](authoring.md#inbound-webhooks-a-public-route-enqueues-a-
 
 ## 9. Test an action
 
-`testHost` keeps records in memory and reads your manifest and your collections, so the test meets what the engine would say. A `number`, `integer`, `decimal` or `money` field is text in what it answers (`'12.5'`), as the data API sends it; `t.rows(...)` shows it as your code wrote it:
+`testHost` keeps records in memory and reads your manifest and your collections, so the test meets what the engine would say. A numeric field is a number in what it answers, as in the data API's answers, and text only where a number would lose a digit (past about 15 of them); `t.rows(...)` shows it as your code wrote it:
 
 ```ts
 import { expect, it } from 'bun:test';

@@ -76,7 +76,7 @@ All notable changes to Zveltio will be documented in this file.
 
 **A scheduled job no longer misses its turn because of a bad moment.** A turn that came while the database did not answer, or on an engine instance that had not loaded the extension yet, was skipped. It is tried again for about five minutes, on any instance, and still runs once per organization.
 
-**`testHost` answers an exact number as text**, as the data API does: a `number`, `integer`, `decimal` or `money` field. An action that added two of them without `Number()` passed its test and failed on an instance. A test that reads such a field from an answer compares it with a text, or wraps it in `Number()`.
+**`testHost` answers a number as the data API does**: a `number`, `integer`, `decimal`, `money` or `float` field given as text (`'12.50'`) comes back as the number 12.5, and as text only where a JSON number would lose a digit. Before, it came back as the test had written it. The engine's own test now compares every value `testHost` answers with the data API's, not the titles alone.
 
 **An extension's process always ends when the engine stops it.** In development, where the engine starts the process itself, it asked it to end (SIGTERM) and a bundle that ignores the signal kept running after the extension was reloaded or disabled. The engine now ends it at once, as the production runner already did.
 
