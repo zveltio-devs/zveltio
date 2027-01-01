@@ -744,7 +744,7 @@ export async function bulkDelete(c: Context, db: Database): Promise<Response> {
   });
   if (failed) return failed as Response;
   if (deleteErrors.length > 0) refuseBatch(deleteErrors);
-  dropReachedLists(reached, getTenantId(c));
+  dropReachedLists(reached);
 
   return c.json({ deleted: allowed.length, ids: allowed.map((r) => r.id) }, 200);
 }
