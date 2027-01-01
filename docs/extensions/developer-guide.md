@@ -906,6 +906,10 @@ UTC (ADR 0048 decision 1, from 3.0.0-beta.126).
 - Several replicas enqueue each occurrence once. After downtime the job runs
   once to catch up, not once per missed occurrence; a schedule written in the
   middle of a minute runs that minute's occurrence at once.
+- An occurrence that comes while the database cannot answer, or on a replica
+  that has not loaded the extension yet, is tried again for about five minutes,
+  on any replica, and still queues each run once. Of several occurrences waiting
+  for the extension, only the latest is made.
 - The load refuses an expression it cannot read, a scheduled job without
   `data:system`, and an input schema that refuses `{}`; `extension validate`
   checks the first two.

@@ -229,7 +229,7 @@ export function startScheduleTicks(): void {
     await boss.createQueue(SCHEDULE_QUEUE, QUEUE_RETENTION);
     await boss.work<{ extName: string; job: string }>(SCHEDULE_QUEUE, ([j]) =>
       runOutsideTenantContext(async () => {
-        await tick(boss, j!.data);
+        await tick(boss, j!.data, j!.id);
       }),
     );
   });
@@ -521,8 +521,9 @@ async function syncSchedules(boss: JobQueue, extName: string): Promise<void> {
       SCHEDULE_QUEUE,
       def.schedule,
       { extName, job: def.name },
-      // A tick is never retried: one that failed after its jobs committed would queue them twice.
-      { key, tz: 'UTC', missed: 'once', retryLimit: 0 },
+      // Five minutes of tries. A tick's runs carry ids made from its own (`tick`), so one that
+      // failed after they were committed queues none of them twice.
+      { key, tz: 'UTC', missed: 'once', retryLimit: 20, retryDelay: 15 },
     );
   }
   for (const s of await boss.getSchedules(SCHEDULE_QUEUE)) {
@@ -538,19 +539,31 @@ async function syncSchedules(boss: JobQueue, extName: string): Promise<void> {
  * no identity (ADR 0040), as one a public route enqueues. With `scheduleFor`,
  * once per person it serves there instead, each its run's author (ADR 0093).
  * Answers how many runs it queued.
+ *
+ * Throws, and is tried again (`syncSchedules`), when the database cannot say
+ * who has the extension on, and when this replica has not loaded it or runs a
+ * version that does not schedule the job: another replica, or this one a moment
+ * later, makes the occurrence. `tickId` is the tick's own job id, the same on
+ * every try; a run's id is derived from it.
  */
 async function tick(
   boss: JobQueue,
   { extName, job }: { extName: string; job: string },
+  tickId: string,
 ): Promise<number> {
   const db = getDb();
+  const key = scheduleKey(extName, job);
   const def = registered.get(extName)?.jobs.get(job);
-  // Not loaded on this replica, or this version does not schedule it: no tenant here.
-  const active = def?.schedule ? await tenantsWithExtension(db, extName) : [];
+  const scheduled = def?.schedule !== undefined;
+  const active = scheduled ? await tenantsWithExtension(db, extName) : [];
   if (active.length === 0) {
     // Turned off everywhere (disabled, uninstalled, purged): its schedule goes too.
     if (!(await isExtensionActiveAnywhere(db, extName))) {
-      await boss.unschedule(SCHEDULE_QUEUE, scheduleKey(extName, job));
+      await boss.unschedule(SCHEDULE_QUEUE, key);
+    } else if (!scheduled && (await occurrenceStillOwed(boss, key, tickId))) {
+      throw new Error(
+        `${key}: on, but not loaded here with this schedule; its tick is tried again`,
+      );
     }
     return 0;
   }
@@ -566,10 +579,28 @@ async function tick(
     for (const { tenantId, author } of runs) {
       await sendJob(extName, job, {}, refuse, trx, tenantId, by, author, {
         servesOwn: serves,
+        id: Bun.randomUUIDv5(`${tenantId}/${author ?? ''}`, tickId),
       });
     }
   });
   return runs.length;
+}
+
+/**
+ * Whether the tick `tickId` must still be made: its schedule exists, and no later
+ * tick of it waits. An extension back after many occurrences catches up once, as
+ * after downtime (`missed: 'once'`).
+ */
+async function occurrenceStillOwed(boss: JobQueue, key: string, tickId: string): Promise<boolean> {
+  if ((await boss.getSchedules(SCHEDULE_QUEUE, key)).length === 0) return false;
+  const r = await sql<{ later: boolean }>`
+    SELECT EXISTS (
+      SELECT 1 FROM pgboss.job t JOIN pgboss.job j
+          ON j.name = t.name AND j.data = t.data AND j.created_on > t.created_on
+       WHERE t.name = ${SCHEDULE_QUEUE} AND t.id = ${tickId}::uuid
+         AND j.state IN ('created', 'retry', 'active')
+    ) AS later`.execute(getDb());
+  return r.rows[0]?.later !== true;
 }
 
 /**
@@ -589,7 +620,7 @@ export async function runScheduledJobNow(extName: string, job: string): Promise<
   if (!def.schedule) throw new Error(`Job "${job}" of ${extName} has no schedule`);
   const boss = jobQueue();
   if (!boss) throw new Error('The job queue is not running');
-  return runOutsideTenantContext(() => tick(boss, { extName, job }));
+  return runOutsideTenantContext(() => tick(boss, { extName, job }, crypto.randomUUID()));
 }
 
 /** Who created rows of `collection` in each of `tenantIds` and may still act there (ADR 0093). */
@@ -737,7 +768,15 @@ async function sendJob(
   tenantId: string | null,
   enqueuedBy: string,
   author: string | null,
-  { files, servesOwn, parentJob }: Pick<JobPayload, 'files' | 'servesOwn' | 'parentJob'> = {},
+  {
+    files,
+    servesOwn,
+    parentJob,
+    id: wanted,
+  }: Pick<JobPayload, 'files' | 'servesOwn' | 'parentJob'> & {
+    /** The job's id, when its enqueue may be repeated: a second one adds nothing. */
+    id?: string;
+  } = {},
 ): Promise<string> {
   const reg = registered.get(extName);
   const def = reg?.jobs.get(job);
@@ -774,6 +813,7 @@ async function sendJob(
   // granting it would let any tenant statement queue the engine's DDL jobs.
   const id = await asEngineRole(trx, () =>
     boss.send(jobQueueName(extName, job), payload as object, {
+      ...(wanted ? { id: wanted } : {}),
       retryLimit: def.retry.limit,
       retryBackoff: def.retry.backoff,
       retryDelay: 1,
@@ -785,8 +825,9 @@ async function sendJob(
       },
     }),
   );
-  if (!id) refuse('pg-boss returned no job id');
-  return id as string;
+  // No id back: with `wanted`, the job is already there (`ON CONFLICT DO NOTHING`).
+  if (!id && !wanted) refuse('pg-boss returned no job id');
+  return (id ?? wanted) as string;
 }
 
 /** The job's principal: the extension, as a key holding the job's declared collections. */
