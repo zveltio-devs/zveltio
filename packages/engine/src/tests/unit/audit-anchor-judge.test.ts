@@ -88,27 +88,28 @@ describe("cutWindow: how long after an anchor a cut is the purge's", () => {
     at: new Date(at).toISOString(),
     chains: [{ tenant_id: null, head: { seq: 5, hash: h('a') }, genesis: null, days }],
   });
-  const days = (anchors: AnchorFile[], now = 365) => cutWindow(null, CUT, anchors, now) / DAY;
+  const days = (anchors: AnchorFile[]) => cutWindow(null, CUT, anchors) / DAY;
 
-  it('is the window the anchors of the day before the cut state', () => {
+  it('is the longest the anchors of the day before the cut state', () => {
     expect(days([file(CUT - HOUR, 365), file(CUT - 5, 365)])).toBe(365);
+    expect(days([file(CUT - 10 * HOUR, 365), file(CUT - 5, 30)])).toBe(365);
+    expect(days([file(CUT - 25 * HOUR, 365), file(CUT - 5, 30)])).toBe(30);
+    expect(days([file(CUT - 5, 0)])).toBe(Number.POSITIVE_INFINITY);
   });
 
-  it('is not shortened by an added anchor, nor by one of another day', () => {
+  it('an added anchor does not shorten it, and one written after the cut does not change it', () => {
     expect(days([file(CUT - HOUR, 365), file(CUT - 5, 1)])).toBe(365);
-    expect(days([file(CUT - 2 * DAY, 1), file(CUT - 5, 365), file(CUT + DAY, 1)])).toBe(365);
+    expect(days([file(CUT - 5, 30), file(CUT + HOUR / 2, 365)])).toBe(30);
+    expect(days([file(CUT - 5, 30), file(CUT + DAY, 365)])).toBe(30);
   });
 
-  it('follows the operator: a window shortened before the cut, or made longer after it', () => {
-    expect(days([file(CUT - 10 * HOUR, 365), file(CUT - 5, 30)], 30)).toBe(30);
-    expect(days([file(CUT - 5, 30)], 365)).toBe(30);
-    expect(days([file(CUT - 5, 30)], 0)).toBe(30);
-    expect(days([file(CUT - 5, 0)], 0)).toBe(Number.POSITIVE_INFINITY);
+  it("takes the anchor of a clock a little ahead of the database's", () => {
+    expect(days([file(CUT + HOUR / 2, 30)])).toBe(30);
   });
 
   it("no cut is the purge's where no anchor precedes it", () => {
-    expect(days([file(CUT - 4 * HOUR, 30)], 30)).toBe(Number.POSITIVE_INFINITY);
-    expect(days([file(CUT - 30 * DAY, 30)], 30)).toBe(Number.POSITIVE_INFINITY);
+    expect(days([file(CUT - 4 * HOUR, 30)])).toBe(Number.POSITIVE_INFINITY);
+    expect(days([file(CUT - 30 * DAY, 30)])).toBe(Number.POSITIVE_INFINITY);
   });
 
   it('anchors written before they stated a window hold it to a day', () => {

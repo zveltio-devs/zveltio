@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { auditLog } from '../../lib/audit.js';
+import { auditLog, auditLogApart } from '../../lib/audit.js';
 import { AUDIT_RETRY_QUEUE, startAuditRetryWorker } from '../../lib/audit-retry.js';
 import { _setBossForTests } from '../../lib/data/ddl-queue.js';
 import { jobQueue } from '../../lib/data/index.js';

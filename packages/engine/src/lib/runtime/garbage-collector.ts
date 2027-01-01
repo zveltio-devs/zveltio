@@ -150,9 +150,10 @@ export async function runGarbageCollector(db: Database): Promise<void> {
   if (windowOf) {
     try {
       // First the anchor, where one is set: verify takes a cut for the purge's only
-      // when the engine anchored just before it. No anchor, no purge that night.
-      await anchorAuditChains(db);
-      totalDeleted += await purgeAuditChains(db, windowOf);
+      // when the engine anchored just before it, and by the window the anchors
+      // state. No anchor, no purge that night.
+      const { purgeDays } = await anchorAuditChains(db);
+      totalDeleted += await purgeAuditChains(db, purgeDays ?? windowOf);
     } catch (err) {
       console.warn('[GC] zv_audit_log purge failed:', (err as Error).message);
     }

@@ -145,7 +145,7 @@ export function anchorTarget(): Target | null {
 }
 
 /** Newest first in an ascending listing. */
-const anchorName = (ms: number) =>
+export const anchorName = (ms: number) =>
   `${PREFIX}${String(MAX_MS - ms).padStart(13, '0')}-${new Date(ms).toISOString().replace(/[-:.]/g, '')}.json`;
 
 /**
@@ -316,39 +316,47 @@ async function writeAnchor(t: Target, a: AnchorFile): Promise<string> {
 
 const windowMs = (days: number) => (days === 0 ? Infinity : days * 24 * 60 * 60_000);
 
+/** The longest window the anchors dated in [`from`, `to`] state for a chain (ms), and the newest of them. */
+function stated(
+  anchors: AnchorFile[],
+  tenantId: string | null,
+  from: number,
+  to: number,
+): { window: number; at: number } | null {
+  const found = anchors.flatMap((a) => {
+    const at = Date.parse(a.at);
+    const days = a.chains.find((c) => c.tenant_id === tenantId)?.days;
+    return at < from || at > to || days === undefined ? [] : [{ at, window: windowMs(days) }];
+  });
+  if (found.length === 0) return null;
+  return {
+    window: Math.max(...found.map((f) => f.window)),
+    at: Math.max(...found.map((f) => f.at)),
+  };
+}
+
 /**
  * Pure: how long after an anchor a cut made at `cutMs` may take the entries that
- * anchor had not seen (ms). The window the engine purged by, which the anchors of
- * the day before the cut state: the longest of them, so that an added anchor
- * cannot shorten it, and never longer than the window set now, which an operator
- * may have shortened since. The engine anchors just before it purges, so a cut no
- * anchor precedes is not the purge's. Anchors written before they stated a window
- * hold a cut to the shortest the database admits.
+ * anchor had not seen (ms). The longest window the anchors of the day before the
+ * cut state: the purge keeps to the same one (`anchorAuditChains`), so it holds
+ * whatever the operator sets later, and an added anchor cannot shorten it. The
+ * engine anchors just before it purges, so a cut no anchor precedes is not the
+ * purge's. Anchors written before they stated a window hold a cut to the
+ * shortest the database admits.
  */
-export function cutWindow(
-  tenantId: string | null,
-  cutMs: number,
-  anchors: AnchorFile[],
-  daysNow: number,
-): number {
-  let newest = Number.NEGATIVE_INFINITY;
-  let stated: number | null = null;
-  for (const a of anchors) {
-    const at = Date.parse(a.at);
-    if (at > cutMs + SLACK_MS || at < cutMs - MIN_WINDOW_MS) continue;
-    const days = a.chains.find((c) => c.tenant_id === tenantId)?.days;
-    if (days === undefined) continue;
-    newest = Math.max(newest, at);
-    stated = Math.max(stated ?? 0, windowMs(days));
+export function cutWindow(tenantId: string | null, cutMs: number, anchors: AnchorFile[]): number {
+  const from = cutMs - MIN_WINDOW_MS;
+  const before = stated(anchors, tenantId, from, cutMs);
+  if (before && before.at >= cutMs - ANCHORED_BEFORE_CUT_MS) {
+    return Math.max(MIN_WINDOW_MS, before.window);
   }
-  if (stated === null) {
-    const aware = anchors.some(
-      (a) => Date.parse(a.at) <= cutMs && a.chains.some((c) => c.days !== undefined),
-    );
-    return aware ? Infinity : MIN_WINDOW_MS;
-  }
-  if (newest < cutMs - ANCHORED_BEFORE_CUT_MS) return Infinity;
-  return Math.max(MIN_WINDOW_MS, Math.min(stated, windowMs(daysNow)));
+  // The engine's clock a little ahead of the database's, and no anchor earlier that day.
+  const around = stated(anchors, tenantId, from, cutMs + SLACK_MS);
+  if (around && around.at > cutMs) return Math.max(MIN_WINDOW_MS, around.window);
+  const aware = anchors.some(
+    (a) => Date.parse(a.at) <= cutMs && a.chains.some((c) => c.days !== undefined),
+  );
+  return aware ? Infinity : MIN_WINDOW_MS;
 }
 
 /**
@@ -453,10 +461,7 @@ async function judgeChain(
      WHERE ${own}
        AND seq IN (SELECT jsonb_array_elements_text(${seqs})::bigint)`.execute(db);
   const cutMs = state.genesis?.cut_ms;
-  const window =
-    cutMs === undefined
-      ? undefined
-      : cutWindow(tenantId, cutMs, anchors, auditWindows()?.(tenantId) ?? 0);
+  const window = cutMs === undefined ? undefined : cutWindow(tenantId, cutMs, anchors);
   const hashAt = new Map(at.rows.map((r) => [Number(r.seq), r.hash]));
   let worst: { status: AnchorStatus; anchored: AnchoredChain } | null = null;
   for (const h of held) {
@@ -512,16 +517,18 @@ export const anchorHolds = (r: AnchorReport): boolean =>
 
 /**
  * An anchor dated ahead says its head is younger than it is, and a cut the purge
- * makes on time then reads as one made too soon, for as long as that anchor is
- * there. Where the two clocks disagree by more than verify allows, none is written.
+ * makes on time then reads as one made too soon; one dated behind seems not to
+ * precede the cut it was written for. Where the two clocks disagree by more than
+ * verify allows, none is written.
  */
-async function refuseClockAhead(db: Database): Promise<void> {
+async function refuseClockApart(db: Database): Promise<void> {
   const r = await sql<{ ms: number }>`
     SELECT (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS ms`.execute(db);
-  const ahead = Date.now() - r.rows[0]!.ms;
-  if (ahead > SLACK_MS) {
+  const apart = Date.now() - r.rows[0]!.ms;
+  if (Math.abs(apart) > SLACK_MS) {
     throw new Error(
-      `this machine's clock is ${Math.round(ahead / 60_000)} minutes ahead of the database's: ` +
+      `this machine's clock is ${Math.round(Math.abs(apart) / 60_000)} minutes ` +
+        `${apart > 0 ? 'ahead of' : 'behind'} the database's: ` +
         'nothing is anchored until they agree',
     );
   }
@@ -532,12 +539,17 @@ async function refuseClockAhead(db: Database): Promise<void> {
  * anchor of the last day or changed against it keeps its anchored values: the evidence stays
  * until the operator, having looked, points AUDIT_ANCHOR_TARGET at a new prefix.
  */
-export async function anchorAuditChains(
-  db: Database,
-): Promise<{ written: boolean; at?: string; carried?: (string | null)[] }> {
+export async function anchorAuditChains(db: Database): Promise<{
+  written: boolean;
+  at?: string;
+  carried?: (string | null)[];
+  /** The longest window the anchors of the last day state for a chain, this one
+   * included, in days (0 keeps it all): a shorter one is the purge's a day later. */
+  purgeDays?: (tenantId: string | null) => number;
+}> {
   const target = anchorTarget();
   if (!target) return { written: false };
-  await refuseClockAhead(db);
+  await refuseClockApart(db);
   const windowOf = auditWindows();
   // The anchors of the last day (and the newest): verify reads every one, so
   // an added newer anchor cannot hide a cut from it, and reading them all each
@@ -577,14 +589,20 @@ export async function anchorAuditChains(
   // Past the newest anchor even if the clock stepped back, or it would sort behind it.
   const last = anchors.length ? Date.parse(newestAt(anchors)) + 1 : 0;
   const at = new Date(Math.max(Date.now(), last)).toISOString();
-  await writeAnchor(target, { v: 1, at, chains });
+  const file: AnchorFile = { v: 1, at, chains };
+  await writeAnchor(target, file);
   if (carried.length) {
     console.error(
       `[audit-anchor] chain(s) ${carried.map((t) => t ?? 'instance').join(', ')} no longer ` +
         'match the anchors; their anchored head is carried forward. See GET /api/admin/audit/verify.',
     );
   }
-  return { written: true, at, carried };
+  const all = [...anchors, file];
+  const purgeDays = (tenantId: string | null) => {
+    const window = stated(all, tenantId, Number.NEGATIVE_INFINITY, Infinity)?.window ?? Infinity;
+    return window === Infinity ? 0 : window / windowMs(1);
+  };
+  return { written: true, at, carried, purgeDays };
 }
 
 /**

@@ -8,13 +8,13 @@
  */
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, setSystemTime } from 'bun:test';
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { _settleAuditWrites, type AuditEventType, verifyAuditChains } from '../../lib/audit.js';
-import { anchorAuditChains } from '../../lib/audit-anchor.js';
+import { anchorAuditChains, anchorName } from '../../lib/audit-anchor.js';
 import { asAuditOwner, asTenant, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -30,6 +30,7 @@ const T = {
   cutNow: crypto.randomUUID(),
   window: crypto.randomUUID(),
   unanchored: crypto.randomUUID(),
+  shorter: crypto.randomUUID(),
 };
 const ENV = 'AUDIT_ANCHOR_TARGET';
 
@@ -54,6 +55,19 @@ d('external anchor of the audit chain heads (ADR 0060 decision 5)', () => {
                  WHERE tenant_id = ${tenant}::uuid AND seq >= ${fromSeq}`.execute(trx);
       await sql`ALTER TABLE zv_audit_chain ENABLE TRIGGER zv_audit_chain_append_only`.execute(trx);
     });
+  /** The target's newest anchor as if written `hours` ago, and by `days` of retention if given. */
+  const age = async (target: string, hours: number, days?: number) => {
+    const name = (await readdir(target)).sort()[0]!;
+    const a = JSON.parse(await readFile(join(target, name), 'utf8')) as {
+      at: string;
+      chains: { days: number }[];
+    };
+    const at = Date.parse(a.at) - hours * 3_600_000;
+    a.at = new Date(at).toISOString();
+    if (days !== undefined) for (const c of a.chains) c.days = days;
+    await writeFile(join(target, name), JSON.stringify(a));
+    await rename(join(target, name), join(target, anchorName(at)));
+  };
   const anchorOf = async (tenant: string) => {
     const r = await verifyAuditChains(db);
     const a = r.anchor;
@@ -275,12 +289,8 @@ d('external anchor of the audit chain heads (ADR 0060 decision 5)', () => {
     try {
       process.env[ENV] = own;
       await write(T.cut, 'a', 40);
-      setSystemTime(new Date(Date.now() - 21 * 24 * 3_600_000));
-      try {
-        await anchorAuditChains(db);
-      } finally {
-        setSystemTime();
-      }
+      await anchorAuditChains(db);
+      await age(own, 21 * 24, 20);
       // Dated as old as the purge needs (an owner's import keeps its date);
       // written after the anchor, as a row the purge cuts is a window after it.
       await write(T.cut, 'b', 40);
@@ -304,12 +314,8 @@ d('external anchor of the audit chain heads (ADR 0060 decision 5)', () => {
     try {
       process.env[ENV] = own;
       await write(T.window, 'a', 40);
-      setSystemTime(new Date(Date.now() - 2 * 24 * 3_600_000));
-      try {
-        await anchorAuditChains(db); // head 1
-      } finally {
-        setSystemTime();
-      }
+      await anchorAuditChains(db);
+      await age(own, 2 * 24);
       await write(T.window, 'b', 40);
       await write(T.window, 'c');
       await anchorAuditChains(db);
@@ -325,6 +331,34 @@ d('external anchor of the audit chain heads (ADR 0060 decision 5)', () => {
         anchored: { seq: 1 },
       });
     } finally {
+      await rm(own, { recursive: true, force: true });
+    }
+  });
+
+  it("a shorter retention window is the purge's a day after the anchors state it", async () => {
+    const own = await mkdtemp(join(tmpdir(), 'zv-anchor-shorter-'));
+    const { runGarbageCollector } = await import('../../lib/runtime/garbage-collector.js');
+    const verified = async () =>
+      (await verifyAuditChains(db)).chains.find((c) => c.tenant_id === T.shorter)?.verified;
+    try {
+      process.env[ENV] = own;
+      await write(T.shorter, 'a', 40);
+      await anchorAuditChains(db); // states 365 days
+      await age(own, 10);
+      process.env.AUDIT_LOG_RETENTION_TENANT_DAYS = `${T.shorter}=20`;
+      await runGarbageCollector(db);
+      expect(await verified()).toBe(1);
+      // The anchors that stated the longer window are over a day old now.
+      for (const n of await readdir(own)) await rm(join(own, n));
+      await anchorAuditChains(db);
+      await runGarbageCollector(db);
+      expect(await verified()).toBe(0);
+      // Longer again: the cut made under the shorter one stays the purge's.
+      delete process.env.AUDIT_LOG_RETENTION_TENANT_DAYS;
+      await anchorAuditChains(db);
+      expect((await anchorOf(T.shorter)).chain?.status).toMatch(/^(ok|covered)$/);
+    } finally {
+      delete process.env.AUDIT_LOG_RETENTION_TENANT_DAYS;
       await rm(own, { recursive: true, force: true });
     }
   });
@@ -379,7 +413,7 @@ d('external anchor of the audit chain heads (ADR 0060 decision 5)', () => {
     process.env[ENV] = dir;
     const first = await anchorAuditChains(db);
     try {
-      setSystemTime(new Date(Date.parse(first.at as string) - 3_600_000));
+      setSystemTime(new Date(Date.parse(first.at as string) - 1_800_000));
       const second = await anchorAuditChains(db);
       expect(Date.parse(second.at as string)).toBeGreaterThan(Date.parse(first.at as string));
     } finally {
@@ -434,12 +468,15 @@ d('external anchor of the audit chain heads (ADR 0060 decision 5)', () => {
       Object.assign(process.env, env);
       const tenant = T.replaced;
       for (const r of ['a', 'b', 'c']) await write(tenant, r);
-      setSystemTime(new Date(Date.now() - 3 * 3_600_000));
-      try {
-        await anchorAuditChains(db);
-      } finally {
-        setSystemTime();
-      }
+      await anchorAuditChains(db);
+      const [fresh, written] = [...objs][0]!;
+      const threeHoursAgo = new Date(Date.now() - 3 * 3_600_000);
+      const aged = { ...JSON.parse(written.body), at: threeHoursAgo.toISOString() };
+      objs.delete(fresh);
+      objs.set(`anchors/${anchorName(threeHoursAgo.getTime())}`, {
+        body: JSON.stringify(aged),
+        at: threeHoursAgo,
+      });
       await cutTail(tenant, 2);
       // Written on time three hours ago: no false alarm.
       expect((await anchorOf(tenant)).chain).toMatchObject({ status: 'behind' });
