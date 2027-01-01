@@ -19,6 +19,8 @@
  * copy.
  *
  * Usage: bun run sync-catalog   (EXTENSIONS_ROOT overrides the sibling path)
+ *        bun run check:catalog  writes nothing, exits 1 when a file is stale;
+ *                               CI runs it on the pull request that cuts a release
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -78,7 +80,6 @@ for (const entry of file.entries) {
   entry.description = m.description;
   entry.permissions = m.permissions ?? [];
 }
-writeFileSync(JSON_PATH, `${JSON.stringify(file, null, 2)}\n`);
 
 // Rows look like: | `auth/scim` | SCIM Provisioning | 3.0.0 | preview | description |
 const rowsSeen = new Set<string>();
@@ -96,5 +97,30 @@ if (missingRows.length) {
   console.error(`sync-extension-catalog: no row in catalog.md for ${missingRows.join(', ')}`);
   process.exit(1);
 }
+
+if (process.argv.includes('--check')) {
+  // By value: the committed JSON is formatted, this one is not.
+  const was = JSON.parse(readFileSync(JSON_PATH, 'utf8')) as typeof file;
+  const rows = new Set(md.split('\n'));
+  const stale = [
+    ...was.entries
+      .filter((e, i) => !Bun.deepEquals(e, file.entries[i]))
+      .map((e) => `catalog.json: ${e.name}`),
+    ...readFileSync(MD_PATH, 'utf8')
+      .split('\n')
+      .filter((l) => !rows.has(l))
+      .map((l) => `catalog.md: ${l.slice(0, 80)}`),
+  ];
+  if (stale.length) {
+    console.error(
+      `sync-extension-catalog: behind the extension manifests:\n  ${stale.join('\n  ')}\n` +
+        'Run: bun run sync-catalog && bun run format',
+    );
+    process.exit(1);
+  }
+  console.log(`sync-extension-catalog: the catalogue matches ${manifests.size} manifests`);
+  process.exit(0);
+}
+writeFileSync(JSON_PATH, `${JSON.stringify(file, null, 2)}\n`);
 writeFileSync(MD_PATH, md);
 console.log(`sync-extension-catalog: ${manifests.size} extensions copied from ${SIBLING_ROOT}`);

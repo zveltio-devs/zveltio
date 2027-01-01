@@ -588,7 +588,10 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   newest: it judges the chain against every entry any anchor names for it, each
   at the latest time an anchor named it, and answers its worst status. An anchor
   file must be well formed, named for its own date, and dated no later than a
-  day ahead; any other fails verify (`error`). Per anchored chain: `ok` (the anchored entry is still on the chain, unchanged),
+  day ahead; any other fails verify (`error`). An engine whose clock is over a
+  day ahead of the database's writes no anchor. If both clocks were wrong and an
+  anchor is dated in the future, verify says so: set the clocks right, then point
+  `AUDIT_ANCHOR_TARGET` at a new directory or prefix. Per anchored chain: `ok` (the anchored entry is still on the chain, unchanged),
   `covered` (a cut past it, the purge's: dated at least a day after the
   anchor, less an hour of clock slack, and not over an hour ahead of now),
   `behind` (the chain ends

@@ -47,7 +47,8 @@ The current line is `3.0.0-beta.N`. Each beta raises `N` by one. Leaving beta
    permissions into the engine's bundled `catalog.json` and into
    `docs/extensions/catalog.md`, and stops if an extension is listed on one side
    only. Run it against an up-to-date `zveltio-extensions` (or point
-   `EXTENSIONS_ROOT` at one).
+   `EXTENSIONS_ROOT` at one). CI refuses a pull request that changes the version
+   while the catalogue is behind the manifests (`bun run check:catalog`).
 2. **Write the release notes** in `CHANGELOG.md`, under `## [Unreleased]`.
    When the beta breaks something (an operator, a client, an extension author
    or a schema file has to change something that worked), list each break in

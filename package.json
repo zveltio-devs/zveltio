@@ -71,7 +71,8 @@
     "typecheck": "turbo run typecheck",
     "typecheck:force": "turbo run typecheck --force",
     "sync-versions": "bun run scripts/sync-engine-version.ts",
-    "sync-catalog": "bun run scripts/sync-extension-catalog.ts"
+    "sync-catalog": "bun run scripts/sync-extension-catalog.ts",
+    "check:catalog": "bun run scripts/sync-extension-catalog.ts --check"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",

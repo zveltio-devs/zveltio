@@ -67,7 +67,7 @@ d('data virtual create HTTP error message (in-process)', () => {
     DDLManager.invalidateCache(COLLECTION);
   });
 
-  it('returns 502 with the upstream error message when virtual POST fails', async () => {
+  it('returns 502 with the status of the source, never its text, when virtual POST fails', async () => {
     originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => ({
       ok: false,
@@ -83,6 +83,6 @@ d('data virtual create HTTP error message (in-process)', () => {
     expect(res.status).toBe(502);
     const body = (await res.json()) as { detail?: string };
     expect(body.detail).toContain('Virtual source returned 422');
-    expect(body.detail).toContain('validation failed upstream');
+    expect(body.detail).not.toContain('validation failed upstream');
   });
 });
