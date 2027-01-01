@@ -1772,7 +1772,7 @@ export class DDLManager {
   static async updateCollectionMetadata(
     db: Database,
     name: string,
-    updates: Partial<CollectionInput>,
+    updates: Partial<CollectionInput> & { defaultGrants?: false },
   ): Promise<void> {
     const row = await db
       .updateTable('zvd_collections')
@@ -1782,6 +1782,7 @@ export class DDLManager {
         ...(updates.description !== undefined ? { description: updates.description } : {}),
         ...(updates.fields ? { fields: toJsonb(updates.fields) } : {}),
         // Only an extension's apply sets it (`setCollection`); null clears it.
+        ...(updates.defaultGrants === false ? { default_grants: false } : {}),
         ...('writtenBy' in updates ? { written_by: updates.writtenBy ?? null } : {}),
         // ADR 0073: `{}` is none; a file that leaves it out clears it (`setCollection`).
         ...('translations' in updates ? { translations: toJsonb(updates.translations ?? {}) } : {}),

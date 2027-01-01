@@ -37,7 +37,15 @@ import type {
 } from '@zveltio/sdk/extension';
 import { getDb } from '../../db/index.js';
 import type { Database } from '../../db/index.js';
-import { publishFlowChain, readFlowChain } from '../flow-chain.js';
+import {
+  handedOn,
+  markStrangersRun,
+  PUBLIC_ORIGIN,
+  publishFlowChain,
+  readFlowChain,
+  startedByStranger,
+  strangersRunOf,
+} from '../flow-chain.js';
 import { auditLog } from '../audit.js';
 import { isExtensionActiveAnywhere, tenantsWithExtension } from './activation.js';
 import type { DataApiAnswer } from './host-types.js';
@@ -151,6 +159,8 @@ interface JobPayload {
   servesOwn?: string;
   /** The flows whose writes led to this job (ADR 0094), for the job's own. */
   flowChain?: string[];
+  /** What the run that queued it may link (`strangersRunOf`), when a stranger set it off. */
+  linkable?: string[];
   /** The id of the job that queued this one (ADR 0107). Absent: no job did. */
   parentJob?: string;
   input: unknown;
@@ -798,6 +808,7 @@ async function sendJob(
   if (!queue) return refuse('its queue is not being worked');
   await queue.ready;
   const flowChain = await readFlowChain(trx);
+  const linkable = strangersRunOf(trx);
   const payload: JobPayload = {
     tenantId,
     enqueuedBy,
@@ -806,6 +817,7 @@ async function sendJob(
     ...(servesOwn ? { servesOwn } : {}),
     ...(parentJob ? { parentJob } : {}),
     ...(flowChain.length > 0 ? { flowChain } : {}),
+    ...(linkable ? { linkable: handedOn(linkable) } : {}),
     input: parsed.data,
   };
   // pg-boss's own INSERT, on the request transaction: committed or rolled back
@@ -900,7 +912,11 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
       }
     }
     const user = jobPrincipal(extName, def, data.author);
-    const forPublic = data.enqueuedBy === fromRoute(extName);
+    const queuedChain = data.flowChain ?? [];
+    const forPublic = data.enqueuedBy === fromRoute(extName) || startedByStranger(queuedChain);
+    const flowChain =
+      forPublic && !startedByStranger(queuedChain) ? [PUBLIC_ORIGIN, ...queuedChain] : queuedChain;
+    const linkable = forPublic ? new Set(data.linkable) : undefined;
     // On the pool, as the status above: the job's transaction runs as the tenant.
     const timezone = await effectiveTimeZone(getDb(), tenantId);
     // Whom its row rules' `user_id`/`user_email` resolve to (ADR 0028): the
@@ -923,14 +939,15 @@ async function runJob(extName: string, job: string, id: string, data: JobPayload
       try {
         out = await withTenantIsolation(tenantId, async (trx) => {
           await publishApiKeyActor(user.id, false, user.scopes, undefined, '', issuer, author);
-          if (data.flowChain) await publishFlowChain(trx, data.flowChain);
+          if (flowChain.length > 0) await publishFlowChain(trx, flowChain);
+          if (linkable) markStrangersRun(trx, linkable);
           return fn({
             collections: hostCollections(
               `job "${job}"`,
               def,
               servesOwn && servedAuthor
                 ? ownRowsOf(servesOwn, servedAuthor, jobData(user, trx, tenantId, extName))
-                : jobData(user, trx, tenantId, extName, forPublic),
+                : jobData(user, trx, tenantId, extName),
               secretReveal(trx, tenantId, extName),
             ),
             files: jobFiles({
@@ -1427,21 +1444,16 @@ function txEffects() {
 
 /**
  * The data API as `user`, an extension's principal, in `trx`. Writes carry
- * `writtenBy` (a job's: its extension's mark; a route's: none). `forPublic`: a
- * public route queued the job, so a new link needs a target `public` may read
- * (ADR 0102): the route writes nothing itself, and the ids may be a stranger's.
- * Or one this run created, such as the order its lines belong to.
+ * `writtenBy` (a job's: its extension's mark; a route's: none).
  */
 export function jobData(
   user: RequestUser,
   trx: Database,
   tenantId: string,
   writtenBy: string | undefined,
-  forPublic = false,
 ): DataIo {
   const db = createRequestScopedDb(getDb());
   const who = { user, authType: 'api_key' as const, trx, tenantId, fresh: true };
-  const created = forPublic ? new Set<string>() : undefined;
   const write = async (
     op: 'create' | 'update' | 'delete',
     collection: string,
@@ -1459,8 +1471,6 @@ export function jobData(
         body: async () => data,
         expect,
         writtenBy,
-        forPublic,
-        created,
       }),
     );
   };
@@ -1471,18 +1481,9 @@ export function jobData(
   return {
     read: (collection, id) => read(collection, id),
     list: (collection, query) => read(collection, null, query),
-    create: async (collection, data) => {
-      const made = await write('create', collection, '', data);
-      if (made.status === 201) created?.add(`${collection}:${made.body.id}`);
-      return made;
-    },
+    create: (collection, data) => write('create', collection, '', data),
     update: (collection, id, data, expect) => write('update', collection, id, data, expect),
-    delete: async (collection, id) => {
-      const gone = await write('delete', collection, id, {});
-      // An `m2a` link has no foreign key to miss it.
-      if (gone.status === 200) created?.delete(`${collection}:${id.toLowerCase()}`);
-      return gone;
-    },
+    delete: (collection, id) => write('delete', collection, id, {}),
   };
 }
 

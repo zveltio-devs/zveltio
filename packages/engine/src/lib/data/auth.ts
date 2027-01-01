@@ -34,6 +34,7 @@ import {
   requireInstanceAdmin,
   runWithDomain,
 } from '../tenancy/index.js';
+import { MODES } from '../operational-modes.js';
 import { apiKeyHashCandidates, isWellFormedApiKey, userBarred } from '../security/index.js';
 import { lacksSecondFactor, type SecondFactorMarks } from '../second-factor.js';
 import type { RequestUser } from './types.js';
@@ -792,4 +793,24 @@ export async function checkAccess(
     return false;
   }
   return checkPermission(user.id, collection, action);
+}
+
+/**
+ * The delegated mode of the register, which no variable shows: the keys in use
+ * that read past row rules. At every boot, as `warnOperationalModes` says the others.
+ */
+export async function warnRlsBypassKeys(db: Database): Promise<void> {
+  const row = await db
+    .selectFrom('zv_api_keys')
+    .select((eb) => eb.fn.countAll<string>().as('n'))
+    .where('rls_bypass', '=', true)
+    .where('is_active', '=', true)
+    .where((eb) => eb.or([eb('expires_at', 'is', null), eb('expires_at', '>', new Date())]))
+    .executeTakeFirst();
+  const n = Number(row?.n ?? 0);
+  if (n === 0) return;
+  console.warn(
+    `⚠️  [modes] zv_api_keys.rls_bypass: ${n} active API key(s) — delegated, permanent: ` +
+      MODES['zv_api_keys.rls_bypass'].weakens,
+  );
 }

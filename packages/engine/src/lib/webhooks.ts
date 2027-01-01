@@ -16,11 +16,12 @@ import {
 } from './data/index.js';
 import { DEFAULT_TENANT_ID } from './route-db.js';
 import { ensureFlowQueue, FLOW_QUEUE, type FlowJob, flowTriggerType } from './flows/index.js';
-import { parseFlowChain } from './flow-chain.js';
+import { handedOn, parseFlowChain, strangersRunOf } from './flow-chain.js';
 import { storableText, toJsonb } from './jsonb.js';
 import { problem, ProblemException } from './problem.js';
 import { asEngineRole } from './role-window.js';
 import {
+  getCurrentTenantTrx,
   inRowUnit,
   reconcilePolicies,
   rolePrincipal,
@@ -387,6 +388,7 @@ async function enqueueOn(
     const seq = await sql<{ n: string }>`
       SELECT nextval('zv_change_event_seq')::text AS n
         FROM generate_series(1, ${matched.length}::int)`.execute(trx);
+    const linkable = strangersRunOf(getCurrentTenantTrx());
     const hookJobs = matched.flatMap(({ change, subs }, i) =>
       subs.hooks.map((h) => ({
         data: {
@@ -416,6 +418,7 @@ async function enqueueOn(
           data: change.data,
           timestamp: change.timestamp,
           ...(subs.chain.length > 0 ? { chain: subs.chain } : {}),
+          ...(linkable ? { linkable: handedOn(linkable) } : {}),
         } satisfies FlowJob,
         // A retry before the run row exists; after it, a redelivery runs nothing.
         // With the backoff, 8 to 17 minutes: three were over in about ten seconds,
