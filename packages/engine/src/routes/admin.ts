@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { sql } from 'kysely';
@@ -31,7 +31,12 @@ import { registerSystemRoutes } from './admin/system-routes.js';
 import { registerPermissionRoutes } from './admin/permission-routes.js';
 import { registerConfigRoutes } from './admin/config-routes.js';
 import { registerStorageAdminRoutes } from './admin/storage-routes.js';
-import { guardAdmin, guardSession, type SessionSource } from '../lib/admin-guard.js';
+import {
+  guardAdmin,
+  guardSession,
+  keepOnlyIfSignedIn,
+  type SessionSource,
+} from '../lib/admin-guard.js';
 import { requireStepUp } from '../lib/step-up.js';
 import { asEngineRole } from '../lib/role-window.js';
 import { paging } from '../lib/utils.js';
@@ -73,6 +78,8 @@ function parseScopes(raw: unknown): Array<{ collection: string; actions: string[
  * once and never again; the hash never is.
  */
 async function mintApiKey(
+  c: Context,
+  auth: SessionSource,
   db: Database,
   issuer: string,
   fields: {
@@ -109,6 +116,9 @@ async function mintApiKey(
     })
     .returningAll()
     .executeTakeFirstOrThrow();
+  await keepOnlyIfSignedIn(c, auth, db, () =>
+    db.updateTable('zv_api_keys').set({ is_active: false }).where('id', '=', apiKey.id).execute(),
+  );
   // Not `...apiKey`: `returningAll()` hands back `key_hash`, a credential-adjacent
   // value nobody needs that would then sit in devtools, network captures and
   // client-side error reports. It is an HMAC keyed with the server secret, so not
@@ -274,7 +284,7 @@ export function apiKeysRoutes(db: Database, auth: any): Hono {
       const user = c.get('user') as RequestUser;
       const { name, scopes, rate_limit, expires_at, rls_bypass } = c.req.valid('json');
 
-      const minted = await mintApiKey(db, user.id, {
+      const minted = await mintApiKey(c, auth, db, user.id, {
         name,
         scopes,
         rate_limit,
@@ -571,7 +581,7 @@ export function memberApiKeysRoutes(db: Database, auth: SessionSource): Hono {
       const stepUp = await requireStepUp(c, 'api_key.create');
       if (stepUp instanceof Response) return stepUp;
 
-      const minted = await mintApiKey(db, userId, {
+      const minted = await mintApiKey(c, auth, db, userId, {
         name,
         scopes,
         rate_limit: null,

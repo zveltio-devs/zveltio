@@ -14,6 +14,12 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Fixed
 
+**A trusted device gives the code again after the authenticator is replaced.** A device trusted for 30 days went on skipping the code when an authenticator was removed, or reset by an administrator, and another was set up. Setting one up now ends every trusted device of the account, with the links and codes already mailed for it.
+
+**With Valkey, two changes of one session at the same moment are both kept.** The later one used to put back what it had read, so a second factor just proved could be forgotten, a session just ended could come back, and a sign-in could be missing from the sessions that "sign out everywhere" ends.
+
+**A factor or an API key added by a session that ends in that moment is taken back.** A request to add a passkey, an authenticator or a key, let in just before a password reset and finished just after it, left that factor or key on the account. It now answers 401 and adds nothing.
+
 **The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.
 
 **`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
