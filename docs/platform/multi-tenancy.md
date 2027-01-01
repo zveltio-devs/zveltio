@@ -585,7 +585,7 @@ A person's reach is `zv_tenant_users.read_scope`, with four values:
 | `self` | Only their own tenant |
 | `list` | An explicit list of tenants |
 | `subtree` | Their own tenant and everything below it |
-| `org` | The whole organisation |
+| `org` | Every tenant of the instance, other trees too; only `god` grants it |
 
 These are **grants, not filters**: someone with both `self` and `subtree` has
 `subtree`. The ordering is in `zveltio_tenant_reach()` (migration 057). It is

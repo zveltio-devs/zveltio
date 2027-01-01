@@ -77,6 +77,7 @@ d('data virtual list search and filters (in-process)', () => {
       expect(u).toContain('search=needle');
       return {
         ok: true,
+        headers: new Headers(),
         status: 200,
         json: async () => ({
           items: [{ id: 's1', name: 'needle-hit' }],
@@ -103,6 +104,7 @@ d('data virtual list search and filters (in-process)', () => {
       expect(u).toContain('bucket%5Bin%5D=a%2Cb');
       return {
         ok: true,
+        headers: new Headers(),
         status: 200,
         json: async () => ({
           items: [{ id: 'f1', name: 'filtered-row' }],
@@ -133,7 +135,12 @@ d('data virtual list search and filters (in-process)', () => {
     let url = '';
     globalThis.fetch = (async (u: string | URL) => {
       url = String(u);
-      return { ok: true, status: 200, json: async () => ({ items: [], total: 0 }) };
+      return {
+        ok: true,
+        headers: new Headers(),
+        status: 200,
+        json: async () => ({ items: [], total: 0 }),
+      };
     }) as unknown as typeof fetch;
     const ok = await app.request(`/api/data/${COLLECTION}?score[gt]=10`, { headers: { cookie } });
     expect(ok.status).toBe(200);
