@@ -85,6 +85,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **`POST /api/admin/api-keys` makes the same key as `POST /api/api-keys`.** It dropped `rls_bypass` without a word, so the key was made without it, and its answer carried `key_hash`. Both paths have one handler now.
 
+**A stable release asks for every proof, on its own commit.** The release gate now also requires E2E, Native install, Upgrade Path, DR Smoke and the extension checks, and the soak of that commit; before, a soak of any commit was enough, and one green job of a matrix hid a red one.
+
 **An extension's process always ends when the engine stops it.** In development, where the engine starts the process itself, it asked it to end (SIGTERM) and a bundle that ignores the signal kept running after the extension was reloaded or disabled. The engine now ends it at once, as the production runner already did.
 
 ### Documentation
