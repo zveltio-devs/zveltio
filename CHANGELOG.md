@@ -10,6 +10,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **Mail shows a message's images when you ask, and offers your contacts while you write** (extension 5.1.0). Images from the internet stay blocked, because they tell the sender the message was opened; **Show images** loads those of one message and **Always show from this sender** remembers the choice on the sender's contact. To, Cc and Bcc offer contacts as you type, and the lists of identities and folders hold only those of the account in use.
 
+**A new collection's reach across the unit tree is chosen when it is created**, and its Settings tab names the unique fields a wider reach makes instance-wide, with the records that stand in the way (`GET /api/collections/:name/reach-keys`).
+
 **Three additions to `view/2`**, for any extension: `remote` on a `richtext` field (whose images are shown without asking), `suggest` on a text or `tags` field (records offered while typing), and `among` on a relation field or a picked input (which records the picker offers). See `docs/extensions/ui-model.md`.
 
 ### Fixed

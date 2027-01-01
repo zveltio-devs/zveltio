@@ -283,6 +283,15 @@
   "col.reach.write.needsRead": "Disponible solo cuando el alcance de lectura es Árbol.",
   "col.reach.warn.read": "Todas las unidades del árbol leen todos los registros de esta colección, sea cual sea el alcance de lectura de cada persona. Una unidad de otro árbol no lee nada.",
   "col.reach.warn.unique": "Los campos únicos pasan a ser únicos en toda la instancia. Si registros de unidades distintas ya comparten un valor, el cambio se rechaza.",
+  "col.reach.keys": "Desde ahora únicos en toda la instancia: {fields}",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields}: {count} valor se repite en varias unidades. Cambie primero estos registros:",
+      "countPlural=*": "{fields}: {count} valores se repiten en varias unidades. Cambie primero estos registros:"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields}: demasiados registros para comprobarlos aquí. Se comprueban al guardar.",
   "col.reach.warn.files": "Los archivos adjuntos siguen al registro, solo lectura, únicamente a través de campos de archivo que poseen sus archivos (ownsFile), y solo los archivos visibles para la unidad.",
   "col.reach.warn.unownedFiles": "Los archivos de {fields} siguen siendo legibles solo por la unidad que los subió: estos campos no poseen sus archivos.",
   "col.reach.warn.write": "Cualquier unidad del árbol modifica cualquier registro en su lugar. Añadir y eliminar siguen en la unidad propia, y un registro nunca cambia de unidad al editarse.",

@@ -283,6 +283,16 @@
   "col.reach.write.needsRead": "Disponibil doar când accesul la citire este Arbore.",
   "col.reach.warn.read": "Toate unitățile din arbore citesc toate înregistrările acestei colecții, indiferent de aria de citire a fiecărei persoane. O unitate din alt arbore nu citește nimic.",
   "col.reach.warn.unique": "Câmpurile unice devin unice pe toată instanța. Dacă înregistrări ale unor unități diferite au deja aceeași valoare, schimbarea este refuzată.",
+  "col.reach.keys": "De acum unice pe toată instanța: {fields}",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields}: {count} valoare se repetă în mai multe unități. Modifică întâi aceste înregistrări:",
+      "countPlural=few": "{fields}: {count} valori se repetă în mai multe unități. Modifică întâi aceste înregistrări:",
+      "countPlural=*": "{fields}: {count} de valori se repetă în mai multe unități. Modifică întâi aceste înregistrări:"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields}: prea multe înregistrări pentru a le verifica aici. Se verifică la salvare.",
   "col.reach.warn.files": "Fișierele atașate urmează înregistrarea, doar la citire, numai prin câmpurile de fișier care își dețin fișierele (ownsFile) și numai fișierele vizibile unității.",
   "col.reach.warn.unownedFiles": "Fișierele din {fields} rămân vizibile doar unității care le-a încărcat: aceste câmpuri nu își dețin fișierele.",
   "col.reach.warn.write": "Orice unitate din arbore modifică orice înregistrare pe loc. Adăugarea și ștergerea rămân la unitatea proprie, iar o înregistrare nu își schimbă unitatea la editare.",

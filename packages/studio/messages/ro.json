@@ -393,6 +393,16 @@
   "col.loadFailed": "Încărcarea colecției a eșuat",
   "col.notFound": "Nu există nicio colecție cu numele {name}.",
   "col.reach.hint": "Ce unități din arborele de firme citesc și modifică înregistrările acestei colecții. Implicit, fiecare persoană are accesul propriu.",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields}: {count} valoare se repetă în mai multe unități. Modifică întâi aceste înregistrări:",
+      "countPlural=few": "{fields}: {count} valori se repetă în mai multe unități. Modifică întâi aceste înregistrări:",
+      "countPlural=*": "{fields}: {count} de valori se repetă în mai multe unități. Modifică întâi aceste înregistrări:"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields}: prea multe înregistrări pentru a le verifica aici. Se verifică la salvare.",
+  "col.reach.keys": "De acum unice pe toată instanța: {fields}",
   "col.reach.read": "Acces la citire",
   "col.reach.read.member": "Membru: accesul propriu al fiecărei persoane",
   "col.reach.read.tree": "Arbore: toate unitățile din arbore",
@@ -757,6 +767,7 @@
   "communications.mail.tls.starttls": "STARTTLS (143/587)",
   "communications.mail.ui.account": "Cont",
   "communications.mail.ui.addAccount": "Adaugă cont",
+  "communications.mail.ui.alwaysShowImages": "Arată mereu de la acest expeditor",
   "communications.mail.ui.attach": "Atașează",
   "communications.mail.ui.attachments": "Atașamente",
   "communications.mail.ui.body": "Conținut",
@@ -767,7 +778,6 @@
   "communications.mail.ui.folder": "Dosar",
   "communications.mail.ui.forward": "Redirecționează",
   "communications.mail.ui.fromLabel": "De la:",
-  "communications.mail.ui.imagesBlocked": "Imagini externe blocate — pot spune expeditorului că ai deschis mesajul.",
   "communications.mail.ui.imapIncoming": "IMAP (intrare)",
   "communications.mail.ui.imap_gmail_com": "imap.gmail.com",
   "communications.mail.ui.markRead": "Marchează ca citit",
@@ -788,7 +798,6 @@
   "communications.mail.ui.send": "Trimite",
   "communications.mail.ui.sendPending": "Se trimite încă; ciorna rămâne în Ciorne până pleacă.",
   "communications.mail.ui.sent": "Trimis",
-  "communications.mail.ui.showImages": "Arată imaginile externe",
   "communications.mail.ui.smtpOutgoing": "SMTP (ieșire)",
   "communications.mail.ui.smtp_gmail_com": "smtp.gmail.com",
   "communications.mail.ui.star": "Marchează cu stea",
