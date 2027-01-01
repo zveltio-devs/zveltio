@@ -4,7 +4,7 @@ import { safeHtml } from '#lib/ext/content/pages/sanitize.js';
 import { handleFetch } from './hooks.server';
 
 const refusal = () =>
-  Response.json({ code: 'second_factor_required', error: 'second factor' }, { status: 403 });
+  Response.json({ code: 'second_factor_required', detail: 'second factor' }, { status: 403 });
 
 async function load(init?: RequestInit) {
   // The engine refuses the unproven session and serves the visitor.
