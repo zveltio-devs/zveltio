@@ -16,6 +16,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **A collection that was just created says so until its table exists.** `POST /api/collections` answers before the table is made, and for that second or two `/api/data/<name>` answered 500. It answers `503 collection_not_ready` with `Retry-After` now.
 
+**An engine whose clock is over a day ahead writes no audit anchor.** One dated in the future made every later check of the audit trail fail until that date. The check now names such an anchor and says what to do.
+
 ## [3.0.0-beta.158] - 2027-01-01
 
 ### Breaking
