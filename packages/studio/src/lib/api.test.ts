@@ -493,7 +493,7 @@ describe('the collections of who does not administer the instance', () => {
       });
     }) as unknown as typeof fetch;
   };
-  const refused: [number, unknown] = [403, { error: 'Admin access required' }];
+  const refused: [number, unknown] = [403, { detail: 'Admin access required' }];
 
   it('are the ones the data API lets them read, and their schema is read-only', async () => {
     const { collectionsApi, clearApiCache } = await import('./api.js');
@@ -508,7 +508,7 @@ describe('the collections of who does not administer the instance', () => {
   it('are not read from the data API for any other failure', async () => {
     const { collectionsApi, clearApiCache } = await import('./api.js');
     clearApiCache();
-    engine((path) => (path === '/api/data' ? [200, { collections: [] }] : [500, { error: 'no' }]));
+    engine((path) => (path === '/api/data' ? [200, { collections: [] }] : [500, { detail: 'no' }]));
     await expect(collectionsApi.list()).rejects.toThrow('no');
   });
 });
