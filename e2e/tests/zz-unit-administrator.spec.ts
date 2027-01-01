@@ -4,7 +4,10 @@
  * list fourteen that refused them, some as an empty list ("Bring your team in").
  * Which routes are theirs is the engine's answer, pinned in its harness.
  */
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { openConfigWindowOver } from '../../packages/engine/src/testing/step-up.js';
 import { openAdminWindow } from '../setup/admin-window.js';
 import { E2E } from '../setup/env.js';
 
@@ -62,6 +65,32 @@ test("a unit's administrator gets the unit's screens and no other", async ({ pag
   await main.getByRole('button', { name: 'Branding' }).click();
   await expect(main.getByRole('button', { name: 'Save theme' })).toBeVisible();
   await expect(main.locator('#theme-target')).toHaveCount(0);
+  // Units below this one (ADR 0110): not there until the installation allows some.
+  await page.goto('/admin/members');
+  await expect(main.getByText(email).first()).toBeVisible();
+  await expect(main.getByText('Organizations below this one')).toHaveCount(0);
+  const { tenant } = await made.json();
+  const allowed = await request.patch(`/api/tenants/${tenant.id}`, { data: { child_limit: 2 } });
+  expect(allowed.status(), await allowed.text()).toBe(200);
+  const cookie = (await page.context().cookies()).map((c) => `${c.name}=${c.value}`).join('; ');
+  const passkey = join(tmpdir(), `zveltio-e2e-${slug}-passkey.json`);
+  await openConfigWindowOver(E2E.baseURL, cookie, PASSWORD, E2E.baseURL, passkey);
+  await page.reload();
+  await expect(main.getByText('0 / 2')).toBeVisible();
+  await main.getByRole('button', { name: 'New organization' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('North');
+  await dialog.getByLabel('Slug').fill('north');
+  await dialog.getByLabel('E-mail of its first administrator').fill('eva@test.invalid');
+  if (process.env.SHOT_DIR) {
+    await page.screenshot({ path: `${process.env.SHOT_DIR}/unit-below.png` });
+  }
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  // This installation has no mail server, so nobody could be invited: nothing is made.
+  await expect(dialog.getByRole('alert')).toContainText('No mail server');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(main.getByText('0 / 2')).toBeVisible();
   if (process.env.SHOT_DIR) {
     await page.goto('/admin/');
     await expect(main.locator('dl')).toBeVisible();
