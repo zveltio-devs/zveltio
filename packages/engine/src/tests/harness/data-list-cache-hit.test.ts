@@ -15,6 +15,7 @@ import { FakeRedis } from '../../testing/fake-redis.js';
 import {
   asDefaultTenant,
   createGodSession,
+  createMemberSession,
   getTestApp,
   harnessAvailable,
 } from '../../testing/app-harness.js';
@@ -115,5 +116,39 @@ d('data list query-cache hit (in-process)', () => {
     await expect(run).rejects.toThrow('rolled back');
 
     expect(count(await (await app.request(url, { headers: { cookie } })).json())).toBe(0);
+  });
+
+  // The entry was filed under the user alone, and a grant is not the user's own
+  // change: what it let through stayed readable for the TTL.
+  it('a page shaped by a grant is not served once the grant is gone', async () => {
+    await sql`INSERT INTO zvd_column_permissions (collection_name, column_name, role, can_read, can_write)
+      VALUES (${COLLECTION}, 'score', '*', false, false)`.execute(db);
+    const { cookie: reader, userId } = await createMemberSession(app, db, {
+      grants: [{ collection: COLLECTION, actions: ['read'] }],
+    });
+    const grant = (method: string) =>
+      app.request('/api/permissions/policies', {
+        method,
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ subject: userId, resource: 'data', action: 'view_all_columns' }),
+      });
+    const list = async () => {
+      const res = await app.request(`/api/data/${COLLECTION}?limit=7`, {
+        headers: { cookie: reader },
+      });
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { records: Record<string, unknown>[] }).records[0]!;
+    };
+    try {
+      expect(await list()).not.toHaveProperty('score');
+      expect((await grant('POST')).status).toBe(200);
+      expect(await list()).toHaveProperty('score');
+      expect((await grant('DELETE')).status).toBe(200);
+      expect(await list()).not.toHaveProperty('score');
+    } finally {
+      await sql`DELETE FROM zvd_column_permissions WHERE collection_name = ${COLLECTION}`.execute(
+        db,
+      );
+    }
   });
 });

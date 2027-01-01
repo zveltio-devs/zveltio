@@ -527,7 +527,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         results.push({ recordId: op.recordId, status: 'error', error: refused });
         continue;
       }
-      dropReachedLists(reached, here);
+      dropReachedLists(reached);
 
       // ADR 0075 d9, as on `POST /api/data`: a create names its unit in
       // `tenant_id`. Another unit the request writes the collection in (write
