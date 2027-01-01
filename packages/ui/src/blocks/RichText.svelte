@@ -8,10 +8,11 @@ import { onMount } from 'svelte';
  */
 let { html, raw = false }: { html: string; raw?: boolean } = $props();
 
-// A server has no DOM to sanitize with, so the caller hands it the words without
-// their markup. Svelte keeps what the server drew inside `{@html}`, right or
-// wrong; drawn again once in the browser, the text has its markup. Text the
-// browser drew itself stays as it is: the page builder holds on to its element.
+// A server without a sanitizer of its own hands over the words without their
+// markup, and one with it may spell the markup another way than the browser.
+// Svelte keeps what the server drew inside `{@html}`, right or wrong; drawn again
+// once in the browser, the text has its markup. Text the browser drew itself
+// stays as it is: the page builder holds on to its element.
 let el = $state<HTMLElement>();
 let redrawn = $state(false);
 onMount(() => {

@@ -10,7 +10,7 @@
  * four names the older textarea editor wrote, and honours `col_span` on a
  * twelve-column grid.
  *
- * A host loads a page with `loadPage` (`load.ts`) and the menus with
+ * A host loads the page at an address with `loadAddress` (`load.ts`) and the menus with
  * `loadMenus`: both read the data API as the visitor. `collection_list` blocks
  * ask the data API for their own rows the same way (`query.ts`), so what a
  * visitor sees is what the engine's rules give them.
@@ -30,9 +30,11 @@ export { default as CollectionList } from './CollectionList.svelte';
 export { default as Popup } from './Popup.svelte';
 export { ICONS, ICON_NAMES, type IconName } from './icons.js';
 export { motionAttrs, MOTION_TYPES, type MotionType } from './motion.js';
-export { loadPage, movedTo, loadMenus, loadLayout, loadSections, loadSite, ownTheme, siteTheme, type PagePayload, type PageInfo, type Site, type MenuItem, type NavItem } from './load.js';
+export { loadPage, loadAddress, movedTo, loadMenus, loadLayout, loadSections, loadSite, ownTheme, siteTheme, type PagePayload, type PageInfo, type Site, type MenuItem, type NavItem } from './load.js';
 export { type Alternate, alternatesOf, languageTag } from './addresses.js';
 export { listUrl, filterJson, useDataFetch } from './query.js';
+export { useServerSanitizer } from './sanitize.js';
+export { HTML_RULES } from './html-rules.js';
 export { BLOCK_TYPES, LEGACY_BLOCK_TYPES, ALL_BLOCK_TYPES, type BlockType } from '@zveltio/sdk/page';
 
 // Superseded by BlockRenderer — kept for compatibility.
