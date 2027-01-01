@@ -16,6 +16,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **Three additions to `view/2`**, for any extension: `remote` on a `richtext` field (whose images are shown without asking), `suggest` on a text or `tags` field (records offered while typing), and `among` on a relation field or a picked input (which records the picker offers). See `docs/extensions/ui-model.md`.
 
+**Passkeys in the App.** A person adds and deletes passkeys on their account page, and signs in with one on the App's sign-in page. Until now a passkey could be added only in Studio. A passkey belongs to one address (`PASSKEY_RP_ID`): on another address of the App, and in Studio, the page says so instead of showing the browser's error.
+
 **One request can write lists of records in several collections** (ADR 0086). In `POST /api/data`, a `create` takes `records`, a list, in place of `data`, and a later operation names one of them by its place: `{ "$ref": "rows", "index": 3 }`. A `uuid` field takes a `$ref` too. All the lists of a request hold at most 1000 records.
 
 **Supplier invoices go into stock, and returns know reverse charge at 11%.** The lines of a supplier invoice name products and can be received into a warehouse, orders are linked to their invoices, and a lot is proposed from an invoice by earliest expiry (`finance/purchases` 1.1.0, `operations/inventory` 5.2.0, `compliance/ro/procurement` 5.1.0, `operations/traceability` 4.1.0). Accounting 4.11.0 books reverse charge at 11% for a whole purchase, a part of it or a supplier, and SAF-T 3.7.0 files it with ANAF's codes, with tariff codes of products and five more charts of accounts. Fixed assets, Helpdesk and e-Transport pick partners and products from Partners and products, which they now need.
@@ -26,7 +28,19 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Fixed
 
+**`zveltio adopt users` keeps one person one account, and changes nobody's role.** A single sign-on user and a password user with the same confirmed address are one account; they were refused as two people. A user the source bars, whose address is an active account's already, gets no membership with `--tenant`. Someone who became a member while the command ran keeps their role: `POST /api/tenants/:id/members` takes `if_absent`.
+
 **`zveltio adopt data` can be stopped at any moment and run again.** A batch of rows and the record of where they came from are now written in one request, so a lost connection no longer makes the next run copy them twice. The links it writes at the end (a row that points at a later one, or at its own table) are finished by the next run, and by `adopt sync`. Its key maps are kept on disk, not in memory, and read by cursor. A PostgreSQL column of a domain, nested ones too, is read as the type under it: `money` and `timestamp` under a domain failed or lost their time zone.
+
+**A row rule on a number field compares numbers everywhere.** A rule such as `level neq static:5.0` hid the rows that hold 5 from `/api/data`, and showed them in realtime, with `?as_of=` and on a virtual collection, where the two were compared as text. A rule with a decimal value on an integer field is refused when it is saved: it made every request to the collection fail.
+
+**A flow started by a public form or webhook links only what the public may.** The job of an extension's public route could link only records that `public` may read, but a flow on the record it wrote could link any, with an id the stranger had sent. What such a job starts is asked the same now, and may link the record that started it. **If such a flow links other records**, an administrator permits that field (`docs/engine/authorization.md`, "Permit a field to link records its writer cannot read").
+
+**A relation with no foreign key behind it accepts only records that exist.** One whose target collection was dropped, or dropped and made again, took any id.
+
+**An update of an extension no longer widens what an administrator allowed.** When it lets a field link to more collections, the permit to link unreadable records is removed from that field. A collection that an older version kept closed with `sensitiveResources` stays closed, and a later version may set `"defaultGrants": false` on a collection that already exists. Rights to run actions on collections that have none, left by older engines, are removed.
+
+**The engine says at start how many active API keys read past row rules.**
 
 **The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.
 
@@ -35,6 +49,8 @@ All notable changes to Zveltio will be documented in this file.
 **An error of a virtual collection's source no longer carries the source's own text**, which could repeat the credential in a form the masking missed. The answer has the source's status and the code `virtual_source_failed`.
 
 **`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
+
+**A rule of an extension that an administrator removed or changed stays that way.** A row rule, a column permission or a validation rule that an extension declares came back, or went back to what the extension says, the next time the extension loaded; switching the extension on for a unit was refused meanwhile. And a rule an administrator had written, equal to one that a version of the extension declared, was deleted by a later version that no longer declared it. The engine now records who wrote each rule (migration 173): an extension's load touches only its own, as long as nobody changed them. `GET /api/admin/column-permissions` shows it as `owner_extension`.
 
 **An engine whose clock is over a day ahead writes no audit anchor.** One dated in the future made every later check of the audit trail fail until that date. The check now names such an anchor and says what to do.
 
@@ -48,7 +64,11 @@ All notable changes to Zveltio will be documented in this file.
 
 **`zveltio extension validate` refuses what the engine refuses in a collection file:** a row rule other than the owner-only one, `fieldPermits`, `readReach`, `writeReach`, and a relation that adds a column to a collection the extension does not declare. It let them pass, and the extension then did not load.
 
+**A list from the cache is never older than the access or the write that came after it.** With Valkey, a list answered for up to ten seconds (`query_cache_ttl_seconds`) what the reader could no longer see when the grant that showed it was a role's or a grant to read every row or column. It also answered the old rows when a write finished while the list was being read, and a page in another unit kept the id of a deleted record. None of the three is possible now.
+
 **A built-in backup is written again when a database role appeared while it ran.** Its first lines create the engine's roles and were read just before the dump, so a role made in between was missing and the restore stopped.
+
+**A record goes back to an earlier version even when a record it was linked to is deleted since.** The whole restore was refused; now the rest is put back and the Studio names the fields whose links could not be. `POST /api/revisions/:id/revert` lists them in `skipped`.
 
 **The refusal to start on a preset `zveltio.*` setting says where it was found:** in the connection strings, or on the new connection. Without `NATIVE_DATABASE_URL` it also says that a pooler's old connection can be the cause.
 
@@ -57,6 +77,8 @@ All notable changes to Zveltio will be documented in this file.
 **A scheduled job no longer misses its turn because of a bad moment.** A turn that came while the database did not answer, or on an engine instance that had not loaded the extension yet, was skipped. It is tried again for about five minutes, on any instance, and still runs once per organization.
 
 **`testHost` answers an exact number as text**, as the data API does: a `number`, `integer`, `decimal` or `money` field. An action that added two of them without `Number()` passed its test and failed on an instance. A test that reads such a field from an answer compares it with a text, or wraps it in `Number()`.
+
+**An extension's process always ends when the engine stops it.** In development, where the engine starts the process itself, it asked it to end (SIGTERM) and a bundle that ignores the signal kept running after the extension was reloaded or disabled. The engine now ends it at once, as the production runner already did.
 
 ### Documentation
 

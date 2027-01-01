@@ -63,13 +63,13 @@ export function migrationFiles(
 }
 
 export function renderEmbedded(files: string[]): string {
-  const varName = (i: number) => `m${String(i).padStart(3, '0')}`;
+  // Named by the migration's own number: with a running index, a file added in
+  // the middle renamed every later line, and two open PRs always conflicted.
+  const varName = (f: string) => `m${f.slice(f.indexOf('/') + 1).match(/^\d+/)![0]}`;
   const imports = files
-    .map((f, i) => `import ${varName(i)} from './${f}' with { type: 'text' };`)
+    .map((f) => `import ${varName(f)} from './${f}' with { type: 'text' };`)
     .join('\n');
-  const entries = files
-    .map((f, i) => `  '${f.slice(f.indexOf('/') + 1)}': ${varName(i)},`)
-    .join('\n');
+  const entries = files.map((f) => `  '${f.slice(f.indexOf('/') + 1)}': ${varName(f)},`).join('\n');
 
   return `/**
  * Embedded SQL migrations — bundled at compile time by Bun.
