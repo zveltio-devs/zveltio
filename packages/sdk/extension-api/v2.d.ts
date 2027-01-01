@@ -1,5 +1,5 @@
-// extension-api v2. Guarded since 2026-12-31; it freezes when the proof on the
-// next published version adds no breaking entry (ADR 0108).
+// extension-api v2. Frozen since 2027-01-01, as published in 3.0.0-beta.158
+// (ADR 0108): it only grows, and a breaking change needs a v3.
 //
 // What an extension's engine code may rely on from `@zveltio/sdk/extension`,
 // copied from the live types without their comments. `compat.ts` checks that
