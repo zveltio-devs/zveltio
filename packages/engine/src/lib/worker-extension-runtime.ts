@@ -434,7 +434,7 @@ function actionFailure(err: unknown): Partial<ActionInvokeResponse> {
   if (typeof e.callId === 'string') return { hostError: e.callId };
   if (e[ACTION_REFUSAL] === true) {
     const message = typeof e.message === 'string' ? e.message : undefined;
-    return { refusal: { status: e.status, code: e.code, message } };
+    return { refusal: { status: e.status, code: e.code, message, errors: e.errors } };
   }
   return {};
 }

@@ -361,7 +361,11 @@ export default { sendReceipt };
   as an OpenAPI or Postman export returned as `{ file }`. Absent on engines
   before 3.0.0-beta.135.
 - `throw new ActionRefusal(status, code, message)` answers the caller with that
-  4xx. Any other throw answers 500. Both roll back what the action wrote.
+  4xx. Any other throw answers 500. Both roll back what the action wrote. A fourth
+  argument, `[{ pointer, detail, code? }]`, names each reason at its place in the
+  input (`/rows/3/email`), up to 100; the caller gets them as `errors`, as the
+  data API answers them, and a screen shows the first ten (engines after
+  3.0.0-beta.158; an older one sends the message alone).
 - A worker-isolated extension has actions too
   (ADR 0056): the function runs in its process, and the engine decides
   everything around it — the permission, the input, the

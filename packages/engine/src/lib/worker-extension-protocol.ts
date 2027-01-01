@@ -114,7 +114,7 @@ export interface ActionInvokeResponse {
    * An `ActionRefusal`, carried as fields: the `Symbol.for` mark that makes it
    * one does not cross. The host answers only a status the SDK allows.
    */
-  refusal?: { status?: unknown; code?: unknown; message?: string };
+  refusal?: { status?: unknown; code?: unknown; message?: string; errors?: unknown };
   /** The `host:call` whose refusal the action let through: the host rethrows its own error. */
   hostError?: WorkerMessageId;
 }
