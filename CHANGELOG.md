@@ -6,8 +6,6 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Added
 
-**An AI agent can propose a schema change, and a person applies it.** `zveltio mcp --schema <dir>` adds two tools: `read_schema` answers the schema files, and `propose_schema` checks a change, writes its files in `<dir>` and answers the steps. Nothing changes in the instance until somebody runs `zveltio schema apply --dir <dir>`.
-
 **`extension-api v2` is frozen, as published in 3.0.0-beta.158** (ADR 0108). An extension written for it keeps working on later versions: the API only grows, and a breaking change needs a v3. What it covers is in `docs/extensions/authoring.md`, "What stays stable". Signing a person in from an extension (`signIn`, `signInRefused`, `signInProviders`, the permission `auth:session`) stays experimental, outside the promise.
 
 **A virtual collection's records have a history.** Each write made through Zveltio keeps a revision, listed with the others, and a record can be taken back to one. Changes made directly at the source are not in it, so `?as_of=` on a virtual collection answers 400.
@@ -35,6 +33,8 @@ All notable changes to Zveltio will be documented in this file.
 **With Valkey, two changes of one session at the same moment are both kept.** The later one used to put back what it had read, so a second factor just proved could be forgotten, a session just ended could come back, and a sign-in could be missing from the sessions that "sign out everywhere" ends.
 
 **A factor or an API key added by a session that ends in that moment is taken back.** A request to add a passkey, an authenticator or a key, let in just before a password reset and finished just after it, left that factor or key on the account. It now answers 401 and adds nothing.
+
+**An AI agent can propose a schema change, and a person applies it.** `zveltio mcp --schema <dir>` adds two tools: `read_schema` answers the schema files, and `propose_schema` checks a change, writes its files in `<dir>` and answers the steps. Nothing changes in the instance until somebody runs `zveltio schema apply --dir <dir>`.
 
 **`zveltio adopt users` keeps one person one account, and changes nobody's role.** A single sign-on user and a password user with the same confirmed address are one account; they were refused as two people. A user the source bars, whose address is an active account's already, gets no membership with `--tenant`. Someone who became a member while the command ran keeps their role: `POST /api/tenants/:id/members` takes `if_absent`.
 
