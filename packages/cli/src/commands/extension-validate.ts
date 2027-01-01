@@ -31,10 +31,10 @@ const c = {
   dim: (s: string) => `\x1b[2m${s}\x1b[0m`,
 };
 
-// Same allow-list as the engine's installer. Kept inline so the CLI doesn't
-// reach across into engine internals at runtime. Exported so a test can
-// assert it stays in sync with the engine's canonical list — see
-// `publisher-tier`-adjacent `peer-deps-allowlist.drift.test.ts`.
+// The packages an extension may bundle beside what the engine ships. One is
+// added by a pull request, with the extension that needs it: a package nobody
+// looked at is the supply-chain risk. Of pdf packages prefer pdf-lib (pdfkit
+// reads its font metrics from its own folder, which a bundle does not have).
 export const PEER_DEPS_ALLOWLIST: ReadonlySet<string> = new Set([
   'imapflow',
   'mailparser',

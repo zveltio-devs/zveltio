@@ -24,6 +24,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Fixed
 
+**The engine downloads nothing from npm.** At its first start it installed `hono`, `zod`, `kysely` and `@hono/zod-validator` beside the extensions, and a manifest's `peerDependencies` at each load, by running `bun` or `npm`. Nothing imported them: an extension's bundle holds all it uses. A server without access to npm logged a failure and could refuse an extension over it.
+
 **An extension or an edge function can no longer fill the server's disk.** Its memory, CPU and processes were limited and its temporary folder was not: `/tmp` is the server's disk on most systems, and a full one stops the database. Their processes write no files now. Jobs never could.
 
 **An update brings Valkey's security fixes too, where the installer built it.** On a system without a Valkey package (Debian 12) an install kept the Valkey of the day it was made. `update.sh` now builds the version of its release while Zveltio still runs, and keeps the data. The source is checked against a known checksum, also at install.

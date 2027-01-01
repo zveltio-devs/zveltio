@@ -15,7 +15,6 @@ export type {
   ValidationRuleGroupWrite,
   ValidationRuleWrite,
 } from './host-types.js';
-export * from './extension-deps.js';
 export * from './extension-download.js';
 export * from './extension-errors.js';
 export * from './extension-loader.js';

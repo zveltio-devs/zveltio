@@ -510,12 +510,9 @@ UNIT
   # ── Bun ──────────────────────────────────────────────────────────────────────
   header "Installing Bun"
 
-  # Install system-wide so the `zveltio` user (running the systemd service) can
-  # exec it. Previously we installed into root's $HOME/.bun and symlinked, but
-  # /root is mode 700 by default — the unprivileged service user cannot read
-  # through it, so `bun install` calls from the engine fail at runtime with
-  # "Executable not found in $PATH". Pinning `BUN_INSTALL` to a system path
-  # avoids this entirely.
+  # Install system-wide: where no binary is downloaded, the service runs
+  # index.js with it as the `zveltio` user, who cannot read /root (mode 700),
+  # where Bun installs itself by default.
   if ! command -v bun &>/dev/null || ! [[ "$(readlink -f "$(command -v bun)")" =~ ^/usr/local/ ]]; then
     info "Installing Bun to /usr/local/share/bun (system-wide)…"
     # The version the release was built and tested with (package.json
@@ -918,14 +915,8 @@ WRAPPER_EOF
   # Uploads are tenant data: no other local user — the extension runner's
   # included — reads them.
   chmod 700 "${ZVELTIO_DIR}/storage"
-  # The engine resolves extension imports (kysely, hono) through
-  # <cwd>/node_modules, a link into extensions/. ProtectSystem=strict leaves
-  # this directory read-only to the engine, so root makes the link here; the
-  # engine's own attempt failed with EROFS at every start.
-  [[ -L "${ZVELTIO_DIR}/node_modules" || ! -e "${ZVELTIO_DIR}/node_modules" ]] && \
-    ln -sfn "${ZVELTIO_DIR}/extensions/node_modules" "${ZVELTIO_DIR}/node_modules"
-  # Bun's and npm's caches (extension dependencies): the account's home is the
-  # install dir, which it no longer writes. The unit's CacheDirectory= is this.
+  # Bun's own cache: the account's home is the install dir, which it no longer
+  # writes. The unit's CacheDirectory= is this.
   mkdir -p /var/cache/zveltio
   chown "${ZVELTIO_USER}:${ZVELTIO_USER}" /var/cache/zveltio
   chmod 0700 /var/cache/zveltio
@@ -1003,7 +994,6 @@ EnvironmentFile=-/run/zveltio/env.kms
 CacheDirectory=zveltio
 CacheDirectoryMode=0700
 Environment=XDG_CACHE_HOME=/var/cache/zveltio
-Environment=npm_config_cache=/var/cache/zveltio/npm
 ExecStart=${EXEC_START}
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 Restart=always
@@ -1036,46 +1026,16 @@ EOF
   success "Migrations complete"
 
   # ── Extensions directory ──────────────────────────────────────────────────────
-  # Create an empty extensions directory with a package.json so that when
-  # extensions are installed from the marketplace their npm deps resolve correctly.
   # The engine stays slim: official + third-party extensions are delivered from the
   # registry on demand — only what the user installs lands on disk. (Air-gapped
   # installs can drop extension folders here manually; the engine prefers local
   # files when present.)
   header "Setting up extensions directory"
   mkdir -p "${ZVELTIO_DIR}/extensions"
-  if [[ ! -f "${ZVELTIO_DIR}/extensions/package.json" ]]; then
-    cat > "${ZVELTIO_DIR}/extensions/package.json" << 'EOF'
-{
-  "name": "zveltio-extensions",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "@hono/zod-validator": "^0.4.0",
-    "hono": "^4.4.0",
-    "kysely": "^0.27.6",
-    "zod": "^3.22.0"
-  }
-}
-EOF
-  fi
-  # chown before bun install so the zveltio user can create node_modules/
   chown -R "${ZVELTIO_USER}:${ZVELTIO_USER}" "${ZVELTIO_DIR}/extensions"
   # Search only for others: the runners reach no extension's files (the engine
   # closes each entry before every spawn, F15).
   chmod 711 "${ZVELTIO_DIR}/extensions"
-
-  if command -v bun &>/dev/null; then
-    info "Installing extension npm dependencies..."
-    if ! sudo -u "${ZVELTIO_USER}" env XDG_CACHE_HOME=/var/cache/zveltio bash -c "cd '${ZVELTIO_DIR}/extensions' && bun install"; then
-      error "bun install failed for ${ZVELTIO_DIR}/extensions/. The zveltio service user cannot reach Bun — check that /usr/local/bin/bun resolves to a path readable by unprivileged users."
-      exit 1
-    fi
-    success "Extension dependencies ready"
-  else
-    error "Bun was not installed correctly. Engine extensions will fail to load."
-    exit 1
-  fi
 
   header "Creating admin account"
   # A rerun on an instance that already has its administrator keeps it:
