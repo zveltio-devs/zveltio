@@ -784,8 +784,8 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
     expect(validateSchemaFiles(desired).errors).toHaveLength(2);
   });
 
-  // By decision a warning: an extension registers field types, and the CEL
-  // compiler is the engine's. The engine with core types alone refuses both.
+  // By decision a warning: an extension registers field types, and the SDK has no
+  // CEL compiler (the CLI hands it one: cel-expression-parity.test.ts). The engine with core types alone refuses both.
   it('warns, and does not refuse, what only the instance can answer', async () => {
     for (const edit of [
       (c: { tag: Obj }) => {
