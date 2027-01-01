@@ -45,8 +45,9 @@ process.on('unhandledRejection', (reason) => {
 });
 
 async function scrapeRssMB(baseUrl: string): Promise<number> {
-  const url = `${baseUrl}/metrics${METRICS_TOKEN ? `?token=${METRICS_TOKEN}` : ''}`;
-  const res = await fetch(url).catch(() => null);
+  // The header only: the engine does not read a token from the query string.
+  const headers: HeadersInit = METRICS_TOKEN ? { Authorization: `Bearer ${METRICS_TOKEN}` } : {};
+  const res = await fetch(`${baseUrl}/metrics`, { headers }).catch(() => null);
   if (!res || !res.ok) return Number.NaN;
   const text = await res.text();
   const m = /zveltio_memory_rss_bytes\s+(\d+)/.exec(text);
@@ -188,6 +189,11 @@ async function main(): Promise<void> {
   // RSS slope over the final window (30 min for a full run; scaled for short).
   const slopeWindow = Math.min(30, MINUTES / 2);
   const tail = samples.filter((s) => s.minute >= MINUTES - slopeWindow && Number.isFinite(s.rssMB));
+  // An unread /metrics gave a slope of 0 and a green run that measured nothing.
+  const unread = samples.filter((s) => !Number.isFinite(s.rssMB)).length;
+  if (tail.length < 2 || unread > samples.length / 10) {
+    failures.push(`RSS was not read from /metrics in ${unread} of ${samples.length} samples`);
+  }
   const rssSlope = slope(
     tail.map((s) => s.minute),
     tail.map((s) => s.rssMB),
