@@ -135,6 +135,19 @@ async function membership(trx: Database, tenantId: string, userId: string) {
   return row ?? null;
 }
 
+/** The highest role `userId`'s grants give in the unit, whatever the memberships say, or null. */
+async function grantedRole(
+  trx: Database,
+  tenantId: string,
+  userId: string,
+): Promise<UnitRole | null> {
+  const r = await sql<{ v1: string }>`
+    SELECT v1 FROM zvd_permissions
+     WHERE ptype = 'g' AND v0 = ${userId} AND v2 = ${tenantId}`.execute(trx);
+  const held = new Set(r.rows.map((g) => g.v1));
+  return UNIT_ROLES.find((r) => held.has(r === 'manager' ? r : `tenant_${r}`)) ?? null;
+}
+
 /** The membership `mine` may change or end, or the refusal. */
 export async function memberToChange(
   trx: Database,
@@ -230,17 +243,21 @@ export async function joinByInvitation(
       .returning('id')
       .executeTakeFirst();
     if (!used) return false;
-    const planned = await trx
+    const row = await trx
       .selectFrom('zv_tenant_users')
-      .select('id')
+      .select(sql<boolean>`valid_from > now()`.as('planned'))
       .where('tenant_id', '=', unit.id)
       .where('user_id', '=', userId)
-      .where('valid_from', '>', sql<Date>`now()`)
       .executeTakeFirst();
-    if (planned) return true;
+    if (row?.planned) return true;
     const had = await membership(trx, unit.id, userId);
     if (!had || (!had.reaches && higher(role, had.role))) {
-      await giveUnitRole(trx, unit, userId, role, { invitedBy: invite.invited_by, reopen: !had });
+      // A grant from before memberships had rows counts as the role it is.
+      const held = row ? null : await grantedRole(trx, unit.id, userId);
+      await giveUnitRole(trx, unit, userId, held && higher(held, role) ? held : role, {
+        invitedBy: invite.invited_by,
+        reopen: !had,
+      });
     }
     return true;
   });
