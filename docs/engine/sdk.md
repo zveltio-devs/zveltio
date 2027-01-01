@@ -587,9 +587,16 @@ around the page; the host passes its block renderer as the `sections` snippet
 for the layout's sections.
 
 Since 2.17.0 the page also has `alternates`: where it is in each language it is
-published in, for `<link rel="alternate" hreflang>` in its head. When `loadPage`
-answers `null`, ask `movedTo(fetch, slug, { site })` before you answer 404: it
-gives the present address of a page that used to be at `slug`, for a 301.
+published in, for `<link rel="alternate" hreflang>` in its head. Since 2.20.0 a
+host asks `loadAddress(fetch, path, { site })` with the whole path after the
+site's root: it answers `{ page }` (what `loadPage` gives, a record page with its
+record at `<slug>/<key>` included), `{ moved }`, the path to answer a 301 with,
+or `null`, a 404.
+
+A host that draws pages on a server calls `useServerSanitizer` once, from a
+module only its server loads (the App's `hooks.server.ts`), with a sanitizer that
+takes the extension's `HTML_RULES` (`sanitize-html`). Authored text then has its
+headings and links in the first answer; without it, only its words.
 
 #### Reusable sections (ADR 0078)
 

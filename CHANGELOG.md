@@ -10,6 +10,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **Mail shows a message's images when you ask, and offers your contacts while you write** (extension 5.1.0). Images from the internet stay blocked, because they tell the sender the message was opened; **Show images** loads those of one message and **Always show from this sender** remembers the choice on the sender's contact. To, Cc and Bcc offer contacts as you type, and the lists of identities and folders hold only those of the account in use.
 
+**Every address of a public site works, and its text is complete from the first answer** (`content/pages` 2.20.0). A page whose address has `/` in it (`shop/chairs`) and a page that shows a record (`/product/chair`) answered 404 on the site Zveltio serves; now they open. Headings, links and lists of a text are in what the server sends, where search engines and link previews read them, and not only after the page's script ran. In the App, `/app/pages/<site>` opens a members' site at its homepage.
+
 **Three additions to `view/2`**, for any extension: `remote` on a `richtext` field (whose images are shown without asking), `suggest` on a text or `tags` field (records offered while typing), and `among` on a relation field or a picked input (which records the picker offers). See `docs/extensions/ui-model.md`.
 
 **One request can write lists of records in several collections** (ADR 0086). In `POST /api/data`, a `create` takes `records`, a list, in place of `data`, and a later operation names one of them by its place: `{ "$ref": "rows", "index": 3 }`. A `uuid` field takes a `$ref` too. All the lists of a request hold at most 1000 records.
@@ -30,13 +32,27 @@ All notable changes to Zveltio will be documented in this file.
 
 **`GET /api/admin/extensions/health` no longer says an extension runs inside the engine.** An active extension that has no code answered `isolation: "inline"`; it now answers `none`. No extension's code runs in the engine's process (ADR 0062), and the documents that still described it are corrected.
 
+**A deleted record of the audit trail no longer stops the trail's retention in silence.** When somebody deletes one from the database directly, the nightly purge cannot go past it. It is logged as an error each night and is a critical finding of the Advisor.
+
+**The record of what a public extension route read is not lost when the database does not take it at once:** a job writes it later, with the time of the read.
+
+**The hourly and nightly work on the audit trail no longer reads the whole trail** to find whose records it holds.
+
 **`zveltio extension validate` refuses what the engine refuses in a collection file:** a row rule other than the owner-only one, `fieldPermits`, `readReach`, `writeReach`, and a relation that adds a column to a collection the extension does not declare. It let them pass, and the extension then did not load.
+
+**A built-in backup is written again when a database role appeared while it ran.** Its first lines create the engine's roles and were read just before the dump, so a role made in between was missing and the restore stopped.
+
+**The refusal to start on a preset `zveltio.*` setting says where it was found:** in the connection strings, or on the new connection. Without `NATIVE_DATABASE_URL` it also says that a pooler's old connection can be the cause.
 
 **A collection that was just created says so until its table exists.** `POST /api/collections` answers before the table is made, and for that second or two `/api/data/<name>` answered 500. It answers `503 collection_not_ready` with `Retry-After` now.
 
 **`zveltio adopt files` brings folders and public files as they were, and never a file twice.** A Supabase bucket and the folders in an object's name, or a Directus folder, become folders of the library; the files of a public bucket stay public; `--visibility tenant` shows the others to everyone in the tenant. Files are read and sent a part at a time, those in S3 too, so a large one no longer has to fit in memory. A run stopped anywhere is finished by the next one, in the middle of a file too. Needs `developer/byod` 2.2.0.
 
 **A scheduled job no longer misses its turn because of a bad moment.** A turn that came while the database did not answer, or on an engine instance that had not loaded the extension yet, was skipped. It is tried again for about five minutes, on any instance, and still runs once per organization.
+
+### Documentation
+
+**What an edge function may do in development and not in production** is in the API reference: without an `egress` list, `fetch` works in development and is refused in production.
 
 ## [3.0.0-beta.158] - 2027-01-01
 
@@ -8454,6 +8470,10 @@ version number. The extensions + marketplace API remain API-stable;
 engine internals + Studio keep iterating toward stable `3.0.0`.
 
 Everything in `1.0.0-beta.3` below ships unchanged under this version.
+
+## Before 3.0.0
+
+The versions below, 1.0.0-alpha and 1.0.0-beta, are kept as history. Their sections were never given a `### Breaking` list, and the documents some of them link to no longer exist. None of them can be upgraded to 3.0.0: the migrations were rewritten in between, and the engine refuses to start on a database from that time. Install a new instance and import the data.
 
 ## [1.0.0-beta.3] - 2026-06-14
 

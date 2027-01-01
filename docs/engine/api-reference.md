@@ -1326,6 +1326,24 @@ sandbox allow-scripts …`): its scripts run, but cannot use the session of whoe
 opens it, nor read cookies or `localStorage`. `Set-Cookie`, `Clear-Site-Data` and
 `Service-Worker-Allowed` are dropped from the answer.
 
+`fetch` reaches the hosts in the function's `egress` list: `host`, or `host:port`
+for a port other than the scheme's own. Every address is checked against internal
+networks first.
+
+**A function can work in development and be refused in production.** With
+`NODE_ENV=development` or `test` it runs as a child of the engine, and the engine's
+log says so once:
+
+| | Development | Production |
+|---|---|---|
+| `fetch` with no `egress` list | reaches any public host | refused: "declares no egress" |
+| `fetch` with an `egress` list | the listed hosts | the listed hosts |
+| Runs under | the engine's own user | another user, which cannot read the engine's files, environment or processes |
+
+So list the hosts before you deploy. A flow's `run_script` step follows the same
+rule, with the list in its `egress` setting. To develop as in production, set
+`ZVELTIO_EDGE_TRANSPORT=runner` on a machine that has the extension runner.
+
 ---
 
 ## Storage

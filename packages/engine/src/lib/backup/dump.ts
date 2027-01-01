@@ -98,13 +98,43 @@ export function tlsEnv(sslmode: string | undefined): Record<string, string> {
  * `rolesBytes` is the size of the roles member, which `verifyArchive` subtracts:
  * a dump of nothing behind it is still a dump of nothing. A dump that failed
  * leaves no file: the roles member alone would look like a partial backup.
+ *
+ * The roles are read before `pg_dump` takes its snapshot, so a role created in
+ * between is granted to in the dump and missing from the member above it. They
+ * are read again after the dump; if they differ, the archive is written once more.
  */
 export async function writeBackupArchive(
   db: Database,
   target: DumpTarget,
   filepath: string,
-): Promise<{ exitCode: number; stderr: string; rolesBytes: number }> {
-  const roles = await engineRolesSql(db);
+): Promise<ArchiveResult> {
+  let roles = await engineRolesSql(db);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await dumpBehindRoles(roles, target, filepath);
+    if (result.exitCode !== 0) return result;
+    const now = await engineRolesSql(db);
+    if (now === roles) return result;
+    roles = now;
+  }
+  rmSync(filepath, { force: true });
+  return {
+    exitCode: 1,
+    stderr: "the engine's database roles changed during each of two dumps; take the backup again",
+    rolesBytes: 0,
+  };
+}
+
+interface ArchiveResult {
+  exitCode: number;
+  stderr: string;
+  rolesBytes: number;
+}
+
+async function dumpBehindRoles(
+  roles: string,
+  target: DumpTarget,
+  filepath: string,
+): Promise<ArchiveResult> {
   const head = roles ? gzipSync(roles) : null;
   const fd = openSync(filepath, 'w', 0o600);
   let ok = false;
