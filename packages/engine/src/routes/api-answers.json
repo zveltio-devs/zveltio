@@ -1371,8 +1371,11 @@
      "items": {
       "type": "object",
       "properties": {
-       "id": {
-        "type": "string"
+       "can_read": {
+        "type": "boolean"
+       },
+       "can_write": {
+        "type": "boolean"
        },
        "collection_name": {
         "type": "string"
@@ -1380,18 +1383,21 @@
        "column_name": {
         "type": "string"
        },
-       "role": {
-        "type": "string"
-       },
-       "can_read": {
-        "type": "boolean"
-       },
-       "can_write": {
-        "type": "boolean"
-       },
        "created_at": {
         "type": "string",
         "format": "date-time"
+       },
+       "id": {
+        "type": "string"
+       },
+       "owner_extension": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "role": {
+        "type": "string"
        },
        "updated_at": {
         "type": "string",
@@ -8267,6 +8273,12 @@
        "name": {
         "type": "string"
        },
+       "owner_extension": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
        "rule_ids": {
         "type": "array",
         "items": {
@@ -8329,6 +8341,12 @@
         "type": "boolean"
        },
        "nl_description": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "owner_extension": {
         "type": [
          "string",
          "null"
@@ -10169,6 +10187,12 @@
         "null"
        ]
       },
+      "owner_extension": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
       "rule_config": {
        "type": "object",
        "additionalProperties": true
@@ -10508,6 +10532,12 @@
       },
       "id": {
        "type": "string"
+      },
+      "owner_extension": {
+       "type": [
+        "string",
+        "null"
+       ]
       },
       "role": {
        "type": "string"
@@ -14186,6 +14216,12 @@
       "name": {
        "type": "string"
       },
+      "owner_extension": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
       "rule_ids": {
        "type": "array",
        "items": {
@@ -14245,6 +14281,12 @@
        "type": "boolean"
       },
       "nl_description": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "owner_extension": {
        "type": [
         "string",
         "null"
@@ -14903,6 +14945,12 @@
       },
       "id": {
        "type": "string"
+      },
+      "owner_extension": {
+       "type": [
+        "string",
+        "null"
+       ]
       },
       "role": {
        "type": "string"

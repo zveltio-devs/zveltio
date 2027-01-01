@@ -50,6 +50,8 @@ const MIGRATION = new URL(
 // The engine's own table since 111: put back after the extension's shape is tried.
 const ADOPT = new URL('../../db/migrations/sql/111_adopt_validation_tables.sql', import.meta.url)
   .pathname;
+const OWNER = new URL('../../db/migrations/sql/173_rule_owner_extension.sql', import.meta.url)
+  .pathname;
 
 // The table as developer/validation's 001 creates it and its 002 polices it.
 const EXT_001 = `CREATE TABLE IF NOT EXISTS ${T} (
@@ -147,6 +149,8 @@ d('validation rule groups are instance-wide', () => {
     if (!db) return;
     await sql`DROP TABLE IF EXISTS zvd_validation_rule_groups`.execute(db);
     await runMigration('up', ADOPT);
+    // What a later migration added to it, or every file after this one lacks it.
+    await runMigration('up', OWNER);
     await ensureRlsEnforcementRole(db);
     await asAuditOwner(
       db,
