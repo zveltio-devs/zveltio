@@ -34,11 +34,11 @@ type Hook = NonNullable<NonNullable<BetterAuthPlugin['hooks']>['before']>[number
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
-import { auditLog, trackAuditWrite } from './audit.js';
+import { auditLogApart } from './audit.js';
 import { resolveTxt } from 'node:dns/promises';
 import { assertPublicUrl, safeFetch } from './edge-functions/safe-fetch.js';
 import type { FieldAad } from './security/index.js';
-import { membershipStanding, tenantAdmits, withTenantIsolation } from './tenancy/index.js';
+import { membershipStanding, tenantAdmits } from './tenancy/index.js';
 
 /** `ZVELTIO_SSO_ENABLED=1` (or `true`): read at boot, as the plugin list is fixed then. */
 export function ssoEnabled(): boolean {
@@ -506,7 +506,7 @@ function audit(
       ...metadata,
     },
   };
-  return trackAuditWrite(withTenantIsolation(tenant, (trx) => auditLog(trx, event)));
+  return auditLogApart(tenant, event);
 }
 
 async function refuse(

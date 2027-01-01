@@ -129,7 +129,7 @@ onMount(load);
 </script>
 
 {#if loadError}
-  <div class="alert alert-error">
+  <div role="alert" class="alert alert-error">
     <span>{loadError}</span>
     <button type="button" class="btn btn-sm btn-ghost" onclick={load}>{m['common.retry']()}</button>
   </div>

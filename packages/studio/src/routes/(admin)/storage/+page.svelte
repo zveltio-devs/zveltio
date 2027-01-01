@@ -513,7 +513,7 @@ async function open(file: MediaFile) {
  {#if loading}
  <div class="flex justify-center py-16"><LoaderCircle size={32} class="animate-spin text-primary" /></div>
  {:else if loadError}
- <div class="alert alert-error">
+ <div role="alert" class="alert alert-error">
  <span>{loadError}</span>
  <button class="btn btn-sm btn-ghost" onclick={loadFiles}>{m['common.retry']()}</button>
  </div>

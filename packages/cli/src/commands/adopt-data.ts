@@ -874,13 +874,32 @@ export interface Answer {
     record_id: string;
     bucket?: string | null;
     row_hash?: string | null;
+    created_at?: string;
     hash?: string;
   }[];
   /** `POST /api/data`: one entry per operation. */
   results?: { status: number; records?: { id: string }[] }[];
   /** `/api/storage/upload` and `/api/storage/:id`: the stored file. */
-  file?: { id: string; original_name?: string; size?: string | number; mimetype?: string };
+  file?: StoredFile;
+  /** `GET /api/storage`: the files of a folder, the newest first. */
+  files?: StoredFile[];
+  /** `/api/storage/folders`. */
+  folders?: Folder[];
+  folder?: Folder;
   errors?: { pointer: string; detail: string; code?: string }[];
+}
+export interface StoredFile {
+  id: string;
+  original_name?: string;
+  size?: string | number;
+  mimetype?: string;
+  created_by?: string | null;
+  created_at?: string;
+}
+export interface Folder {
+  id: string;
+  name: string;
+  parent_id: string | null;
 }
 export interface Reply {
   status: number;
@@ -1116,11 +1135,38 @@ class DiskKeyMap implements KeyMap {
   }
 }
 
-/** The key map rows of `collection` in `tenant` (source key -> record id). */
-export async function loadKeyMap(call: Call, collection: string, tenant?: string): Promise<KeyMap> {
+/**
+ * The `row_hash` of a file whose bytes were not all stored when the row was
+ * written (`adopt files`): its `record_id` is the upload's, and the file's once
+ * the next run has finished it.
+ */
+export const UNFINISHED = 'unfinished';
+export interface Unfinished {
+  /** The key map row. */
+  row: string;
+  upload: string;
+  /** When the row was written: before any byte of the file. */
+  since?: string;
+}
+
+/**
+ * The key map rows of `collection` in `tenant` (source key -> record id). A file
+ * not finished is not in it: it goes to `unfinished`, when given.
+ */
+export async function loadKeyMap(
+  call: Call,
+  collection: string,
+  tenant?: string,
+  unfinished?: Map<string, Unfinished>,
+): Promise<KeyMap> {
   const map = new DiskKeyMap();
   const filters = { 'collection[eq]': collection };
-  for await (const recs of pages(call, KEY_MAP, filters, 'source_key', tenant)) map.add(recs);
+  for await (const recs of pages(call, KEY_MAP, filters, 'source_key', tenant)) {
+    map.add(recs.filter((r) => r.row_hash !== UNFINISHED));
+    for (const r of recs)
+      if (r.row_hash === UNFINISHED)
+        unfinished?.set(r.source_key, { row: r.id, upload: r.record_id, since: r.created_at });
+  }
   return map;
 }
 

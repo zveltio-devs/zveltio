@@ -20,6 +20,7 @@ import {
 } from '@zveltio/sdk/validate';
 import { OPERATOR_FIELD_PREFIX } from '@zveltio/sdk/extension';
 import { jobsEntryMissing } from '../lib/bundle-sources.js';
+import { expressionRefusal } from '../lib/cel-expression.js';
 import { checkViews, hashEngineSources } from './extension-pack.js';
 
 // ANSI helpers
@@ -246,7 +247,7 @@ export function checkCollectionFiles(dir: string, manifest: unknown): Validation
       files[rel] = text; // the check says why it cannot be read
     }
   }
-  const { errors, warnings } = validateSchemaFiles(files);
+  const { errors, warnings } = validateSchemaFiles(files, { expressionRefusal });
   const report = (e: { file: string; message: string }): ValidationError => ({
     code: 'COLLECTION_FILE',
     message: e.message,
@@ -255,15 +256,12 @@ export function checkCollectionFiles(dir: string, manifest: unknown): Validation
   return [
     ...refused,
     ...errors.map(report),
-    // That an expression is compiled only at load asks nothing of the author. A
-    // field key nobody reads is refused at an extension's load, so it is an error.
-    ...warnings
-      .filter((w) => !w.message.includes('(CEL)'))
-      .map((w) =>
-        w.message.includes('the engine does not read')
-          ? report(w)
-          : { ...report(w), severity: 'warning' as const },
-      ),
+    // A field key nobody reads is refused at an extension's load, so it is an error.
+    ...warnings.map((w) =>
+      w.message.includes('the engine does not read')
+        ? report(w)
+        : { ...report(w), severity: 'warning' as const },
+    ),
   ];
 }
 
@@ -439,11 +437,10 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
       // A path outside the directory is not read.
       if (viewErrors.length === 0) viewErrors.push(...checkViews(dir, manifest));
       result.errors.push(...viewErrors);
-      if (viewErrors.length > 0) result.ok = false;
+      const refused = viewErrors.filter((e) => e.severity !== 'warning').length;
+      if (refused > 0) result.ok = false;
       const summary =
-        viewErrors.length > 0
-          ? c.red(`${viewErrors.length} error(s)`)
-          : c.green(`${schemaPages.length} OK`);
+        refused > 0 ? c.red(`${refused} error(s)`) : c.green(`${schemaPages.length} OK`);
       console.log(`  Views:         ${summary}`);
     }
   }

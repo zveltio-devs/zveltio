@@ -38,7 +38,7 @@ async function handleLogin(e: Event) {
       <h1 class="text-xl font-bold text-center">{m['auth.signIn']()}</h1>
 
       {#if error}
-        <div class="alert alert-error text-sm py-2">{error}</div>
+        <div role="alert" class="alert alert-error text-sm py-2">{error}</div>
       {/if}
 
       <form onsubmit={handleLogin} class="space-y-3">

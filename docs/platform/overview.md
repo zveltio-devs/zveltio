@@ -92,7 +92,8 @@ Stated because these come up repeatedly as feature requests:
 - **Not framework-agnostic in the admin.** The engine and SDK are fully
   framework-agnostic — everything is REST and WebSocket. Studio itself is
   Svelte. Extension pages are JSON views, so an extension author never writes
-  Svelte, and `@zveltio/react` draws the same views in React.
+  Svelte, and `@zveltio/react` and `@zveltio/vue` draw the same views in React
+  and in Vue.
 
 ---
 

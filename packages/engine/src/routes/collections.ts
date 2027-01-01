@@ -374,6 +374,14 @@ export function collectionsRoutes(db: Database, auth: any): Hono {
     return c.json({ error: 'Collection not found' }, 404);
   });
 
+  // GET /:name/reach-keys — what a change to `readReach: "tree"` does to its unique keys
+  app.get('/:name/reach-keys', async (c) => {
+    const name = c.req.param('name');
+    if (!(await DDLManager.getCollection(db, name)))
+      return c.json({ error: 'Collection not found' }, 404);
+    return c.json({ keys: await DDLManager.reachKeys(db, name) });
+  });
+
   // PATCH /:name — Update collection metadata
   app.patch(
     '/:name',

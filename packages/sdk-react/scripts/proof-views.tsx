@@ -10,8 +10,12 @@
  * per collection. Then `@zveltio/react` lists the pages (`extensionPages`),
  * reads each (`loadView`) and draws it on the server (`ViewRenderer`).
  *
+ * `@zveltio/vue` then draws the same read, and its HTML must be React's: the same
+ * elements, attributes and text, so one stylesheet and one set of tests fit both.
+ *
  * Fails on: an empty catalogue, a page that does not validate, a page that
- * throws while read or drawn, a page whose HTML draws nothing.
+ * throws while read or drawn, a page whose HTML draws nothing, a page the two
+ * draw differently.
  *
  * Usage: bun scripts/proof-views.tsx   (from packages/sdk-react)
  */
@@ -19,6 +23,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { renderToString } from 'react-dom/server';
 import type { AggregateParams, ZveltioClient } from '@zveltio/sdk';
+import { drawWithVue } from '../../sdk-vue/scripts/draw.ts';
 import { requireSibling, SIBLING_ROOT } from '../../../scripts/lib/require-sibling.ts';
 import { extensionPages, type Loaded, loadView, ViewRenderer } from '../src/view.tsx';
 
@@ -98,6 +103,18 @@ const engine = {
   actions: { list: async () => ({ actions }) },
 } as unknown as ZveltioClient;
 
+/** HTML as both frameworks mean it: no comments, attributes in order, one way to write an empty one. */
+const plain = (html: string) =>
+  html
+    .replace(/<!--.*?-->/gs, '')
+    .replace(/<([a-zA-Z0-9]+)((?:\s+[^\s=>/]+(?:="[^"]*")?)*)\s*\/?>/g, (_, tag, attrs: string) => {
+      const list = [...attrs.matchAll(/([^\s=]+)(?:="([^"]*)")?/g)]
+        .map(([, k, v]) => `${k}="${k === 'style' ? (v ?? '').replace(/;$/, '') : (v ?? '')}"`)
+        .sort();
+      return `<${[tag, ...list].join(' ')}>`;
+    })
+    .replace(/&#x27;|&#39;/g, "'");
+
 const kinds = (n: Loaded): string[] => [
   n.from ? `${n.from}→${n.kind}` : n.kind,
   ...('children' in n ? n.children.flatMap(kinds) : []),
@@ -109,6 +126,8 @@ const host = {
   scope: {},
   press: () => {},
   select: () => {},
+  facet: () => {},
+  report: () => {},
   save: () => {},
 };
 const pages = await extensionPages(engine);
@@ -131,6 +150,14 @@ for (const p of pages) {
     const html = renderToString(<ViewRenderer node={node} host={host} />);
     if (!html.includes('zv-view')) failures.push(`${where}: drew nothing`);
     if (html.includes('is not drawn here')) failures.push(`${where}: a kind with no fallback`);
+    const [react, vue] = [plain(html), plain(await drawWithVue(node, host))];
+    if (react !== vue) {
+      const at = [...react].findIndex((c, i) => c !== vue[i]);
+      const around = (x: string) => x.slice(Math.max(0, at - 60), at + 80);
+      failures.push(
+        `${where}: Vue draws it differently\n    react …${around(react)}\n    vue   …${around(vue)}`,
+      );
+    }
     for (const k of kinds(node)) drawn.set(k, (drawn.get(k) ?? 0) + 1);
   } catch (e) {
     failures.push(`${where}: ${e instanceof Error ? e.message : String(e)}`);
@@ -148,4 +175,6 @@ if (failures.length) {
   for (const f of failures) console.error(`  ${f}`);
   process.exit(1);
 }
-console.log(`✓ proof-views: @zveltio/react drew ${pages.length} pages (${summary})`);
+console.log(
+  `✓ proof-views: @zveltio/react and @zveltio/vue drew ${pages.length} pages alike (${summary})`,
+);
