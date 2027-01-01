@@ -21,10 +21,7 @@ import { BunSqlDialect } from '../../db/bun-sql-dialect.js';
 import { parseMigrationFile, splitSqlStatements } from '../../db/migrations/index.js';
 import type { DbSchema } from '../../db/schema.js';
 import { _settleAuditWrites, auditLog, type AuditEventType } from '../../lib/audit.js';
-import { gateInternals } from '../../lib/extensions/capabilities.js';
-import { readAuditActivity } from '../../lib/extensions/tenant-facts.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionInternals } from '../../lib/extensions/internals.js';
+import { auditAs, readAuditActivity } from '../../lib/extensions/tenant-facts.js';
 import { runGarbageCollector } from '../../lib/runtime/garbage-collector.js';
 import {
   reconcileExtensionTenantRLS,
@@ -65,7 +62,6 @@ d('zv_audit_log under tenant RLS', () => {
   let plain: Database;
   let cookie: string;
   let godId: string;
-  let internals: ExtensionInternals;
 
   /** What this transaction may read of the rows this file wrote, as `resource_id`s. */
   const visible = async (trx: Database) =>
@@ -92,7 +88,6 @@ d('zv_audit_log under tenant RLS', () => {
     await withTenantIsolation(A, (trx) => auditLog(trx, { type: EV, resourceId: 'a' }));
     await withTenantIsolation(B, (trx) => auditLog(trx, { type: EV, resourceId: 'b' }));
     await auditLog(db, { type: EV, resourceId: 'instance' });
-    internals = gateInternals('audit-ext', buildExtensionInternals(), ['audit:read']);
   });
 
   afterAll(async () => {
@@ -186,7 +181,7 @@ d('zv_audit_log under tenant RLS', () => {
 
   it("an extension's audit row is the running tenant's, and reads back through readAuditActivity", async () => {
     const EXT = `${TAG}.ext`;
-    await runWithDomain(B, () => internals.audit({ type: EXT, resourceId: 'from-ext' }));
+    await runWithDomain(B, () => auditAs('ext:audit-ext', { type: EXT, resourceId: 'from-ext' }));
     await _settleAuditWrites();
     const inB = await runWithDomain(B, () => readAuditActivity({ eventType: EXT }));
     expect(inB.map((r) => r.resource_id)).toEqual(['from-ext']);

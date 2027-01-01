@@ -56,7 +56,7 @@ beforeEach(async () => {
     const url = typeof input === 'string' ? input : input.toString();
     requests.push(`${init?.method ?? 'GET'} ${url.replace(ENGINE, '')}`);
     if (url.endsWith('/api/sync/pull')) {
-      if (pullForbidden) return json({ error: 'Session required' }, 403);
+      if (pullForbidden) return json({ detail: 'Session required' }, 403);
       const body = JSON.parse(String(init?.body));
       pullBodies.push(body);
       const changes = [];

@@ -53,6 +53,7 @@ import ViewButtons from './ViewButtons.svelte';
 import ViewFiles from './ViewFiles.svelte';
 import ViewPicker from './ViewPicker.svelte';
 import ViewLines from './ViewLines.svelte';
+import ViewSuggest from './ViewSuggest.svelte';
 import ViewRichTextEditor from './ViewRichTextEditor.svelte';
 import ViewValue from './ViewValue.svelte';
 import { collectionLabel, fieldLabel } from './labels.js';
@@ -234,7 +235,17 @@ const editable = $derived(
 const allEditable = $derived(editable.flat() as FormField[]);
 /** Field types drawn here rather than by `SchemaForm`. */
 const OWN_EDITOR = new Set(['richtext', 'file', 'image']);
-const ownEditor = (f: FormField) => OWN_EDITOR.has(String(f.fieldType)) || !!f.pick;
+const ownEditor = (f: FormField) =>
+  OWN_EDITOR.has(String(f.fieldType)) || !!f.pick || !!named.get(f.name)?.suggest;
+/** `$record` in a picker's `among` is the record as edited. */
+const editedScope = $derived({
+  ...scope,
+  record: { ...values, ...(recordId ? { id: recordId } : {}) },
+});
+/** What a relation field's picker, or an action's `pick` input, is narrowed by. */
+const amongOf = (name: string) =>
+  named.get(name)?.among ??
+  ('among' in view && view.among && Object.hasOwn(view.among, name) ? view.among[name] : undefined);
 const multiple = (name: string) =>
   (byName.get(name)?.options as { multiple?: unknown } | null | undefined)?.multiple === true;
 /** The view names fields: only the lines it names; it names none: every line. */
@@ -496,7 +507,17 @@ async function beforeAction(scope: ViewScope): Promise<ViewScope | null> {
                   id={fid}
                   collection={String(f.pick)}
                   value={values[f.name]}
+                  among={amongOf(f.name)}
+                  scope={editedScope}
                   onchange={(v) => (values[f.name] = v)}
+                />
+              {:else if named.get(f.name)?.suggest}
+                <ViewSuggest
+                  id={fid}
+                  suggest={named.get(f.name)!.suggest!}
+                  value={values[f.name]}
+                  tags={f.fieldType === 'tags'}
+                  onchange={(text) => (values[f.name] = text)}
                 />
               {:else if f.fieldType === 'richtext'}
                 <ViewRichTextEditor

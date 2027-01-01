@@ -87,6 +87,9 @@ export type FilterAnyOf = {
 /** Which records are read: all must hold. */
 export type Filter = Array<FilterCondition | FilterAnyOf>;
 
+/** For an input `pick` draws as a picker: the records it offers, by input name. */
+export type Among = Record<string, Filter>;
+
 /** A field, or several; `-field` sorts descending. */
 export type Sort = string | string[];
 
@@ -100,6 +103,30 @@ export type Field = Name | {
   readOnly?: boolean;
   /** The field shown instead while this one is empty. */
   fallback?: Name;
+  /** For a relation: the records its picker offers, out of those the user may read (`$record` is the record as edited). */
+  among?: Filter;
+  /** For a text or `tags` field: what to offer while the user types, from the records of a collection of the extension or of a required dependency. Any other text may still be typed. */
+  suggest?: {
+    collection: Name;
+    /** The field whose value is written. */
+    value: Name;
+    /** The field shown beside it. */
+    label?: Name;
+  };
+  /** For a `richtext` field: whose remote images are shown without asking. They are blocked otherwise, and the reader may show those of one record. */
+  remote?: {
+    /** They are shown when the collection has a record that meets this, read as the user. */
+    trusted: {
+      collection: Name;
+      filter: Filter;
+    };
+    /** Offered beside the blocked images: the action that makes such a record. */
+    trust?: {
+      action: ActionName;
+      label: Text;
+      input?: Input;
+    };
+  };
 };
 
 export type Fields = Field[];
@@ -132,6 +159,7 @@ export type Button = {
   prefill?: Input;
   /** Inputs drawn as a picker of the records of a collection of the extension or of a required dependency (`prompt` names each); the id is the value. */
   pick?: Record<string, Name>;
+  among?: Among;
   confirm?: Text;
   when?: Conditions;
   /** While the record meets these, the work the action started is under way: the button is busy, and the front end reads the record again until it no longer does. */
@@ -237,6 +265,7 @@ export type FormView = {
   action: ActionName;
   /** Inputs drawn as a picker of the records of a collection of the extension or of a required dependency; the id is the value. */
   pick?: Record<string, Name>;
+  among?: Among;
   fields?: Fields;
   sections?: Array<{
     title?: Text;
@@ -421,6 +450,7 @@ export type ReportView = {
   prompt?: Name[];
   /** Inputs drawn as a picker of the records of a collection of the extension or of a required dependency (`prompt` names each); the id is the value. */
   pick?: Record<string, Name>;
+  among?: Among;
   /** What it shows of each row. */
   columns: ReportField[];
   /** The column whose value heads each run of rows, in the order they came. */

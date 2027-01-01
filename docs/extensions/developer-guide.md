@@ -906,6 +906,10 @@ UTC (ADR 0048 decision 1, from 3.0.0-beta.126).
 - Several replicas enqueue each occurrence once. After downtime the job runs
   once to catch up, not once per missed occurrence; a schedule written in the
   middle of a minute runs that minute's occurrence at once.
+- An occurrence that comes while the database cannot answer, or on a replica
+  that has not loaded the extension yet, is tried again for about five minutes,
+  on any replica, and still queues each run once. Of several occurrences waiting
+  for the extension, only the latest is made.
 - The load refuses an expression it cannot read, a scheduled job without
   `data:system`, and an input schema that refuses `{}`; `extension validate`
   checks the first two.
@@ -1163,10 +1167,9 @@ Two concurrent loops:
 
 1. **Engine watch** — per-file `fs.watch` over `engine/**/*.{ts,js}`,
    debounced 250ms. On change, POSTs `{ name }` to
-   `<engine>/__zveltio_dev_reload`. The engine clears the cached module +
-   scoped state (services, queryAlter, entityAccess, cron schedules) and
-   re-imports via the existing cache-buster query string. Next request
-   hits the new code; no engine restart.
+   `<engine>/__zveltio_dev_reload`. The engine forgets what
+   it holds for the extension (its actions, capabilities and messages) and
+   loads it again from disk. Next request hits the new code; no engine restart.
 2. **Studio watch** — runs `bun run dev` inside `studio/`. Vite handles
    browser HMR; the CLI just keeps the process alive. Skip with
    `--no-studio` when you're only touching backend code.
@@ -1377,11 +1380,10 @@ Republishing the same version is forbidden.
 
 ## 13.5. Isolation tiers (be honest about what you ship)
 
-Every extension runs as a worker (ADR 0062); Zveltio offers two runtime tiers. Pick based on
-**who wrote the code** and **what they're trusted with**, not based on
-performance hopes.
+Every extension runs as a worker, in a process of its own (ADR 0062). There is
+nothing to pick; this section says what that gives and what it does not.
 
-### Tier 1 — `worker` (every extension, ADR 0062)
+### `worker` — every extension (ADR 0062)
 
 The extension runs in a process of its own — on the extension runner in
 production, a child of the engine elsewhere. It is declared model only: the
@@ -1499,7 +1501,7 @@ Inspect runtime state at `GET /api/admin/extensions/health`:
   "engine_rss_mb": 412,
   "engine_heap_used_mb": 187,
   "extensions": [
-    { "name": "crm", "isolation": "inline", "status": "running" },
+    { "name": "my-views-only-extension", "isolation": "none", "status": "running" },
     {
       "name": "third-party-thing",
       "isolation": "worker",
@@ -1517,13 +1519,16 @@ Inspect runtime state at `GET /api/admin/extensions/health`:
 }
 ```
 
-`status` is `running`, `crashed` (between a crash and its respawn) or
+`isolation` is `none` for an active extension that has no code to run
+(`contributes.engine: false`) and `worker` for every other.
+
+`status` is `running`, `idle` (no process until its next call), `crashed` (between a crash and its respawn) or
 `disabled` (with `disabledReason`); `recentCrashes` counts the last ten
 minutes; `inFlightRequests` and `totalRequests` count routes, actions and
 service calls made in a request. A disabled extension also fails the
 `extensions` check of `GET /api/health/deep`.
 
-### How the tier is decided
+### What the publisher tier decides
 
 Where an extension runs is the engine's choice (ADR 0062 d1): every extension
 runs as a worker, whatever the tier. There is
@@ -1550,7 +1555,7 @@ zveltio keys export <keyId>   # → marketplace@zveltio.com
 
 # 2. Check what tier you've been granted
 curl -H "Authorization: Bearer $ZVELTIO_REGISTRY_TOKEN" \
-  https://registry.zveltio.com/api/dev/publisher/self   # → { "tier": "...", "allows_inline": ... }
+  https://registry.zveltio.com/api/dev/publisher/self   # → { "tier": "...", ... }
 
 # 3. Pack
 zveltio extension pack
@@ -1559,21 +1564,13 @@ zveltio extension pack
 ZVELTIO_REGISTRY_TOKEN=zvt_… zveltio extension publish
 ```
 
-### Tier 2 — subprocess / WASM (not implemented)
+### What it is not
 
-True OS-level RSS isolation, OOM-kill per extension, sandboxed
-filesystem and network would require either subprocess workers
-(`Bun.spawn` with stdin/stdout JSON-RPC) or WASM extensions. Both
-are large investments: subprocess adds fork + serialization cost
-to every query (estimated 5–10× slower for chatty workloads); WASM
-needs a complete ABI redesign (~6 months of work) before existing
-extensions could migrate.
-
-The honest position: until there's evidence of a third-party
-extension actively abusing memory or trying to exfiltrate
-credentials, Tier 2 stays a "future if needed" item. Don't
-oversell Tier 1 as a sandbox — `worker` mode is crash isolation +
-credential separation, not OS sandboxing.
+The runner is an operating-system boundary (a uid, a cgroup and no network, of
+the extension's own), not a sandbox anyone has attacked. The signature and the
+publisher tier decide *whether* code runs; the runner constrains it once it
+does. What the boundary covers, and what it does not, is in
+[security-model.md](../platform/security-model.md#extension-isolation--what-it-does-and-does-not-guarantee).
 
 ---
 

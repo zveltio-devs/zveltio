@@ -477,6 +477,7 @@ const SECTIONS: Section[] = [
     match: [
       `${E}lib/audit.ts`,
       `${E}lib/audit-anchor.ts`,
+      `${E}lib/audit-retry.ts`,
       `${E}routes/settings.ts`,
       `${E}lib/tuning.ts`,
       // The theme validator behind the public settings and the tenant theme route.
@@ -515,7 +516,6 @@ const SECTIONS: Section[] = [
     focus:
       'The handle handed to an extension: what it can reach, versus what the type says it can.',
     match: [
-      `${E}lib/extensions/extension-context.ts`,
       `${E}lib/extensions/internals.ts`,
       `${E}lib/extensions/register.ts`,
       `${E}lib/extensions/capabilities.ts`,

@@ -6,10 +6,10 @@
  * its files' names, each opening the file as the user. A relation is the names
  * of the records it links; one the reader may not read stays its id.
  */
-import type { Field, Tone } from '@zveltio/sdk/view';
+import type { Field, Tone, ViewScope } from '@zveltio/sdk/view';
 import { cellText, isBlank } from './labels.js';
 import { i18n } from './host.js';
-import { elapsed, linkedLabel, linksTo } from './engine.js';
+import { elapsed, linkedLabel, linksTo, type ViewHost } from './engine.js';
 import ViewFiles from './ViewFiles.svelte';
 import ViewRichText from './ViewRichText.svelte';
 import { htmlText } from './untrusted-html.js';
@@ -22,8 +22,11 @@ interface Props {
   field?: object;
   /** A record's own field, with room to draw it whole (a detail), not a cell. */
   block?: boolean;
+  /** With `scope` (`$record` the record shown), what a `richtext` field's `remote` needs. */
+  host?: ViewHost;
+  scope?: ViewScope;
 }
-const { value, hint, type, field, block = false }: Props = $props();
+const { value, hint, type, field, block = false, host, scope }: Props = $props();
 const target = $derived(linksTo(field));
 const links = $derived(
   target ? (Array.isArray(value) ? value : [value]).filter((v) => typeof v === 'string') : [],
@@ -76,7 +79,7 @@ const tone = $derived(
 {:else if links.length}
   {names ? links.map((id) => names?.get(id) ?? id).join(', ') : '…'}
 {:else if type === 'richtext'}
-  {#if block}<ViewRichText html={value} />{:else}{htmlText(value)}{/if}
+  {#if block}<ViewRichText html={value} remote={hint?.remote} {host} {scope} />{:else}{htmlText(value)}{/if}
 {:else if type === 'file'}
   <ViewFiles {value} />
 {:else if block && type === 'textarea'}

@@ -244,6 +244,9 @@
                 "$ref": "#/$defs/Name"
               }
             },
+            "among": {
+              "$ref": "#/$defs/Among"
+            },
             "fields": {
               "$ref": "#/$defs/Fields"
             },
@@ -841,6 +844,9 @@
             "$ref": "#/$defs/Name"
           }
         },
+        "among": {
+          "$ref": "#/$defs/Among"
+        },
         "columns": {
           "type": "array",
           "items": {
@@ -1383,6 +1389,13 @@
       "minItems": 1,
       "description": "Which records are read: all must hold."
     },
+    "Among": {
+      "type": "object",
+      "description": "For an input `pick` draws as a picker: the records it offers, by input name.",
+      "additionalProperties": {
+        "$ref": "#/$defs/Filter"
+      }
+    },
     "Sort": {
       "description": "A field, or several; `-field` sorts descending.",
       "anyOf": [
@@ -1437,6 +1450,79 @@
             "fallback": {
               "$ref": "#/$defs/Name",
               "description": "The field shown instead while this one is empty."
+            },
+            "among": {
+              "$ref": "#/$defs/Filter",
+              "description": "For a relation: the records its picker offers, out of those the user may read (`$record` is the record as edited)."
+            },
+            "suggest": {
+              "type": "object",
+              "description": "For a text or `tags` field: what to offer while the user types, from the records of a collection of the extension or of a required dependency. Any other text may still be typed.",
+              "properties": {
+                "collection": {
+                  "$ref": "#/$defs/Name"
+                },
+                "value": {
+                  "$ref": "#/$defs/Name",
+                  "description": "The field whose value is written."
+                },
+                "label": {
+                  "$ref": "#/$defs/Name",
+                  "description": "The field shown beside it."
+                }
+              },
+              "required": [
+                "collection",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            "remote": {
+              "type": "object",
+              "description": "For a `richtext` field: whose remote images are shown without asking. They are blocked otherwise, and the reader may show those of one record.",
+              "properties": {
+                "trusted": {
+                  "type": "object",
+                  "description": "They are shown when the collection has a record that meets this, read as the user.",
+                  "properties": {
+                    "collection": {
+                      "$ref": "#/$defs/Name"
+                    },
+                    "filter": {
+                      "$ref": "#/$defs/Filter"
+                    }
+                  },
+                  "required": [
+                    "collection",
+                    "filter"
+                  ],
+                  "additionalProperties": false
+                },
+                "trust": {
+                  "type": "object",
+                  "description": "Offered beside the blocked images: the action that makes such a record.",
+                  "properties": {
+                    "action": {
+                      "$ref": "#/$defs/ActionName"
+                    },
+                    "label": {
+                      "$ref": "#/$defs/Text"
+                    },
+                    "input": {
+                      "$ref": "#/$defs/Input"
+                    }
+                  },
+                  "required": [
+                    "action",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "trusted"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
@@ -1543,6 +1629,9 @@
               "additionalProperties": {
                 "$ref": "#/$defs/Name"
               }
+            },
+            "among": {
+              "$ref": "#/$defs/Among"
             },
             "confirm": {
               "$ref": "#/$defs/Text"
@@ -1878,6 +1967,9 @@
               "additionalProperties": {
                 "$ref": "#/$defs/Name"
               }
+            },
+            "among": {
+              "$ref": "#/$defs/Among"
             },
             "fields": {
               "$ref": "#/$defs/Fields"
@@ -2456,6 +2548,9 @@
           "additionalProperties": {
             "$ref": "#/$defs/Name"
           }
+        },
+        "among": {
+          "$ref": "#/$defs/Among"
         },
         "columns": {
           "type": "array",
