@@ -22,7 +22,7 @@
 
 import { link, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { sql } from 'kysely';
+import { type RawBuilder, sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { tryAdvisoryLock } from '../db/advisory-lock.js';
 import { toJsonb } from './jsonb.js';
@@ -325,6 +325,27 @@ export function judgeAnchor(
   return db.atAnchored === a.hash ? 'ok' : 'changed';
 }
 
+/**
+ * The chains `table` holds, as `SELECT … AS tenant_id` (null is the instance's).
+ * One step through the index `(tenant_id, seq)` per chain: a `DISTINCT` read every
+ * entry of every chain, each hour and each night.
+ */
+export function chainsIn(
+  table: 'zv_audit_chain' | 'zv_audit_chain_cut',
+): RawBuilder<{ tenant_id: string | null }> {
+  const t = sql.table(table);
+  return sql`
+    WITH RECURSIVE chain(tenant_id) AS (
+      (SELECT tenant_id FROM ${t} WHERE tenant_id IS NOT NULL ORDER BY tenant_id LIMIT 1)
+      UNION ALL
+      SELECT (SELECT n.tenant_id FROM ${t} n
+               WHERE n.tenant_id > chain.tenant_id ORDER BY n.tenant_id LIMIT 1)
+        FROM chain WHERE chain.tenant_id IS NOT NULL
+    )
+    SELECT tenant_id::text AS tenant_id FROM chain WHERE tenant_id IS NOT NULL
+    UNION ALL SELECT NULL WHERE EXISTS (SELECT 1 FROM ${t} WHERE tenant_id IS NULL)`;
+}
+
 /** As the table owner: neither chain table is under RLS, the request role holds nothing on them. */
 async function chainState(
   db: Database,
@@ -440,11 +461,9 @@ export async function anchorAuditChains(
   // newest file too.
   const anchors = await readAnchors(target, Date.now() - MIN_WINDOW_MS - SLACK_MS);
   const prev = heldTo(anchors);
-  // ponytail: a full scan of the chain's tenant column per write, as the purge
-  // does; a skip scan over (tenant_id, seq) when the chain is large enough to show.
   const listed = await sql<{ tenant_id: string | null }>`
-    SELECT tenant_id::text AS tenant_id FROM zv_audit_chain
-     UNION SELECT tenant_id::text FROM zv_audit_chain_cut`.execute(db);
+    SELECT tenant_id FROM (${chainsIn('zv_audit_chain')}) c
+     UNION SELECT tenant_id FROM (${chainsIn('zv_audit_chain_cut')}) k`.execute(db);
   const tenants = new Set([...listed.rows.map((r) => r.tenant_id), ...prev.keys()]);
   const chains: AnchoredChain[] = [];
   const carried: (string | null)[] = [];

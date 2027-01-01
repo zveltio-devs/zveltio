@@ -23,6 +23,8 @@
   "advisor.account_idle.why": "In een account waar niemand op let blijft een inbraak onopgemerkt. Blokkeer of verwijder wat niet nodig is.",
   "advisor.admin_without_second_factor": "Beheerders zonder tweede factor",
   "advisor.admin_without_second_factor.why": "Een gestolen wachtwoord is genoeg om beheerder te worden. Vraag iedereen een passkey of authenticator toe te voegen.",
+  "advisor.audit_row_missing": "Er ontbreekt een regel in het auditlogboek",
+  "advisor.audit_row_missing.why": "Die is rechtstreeks uit de database verwijderd, wat Zveltio nooit doet. Oudere regels van hetzelfde logboek worden na hun bewaartermijn niet meer verwijderd. Zoek uit wie in de database kan schrijven.",
   "advisor.backup_failed": "Een geplande back-up is mislukt",
   "advisor.backup_failed.why": "De laatste keer is niet afgemaakt. De back-uppagina zegt waarom.",
   "advisor.backup_missing": "Geen back-up in de afgelopen zeven dagen",

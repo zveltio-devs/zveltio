@@ -23,6 +23,8 @@
   "advisor.account_idle.why": "En una cuenta que nadie vigila, una intrusión pasa inadvertida. Bloquee o elimine las que no hagan falta.",
   "advisor.admin_without_second_factor": "Administradores sin segundo factor",
   "advisor.admin_without_second_factor.why": "Una contraseña robada basta para convertirse en administrador. Pida a cada uno que añada una clave de acceso o un autenticador.",
+  "advisor.audit_row_missing": "Falta un registro del historial de auditoría",
+  "advisor.audit_row_missing.why": "Se borró directamente en la base de datos, algo que Zveltio nunca hace. Los registros antiguos del mismo historial ya no se borran al acabar su plazo de conservación. Averigüe quién puede escribir en la base de datos.",
   "advisor.backup_failed": "Una copia de seguridad programada ha fallado",
   "advisor.backup_failed.why": "Su última ejecución no terminó. La página de copias de seguridad dice por qué.",
   "advisor.backup_missing": "Ninguna copia de seguridad en los últimos siete días",

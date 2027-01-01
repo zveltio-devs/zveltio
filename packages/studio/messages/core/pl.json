@@ -23,6 +23,8 @@
   "advisor.account_idle.why": "Na koncie, którego nikt nie pilnuje, włamanie pozostaje niezauważone. Zablokuj lub usuń niepotrzebne.",
   "advisor.admin_without_second_factor": "Administratorzy bez drugiego składnika",
   "advisor.admin_without_second_factor.why": "Skradzione hasło wystarczy, by zostać administratorem. Poproś każdego o dodanie klucza dostępu lub aplikacji uwierzytelniającej.",
+  "advisor.audit_row_missing": "Brakuje wpisu w dzienniku audytu",
+  "advisor.audit_row_missing.why": "Został usunięty bezpośrednio z bazy danych, czego Zveltio nigdy nie robi. Starsze wpisy tego samego dziennika nie są już usuwane po okresie przechowywania. Sprawdź, kto może pisać do bazy danych.",
   "advisor.backup_failed": "Zaplanowana kopia zapasowa nie powiodła się",
   "advisor.backup_failed.why": "Ostatnie uruchomienie nie zostało ukończone. Strona kopii zapasowych podaje przyczynę.",
   "advisor.backup_missing": "Brak kopii zapasowej z ostatnich siedmiu dni",
