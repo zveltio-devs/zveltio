@@ -575,6 +575,101 @@ d('an address somebody else registered first', () => {
       expect(await byPassword(s.email, 'Quince-7315-meadow')).toBe('refused');
       expect(await byPassword(s.email, OWNER)).toBe('in');
     });
+
+    // The session was checked, the reset runs whole, then the request writes its factor.
+    const overtakenAt = async (
+      s: { email: string },
+      method: 'create' | 'findOne',
+      model: string,
+    ) => {
+      const token = await resetToken(s.email);
+      const { adapter } = await getAuth().$context;
+      const real = adapter[method].bind(adapter) as (q: { model: string }) => Promise<unknown>;
+      let ran = false;
+      spyOn(adapter, method).mockImplementation((async (q: { model: string }) => {
+        const found = method === 'findOne' ? await real(q) : undefined;
+        if (!ran && q.model === model) {
+          ran = true;
+          const res = await post('/api/auth/reset-password', { token, newPassword: OWNER });
+          expect(res.status, await res.clone().text()).toBe(200);
+        }
+        return method === 'findOne' ? found : real(q);
+      }) as never);
+      return () => expect(ran).toBe(true);
+    };
+    const nothingOf = async (s: { email: string }) => {
+      expect(await state(s.email)).toMatchObject({ passkeys: 0, totp: 0, keys: 0, sessions: 0 });
+      expect(await byPassword(s.email, OWNER)).toBe('in');
+    };
+
+    it('nor does a passkey stay that it overtakes', async () => {
+      const s = await signUp();
+      const ran = await overtakenAt(s, 'create', 'passkey');
+      const pk = await newSoftPasskey();
+      const res = await beforeMail(async () =>
+        registerSoftPasskey(req, s.cookie, pk, origin, { password: STRANGER }),
+      );
+      ran();
+      expect(res.status).toBe(401);
+      await nothingOf(s);
+      expect(await byPasskey(pk)).toBe('refused');
+    });
+
+    it('nor an authenticator being set up, or being confirmed', async () => {
+      const s = await signUp();
+      const setUp = () =>
+        beforeMail(async () =>
+          post('/api/auth/two-factor/enable', { password: STRANGER }, { cookie: s.cookie }),
+        );
+      const ran = await overtakenAt(s, 'create', 'twoFactor');
+      expect((await setUp()).status).toBe(401);
+      ran();
+      mock.restore();
+      await nothingOf(s);
+
+      const other = await signUp();
+      const on = await beforeMail(async () =>
+        post('/api/auth/two-factor/enable', { password: STRANGER }, { cookie: other.cookie }),
+      );
+      const { totpURI } = (await on.json()) as { totpURI: string };
+      const ranToo = await overtakenAt(other, 'findOne', 'twoFactor');
+      const res = await beforeMail(async () =>
+        post(
+          '/api/auth/two-factor/verify-totp',
+          { code: totpCode(totpURI) },
+          { cookie: other.cookie },
+        ),
+      );
+      ranToo();
+      expect(res.status).toBe(401);
+      expect(res.headers.getSetCookie().some((c) => /session_token=[^;]/.test(c))).toBe(false);
+      await nothingOf(other);
+    });
+
+    it('nor an API key, of a confirmed account too', async () => {
+      const s = await signUp();
+      const pk = await addPasskey(s.cookie);
+      await sql`UPDATE "user" SET "emailVerified" = true WHERE id = ${s.id}`.execute(db);
+      const token = await resetToken(s.email);
+      let minting: Promise<void> | undefined;
+      // The mint waits for this lock, its session checked.
+      await db.transaction().execute(async (trx) => {
+        const lock = `zveltio:member-api-keys:${s.id}`;
+        await sql`SELECT pg_advisory_xact_lock(hashtext(${lock}))`.execute(trx);
+        minting = mintKey(s.cookie, pk);
+        const waiting = sql<{ n: number }>`
+          SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
+        const waits = async () => (await waiting.execute(trx)).rows[0]!.n > 0;
+        for (let i = 0; i < 200 && !(await waits()); i++) await Bun.sleep(10);
+        expect(await waits()).toBe(true);
+        const res = await post('/api/auth/reset-password', { token, newPassword: OWNER });
+        expect(res.status).toBe(200);
+      });
+      await minting;
+      for (let i = 0; i < 100 && (await state(s.email)).keys > 0; i++) await Bun.sleep(10);
+      expect((await state(s.email)).keys).toBe(0);
+    });
   });
 
   describe('a sign-in by mail', () => {
