@@ -34,7 +34,7 @@ All notable changes to Zveltio will be documented in this file.
 
 **A deleted record of the audit trail no longer stops the trail's retention in silence.** When somebody deletes one from the database directly, the nightly purge cannot go past it. It is logged as an error each night and is a critical finding of the Advisor.
 
-**The record of what a public extension route read is not lost when the database does not take it at once:** a job writes it later, with the time of the read.
+**An audit row is not lost when the database does not take it at once:** a job writes it later, with the time of the act (`metadata.occurred_at`). This holds for every audited act whose row is written after the act was saved, among them the shares a moved unit loses and what a public extension route read.
 
 **The hourly and nightly work on the audit trail no longer reads the whole trail** to find whose records it holds.
 

@@ -6,11 +6,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import {
-  AUDIT_RETRY_QUEUE,
-  auditLogRetried,
-  startAuditRetryWorker,
-} from '../../lib/audit-retry.js';
+import { auditLog } from '../../lib/audit.js';
+import { AUDIT_RETRY_QUEUE, startAuditRetryWorker } from '../../lib/audit-retry.js';
 import { _setBossForTests } from '../../lib/data/ddl-queue.js';
 import { jobQueue } from '../../lib/data/index.js';
 import { asTenant, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
@@ -22,7 +19,8 @@ d('an audit row whose write failed (in-process)', () => {
   let db: Database;
   /** What the pool gives while the database does not answer. */
   const broken = new Proxy({} as Database, {
-    get() {
+    get(_, key) {
+      if (key === 'isTransaction') return false;
       throw new Error('connection refused');
     },
   });
@@ -70,7 +68,7 @@ d('an audit row whose write failed (in-process)', () => {
 
   it('is written by a job, dated by its act, and once however often the job runs', async () => {
     const before = Date.now();
-    await auditLogRetried(broken, event('late'));
+    await auditLog(broken, event('late'));
     const rows = await until(
       () => rowsOf('late'),
       (r) => r.length > 0,
@@ -97,6 +95,41 @@ d('an audit row whose write failed (in-process)', () => {
     expect(await rowsOf('late')).toHaveLength(1);
   }, 40_000);
 
+  it("is written by a job when it is the whole instance's", async () => {
+    const resourceId = `instance-${TENANT}`;
+    await auditLog(broken, { type: 'settings.changed', resourceId, tenantId: null });
+    await auditLog(broken, { type: 'settings.changed', resourceId });
+    const rows = await until(
+      async () =>
+        (
+          await sql<{ tenant_id: string | null }>`
+            SELECT tenant_id FROM zv_audit_log WHERE resource_id = ${resourceId}`.execute(db)
+        ).rows,
+      (r) => r.length > 1,
+    );
+    expect(rows).toEqual([{ tenant_id: null }, { tenant_id: null }]);
+  }, 40_000);
+
+  it("is not queued when it fails inside the act's own transaction, which goes with it", async () => {
+    const real = console.error;
+    const said: string[] = [];
+    console.error = (...a: unknown[]) => void said.push(a.join(' '));
+    try {
+      await db
+        .transaction()
+        .execute(async (trx) => {
+          await sql`SELECT 1/0`.execute(trx).catch(() => {});
+          await auditLog(trx as unknown as Database, event('rolled-back'));
+          throw new Error('rolled back');
+        })
+        .catch(() => {});
+    } finally {
+      console.error = real;
+    }
+    expect(said).toHaveLength(1);
+    expect(said[0]).not.toContain('queue');
+  });
+
   it('goes to the log whole when the queue does not take it either', async () => {
     const boss = jobQueue();
     const said: string[] = [];
@@ -104,7 +137,7 @@ d('an audit row whose write failed (in-process)', () => {
     console.error = (...a: unknown[]) => void said.push(a.join(' '));
     _setBossForTests(null);
     try {
-      await auditLogRetried(broken, event('lost'));
+      await auditLog(broken, event('lost'));
     } finally {
       _setBossForTests(boss);
       console.error = real;

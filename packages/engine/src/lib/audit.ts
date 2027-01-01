@@ -261,12 +261,21 @@ async function insertRow(db: Database, event: AuditEvent, id?: string): Promise<
   return Number(r.numAffectedRows ?? 0) > 0;
 }
 
+async function written(db: Database, id: string): Promise<boolean> {
+  const there = await sql`SELECT 1 FROM zv_audit_log WHERE id = ${id}::uuid`.execute(db);
+  return there.rows.length > 0;
+}
+
 /**
  * Write the row, or throw. With `id` the write may be a repeated one: a row that
  * is there already is left as it is.
  */
 export async function putAuditRow(db: Database, event: AuditEvent, id?: string): Promise<void> {
   if (!id && ((await insertRow(db, event)) || event.tenantId === undefined)) return;
+  if (id && !event.tenantId) {
+    if (!(await written(db, id))) await insertRow(db, event, id);
+    return;
+  }
   // Not this transaction's row to write. Inside a tenant transaction, after it
   // ends: a second connection taken while this one is held is how the engine
   // deadlocks at `c = DB_POOL_MAX`. A rollback drops it with the act it records.
@@ -275,10 +284,7 @@ export async function putAuditRow(db: Database, event: AuditEvent, id?: string):
   } else if (event.tenantId) {
     const tenantId = event.tenantId;
     await withTenantIsolation(tenantId, async (trx) => {
-      if (id) {
-        const there = await sql`SELECT 1 FROM zv_audit_log WHERE id = ${id}::uuid`.execute(trx);
-        if (there.rows.length > 0) return;
-      }
+      if (id && (await written(trx, id))) return;
       if (!(await insertRow(trx, event, id))) throw new Error(`not written for ${tenantId}`);
     });
   } else {
@@ -286,16 +292,38 @@ export async function putAuditRow(db: Database, event: AuditEvent, id?: string):
   }
 }
 
+type LateAuditWriter = (event: AuditEvent) => Promise<void>;
+let writeLater: LateAuditWriter | null = null;
+
+/** What takes a row that could not be written now: the job queue (`audit-retry.ts`). */
+export function setLateAuditWriter(writer: LateAuditWriter): void {
+  writeLater = writer;
+}
+
+/** An audit failure never breaks the flow it records, and the row is still owed. */
 async function writeAuditRow(db: Database, event: AuditEvent): Promise<void> {
   try {
     await putAuditRow(db, event);
   } catch (err) {
-    // Audit log failure must never break the main request flow
-    console.error(
-      '[Audit] Failed to write audit event:',
-      event.type,
-      (err as Error)?.message ?? err,
-    );
+    const said = (e: unknown) => (e as Error)?.message ?? String(e);
+    // The failed statement aborted the caller's transaction, and the act with it.
+    if (db.isTransaction) {
+      console.error('[Audit] Failed to write audit event:', event.type, said(err));
+      return;
+    }
+    // The row is dated when it is written (the database allows no other date).
+    const metadata = { ...event.metadata, occurred_at: new Date().toISOString() };
+    const late = { ...event, metadata };
+    try {
+      if (!writeLater) throw new Error('the job queue is not running');
+      await writeLater(late);
+    } catch (queueErr) {
+      // Neither took it: the log is the last place that can keep it.
+      console.error(
+        `[Audit] Failed to write or queue an audit event (${said(err)}; ${said(queueErr)}):`,
+        JSON.stringify(late),
+      );
+    }
   }
 }
 
