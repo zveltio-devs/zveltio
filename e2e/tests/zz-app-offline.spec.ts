@@ -241,6 +241,13 @@ test('a record written without a connection is shown, kept and sent when it retu
   await page.getByLabel('title').fill('b changed');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Changes waiting to be sent: 2')).toBeVisible();
+  // A browser says it is online whenever it has a network, with or without the engine.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    window.dispatchEvent(new Event('online'));
+  });
+  await expect(page.getByText('You are offline.')).toBeHidden();
+  await expect(page.getByText('Changes waiting to be sent: 2')).toBeVisible();
   // Kept through a new load, and nothing has reached the engine.
   await page.goto(`/app/data/${name}`);
   await expect(row('a new')).toBeVisible();

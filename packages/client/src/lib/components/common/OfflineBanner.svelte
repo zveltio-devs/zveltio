@@ -35,15 +35,14 @@ async function giveUp(w: WaitingWrite) {
 }
 </script>
 
-{#if !isOnline}
+<!-- What waits is said in the same words either way: a browser calls itself online when the engine cannot be reached. -->
+{#if sending > 0 || !isOnline}
   <div role="status" class="alert alert-warning shadow-lg rounded-none text-sm">
-    <WifiOff size={16} />
-    <span>{sending > 0 ? m['offline.pending']({ count: sending }) : m['offline.title']()}</span>
-  </div>
-{:else if sending > 0}
-  <div role="status" class="alert alert-info shadow-lg rounded-none text-sm">
-    <RefreshCw size={16} class="animate-spin" />
-    <span>{m['offline.syncing']({ count: sending })}</span>
+    {#if isOnline}<RefreshCw size={16} class="animate-spin" />{:else}<WifiOff size={16} />{/if}
+    <span>
+      {#if !isOnline}{m['offline.title']()}{/if}
+      {#if sending > 0}{m['offline.pending']({ count: sending })}{/if}
+    </span>
   </div>
 {/if}
 {#each refused as w (`${w.collection}/${w.id}`)}
