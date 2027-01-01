@@ -872,6 +872,7 @@ See [collections](./collections.md#relationships) for the rules.
 Get a single record by ID. Supports `?as_of=<ISO8601>` for historical data.
 `?as_of=` (here and on the list) answers 403 when an extension's query alter
 restricts which rows of the collection you can read.
+A state written before 3.0.0-beta.146 kept no many-to-many links, so such a field is absent from it, not empty.
 
 ### GET /api/data/:collection/:id/files/:field
 
