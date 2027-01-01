@@ -1016,6 +1016,11 @@ reason in `store.getPendingOps()`; editing the record sends it again, corrected.
 `onConflict(local, server)` picks the record to keep when the server already holds
 another one with the id of a create; without it, the server's.
 
+An application that reads from the server, and only wants its writes to survive a lost connection, queues them with
+`sync.keep({ collection, id, operation, data })`; `mayHaveLanded: true` says that a create was sent under that id and not
+answered. `sync.waiting()` lists what is not sent yet, one entry for each record, with the server's `error` when it refused
+it; `sync.retry(collection, id)` sends that one again and `sync.discard(collection, id)` gives it up. The App works this way.
+
 Once started, the manager also brings what the server holds: a collection somebody
 subscribes to is pulled at the subscription, at every `syncInterval`, after each
 write sent and when the connection returns. The first call of the subscriber has

@@ -14,6 +14,10 @@ All notable changes to Zveltio will be documented in this file.
 
 **Every address of a public site works, and its text is complete from the first answer** (`content/pages` 2.20.0). A page whose address has `/` in it (`shop/chairs`) and a page that shows a record (`/product/chair`) answered 404 on the site Zveltio serves; now they open. Headings, links and lists of a text are in what the server sends, where search engines and link previews read them, and not only after the page's script ran. In the App, `/app/pages/<site>` opens a members' site at its homepage.
 
+**The App saves without a connection.** A record added, changed or deleted while the engine cannot be reached is kept in the browser, shown in the lists and forms, and sent when the connection returns; the bar at the top counts what waits. What the engine then refuses stays with its reason, to correct, send again or give up. Signing out or changing unit asks before losing anything. Files, changes to several records at once and extensions' actions still need a connection. For your own application: `sync.keep`, `waiting`, `retry` and `discard` in the SDK.
+
+**A new record can be given its id by the client:** `POST /api/data/:collection?id=<uuid>`. A request whose answer was lost can be sent again without making a second record.
+
 **Three additions to `view/2`**, for any extension: `remote` on a `richtext` field (whose images are shown without asking), `suggest` on a text or `tags` field (records offered while typing), and `among` on a relation field or a picked input (which records the picker offers). See `docs/extensions/ui-model.md`.
 
 **One request can write lists of records in several collections** (ADR 0086). In `POST /api/data`, a `create` takes `records`, a list, in place of `data`, and a later operation names one of them by its place: `{ "$ref": "rows", "index": 3 }`. A `uuid` field takes a `$ref` too. All the lists of a request hold at most 1000 records.

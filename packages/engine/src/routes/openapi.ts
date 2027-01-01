@@ -583,6 +583,13 @@ function specBody() {
               description:
                 'The fields of a unique key, comma-separated: updates the record that has the values sent, if there is one',
             },
+            {
+              name: 'id',
+              in: 'query',
+              schema: { type: 'string', format: 'uuid' },
+              description:
+                'The id of the new record, chosen by the client: sent again after a lost answer, it makes no second record',
+            },
           ],
           requestBody: {
             required: true,

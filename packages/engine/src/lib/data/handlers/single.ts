@@ -55,6 +55,7 @@ import { applyExpand, resolveExpand } from '../expand.js';
 import { parseProjection } from '../projection.js';
 import { engineLinks, splitLinks, writeLinks } from '../m2m-write.js';
 import {
+  describeWriteRefusal,
   processInput,
   afterWrite,
   handlePgErrors,
@@ -101,6 +102,8 @@ export interface WriteRequest {
   id: string;
   /** The unique key an upsert finds its record by (`upsertRecord`). */
   on?: readonly string[];
+  /** The id a create asks for (`?id=`), so that sending it again makes no second record. */
+  newId?: string;
   body: () => Promise<Record<string, unknown>>;
   user: RequestUser;
   authType: 'session' | 'api_key' | 'anonymous';
@@ -127,6 +130,8 @@ export interface WriteRequest {
   created?: ReadonlySet<string>;
 }
 
+const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 /**
  * The field of `expect` that `row` does not satisfy, or null. Text comparison:
  * a numeric column reads back as a string, and the caller wrote `5`.
@@ -149,6 +154,7 @@ export function routeWrite(c: Context): WriteRequest {
   return {
     collection: c.req.param('collection')!,
     id: c.req.param('id') ?? '',
+    newId: c.req.query('id'),
     body: () => c.req.json(),
     user: c.get('user'),
     authType: c.get('authType'),
@@ -581,7 +587,20 @@ export async function createRecord(
     return c.json({ error: fieldErrorText([refusal]), errors: [refusal] }, 403);
   }
   // Chosen before the INSERT, so an encrypted value is sealed to its row (ADR 0059).
-  const recordId = newRecordId();
+  const recordId = w.newId ?? newRecordId();
+  if (w.newId !== undefined) {
+    const at = [fieldError(['id'], 'not a record id', 'invalid_id')];
+    if (!UUID_RE.test(w.newId)) return c.json({ errors: at }, 422);
+    // Said only of the caller's own: whether another's exists is not theirs to learn.
+    const own = await (await selectReadable(effectiveDb, tableName))
+      .where('id', '=', w.newId)
+      .where('created_by', '=', author)
+      .executeTakeFirst();
+    if (own) {
+      const detail = 'You created this record already.';
+      return c.json({ code: 'record_exists', detail }, 409);
+    }
+  }
   const { errors, processed, writtenBy } = await processInput(
     body,
     collectionDef,
@@ -657,7 +676,12 @@ export async function createRecord(
               dynamicInsert(effectiveDb, tableName, row, systemColumns),
             ),
       ),
-    );
+    ).catch((err: Error) => {
+      // The id asked for is another's: refused as any row the database refuses.
+      if (w.newId === undefined || !err.message.includes(`"${tableName}_pkey"`)) throw err;
+      return null;
+    });
+    if (!record) return c.json({ error: describeWriteRefusal(`table "${tableName}"`) }, 403);
     await writeLinks(effectiveDb, {
       collection,
       def: collectionDef,

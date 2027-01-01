@@ -418,6 +418,8 @@ describe('/app/data files and places', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(calls).toEqual([{ at: { lat: 44.4, lng: 26.1 } }]));
     spy.mockRestore();
+    await vi.waitFor(() => expect(toast.items.at(-1)?.kind).toBe('success'));
+    for (const t of [...toast.items]) toast.dismiss(t.id);
   });
 });
 

@@ -181,3 +181,88 @@ test('one sign-in is enough: the workspace opens without a connection right afte
   await expect(page.locator('body')).toContainText(E2E.admin.email);
   await context.setOffline(false);
 });
+
+test('a record written without a connection is shown, kept and sent when it returns', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(240_000);
+  await page.goto('/app/account', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL(/\/auth\/login/);
+  await page.locator('input[type=email]').fill(E2E.admin.email);
+  await page.locator('input[type=password]').fill(E2E.admin.password);
+  await page.locator('form button[type=submit]').click();
+  await page.waitForURL(/\/app\/account$/);
+
+  await openAdminWindow(context);
+  const name = `offline_write_${Date.now()}`;
+  const created = await context.request.post('/api/collections', {
+    data: {
+      name,
+      display_name: 'Offline write',
+      fields: [{ name: 'title', type: 'text', required: true }],
+    },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  const titles = async () => {
+    const res = await context.request.get(`/api/data/${name}?sort=title&order=asc`);
+    if (!res.ok()) return null;
+    return ((await res.json()) as { records: { title: string }[] }).records.map((r) => r.title);
+  };
+  await expect.poll(titles, { timeout: 60_000 }).toEqual([]);
+  await context.request.post(`/api/data/${name}`, { data: { title: 'b old' } });
+
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.goto(`/app/data/${name}`);
+  const row = (title: string) => page.getByRole('link', { name: title });
+  await row('b old').click();
+  await expect(page.getByLabel('title')).toHaveValue('b old');
+  await page.goto(`/app/data/${name}`);
+  await expect(row('b old')).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(async (n) => {
+        const keys = await (await caches.open('zveltio-answers')).keys();
+        return keys.filter((k) => new URL(k.url).pathname.startsWith(`/api/data/${n}`)).length;
+      }, name),
+    )
+    .toBe(2);
+
+  await context.setOffline(true);
+  await page.goto(`/app/data/${name}/new`);
+  await page.getByLabel('title').fill('a new');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.waitForURL(new RegExp(`/app/data/${name}/[0-9a-f-]{36}$`));
+  await page.goto(`/app/data/${name}`);
+  await expect(row('a new')).toBeVisible();
+  await row('b old').click();
+  await page.getByLabel('title').fill('b changed');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Changes waiting to be sent: 2')).toBeVisible();
+  // Kept through a new load, and nothing has reached the engine.
+  await page.goto(`/app/data/${name}`);
+  await expect(row('a new')).toBeVisible();
+  await expect(row('b changed')).toBeVisible();
+  expect(await titles()).toEqual(['b old']);
+
+  await context.setOffline(false);
+  await expect.poll(titles, { timeout: 30_000 }).toEqual(['a new', 'b changed']);
+  await expect(page.getByText('Changes waiting to be sent')).toBeHidden();
+  await expect(row('a new')).toBeVisible();
+
+  // The engine made the record and the connection dropped before its answer: still one record.
+  await page.route(`**/api/data/${name}?id=*`, async (route) => {
+    await route.fetch();
+    await route.abort('connectionreset');
+  });
+  await page.goto(`/app/data/${name}/new`);
+  await page.getByLabel('title').fill('c once');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.waitForURL(new RegExp(`/app/data/${name}/[0-9a-f-]{36}$`));
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem('zveltio.waitingUnit')))
+    .toBe(null);
+  expect(await titles()).toEqual(['a new', 'b changed', 'c once']);
+});
