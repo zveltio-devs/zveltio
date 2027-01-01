@@ -80,7 +80,7 @@ d('data virtual write non-Error failures (in-process)', () => {
     });
     expect(res.status).toBe(502);
     const body = (await res.json()) as { detail?: string };
-    expect(body.detail).toBe('Virtual source error');
+    expect(body.detail).toBe('Virtual source could not be reached');
   });
 
   it('returns 502 when virtual PATCH fetch throws a string', async () => {
@@ -96,7 +96,7 @@ d('data virtual write non-Error failures (in-process)', () => {
     });
     expect(res.status).toBe(502);
     const body = (await res.json()) as { detail?: string };
-    expect(body.detail).toBe('Virtual source error');
+    expect(body.detail).toBe('Virtual source could not be reached');
   });
 
   it('returns 502 when virtual PUT fetch throws a string', async () => {
@@ -112,6 +112,6 @@ d('data virtual write non-Error failures (in-process)', () => {
     });
     expect(res.status).toBe(502);
     const body = (await res.json()) as { detail?: string };
-    expect(body.detail).toBe('Virtual source error');
+    expect(body.detail).toBe('Virtual source could not be reached');
   });
 });

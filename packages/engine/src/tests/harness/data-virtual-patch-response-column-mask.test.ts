@@ -107,6 +107,7 @@ d('virtual PATCH response column mask (in-process)', () => {
     originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => ({
       ok: true,
+      headers: new Headers(),
       status: 200,
       json: async () => ({ id: ID, title: 'patched', secret: 'upstream-secret' }),
       text: async () => '',
