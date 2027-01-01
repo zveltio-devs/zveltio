@@ -8,6 +8,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **`extension-api v2` is frozen, as published in 3.0.0-beta.158** (ADR 0108). An extension written for it keeps working on later versions: the API only grows, and a breaking change needs a v3. What it covers is in `docs/extensions/authoring.md`, "What stays stable". Signing a person in from an extension (`signIn`, `signInRefused`, `signInProviders`, the permission `auth:session`) stays experimental, outside the promise.
 
+**A virtual collection's records have a history.** Each write made through Zveltio keeps a revision, listed with the others, and a record can be taken back to one. Changes made directly at the source are not in it, so `?as_of=` on a virtual collection answers 400.
+
 **Mail shows a message's images when you ask, and offers your contacts while you write** (extension 5.1.0). Images from the internet stay blocked, because they tell the sender the message was opened; **Show images** loads those of one message and **Always show from this sender** remembers the choice on the sender's contact. To, Cc and Bcc offer contacts as you type, and the lists of identities and folders hold only those of the account in use.
 
 **A new collection's reach across the unit tree is chosen when it is created**, and its Settings tab names the unique fields a wider reach makes instance-wide, with the records that stand in the way (`GET /api/collections/:name/reach-keys`).
@@ -41,6 +43,14 @@ All notable changes to Zveltio will be documented in this file.
 **`zveltio schema validate` and `extension validate` check a rule's expression with no engine.** A `custom`, `transition` or `nlp` rule whose CEL expression does not compile was a warning, and the refusal came at apply or at the extension's load; it is an error now, in the engine's words.
 
 **The generated TypeScript types say more.** An `m2a` field takes only the collections it names, and a field's description is its comment (`zveltio generate-types`, `GET /api/admin/types`).
+
+**A virtual collection no longer overwrites a change it has not seen.** Where a rule was checked on a record, and the record then changed at its source, the write answers `409 record_changed` and nothing is written.
+
+**An error of a virtual collection's source no longer carries the source's own text**, which could repeat the credential in a form the masking missed. The answer has the source's status and the code `virtual_source_failed`.
+
+**`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
+
+**An engine whose clock is over a day ahead writes no audit anchor.** One dated in the future made every later check of the audit trail fail until that date. The check now names such an anchor and says what to do.
 
 **`GET /api/admin/extensions/health` no longer says an extension runs inside the engine.** An active extension that has no code answered `isolation: "inline"`; it now answers `none`. No extension's code runs in the engine's process (ADR 0062), and the documents that still described it are corrected.
 
