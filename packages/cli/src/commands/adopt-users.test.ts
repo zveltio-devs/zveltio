@@ -67,7 +67,7 @@ function engine(
   const call = async (method: string, _path: string, body?: any) => {
     if (method === 'GET')
       return reply(200, {
-        records: new URL(`http://x${_path}`).searchParams.get('page') === '1' ? km : [],
+        records: km,
       });
     km.push(...body.records);
     return reply(201, { records: [] });
