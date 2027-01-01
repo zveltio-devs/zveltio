@@ -39,7 +39,7 @@ async function handleSubmit(e: Event) {
 
 <form onsubmit={handleSubmit} class="space-y-4">
   {#if error}
-    <div class="alert alert-error text-sm">
+    <div role="alert" class="alert alert-error text-sm">
       <span>{error}</span>
     </div>
   {/if}

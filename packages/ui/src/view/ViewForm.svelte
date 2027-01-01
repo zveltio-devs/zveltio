@@ -476,7 +476,7 @@ async function beforeAction(scope: ViewScope): Promise<ViewScope | null> {
   {:else if gone}
     <div class="alert alert-info text-sm">{m['ext.recordGone']()}</div>
   {:else if error}
-    <div class="alert alert-error text-sm">{error}</div>
+    <div role="alert" class="alert alert-error text-sm">{error}</div>
   {:else}
     {#each groups as group, gi (gi)}
       <section class="space-y-2">

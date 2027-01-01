@@ -231,7 +231,7 @@ async function signInWithPasskey() {
     </div>
    {/if}
     {#if error}
-     <div class="alert alert-error py-2 text-sm">{error}</div>
+     <div role="alert" class="alert alert-error py-2 text-sm">{error}</div>
     {/if}
     <button type="submit" class="btn btn-primary w-full" disabled={loading}>
      {#if loading}<span class="loading loading-spinner loading-sm"></span>{/if}

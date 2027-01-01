@@ -22,6 +22,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **A record with a code is called by its code and its name.** An account was offered as "Suppliers", while who keeps the books looks for 401; pickers, lists and the `_label` of an expanded relation now say `401 · Suppliers`, for any collection with a `code` beside a name.
 
+**A screen reader hears why it was refused.** The red message of thirty screens, sign-in, sign-up and the forms of a view among them, appeared without being announced. Found by the browser test that now blocks an account and lets it back in.
+
 **A saved secret can be removed from a form, and the App asks for one.** "Clear", beside a `secret` or `password` field of a stored record, empties it, unless the field is required. The App's own record screens left such fields out; they ask for them now.
 
 **`zveltio extension validate` and `pack` refuse `lines` and `autosave` on an action form.** No front end draws them there: an action's lines come from its input schema.

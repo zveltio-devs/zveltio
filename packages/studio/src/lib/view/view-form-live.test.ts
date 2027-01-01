@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { lineWrites } from './engine.js';
 
 /**
@@ -120,6 +120,8 @@ beforeEach(() => {
   listeners.clear();
 });
 afterEach(cleanup);
+// Compiling the page and all it draws takes longer than one test may.
+beforeAll(() => import('./ViewPage.svelte'), 60_000);
 
 const LINES = { collection: 'invoice_lines', fk: 'invoice_id', order: 'pos' };
 
