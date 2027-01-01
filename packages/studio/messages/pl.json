@@ -5409,5 +5409,6 @@
   "workflow.checklists.ui.quarterly": "Quarterly",
   "workflow.checklists.ui.weekly": "Weekly",
   "workflow.checklists.weight": "Waga (0 usuwa pozycję)",
-  "workflow.checklists.weights": "Wagi"
+  "workflow.checklists.weights": "Wagi",
+  "passkeys.elsewhere": "Klucze dostępu działają tylko na {address}. Tutaj użyj aplikacji uwierzytelniającej."
 }

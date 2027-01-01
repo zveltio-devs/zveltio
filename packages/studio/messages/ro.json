@@ -5409,5 +5409,6 @@
   "workflow.checklists.ui.quarterly": "Trimestrial",
   "workflow.checklists.ui.weekly": "Săptămânal",
   "workflow.checklists.weight": "Pondere (0 scoate elementul)",
-  "workflow.checklists.weights": "Ponderi"
+  "workflow.checklists.weights": "Ponderi",
+  "passkeys.elsewhere": "Cheile de acces funcționează doar pe {address}. Aici, folosește o aplicație de autentificare."
 }

@@ -2684,5 +2684,6 @@
   "users.confirmAddressDone": "{email} est confirmée",
   "users.inviteLinkNote": "Ce lien ne confirme pas l'adresse ; celui de l'e-mail la confirme.",
   "audit.event.userAddressConfirmed": "Adresse confirmée par un administrateur",
-  "audit.event.userRecoveredByMail": "Compte récupéré par réinitialisation du mot de passe"
+  "audit.event.userRecoveredByMail": "Compte récupéré par réinitialisation du mot de passe",
+  "passkeys.elsewhere": "Les clés d’accès ne fonctionnent que sur {address}. Ici, utilisez une application d’authentification."
 }

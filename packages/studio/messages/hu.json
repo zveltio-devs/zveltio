@@ -5388,5 +5388,6 @@
   "workflow.checklists.ui.quarterly": "Quarterly",
   "workflow.checklists.ui.weekly": "Weekly",
   "workflow.checklists.weight": "Súly (0 kiveszi a tételt)",
-  "workflow.checklists.weights": "Súlyok"
+  "workflow.checklists.weights": "Súlyok",
+  "passkeys.elsewhere": "Az azonosítókulcsok csak itt működnek: {address}. Ezen a címen használj hitelesítő alkalmazást."
 }

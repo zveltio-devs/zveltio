@@ -2704,5 +2704,6 @@
   "users.confirmAddressDone": "Adres {email} jest potwierdzony",
   "users.inviteLinkNote": "Ten link nie potwierdza adresu; robi to link z e-maila.",
   "audit.event.userAddressConfirmed": "Adres potwierdzony przez administratora",
-  "audit.event.userRecoveredByMail": "Konto odzyskane przez reset hasła"
+  "audit.event.userRecoveredByMail": "Konto odzyskane przez reset hasła",
+  "passkeys.elsewhere": "Klucze dostępu działają tylko na {address}. Tutaj użyj aplikacji uwierzytelniającej."
 }
