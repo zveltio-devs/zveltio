@@ -19,7 +19,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from 'bun
 import { sql } from 'kysely';
 import { createDb, type Database } from '../../db/index.js';
 import { applyFailClosedTenantSetting } from '../../lib/tenancy/fail-closed-tenant.js';
-import { asEveryTenant, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
+import {
+  asEveryTenant,
+  getTestApp,
+  harnessAvailable,
+  superuserUrl,
+} from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const URL_ = process.env.TEST_DATABASE_URL ?? '';
@@ -139,6 +144,12 @@ d('a session context preset by a startup option', () => {
     await sql`DELETE FROM zv_tenants WHERE id = ${OTHER}::uuid`.execute(db);
   });
 
+  /** Stores or clears a default. Postgres lets only a superuser store a name it
+   * does not know, and the engine's role may be an ordinary owner. */
+  const store = async (statement: string) => {
+    await sql.raw(statement).execute(open((await superuserUrl()) ?? URL_));
+  };
+
   const count = async (h: Database) =>
     (
       await sql<{ n: number }>`
@@ -226,11 +237,11 @@ d('a session context preset by a startup option', () => {
       await expect(applyFailClosedTenantSetting(open(url), url)).rejects.toThrow(name);
       const dbName = (await sql<{ d: string }>`SELECT current_database() AS d`.execute(db)).rows[0]!
         .d;
-      await sql.raw(`ALTER DATABASE "${dbName}" SET ${name} = '1'`).execute(db);
+      await store(`ALTER DATABASE "${dbName}" SET ${name} = '1'`);
       try {
         await expect(applyFailClosedTenantSetting(db, URL_)).rejects.toThrow(name);
       } finally {
-        await sql.raw(`ALTER DATABASE "${dbName}" RESET ${name}`).execute(db);
+        await store(`ALTER DATABASE "${dbName}" RESET ${name}`);
       }
       await expect(applyFailClosedTenantSetting(db, URL_)).resolves.toBeUndefined();
     }));
@@ -242,7 +253,7 @@ d('a session context preset by a startup option', () => {
       const pooled = `postgresql://${role}@127.0.0.1:9/none`;
       try {
         await expect(applyFailClosedTenantSetting(db, pooled, URL_)).resolves.toBeUndefined();
-        await sql.raw(`ALTER ROLE ${role} SET zveltio.row_user_id = 'u1'`).execute(db);
+        await store(`ALTER ROLE ${role} SET zveltio.row_user_id = 'u1'`);
         await expect(applyFailClosedTenantSetting(db, pooled, URL_)).rejects.toThrow(
           'zveltio.row_user_id',
         );
