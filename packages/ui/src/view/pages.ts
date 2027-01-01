@@ -130,7 +130,10 @@ export function menuPage(
   );
 }
 
-/** The views a home draws for this person: each extension's `home` pages they can use. */
+/**
+ * The views a home draws for this person: each extension's `home` pages they can
+ * use, without a title of their own, because the home writes the page's label.
+ */
 export function homePages<T extends ExtensionMeta>(
   metas: readonly T[],
   reads: (collection: string) => boolean,
@@ -142,7 +145,7 @@ export function homePages<T extends ExtensionMeta>(
       const checked = validateView(page.schema);
       const mine = (a: string) => runs(a.includes('.') ? a : `${extension.name}.${a}`);
       return checked.ok && reachable(checked.view, reads, mine)
-        ? [{ extension, page, view: checked.view }]
+        ? [{ extension, page, view: { ...checked.view, title: undefined } }]
         : [];
     }),
   );

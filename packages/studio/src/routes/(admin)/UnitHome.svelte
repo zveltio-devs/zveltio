@@ -95,8 +95,6 @@ onMount(load);
   {:else if error}
     <div class="alert alert-error" role="alert">{error}</div>
   {:else if overview}
-    <HomeViews />
-
     <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
       {#each figures as f (f.label)}
         <div class="card bg-base-100 shadow-z1">
@@ -110,6 +108,8 @@ onMount(load);
         </div>
       {/each}
     </dl>
+
+    <HomeViews />
 
     <div class="grid gap-4 lg:grid-cols-2">
       <SectionCard title={m['nav.collections']()}>

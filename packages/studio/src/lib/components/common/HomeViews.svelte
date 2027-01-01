@@ -6,7 +6,8 @@
 import { resolve } from '$app/paths';
 import { homePages } from '@zveltio/ui/view/pages';
 import { extensions } from '#lib/extensions.svelte.js';
-import { labelText } from '#lib/i18n.svelte.js';
+import SectionCard from '#lib/components/common/SectionCard.svelte';
+import { labelText, m } from '#lib/i18n.svelte.js';
 import ViewPage from '#lib/view/ViewPage.svelte';
 
 const pages = $derived(
@@ -19,10 +20,12 @@ const pages = $derived(
 </script>
 
 {#each pages as p (p.page.path)}
-  <section class="mb-6 space-y-3" data-testid="home-view">
-    <h2 class="font-semibold">
-      <a class="link link-hover" href={resolve(p.page.path.replace(/^\/admin\//, ''))}>{labelText(p.page.label)}</a>
-    </h2>
-    <ViewPage view={p.view} ext={p.extension.name} pages={p.extension.studio?.pages} />
-  </section>
+  <div data-testid="home-view">
+    <SectionCard title={labelText(p.page.label)}>
+      {#snippet action()}
+        <a class="btn btn-ghost btn-xs" href={resolve(p.page.path.replace(/^\/admin\//, ''))}>{m['common.open']()}</a>
+      {/snippet}
+      <ViewPage view={p.view} ext={p.extension.name} pages={p.extension.studio?.pages} />
+    </SectionCard>
+  </div>
 {/each}

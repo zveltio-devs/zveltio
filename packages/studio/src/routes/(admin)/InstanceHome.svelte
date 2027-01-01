@@ -372,8 +372,6 @@ const greeting = $derived(firstName ? `${timeOfDayGreeting()}, ${firstName}` : t
     </div>
   {/if}
 
-  <HomeViews />
-
   <!-- Stat cards — every card links to the most relevant deep view,
        carries a 14-point sparkline trend, and a delta badge. Display
        type and shadow-z1 elevation replace the flat bg-base-200 look. -->
@@ -443,6 +441,8 @@ const greeting = $derived(firstName ? `${timeOfDayGreeting()}, ${firstName}` : t
       </a>
     </div>
   {/if}
+
+  <HomeViews />
 
   <div class="grid lg:grid-cols-12 gap-4">
     <!-- Left column — activity + collections -->
