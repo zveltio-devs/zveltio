@@ -28,7 +28,7 @@ All notable changes to Zveltio will be documented in this file.
 
 **A flow started by a public form or webhook links only what the public may.** The job of an extension's public route could link only records that `public` may read, but a flow on the record it wrote could link any, with an id the stranger had sent. What such a job starts is asked the same now, and may link the record that started it. **If such a flow links other records**, an administrator permits that field (`docs/engine/authorization.md`, "Permit a field to link records its writer cannot read").
 
-**A relation with no foreign key behind it accepts only records that exist.** One made before its target collection, or whose target was dropped, took any id.
+**A relation with no foreign key behind it accepts only records that exist.** One whose target collection was dropped, or dropped and made again, took any id.
 
 **An update of an extension no longer widens what an administrator allowed.** When it lets a field link to more collections, the permit to link unreadable records is removed from that field. A collection that an older version kept closed with `sensitiveResources` stays closed, and a later version may set `"defaultGrants": false` on a collection that already exists. Rights to run actions on collections that have none, left by older engines, are removed.
 

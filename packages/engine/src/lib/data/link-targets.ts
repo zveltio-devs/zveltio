@@ -165,8 +165,8 @@ export function linkTargets(
   };
 
   /**
-   * Whether a foreign key answers for `field` when nobody writes. One made while
-   * its target was not there, or whose target was dropped, has none.
+   * Whether a foreign key answers for `field` when nobody writes. One whose
+   * target was dropped has none, also once a collection of that name is back.
    */
   let keys: Promise<Set<string>> | undefined;
   const hasKey = async (field: string): Promise<boolean> => {

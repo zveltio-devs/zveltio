@@ -9,7 +9,7 @@ import { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth } from '../../lib/auth.js';
-import { dataApiWriteDetached, DDLManager, processInput } from '../../lib/data/index.js';
+import { DDLManager, processInput } from '../../lib/data/index.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { extensionPrincipal, jobData } from '../../lib/extensions/jobs.js';
 import { executeFlow } from '../../lib/flows/index.js';
@@ -27,7 +27,6 @@ import {
   rowActor,
   roleSubject,
   withTenantIsolation,
-  createRequestScopedDb,
 } from '../../lib/tenancy/index.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
@@ -1046,26 +1045,22 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
       DDLManager.createCollection(db, { name, fields } as never);
     const role = `ltr_far_role_${TAG}`;
     const e = await getEnforcer();
-    const write = (user: object, to: string) =>
-      asDefaultTenant(
-        db,
+    const write = async (user: object, to: string) =>
+      withTenantIsolation(
+        DEFAULT_TENANT_ID,
         async (trx) =>
           (
-            await dataApiWriteDetached('create', createRequestScopedDb(db), {
-              collection: near,
-              id: '',
-              body: async () => ({ far: to }),
-              user: user as never,
-              authType: 'session',
-              trx,
-              tenantId: DEFAULT_TENANT_ID,
+            await jobData(user as never, trx, DEFAULT_TENANT_ID, undefined).create(near, {
+              far: to,
             })
           ).status,
       );
     const flow = { id: roleSubject(role), name: role, role: 'member' };
     try {
-      // Made before its target, as a file that names one not installed yet.
+      await make(far, field('label'));
       await make(near, field('far', { related_collection: far }));
+      // The key goes with its target; the field and its column stay.
+      await DDLManager.dropCollection(db, far, { force: true });
       for (const a of ['read', 'create']) await e.addPolicy(role, '*', near, a);
       await invalidateAllPermissionCaches();
       expect(await write(flow, crypto.randomUUID())).toBe(422);

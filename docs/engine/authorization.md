@@ -517,7 +517,7 @@ who reads it there. A target they may not read answers exactly as one that does 
   from its dead letter is asked the same.
 - An SQL function meets the foreign key alone; an extension has no SQL of its own, and its `host` calls are asked as above. So do a virtual collection's records,
   which only their source checks. A relation whose target is not there, or is virtual, links nothing: each new link is refused.
-  A relation made before its target has no foreign key, so the engine looks for the record. An `m2a` field has no foreign key: there, and in a write with no
+  A relation whose target was dropped and made again has no foreign key, so the engine looks for the record. An `m2a` field has no foreign key: there, and in a write with no
   person behind it, the engine looks for the record itself, past the row rules, among the rows of the units the write reaches.
 
 #### Permit a field to link records its writer cannot read
