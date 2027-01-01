@@ -6,6 +6,7 @@
 import { type RawBuilder, sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { stoppedChains } from './audit.js';
+import { isProduction } from './operational-modes.js';
 import { withEveryTenant } from './tenancy/index.js';
 
 export type AdvisorLevel = 'critical' | 'warning' | 'info';
@@ -236,7 +237,7 @@ const CHECKS: Check[] = [
     check: 'console_shares_host',
     level: 'info',
     run: async () =>
-      process.env.NODE_ENV === 'production' && !process.env.ZVELTIO_CONSOLE_HOST
+      isProduction() && !process.env.ZVELTIO_CONSOLE_HOST
         ? [{ id: 'instance', label: '' }]
         : [],
   },
