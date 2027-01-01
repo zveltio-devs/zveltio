@@ -352,8 +352,11 @@ d('a worker-isolated extension fails alone (ADR 0056 s2)', () => {
         if (pool === 'a full') {
           await Bun.sleep(500);
           const taken = getActiveBunPool()!;
+          // All but the holder's and the action's. One more would wait, and take
+          // the action's connection when the cancel frees it, before the answer's
+          // own writes.
           busy = Promise.all(
-            Array.from({ length: activePoolMax() }, () => taken.unsafe('SELECT pg_sleep(7)')),
+            Array.from({ length: activePoolMax() - 2 }, () => taken.unsafe('SELECT pg_sleep(7)')),
           );
         }
         const res = await answer;
