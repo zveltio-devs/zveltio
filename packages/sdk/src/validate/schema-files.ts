@@ -539,8 +539,17 @@ const relationDefaults = (collection: string, e: Obj): Obj => ({
   metadata: e.metadata ?? {},
 });
 
-/** Validates a schema directory's files, `{ path: content }` as `zveltio schema diff` sends them. */
-export function validateSchemaFiles(files: Record<string, string>): SchemaValidation {
+/**
+ * Validates a schema directory's files, `{ path: content }` as `zveltio schema diff` sends them.
+ * `expressionRefusal` says why a `custom`, `nlp` or `transition` rule's CEL expression cannot be
+ * stored, or null (the CLI has one); without it such a rule is a warning.
+ */
+export function validateSchemaFiles(
+  files: Record<string, string>,
+  {
+    expressionRefusal,
+  }: { expressionRefusal?: (expression: string, rule: string) => string | null } = {},
+): SchemaValidation {
   const errors: SchemaProblem[] = [];
   const warnings: SchemaProblem[] = [];
   const fail = (file: string, message: string) => errors.push({ file, message });
@@ -989,10 +998,12 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
         if (problem) {
           fail(file, `${name} validation: ${problem}`);
         } else if (v.rule === 'nlp' || v.rule === 'custom' || v.rule === 'transition') {
-          warn(
-            file,
-            `${name} validation ${v.field} ${v.rule}: the expression is compiled by the engine (CEL) at apply, not here`,
-          );
+          const at = `${name} validation ${v.field} ${v.rule}: the expression`;
+          const refused = expressionRefusal?.(String((v.config as Obj).expression), v.rule);
+          if (refused) fail(file, `${at} ${refused}`);
+          else if (!expressionRefusal) {
+            warn(file, `${at} is compiled by the engine (CEL) at apply, not here`);
+          }
         }
       }
     }

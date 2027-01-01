@@ -337,7 +337,10 @@ await client.storage.delete(file.id);
 
 `uploadInParts(send, file, options)` of `@zveltio/sdk/upload` is the same upload
 where requests go out some other way than the client's: `send(path, init)` makes
-one and answers the `Response`.
+one and answers the `Response`. `file` is a `Blob`, or any `{ size, type, slice }` whose
+ranges are read as they are sent. `options.onOpened(id)` is called, and waited for, before
+the first byte: `id` is the upload's, and the file's once it is whole. Keep it, and a later
+run that passes it as `options.resume` goes on from what the engine has (for 24 hours).
 
 ### Time Travel (Point-in-Time Queries)
 
@@ -1016,6 +1019,11 @@ tried `maxRetries` times (5), each wait twice the last, and stays `pending` with
 reason in `store.getPendingOps()`; editing the record sends it again, corrected.
 `onConflict(local, server)` picks the record to keep when the server already holds
 another one with the id of a create; without it, the server's.
+
+An application that reads from the server, and only wants its writes to survive a lost connection, queues them with
+`sync.keep({ collection, id, operation, data })`; `mayHaveLanded: true` says that a create was sent under that id and not
+answered. `sync.waiting()` lists what is not sent yet, one entry for each record, with the server's `error` when it refused
+it; `sync.retry(collection, id)` sends that one again and `sync.discard(collection, id)` gives it up. The App works this way.
 
 Once started, the manager also brings what the server holds: a collection somebody
 subscribes to is pulled at the subscription, at every `syncInterval`, after each

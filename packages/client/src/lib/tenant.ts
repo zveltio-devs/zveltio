@@ -16,6 +16,9 @@ export interface Unit {
 /** The choice Studio keeps too (its `lib/api.ts`): one per browser and address. */
 const KEY = 'zveltio.tenantSlug';
 
+/** The unit of the writes that wait to be sent: they belong to no other. */
+const HELD = 'zveltio.waitingUnit';
+
 let chosen: string | null = null;
 /** What the calls name; `null` when the address already answers from the unit chosen. */
 let named: string | null = null;
@@ -32,9 +35,9 @@ export function workspaceFetch(f: typeof fetch): typeof fetch {
   }) as typeof fetch;
 }
 
-function stored(): string | null {
+function stored(key = KEY): string | null {
   try {
-    return localStorage.getItem(KEY);
+    return localStorage.getItem(key);
   } catch {
     return null; // storage refused by the browser
   }
@@ -55,15 +58,43 @@ export async function enterUnit(f: typeof fetch): Promise<{ units: Unit[]; unit:
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const { tenants, current } = (await res.json()) as { tenants: Unit[]; current: string | null };
   const bySlug = (slug: string | null) => tenants.find((t) => t.slug === slug);
-  const unit = bySlug(chosen) ?? bySlug(stored()) ?? bySlug(current) ?? tenants[0] ?? null;
+  const unit =
+    bySlug(chosen) ??
+    bySlug(heldUnit()) ??
+    bySlug(stored()) ??
+    bySlug(current) ??
+    tenants[0] ??
+    null;
   chosen = unit?.slug ?? null;
   named = chosen === current ? null : chosen;
   return { units: tenants.map(({ slug, name }) => ({ slug, name })), unit };
 }
 
+/** The unit whose writes wait, when some do: Studio may have chosen another since. */
+export const heldUnit = (): string | null => stored(HELD);
+
+/** A write is kept for the unit the workspace is in. */
+export function holdUnit(): void {
+  try {
+    if (chosen) localStorage.setItem(HELD, chosen);
+  } catch {
+    // Where storage is refused, no write is kept either.
+  }
+}
+
+/** Nothing waits any more. */
+export function releaseUnit(): void {
+  try {
+    localStorage.removeItem(HELD);
+  } catch {
+    // As above.
+  }
+}
+
 /** Keep the choice; the workspace is loaded anew for it. */
 export function chooseUnit(slug: string): void {
   chosen = slug;
+  releaseUnit();
   try {
     localStorage.setItem(KEY, slug);
   } catch {

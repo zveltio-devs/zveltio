@@ -12,7 +12,13 @@ All notable changes to Zveltio will be documented in this file.
 
 **Mail shows a message's images when you ask, and offers your contacts while you write** (extension 5.1.0). Images from the internet stay blocked, because they tell the sender the message was opened; **Show images** loads those of one message and **Always show from this sender** remembers the choice on the sender's contact. To, Cc and Bcc offer contacts as you type, and the lists of identities and folders hold only those of the account in use.
 
+**A new collection's reach across the unit tree is chosen when it is created**, and its Settings tab names the unique fields a wider reach makes instance-wide, with the records that stand in the way (`GET /api/collections/:name/reach-keys`).
+
 **Every address of a public site works, and its text is complete from the first answer** (`content/pages` 2.20.0). A page whose address has `/` in it (`shop/chairs`) and a page that shows a record (`/product/chair`) answered 404 on the site Zveltio serves; now they open. Headings, links and lists of a text are in what the server sends, where search engines and link previews read them, and not only after the page's script ran. In the App, `/app/pages/<site>` opens a members' site at its homepage.
+
+**The App saves without a connection.** A record added, changed or deleted while the engine cannot be reached is kept in the browser, shown in the lists and forms, and sent when the connection returns; the bar at the top counts what waits. What the engine then refuses stays with its reason, to correct, send again or give up. Signing out or changing unit asks before losing anything. Files, changes to several records at once and extensions' actions still need a connection. For your own application: `sync.keep`, `waiting`, `retry` and `discard` in the SDK.
+
+**A new record can be given its id by the client:** `POST /api/data/:collection?id=<uuid>`. A request whose answer was lost can be sent again without making a second record.
 
 **Three additions to `view/2`**, for any extension: `remote` on a `richtext` field (whose images are shown without asking), `suggest` on a text or `tags` field (records offered while typing), and `among` on a relation field or a picked input (which records the picker offers). See `docs/extensions/ui-model.md`.
 
@@ -20,6 +26,7 @@ All notable changes to Zveltio will be documented in this file.
 
 **One request can write lists of records in several collections** (ADR 0086). In `POST /api/data`, a `create` takes `records`, a list, in place of `data`, and a later operation names one of them by its place: `{ "$ref": "rows", "index": 3 }`. A `uuid` field takes a `$ref` too. All the lists of a request hold at most 1000 records.
 
+**A file upload can go on in another run** (`uploadInParts` of `@zveltio/sdk/upload`): `onOpened` gives the upload's id before the first byte, `resume` takes it back. What is sent may be anything with a size and a `slice`.
 **Supplier invoices go into stock, and returns know reverse charge at 11%.** The lines of a supplier invoice name products and can be received into a warehouse, orders are linked to their invoices, and a lot is proposed from an invoice by earliest expiry (`finance/purchases` 1.1.0, `operations/inventory` 5.2.0, `compliance/ro/procurement` 5.1.0, `operations/traceability` 4.1.0). Accounting 4.11.0 books reverse charge at 11% for a whole purchase, a part of it or a supplier, and SAF-T 3.7.0 files it with ANAF's codes, with tariff codes of products and five more charts of accounts. Fixed assets, Helpdesk and e-Transport pick partners and products from Partners and products, which they now need.
 
 ### Breaking
@@ -33,6 +40,8 @@ All notable changes to Zveltio will be documented in this file.
 **With Valkey, two changes of one session at the same moment are both kept.** The later one used to put back what it had read, so a second factor just proved could be forgotten, a session just ended could come back, and a sign-in could be missing from the sessions that "sign out everywhere" ends.
 
 **A factor or an API key added by a session that ends in that moment is taken back.** A request to add a passkey, an authenticator or a key, let in just before a password reset and finished just after it, left that factor or key on the account. It now answers 401 and adds nothing.
+
+**An AI agent can propose a schema change, and a person applies it.** `zveltio mcp --schema <dir>` adds two tools: `read_schema` answers the schema files, and `propose_schema` checks a change, writes its files in `<dir>` and answers the steps. Nothing changes in the instance until somebody runs `zveltio schema apply --dir <dir>`.
 
 **`zveltio adopt users` keeps one person one account, and changes nobody's role.** A single sign-on user and a password user with the same confirmed address are one account; they were refused as two people. A user the source bars, whose address is an active account's already, gets no membership with `--tenant`. Someone who became a member while the command ran keeps their role: `POST /api/tenants/:id/members` takes `if_absent`.
 
@@ -56,9 +65,25 @@ All notable changes to Zveltio will be documented in this file.
 
 **The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.
 
+**A record with a code is called by its code and its name.** An account was offered as "Suppliers", while who keeps the books looks for 401; pickers, lists and the `_label` of an expanded relation now say `401 · Suppliers`, for any collection with a `code` beside a name.
+
+**A screen reader hears why it was refused.** The red message of thirty screens, sign-in, sign-up and the forms of a view among them, appeared without being announced. Found by the browser test that now blocks an account and lets it back in.
+
+**A saved secret can be removed from a form, and the App asks for one.** "Clear", beside a `secret` or `password` field of a stored record, empties it, unless the field is required. The App's own record screens left such fields out; they ask for them now.
+
+**`zveltio extension validate` and `pack` warn of `lines` and `autosave` on an action form.** No front end draws them there: an action's lines come from its input schema.
+
+**`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
+
+**`zveltio schema validate` and `extension validate` check a rule's expression with no engine.** A `custom`, `transition` or `nlp` rule whose CEL expression does not compile was a warning, and the refusal came at apply or at the extension's load; it is an error now, in the engine's words.
+
+**The generated TypeScript types say more.** An `m2a` field takes only the collections it names, and a field's description is its comment (`zveltio generate-types`, `GET /api/admin/types`).
+
 **A virtual collection no longer overwrites a change it has not seen.** Where a rule was checked on a record, and the record then changed at its source, the write answers `409 record_changed` and nothing is written.
 
 **An error of a virtual collection's source no longer carries the source's own text**, which could repeat the credential in a form the masking missed. The answer has the source's status and the code `virtual_source_failed`.
+
+**Extension screens in Vue.** `@zveltio/vue` draws the views extensions declare (`ExtensionView`, `ViewRenderer`, `loadView`, `extensionPages`), the same HTML as `@zveltio/react`. What both share is in `@zveltio/sdk/view/reader`, for any other front end.
 
 **`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
 
@@ -68,9 +93,21 @@ All notable changes to Zveltio will be documented in this file.
 
 **`GET /api/admin/extensions/health` no longer says an extension runs inside the engine.** An active extension that has no code answered `isolation: "inline"`; it now answers `none`. No extension's code runs in the engine's process (ADR 0062), and the documents that still described it are corrected.
 
+**The engine refuses to start on a connection that carries any preset of its own request settings** (`zveltio.*`): in the options of `DATABASE_URL`, `NATIVE_DATABASE_URL` or `PGOPTIONS`, or stored for the database or for the role that signs in, the role of `DATABASE_URL` behind a pooler included. It used to miss the settings that only row rules read on an instance without a row rule, and the role behind a pooler.
+
+**Nobody counts as a member of a suspended or archived unit any more, on any route.** Requests to such a unit were refused already; a few routes that ask about another unit than the request's own still took its people for members, and so did the sign-in providers it has.
+
+**Two extensions of which one's name continues the other's (`crm` and `crm/mail`) no longer load together.** Both answered under `/ext/crm/mail`, so the permissions of one guarded the code of the other. The second is refused, with the reason in the Marketplace. No catalogue extension is concerned.
+
+**`POST /api/sync/push` no longer tells that a record exists which the caller may not see.** A create under its id answered `conflict`; it answers the `error` of any refused row now.
+
 **A deleted record of the audit trail no longer stops the trail's retention in silence.** When somebody deletes one from the database directly, the nightly purge cannot go past it. It is logged as an error each night and is a critical finding of the Advisor.
 
-**The record of what a public extension route read is not lost when the database does not take it at once:** a job writes it later, with the time of the read.
+**The audit anchor knows the retention window.** A row removed from the audit trail before its window had passed, by someone with the database owner's rights, could pass for the nightly purge's work once a day had gone by. Each anchor now states the chain's window, the purge anchors before it cuts (and purges no audit row when it cannot), and `GET /api/admin/audit/verify` answers `changed` for any other cut. `AUDIT_ANCHOR_INTERVAL_MINUTES` (5 to 60) says how often the chains are anchored. A shorter retention window is the purge's a day after you set it. Nothing is anchored while the engine's clock and the database's are over an hour apart.
+
+**The instance's audit trail shows a purged company's rows**, until retention takes them, and verify finds a row outside every chain whatever tenant it names, also where the engine connects as a role with no superuser rights (migration 176).
+
+**An audit row is not lost when the database does not take it at once:** a job writes it later, with the time of the act (`metadata.occurred_at`). This holds for every audited act whose row is written after the act was saved, among them the shares a moved unit loses and what a public extension route read.
 
 **The hourly and nightly work on the audit trail no longer reads the whole trail** to find whose records it holds.
 
@@ -86,7 +123,11 @@ All notable changes to Zveltio will be documented in this file.
 
 **A collection that was just created says so until its table exists.** `POST /api/collections` answers before the table is made, and for that second or two `/api/data/<name>` answered 500. It answers `503 collection_not_ready` with `Retry-After` now.
 
+**`zveltio adopt files` brings folders and public files as they were, and never a file twice.** A Supabase bucket and the folders in an object's name, or a Directus folder, become folders of the library; the files of a public bucket stay public; `--visibility tenant` shows the others to everyone in the tenant. Files are read and sent a part at a time, those in S3 too, so a large one no longer has to fit in memory. A run stopped anywhere is finished by the next one, in the middle of a file too. Needs `developer/byod` 2.2.0.
+
 **A scheduled job no longer misses its turn because of a bad moment.** A turn that came while the database did not answer, or on an engine instance that had not loaded the extension yet, was skipped. It is tried again for about five minutes, on any instance, and still runs once per organization.
+
+**A stable release asks for every proof, on its own commit.** The release gate now also requires E2E, Native install, Upgrade Path, DR Smoke and the extension checks, and the soak of that commit; before, a soak of any commit was enough, and one green job of a matrix hid a red one.
 
 **An extension's process always ends when the engine stops it.** In development, where the engine starts the process itself, it asked it to end (SIGTERM) and a bundle that ignores the signal kept running after the extension was reloaded or disabled. The engine now ends it at once, as the production runner already did.
 

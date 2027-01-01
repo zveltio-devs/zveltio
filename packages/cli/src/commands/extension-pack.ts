@@ -458,9 +458,45 @@ export function checkViews(dir: string, manifest: unknown): ValidationError[] {
       // A `pick` input must be a string input of its action: the page is invalid, not mis-referenced.
       found('VIEW_INVALID', pickIssues(doc, inputs));
       found('VIEW_REFERENCE', viewNameIssues(doc, refs));
+      for (const { path, key, why } of undrawnKeys(doc)) {
+        out.push({
+          code: 'VIEW_NOT_DRAWN',
+          severity: 'warning',
+          message: `${path}/${key} is not drawn on an action form: ${why}`,
+          file,
+        });
+      }
     }
   }
   return out;
+}
+
+const UNDRAWN_ON_ACTION_FORM = {
+  lines: 'its lines come from its input schema',
+  autosave: 'it runs when it is submitted',
+};
+
+/**
+ * What a valid view may hold and no front end draws: `lines` and `autosave` on
+ * an action form. `view/2` is frozen and takes them, so they are a warning.
+ */
+function undrawnKeys(v: unknown, path = ''): { path: string; key: string; why: string }[] {
+  if (Array.isArray(v)) return v.flatMap((x, i) => undrawnKeys(x, `${path}/${i}`));
+  if (!v || typeof v !== 'object') return [];
+  const o = v as Record<string, unknown>;
+  const here =
+    o.type === 'form' && typeof o.action === 'string'
+      ? Object.entries(UNDRAWN_ON_ACTION_FORM)
+          .filter(([key]) => o[key] !== undefined && o[key] !== false)
+          .map(([key, why]) => ({ path, key, why }))
+      : [];
+  return [
+    ...here,
+    // An input's values are not views.
+    ...Object.entries(o).flatMap(([k, x]) =>
+      k === 'input' || k === 'params' ? [] : undrawnKeys(x, `${path}/${k}`),
+    ),
+  ];
 }
 
 function readManifest(dir: string): Manifest {
@@ -511,9 +547,13 @@ export async function extensionPackCommand(opts: ExtensionPackOptions): Promise<
       );
     }
   }
-  const viewErrors = existsSync(join(dir, 'manifest.json'))
+  const viewProblems = existsSync(join(dir, 'manifest.json'))
     ? checkViews(dir, readManifest(dir))
     : [];
+  for (const w of viewProblems.filter((e) => e.severity === 'warning')) {
+    console.warn(`  ! ${w.file}: ${w.message}`);
+  }
+  const viewErrors = viewProblems.filter((e) => e.severity !== 'warning');
   if (viewErrors.length > 0) {
     throw new Error(
       `views that do not match zveltio.view/2:\n` +

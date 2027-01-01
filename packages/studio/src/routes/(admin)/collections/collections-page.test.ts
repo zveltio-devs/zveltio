@@ -55,6 +55,7 @@ vi.mock('#lib/stores/toast.svelte.js', () => ({ toast: { error: vi.fn(), success
 vi.mock('$app/navigation', () => ({ replaceState: vi.fn(), goto: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/admin/collections') } }));
 
+import { m } from '#lib/i18n.svelte.js';
 import Page from './+page.svelte';
 
 beforeEach(() => {
@@ -137,6 +138,19 @@ describe('creating a collection', () => {
     await fireEvent.click(submit());
     expect((await findByRole('alert')).textContent).toBe('no such type');
     expect(submit().disabled).toBe(false);
+  });
+
+  it('sends the reach chosen in the form, and none when it stays as it is', async () => {
+    const { getByLabelText } = await openForm();
+    await fireEvent.input(fieldName(), { target: { value: 'day' } });
+    create.mockRejectedValueOnce(new Error('later')).mockResolvedValue({});
+    await fireEvent.click(submit());
+    await waitFor(() => expect(create).toHaveBeenCalledOnce());
+    expect(create.mock.calls[0]?.[0]).not.toHaveProperty('readReach');
+    await fireEvent.change(getByLabelText(m['col.reach.read']()), { target: { value: 'tree' } });
+    await fireEvent.click(submit());
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(create.mock.calls[1]?.[0]).toMatchObject({ readReach: 'tree', writeReach: 'member' });
   });
 
   it('says a refusal that names no field under the form', async () => {

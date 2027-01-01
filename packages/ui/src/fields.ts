@@ -355,16 +355,20 @@ const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
  */
 export function localized<T extends CollectionMeta>(collection: T, locale: string): T {
   const { name, display_name, translations } = collection;
+  const named = (f: CollectionField) => ({
+    ...f,
+    label: text(worded(f.translations, locale, 'label')) ?? (f.label || ownName(f)),
+    description: text(worded(f.translations, locale, 'description')) ?? f.description,
+  });
   return {
     ...collection,
     display_name:
       text(worded(translations, locale, 'displayName')) ??
       (display_name && display_name !== name ? display_name : sentence(name)),
-    fields: collection.fields.map((f) => ({
-      ...f,
-      label: text(worded(f.translations, locale, 'label')) ?? (f.label || ownName(f)),
-      description: text(worded(f.translations, locale, 'description')) ?? f.description,
-    })),
+    fields: collection.fields.map(named),
+    ...(collection.write_only_fields
+      ? { write_only_fields: collection.write_only_fields.map(named) }
+      : {}),
   };
 }
 

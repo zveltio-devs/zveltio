@@ -625,7 +625,7 @@ onMount(loadCatalog);
     {/if}
 
     {#if error}
-      <div class="alert alert-error mb-6">{error}</div>
+      <div role="alert" class="alert alert-error mb-6">{error}</div>
     {/if}
 
     <!-- Search bar -->

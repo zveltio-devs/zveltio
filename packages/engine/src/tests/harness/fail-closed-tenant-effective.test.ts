@@ -19,7 +19,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, spyOn } from 'bun
 import { sql } from 'kysely';
 import { createDb, type Database } from '../../db/index.js';
 import { applyFailClosedTenantSetting } from '../../lib/tenancy/fail-closed-tenant.js';
-import { asEveryTenant, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
+import {
+  asEveryTenant,
+  getTestApp,
+  harnessAvailable,
+  superuserUrl,
+} from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const URL_ = process.env.TEST_DATABASE_URL ?? '';
@@ -132,12 +137,22 @@ d('a session context preset by a startup option', () => {
     });
   }, 60_000);
 
-  afterAll(async () => {
+  // After each: a pool takes all its connections at once, and a server has 100.
+  afterEach(async () => {
     for (const h of handles.splice(0)) await h.destroy();
+  });
+
+  afterAll(async () => {
     if (!db) return;
     await asEveryTenant(db, sql`DELETE FROM zv_media_tags WHERE name = ${STAMP}`);
     await sql`DELETE FROM zv_tenants WHERE id = ${OTHER}::uuid`.execute(db);
   });
+
+  /** Stores or clears a default. Postgres lets only a superuser store a name it
+   * does not know, and the engine's role may be an ordinary owner. */
+  const store = async (statement: string) => {
+    await sql.raw(statement).execute(open((await superuserUrl()) ?? URL_));
+  };
 
   const count = async (h: Database) =>
     (
@@ -216,6 +231,39 @@ d('a session context preset by a startup option', () => {
       await expect(applyFailClosedTenantSetting(db, shouted, URL_)).rejects.toThrow(
         'zveltio.current_tenant',
       );
+    }));
+
+  it('a name no object of the database reads yet is refused all the same', () =>
+    inTest(async () => {
+      // As on an instance without a row rule: nothing reads zveltio.not_read_yet.
+      const name = 'zveltio.not_read_yet';
+      const url = withStartupOption(URL_, `-c ${name}=1`);
+      await expect(applyFailClosedTenantSetting(open(url), url)).rejects.toThrow(name);
+      const dbName = (await sql<{ d: string }>`SELECT current_database() AS d`.execute(db)).rows[0]!
+        .d;
+      await store(`ALTER DATABASE "${dbName}" SET ${name} = '1'`);
+      try {
+        await expect(applyFailClosedTenantSetting(db, URL_)).rejects.toThrow(name);
+      } finally {
+        await store(`ALTER DATABASE "${dbName}" RESET ${name}`);
+      }
+      await expect(applyFailClosedTenantSetting(db, URL_)).resolves.toBeUndefined();
+    }));
+
+  it("past a pooler, what is stored for DATABASE_URL's own login role is refused", () =>
+    inTest(async () => {
+      const role = `zv_fct_${Date.now()}`;
+      await sql.raw(`CREATE ROLE ${role} LOGIN`).execute(db);
+      const pooled = `postgresql://${role}@127.0.0.1:9/none`;
+      try {
+        await expect(applyFailClosedTenantSetting(db, pooled, URL_)).resolves.toBeUndefined();
+        await store(`ALTER ROLE ${role} SET zveltio.row_user_id = 'u1'`);
+        await expect(applyFailClosedTenantSetting(db, pooled, URL_)).rejects.toThrow(
+          'zveltio.row_user_id',
+        );
+      } finally {
+        await sql.raw(`DROP ROLE ${role}`).execute(db);
+      }
     }));
 
   it('a setting only a view or a CHECK constraint reads is checked too', () =>

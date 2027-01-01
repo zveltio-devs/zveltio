@@ -557,7 +557,7 @@ async function createEnvironment() {
  </div>
 
  {#if createError}
- <div class="alert alert-error mb-3 text-sm">{createError}</div>
+ <div role="alert" class="alert alert-error mb-3 text-sm">{createError}</div>
  {/if}
 
  <div class="space-y-3">
@@ -650,7 +650,7 @@ async function createEnvironment() {
  </p>
 
  {#if createEnvError}
- <div class="alert alert-error mb-3 text-sm">{createEnvError}</div>
+ <div role="alert" class="alert alert-error mb-3 text-sm">{createEnvError}</div>
  {/if}
 
  <div class="space-y-3">
@@ -721,7 +721,7 @@ async function createEnvironment() {
  </div>
 
  {#if deleteError}
- <div class="alert alert-error mb-3 text-sm">{deleteError}</div>
+ <div role="alert" class="alert alert-error mb-3 text-sm">{deleteError}</div>
  {/if}
 
  <div class="space-y-3">

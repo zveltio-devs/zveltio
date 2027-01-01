@@ -447,13 +447,18 @@ async function readTargets(
     const person = [visible.first_name, visible.last_name]
       .filter((v) => typeof v === 'string' && v)
       .join(' ');
-    const label =
+    const named =
       visible.name ??
       visible.full_name ??
       visible.display_name ??
       (person || undefined) ??
       visible.title ??
-      visible.label ??
+      visible.label;
+    const { code } = visible;
+    const coded =
+      named && named !== person && (typeof code === 'string' || typeof code === 'number');
+    const label =
+      (coded && code !== '' && String(code) !== String(named) ? `${code} · ${named}` : named) ??
       visible.email ??
       (typeof idVal === 'string' ? idVal.slice(0, 8) : undefined) ??
       '—';

@@ -56,7 +56,7 @@ const BADGE = { delivered: 'badge-success', retrying: 'badge-warning', abandoned
   </div>
 
   {#if error}
-    <div class="alert alert-error text-sm">{error}</div>
+    <div role="alert" class="alert alert-error text-sm">{error}</div>
   {:else if rows.length === 0}
     <p class="text-sm text-base-content/65 text-center py-8">{loading ? m['common.loading']() : m['wh.noDeliveries']({ role: webhook.run_as_role ?? '—' })}</p>
   {:else}

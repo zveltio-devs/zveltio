@@ -4282,6 +4282,66 @@
    ]
   }
  },
+ "GET /api/collections/:name/reach-keys": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "keys": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "fields": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "repeated": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "records": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "tenant_id": {
+           "type": "string"
+          },
+          "tenant_name": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         },
+         "required": [
+          "id",
+          "tenant_id",
+          "tenant_name"
+         ]
+        }
+       }
+      },
+      "required": [
+       "fields",
+       "records",
+       "repeated"
+      ]
+     }
+    }
+   },
+   "required": [
+    "keys"
+   ]
+  }
+ },
  "GET /api/collections/field-types": {
   "200": {
    "type": "object",

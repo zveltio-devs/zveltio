@@ -27,6 +27,7 @@ describe('applyExpand — _label fallbacks', () => {
       { id: 't-full', full_name: 'Full Name Row' },
       { id: 't-display', display_name: 'Display Row' },
       { id: 't-person', first_name: 'Ana', last_name: 'Pop', title: 'Engineer', email: 'a@b.c' },
+      { id: 't-coded', code: '401', name: 'Suppliers' },
       { id: 't-idonly', created_at: '2020-01-01' },
     ]);
 
@@ -37,6 +38,7 @@ describe('applyExpand — _label fallbacks', () => {
       { id: 'r4', ref: 't-display' },
       { id: 'r5', ref: 't-idonly' },
       { id: 'r6', ref: 't-person' },
+      { id: 'r7', ref: 't-coded' },
     ] as Record<string, unknown>[];
 
     const plan = await resolveExpand(asDb(db), COLLECTION as never, 'ref');
@@ -49,5 +51,6 @@ describe('applyExpand — _label fallbacks', () => {
     expect((records[4]!.ref_expanded as { _label: string })._label).toBe('t-idonly'.slice(0, 8));
     // A person's `title` is a job, and an e-mail is not a name.
     expect((records[5]!.ref_expanded as { _label: string })._label).toBe('Ana Pop');
+    expect((records[6]!.ref_expanded as { _label: string })._label).toBe('401 · Suppliers');
   });
 });
