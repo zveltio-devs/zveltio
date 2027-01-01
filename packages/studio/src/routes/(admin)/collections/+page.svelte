@@ -1,4 +1,6 @@
 <script lang="ts">
+import ReachFields from '#lib/components/collections/ReachFields.svelte';
+import type { Reach } from '#lib/components/collections/types.js';
 import LinkTargetsInput from '#lib/components/fields/LinkTargetsInput.svelte';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { collectionLabel } from '#lib/components/collections/field-helpers.js';
@@ -65,6 +67,9 @@ type NewField = {
   result?: string;
   related_collections?: string[];
 };
+/** ADR 0074: each person's own reach, unless the new collection is the tree's. */
+let newReadReach = $state<Reach>('member');
+let newWriteReach = $state<Reach>('member');
 let newFields = $state<NewField[]>([{ name: '', type: 'text', required: false }]);
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 let fieldTypes = $state<any[]>([]);
@@ -300,12 +305,15 @@ async function createCollection() {
     await collectionsApi.create({
       name: newCollectionName.trim(),
       ...(newLabel.trim() ? { displayName: newLabel.trim() } : {}),
+      ...(newReadReach === 'tree' ? { readReach: newReadReach, writeReach: newWriteReach } : {}),
       fields: payloadFields,
     });
     showCreateModal = false;
     newCollectionName = '';
     newLabel = '';
     ownName = false;
+    newReadReach = 'member';
+    newWriteReach = 'member';
     newFields = [{ name: '', type: 'text', required: false }];
     clearErrors();
     await loadCollections();
@@ -748,6 +756,15 @@ function clearTemplate() {
           </div>
         {/each}
       </div>
+
+      <!-- Folded: one unit, or a collection each unit keeps to itself, needs none of it. -->
+      <details class="mb-5 rounded-lg border border-base-300 p-3" open={newReadReach === 'tree'}>
+        <summary class="cursor-pointer text-sm font-medium">{m['col.reach.title']()}</summary>
+        <div class="mt-3 flex flex-col gap-3">
+          <p class="text-xs text-base-content/65">{m['col.reach.hint']()}</p>
+          <ReachFields bind:read={newReadReach} bind:write={newWriteReach} />
+        </div>
+      </details>
 
       {#if formError}
         <p role="alert" class="text-error text-sm">{formError}</p>

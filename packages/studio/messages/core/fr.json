@@ -285,6 +285,15 @@
   "col.reach.write.needsRead": "Disponible uniquement si la portée de lecture est Arbre.",
   "col.reach.warn.read": "Toutes les unités de l'arbre lisent toutes les lignes de cette collection, quelle que soit la portée de lecture de chacun. Une unité d'un autre arbre ne lit rien.",
   "col.reach.warn.unique": "Les champs uniques deviennent uniques sur toute l'instance. Si des lignes d'unités différentes partagent déjà une valeur, le changement est refusé.",
+  "col.reach.keys": "Désormais uniques sur toute l’instance : {fields}",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields} : {count} valeur figure dans plusieurs unités. Modifiez d’abord ces enregistrements :",
+      "countPlural=*": "{fields} : {count} valeurs figurent dans plusieurs unités. Modifiez d’abord ces enregistrements :"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields} : trop d’enregistrements pour les vérifier ici. L’enregistrement les vérifie.",
   "col.reach.warn.files": "Les fichiers joints suivent la ligne, en lecture seule, uniquement via les champs fichier qui possèdent leurs fichiers (ownsFile), et seulement les fichiers visibles par l'unité.",
   "col.reach.warn.unownedFiles": "Les fichiers de {fields} restent lisibles par la seule unité qui les a téléversés : ces champs ne possèdent pas leurs fichiers.",
   "col.reach.warn.write": "Toute unité de l'arbre modifie toute ligne sur place. L'ajout et la suppression restent à l'unité propre, et une ligne ne change jamais d'unité lors d'une modification.",

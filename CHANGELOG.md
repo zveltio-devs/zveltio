@@ -12,6 +12,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **Mail shows a message's images when you ask, and offers your contacts while you write** (extension 5.1.0). Images from the internet stay blocked, because they tell the sender the message was opened; **Show images** loads those of one message and **Always show from this sender** remembers the choice on the sender's contact. To, Cc and Bcc offer contacts as you type, and the lists of identities and folders hold only those of the account in use.
 
+**A new collection's reach across the unit tree is chosen when it is created**, and its Settings tab names the unique fields a wider reach makes instance-wide, with the records that stand in the way (`GET /api/collections/:name/reach-keys`).
+
 **Every address of a public site works, and its text is complete from the first answer** (`content/pages` 2.20.0). A page whose address has `/` in it (`shop/chairs`) and a page that shows a record (`/product/chair`) answered 404 on the site Zveltio serves; now they open. Headings, links and lists of a text are in what the server sends, where search engines and link previews read them, and not only after the page's script ran. In the App, `/app/pages/<site>` opens a members' site at its homepage.
 
 **The App saves without a connection.** A record added, changed or deleted while the engine cannot be reached is kept in the browser, shown in the lists and forms, and sent when the connection returns; the bar at the top counts what waits. What the engine then refuses stays with its reason, to correct, send again or give up. Signing out or changing unit asks before losing anything. Files, changes to several records at once and extensions' actions still need a connection. For your own application: `sync.keep`, `waiting`, `retry` and `discard` in the SDK.
@@ -61,6 +63,20 @@ All notable changes to Zveltio will be documented in this file.
 **The engine says at start how many active API keys read past row rules.**
 
 **The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.
+
+**A record with a code is called by its code and its name.** An account was offered as "Suppliers", while who keeps the books looks for 401; pickers, lists and the `_label` of an expanded relation now say `401 · Suppliers`, for any collection with a `code` beside a name.
+
+**A screen reader hears why it was refused.** The red message of thirty screens, sign-in, sign-up and the forms of a view among them, appeared without being announced. Found by the browser test that now blocks an account and lets it back in.
+
+**A saved secret can be removed from a form, and the App asks for one.** "Clear", beside a `secret` or `password` field of a stored record, empties it, unless the field is required. The App's own record screens left such fields out; they ask for them now.
+
+**`zveltio extension validate` and `pack` warn of `lines` and `autosave` on an action form.** No front end draws them there: an action's lines come from its input schema.
+
+**`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
+
+**`zveltio schema validate` and `extension validate` check a rule's expression with no engine.** A `custom`, `transition` or `nlp` rule whose CEL expression does not compile was a warning, and the refusal came at apply or at the extension's load; it is an error now, in the engine's words.
+
+**The generated TypeScript types say more.** An `m2a` field takes only the collections it names, and a field's description is its comment (`zveltio generate-types`, `GET /api/admin/types`).
 
 **A virtual collection no longer overwrites a change it has not seen.** Where a rule was checked on a record, and the record then changed at its source, the write answers `409 record_changed` and nothing is written.
 

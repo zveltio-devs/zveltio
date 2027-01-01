@@ -348,6 +348,15 @@
   "col.loadFailed": "Échec du chargement de la collection",
   "col.notFound": "Il n'existe aucune collection nommée {name}.",
   "col.reach.hint": "Quelles unités de l'arbre des locataires lisent et modifient les lignes de cette collection. Par défaut, la portée propre de chaque personne.",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields} : {count} valeur figure dans plusieurs unités. Modifiez d’abord ces enregistrements :",
+      "countPlural=*": "{fields} : {count} valeurs figurent dans plusieurs unités. Modifiez d’abord ces enregistrements :"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields} : trop d’enregistrements pour les vérifier ici. L’enregistrement les vérifie.",
+  "col.reach.keys": "Désormais uniques sur toute l’instance : {fields}",
   "col.reach.read": "Portée de lecture",
   "col.reach.read.member": "Membre : la portée propre de chaque personne",
   "col.reach.read.tree": "Arbre : toutes les unités de l'arbre",

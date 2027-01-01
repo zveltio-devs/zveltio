@@ -348,6 +348,16 @@
   "col.loadFailed": "Nie udało się wczytać kolekcji",
   "col.notFound": "Nie ma kolekcji o nazwie {name}.",
   "col.reach.hint": "Które jednostki drzewa najemców odczytują i modyfikują rekordy tej kolekcji. Domyślnie własny zasięg każdej osoby.",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields}: {count} wartość powtarza się w kilku jednostkach. Najpierw zmień te rekordy:",
+      "countPlural=few": "{fields}: {count} wartości powtarzają się w kilku jednostkach. Najpierw zmień te rekordy:",
+      "countPlural=*": "{fields}: {count} wartości powtarza się w kilku jednostkach. Najpierw zmień te rekordy:"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields}: zbyt wiele rekordów, aby sprawdzić je tutaj. Sprawdzi je zapis.",
+  "col.reach.keys": "Odtąd unikalne w całej instancji: {fields}",
   "col.reach.read": "Zasięg odczytu",
   "col.reach.read.member": "Członek: własny zasięg każdej osoby",
   "col.reach.read.tree": "Drzewo: każda jednostka drzewa",

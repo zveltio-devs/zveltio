@@ -348,6 +348,15 @@
   "col.loadFailed": "Failed to load collection",
   "col.notFound": "There is no collection named {name}.",
   "col.reach.hint": "Which units of the tenant tree read and update this collection's rows. The default is each person's own reach.",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields}: {count} value is held by more than one unit. Change these records first:",
+      "countPlural=*": "{fields}: {count} values are held by more than one unit. Change these records first:"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields}: too many records to check here. Saving checks them.",
+  "col.reach.keys": "Unique across the whole instance from now on: {fields}",
   "col.reach.read": "Read reach",
   "col.reach.read.member": "Member: each person's own reach",
   "col.reach.read.tree": "Tree: every unit of the tree",

@@ -285,6 +285,16 @@
   "col.reach.write.needsRead": "Dostępne tylko, gdy zasięg odczytu to Drzewo.",
   "col.reach.warn.read": "Każda jednostka drzewa odczytuje każdy rekord tej kolekcji, niezależnie od zakresu odczytu danej osoby. Jednostka innego drzewa nie odczytuje niczego.",
   "col.reach.warn.unique": "Pola unikalne stają się unikalne w całej instancji. Jeśli rekordy różnych jednostek mają już tę samą wartość, zmiana zostaje odrzucona.",
+  "col.reach.keys": "Odtąd unikalne w całej instancji: {fields}",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields}: {count} wartość powtarza się w kilku jednostkach. Najpierw zmień te rekordy:",
+      "countPlural=few": "{fields}: {count} wartości powtarzają się w kilku jednostkach. Najpierw zmień te rekordy:",
+      "countPlural=*": "{fields}: {count} wartości powtarza się w kilku jednostkach. Najpierw zmień te rekordy:"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields}: zbyt wiele rekordów, aby sprawdzić je tutaj. Sprawdzi je zapis.",
   "col.reach.warn.files": "Załączone pliki podążają za rekordem, tylko do odczytu, wyłącznie przez pola plików, które są właścicielami swoich plików (ownsFile), i tylko pliki widoczne dla jednostki.",
   "col.reach.warn.unownedFiles": "Pliki w {fields} pozostają czytelne tylko dla jednostki, która je przesłała: te pola nie są właścicielami swoich plików.",
   "col.reach.warn.write": "Każda jednostka drzewa modyfikuje dowolny rekord na miejscu. Dodawanie i usuwanie pozostają przy własnej jednostce, a rekord nigdy nie zmienia jednostki przy edycji.",

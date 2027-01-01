@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, resolve, sep } from 'path';
 import { createInterface } from 'readline';
 import { validateSchemaFiles } from '@zveltio/sdk/validate';
+import { expressionRefusal } from '../lib/cel-expression.js';
 import {
   engineConfigFetch,
   engineFetch,
@@ -194,7 +195,7 @@ export function schemaValidateCommand(arg: string | undefined, opts: { dir?: str
     console.error(`No schema directory at ${dir}`);
     process.exit(1);
   }
-  const { errors, warnings } = validateSchemaFiles(readSchemaDir(dir));
+  const { errors, warnings } = validateSchemaFiles(readSchemaDir(dir), { expressionRefusal });
   for (const w of warnings) console.log(`warning  ${w.file}: ${w.message}`);
   for (const e of errors) console.error(`error    ${e.file}: ${e.message}`);
   if (errors.length) {

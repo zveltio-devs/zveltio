@@ -419,7 +419,7 @@ export class FieldTypeRegistry {
       const one =
         f.type === 'enum' && Array.isArray(values) && values.length > 0
           ? [...new Set(values.map((v) => JSON.stringify(String(v))))].join(' | ')
-          : this.get(f.type)?.typescript.inputType || 'any';
+          : (m2aType(f) ?? (this.get(f.type)?.typescript.inputType || 'any'));
       // `options.multiple` stores a list of the type (a `file` field's files).
       const set = f.options?.multiple ? `Array<${one}>` : one;
       // The API answers `null` for an optional field with no value, and a write
@@ -438,7 +438,9 @@ export class FieldTypeRegistry {
     });
     const inputFields = typed
       .filter(({ f }) => f.type !== 'computed')
-      .map(({ f, tsType, optional }) => `  ${f.name}${optional ? '?' : ''}: ${tsType};`)
+      .map(
+        ({ f, tsType, optional }) => `${fieldDoc(f)}  ${f.name}${optional ? '?' : ''}: ${tsType};`,
+      )
       .join('\n');
     // Stored and never answered (`password`, `secret`): written, not read.
     const unserved = fields
@@ -468,6 +470,20 @@ ${recordFields}  id: string;
 }
 `.trim();
   }
+}
+
+/** An `m2a` field that names its collections takes only those. */
+function m2aType(f: FieldConfig): string | undefined {
+  const named = f.options?.related_collections;
+  if (f.type !== 'm2a' || !Array.isArray(named) || named.length === 0) return undefined;
+  const union = [...new Set(named.map((n) => JSON.stringify(String(n))))].join(' | ');
+  return `{ collection: ${union}; id: string }[]`;
+}
+
+/** What the field's author said of it, where an editor shows it. */
+function fieldDoc(f: FieldConfig): string {
+  const text = f.description?.replace(/\s+/g, ' ').replaceAll('*/', '* /').trim();
+  return text ? `  /** ${text} */\n` : '';
 }
 
 export const fieldTypeRegistry = new FieldTypeRegistry();

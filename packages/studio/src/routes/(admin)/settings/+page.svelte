@@ -491,7 +491,7 @@ let confirmState = $state<{
  {#if loading}
  <div class="flex justify-center py-16"><LoaderCircle size={32} class="animate-spin text-primary" /></div>
  {:else if loadError}
- <div class="alert alert-error max-w-2xl">
+ <div role="alert" class="alert alert-error max-w-2xl">
  <span>{m['settings.loadFailedKeepSafe']({ error: loadError })}</span>
  <button class="btn btn-sm btn-ghost" onclick={() => location.reload()}>{m['common.retry']()}</button>
  </div>
@@ -745,7 +745,7 @@ let confirmState = $state<{
  </div>
  {/if}
  {:else if rlError}
- <div class="alert alert-error text-sm"><span>{rlError}</span></div>
+ <div role="alert" class="alert alert-error text-sm"><span>{rlError}</span></div>
  {:else if rlTiers.length === 0}
  <p class="text-sm text-base-content/65 text-center py-8">{m['settings.noRateLimits']()}</p>
  {:else}

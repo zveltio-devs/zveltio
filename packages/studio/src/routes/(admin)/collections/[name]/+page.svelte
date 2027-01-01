@@ -20,6 +20,8 @@ import type {
   CollectionRecord,
   Relation,
   FieldType,
+  Reach,
+  ReachKey,
 } from '#lib/components/collections/types.js';
 import CollectionSchemaPanel from '#lib/components/collections/CollectionSchemaPanel.svelte';
 import { auth } from '#lib/auth.svelte.js';
@@ -212,7 +214,7 @@ const reachEditable = $derived(
 const unownedFileFields = $derived(
   customFields.filter((f) => f.type === 'file' && f.ownsFile !== true).map((f) => f.name),
 );
-async function saveReach(reach: { readReach: 'member' | 'tree'; writeReach: 'member' | 'tree' }) {
+async function saveReach(reach: { readReach: Reach; writeReach: Reach }) {
   await api.patch(`/api/collections/${collectionName}`, reach);
   invalidateCollectionsCache();
   await reloadSchema();
@@ -407,6 +409,8 @@ const m2oTargetMap = $derived.by(() => {
           readReach={collection.read_reach}
           writeReach={collection.write_reach}
           {unownedFileFields}
+          loadKeys={async () =>
+            (await api.get<{ keys: ReachKey[] }>(`/api/collections/${collectionName}/reach-keys`)).keys}
           onsave={saveReach}
         />
       {/if}

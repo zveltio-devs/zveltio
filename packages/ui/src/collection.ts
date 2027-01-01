@@ -22,6 +22,8 @@ export interface CollectionMeta {
   translations?: unknown;
   /** Only the fields this user may read. */
   fields: CollectionField[];
+  /** Fields this user may fill in and no one is shown (`secret`, `password`). */
+  write_only_fields?: CollectionField[];
 }
 
 /** A record a relation may point at. */

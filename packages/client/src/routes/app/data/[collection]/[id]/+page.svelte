@@ -29,7 +29,8 @@ async function send(method: string, url: string, body?: unknown) {
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     // A refused record says which field and why in `errors`, with no `detail`.
-    const label = (path: string) => collection.fields.find((f) => f.name === path)?.label ?? path;
+    const asked = [...collection.fields, ...(collection.write_only_fields ?? [])];
+    const label = (path: string) => asked.find((f) => f.name === path)?.label ?? path;
     throw new Error(
       withReasons(json?.detail, json?.errors, label) || json?.title || `HTTP ${res.status}`,
     );
@@ -139,6 +140,7 @@ const title = $derived(data.record ? recordLabel(data.record) : m['data.new']())
         none: m['data.file_none'](),
         more: m['data.file_more'](),
       },
+      secret: { kept: m['common.keptIfEmpty'](), clear: m['common.clear']() },
       links: {
         collection: m['data.link_collection'](),
         search: m['data.link_search'](),

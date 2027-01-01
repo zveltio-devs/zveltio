@@ -348,6 +348,15 @@
   "col.loadFailed": "Collectie laden mislukt",
   "col.notFound": "Er is geen collectie met de naam {name}.",
   "col.reach.hint": "Welke eenheden van de tenantboom de records van deze collectie lezen en wijzigen. Standaard het eigen bereik van elke persoon.",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields}: {count} waarde komt in meerdere eenheden voor. Wijzig eerst deze records:",
+      "countPlural=*": "{fields}: {count} waarden komen in meerdere eenheden voor. Wijzig eerst deze records:"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields}: te veel records om hier te controleren. Bij het opslaan worden ze gecontroleerd.",
+  "col.reach.keys": "Voortaan uniek in de hele instantie: {fields}",
   "col.reach.read": "Leesbereik",
   "col.reach.read.member": "Lid: het eigen bereik van elke persoon",
   "col.reach.read.tree": "Boom: elke eenheid van de boom",

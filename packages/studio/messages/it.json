@@ -348,6 +348,15 @@
   "col.loadFailed": "Caricamento della raccolta non riuscito",
   "col.notFound": "Non esiste alcuna raccolta di nome {name}.",
   "col.reach.hint": "Quali unità dell'albero dei tenant leggono e modificano i record di questa raccolta. Il predefinito è la portata propria di ogni persona.",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields}: {count} valore si ripete in più unità. Modificare prima questi record:",
+      "countPlural=*": "{fields}: {count} valori si ripetono in più unità. Modificare prima questi record:"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields}: troppi record per verificarli qui. Vengono verificati al salvataggio.",
+  "col.reach.keys": "Da ora unici in tutta l’istanza: {fields}",
   "col.reach.read": "Portata di lettura",
   "col.reach.read.member": "Membro: la portata propria di ogni persona",
   "col.reach.read.tree": "Albero: ogni unità dell'albero",

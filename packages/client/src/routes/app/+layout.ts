@@ -31,6 +31,15 @@ export interface WorkspaceCollection {
     translations?: unknown;
     readonly?: boolean;
   }>;
+  /** What the caller may write but never read back. */
+  write_only_fields?: Array<{
+    name: string;
+    type: string;
+    label: string | null;
+    description: string | null;
+    required: boolean;
+    translations?: unknown;
+  }>;
 }
 
 // The workspace is an SPA and is never indexed (ADR 0006 §3).

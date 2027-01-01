@@ -348,6 +348,15 @@
   "col.loadFailed": "Sammlung konnte nicht geladen werden",
   "col.notFound": "Es gibt keine Sammlung namens {name}.",
   "col.reach.hint": "Welche Einheiten des Mandantenbaums die Datensätze dieser Sammlung lesen und ändern. Standard ist die eigene Reichweite jeder Person.",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields}: {count} Wert kommt in mehreren Einheiten vor. Ändern Sie zuerst diese Datensätze:",
+      "countPlural=*": "{fields}: {count} Werte kommen in mehreren Einheiten vor. Ändern Sie zuerst diese Datensätze:"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields}: zu viele Datensätze, um sie hier zu prüfen. Das Speichern prüft sie.",
+  "col.reach.keys": "Ab jetzt instanzweit eindeutig: {fields}",
   "col.reach.read": "Lesereichweite",
   "col.reach.read.member": "Mitglied: die eigene Reichweite jeder Person",
   "col.reach.read.tree": "Baum: jede Einheit des Baums",

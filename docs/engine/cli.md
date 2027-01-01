@@ -308,7 +308,8 @@ Each collection becomes two interfaces: `<Name>Input`, its declared fields
 (optional and nullable unless `required`: the API answers `null` for a field
 with no value, and a write empties it with `null`; optional when the field has a `defaultValue`,
 which a create that leaves the field out stores; an `enum` is the union of its
-`options.values`; `options.multiple` makes a list), and `<Name>`, which
+`options.values`; an `m2a` field takes only its `options.related_collections`;
+`options.multiple` makes a list; a field's `description` is its comment), and `<Name>`, which
 re-declares a required field with a default as always set and adds the columns
 the engine writes (`id`, `created_at`, `updated_at`,
 `created_by`, `updated_by`, `tenant_id`; a `status` is a field you declare). `<Name>` is the collection name with
@@ -374,14 +375,14 @@ unknown files and keys, the format version, duplicate fields and roles, a
 field or collection the collection API refuses (name, system column,
 `ownsFile`, `on_delete`), relations, indexes, validation groups, a required
 key whose relation sets it NULL, row rules (operator, value source such as
-`user_id` or `static:…`), column permissions, validation entries,
+`user_id` or `static:…`), column permissions, validation entries
+(an expression of `custom`, `transition` or `nlp` is compiled as the engine does),
 `revokedDefaults` that are no default grant, migration files and their ops
 (an op on a collection or field the files never name: no collection file has
 it and no later migration names it),
 and `writtenBy` or `defaultGrants`, which only an extension's file carries.
 What only an instance answers is a `warning` and does not fail: a field type
-that is not a core type (an extension may register it), a validation
-expression (`custom`, `transition`, `nlp`: the engine compiles it), a grant on
+that is not a core type (an extension may register it), a grant on
 a collection the files do not declare, a virtual collection (apply cannot
 create one), a role name apply would not create (the roles API accepts it, so a
 pull may hold one). Not checked offline: a name another collection or table already

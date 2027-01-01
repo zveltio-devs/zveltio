@@ -16,7 +16,7 @@ const { rows, always = false, children }: Props = $props();
 {#if rows.waiting}
   <p class="text-sm text-base-content/65 py-6 text-center">{m['view.selectFirst']()}</p>
 {:else if rows.error}
-  <div class="alert alert-error text-sm">{rows.error}</div>
+  <div role="alert" class="alert alert-error text-sm">{rows.error}</div>
 {:else if rows.loading && rows.rows.length === 0}
   <span class="loading loading-spinner loading-sm"></span>
 {:else if rows.rows.length === 0 && !always}

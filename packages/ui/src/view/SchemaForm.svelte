@@ -140,7 +140,30 @@ function textValue(v: unknown, type?: unknown): string {
           </label>
         {/if}
 
-        {#if ['text', 'email', 'tel', 'url', 'password', 'number'].includes(field.type)}
+        {#if field.type === 'password' && field.clearable}
+          <!-- No one is shown what is stored, so an empty input keeps it: "Clear" sends null. -->
+          {const cleared = $derived(values[field.name] === null)}
+          <div class="flex items-center gap-2">
+            <input
+              id={`field-${formId}-${field.name}`}
+              type="password"
+              autocomplete="new-password"
+              class={['input input-bordered min-w-0 flex-1', { 'input-error': errors[field.name] }]}
+              disabled={cleared}
+              value={textValue(values[field.name])}
+              oninput={(e) => onInput(field, (e.currentTarget as HTMLInputElement).value)}
+            />
+            <button
+              type="button"
+              class={['btn btn-sm', cleared ? 'btn-active' : 'btn-ghost']}
+              aria-pressed={cleared}
+              aria-label={`${m['common.clear']()}: ${field.label ?? field.name}`}
+              onclick={() => onInput(field, cleared ? '' : null)}
+            >
+              {m['common.clear']()}
+            </button>
+          </div>
+        {:else if ['text', 'email', 'tel', 'url', 'password', 'number'].includes(field.type)}
           <input
             id={`field-${formId}-${field.name}`}
             type={field.type as 'text' | 'email' | 'tel' | 'url' | 'password' | 'number'}

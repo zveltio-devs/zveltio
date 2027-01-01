@@ -117,7 +117,7 @@ onMount(() => {
             </button>
           </div>
         {:else}
-          <div class="alert alert-error text-sm">{m['cli.notForYou']()}</div>
+          <div role="alert" class="alert alert-error text-sm">{m['cli.notForYou']()}</div>
         {/if}
       </div>
     </div>

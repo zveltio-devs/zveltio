@@ -348,6 +348,16 @@
   "col.loadFailed": "Încărcarea colecției a eșuat",
   "col.notFound": "Nu există nicio colecție cu numele {name}.",
   "col.reach.hint": "Ce unități din arborele de firme citesc și modifică înregistrările acestei colecții. Implicit, fiecare persoană are accesul propriu.",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields}: {count} valoare se repetă în mai multe unități. Modifică întâi aceste înregistrări:",
+      "countPlural=few": "{fields}: {count} valori se repetă în mai multe unități. Modifică întâi aceste înregistrări:",
+      "countPlural=*": "{fields}: {count} de valori se repetă în mai multe unități. Modifică întâi aceste înregistrări:"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields}: prea multe înregistrări pentru a le verifica aici. Se verifică la salvare.",
+  "col.reach.keys": "De acum unice pe toată instanța: {fields}",
   "col.reach.read": "Acces la citire",
   "col.reach.read.member": "Membru: accesul propriu al fiecărei persoane",
   "col.reach.read.tree": "Arbore: toate unitățile din arbore",

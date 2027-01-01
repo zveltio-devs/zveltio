@@ -348,6 +348,15 @@
   "col.loadFailed": "A gyűjtemény betöltése sikertelen",
   "col.notFound": "Nincs {name} nevű gyűjtemény.",
   "col.reach.hint": "A bérlőfa mely egységei olvassák és módosítják a gyűjtemény rekordjait. Alapértelmezés szerint mindenki a saját hatókörét kapja.",
+  "col.reach.keyRepeats": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{fields}: {count} érték több egységben is szerepel. Előbb ezeket a rekordokat módosítsa:",
+      "countPlural=*": "{fields}: {count} érték több egységben is szerepel. Előbb ezeket a rekordokat módosítsa:"
+    }
+  },
+  "col.reach.keyUnchecked": "{fields}: túl sok rekord ahhoz, hogy itt ellenőrizze. A mentés ellenőrzi őket.",
+  "col.reach.keys": "Mostantól az egész példányban egyediek: {fields}",
   "col.reach.read": "Olvasási hatókör",
   "col.reach.read.member": "Tag: mindenki saját hatóköre",
   "col.reach.read.tree": "Fa: a fa minden egysége",
