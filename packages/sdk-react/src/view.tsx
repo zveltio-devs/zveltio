@@ -33,6 +33,7 @@ import {
   chartQuery,
   type DetailView,
   type Fields,
+  type Filter,
   type FormView,
   fallbackFor,
   type FacetValue,
@@ -217,15 +218,20 @@ export type Asked = Readonly<Row>;
 /**
  * The records of `collection` a picker offers, read as the caller (the first
  * 100; Studio searches). The chosen `current` id stays offered, labelled when
- * the caller can read it and by its id when not.
+ * the caller can read it and by its id when not. `among` narrows what is offered.
  */
 export async function pickChoices(
   client: ZveltioClient,
   collection: string,
   current?: unknown,
+  among?: Filter,
+  scope: ViewScope = {},
 ): Promise<Choice[]> {
   const ref = client.collection(collection);
-  const out = await ref.list({ limit: 100 }).then(
+  // `null`: a reference has no value yet, so there is nothing to choose among.
+  const filter = among && toFilter(among, scope);
+  const read = filter === null ? null : ref.list({ limit: 100, ...(filter ? { filter } : {}) });
+  const out = await (read ?? Promise.resolve({ records: [] as Row[] })).then(
     (r) => r.records.map((x: Row) => ({ id: String(x.id), label: recordLabel(x) })),
     () => [] as Choice[],
   );
@@ -489,7 +495,7 @@ export async function loadView(
           const picks: Record<string, Choice[]> = {};
           for (const [name, c] of Object.entries(v.pick ?? {})) {
             if (fields.some((f) => fieldName(f) === name))
-              picks[name] = await pickChoices(client, c);
+              picks[name] = await pickChoices(client, c, undefined, v.among?.[name], s);
           }
           return { kind: 'form', view: v, columns: columns(fields, schema), record: null, picks };
         }
@@ -506,7 +512,11 @@ export async function loadView(
         const picks: Record<string, Choice[]> = {};
         for (const c of cols) {
           const target = relatedOf(schema.find((f) => f.name === c.name));
-          if (target) picks[c.name] = await pickChoices(client, target, record?.[c.name]);
+          if (!target) continue;
+          const hint = (fields ?? []).find((f) => fieldName(f) === c.name);
+          const among = typeof hint === 'object' ? hint.among : undefined;
+          const edited = { ...s, record: record ?? undefined };
+          picks[c.name] = await pickChoices(client, target, record?.[c.name], among, edited);
         }
         return { kind: 'form', view: v, columns: cols, record, picks };
       }
@@ -578,7 +588,7 @@ export async function loadView(
         );
         const picks: Record<string, Choice[]> = {};
         for (const [name, c] of Object.entries(v.pick ?? {})) {
-          picks[name] = await pickChoices(client, c, asked[name]);
+          picks[name] = await pickChoices(client, c, asked[name], v.among?.[name], s);
         }
         const out = {
           kind: 'report' as const,
@@ -1309,7 +1319,9 @@ export function ExtensionView({
         const schema = await actionInputs(client, extension, b.action);
         const start = promptStart(b.prefill, s, schema);
         const lists = await Promise.all(
-          picks.map(async ([n, c]) => [n, await pickChoices(client, c, start[n])] as const),
+          picks.map(
+            async ([n, c]) => [n, await pickChoices(client, c, start[n], b.among?.[n], s)] as const,
+          ),
         );
         setAsking({
           columns: columns(names, schema),
