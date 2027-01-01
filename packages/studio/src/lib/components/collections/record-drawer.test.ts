@@ -37,7 +37,7 @@ const get = vi.fn(async (url: string): Promise<unknown> => {
     };
   return { revisions: [] };
 });
-const post = vi.fn(async (_url: string, _body: unknown) => ({}));
+const post = vi.fn(async (_url: string, _body: unknown): Promise<unknown> => ({}));
 const update = vi.fn(async (_c: string, _id: string, _body: unknown) => ({}));
 const listRecords = vi.fn(async (_c: string, _p?: unknown) => ({ records: [], pagination: {} }));
 vi.mock('#lib/api.js', () => ({
@@ -58,9 +58,10 @@ vi.mock('#lib/api.js', () => ({
   },
 }));
 vi.mock('#lib/stores/toast.svelte.js', () => ({
-  toast: { error: vi.fn(), success: vi.fn() },
+  toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() },
 }));
 
+import { toast } from '#lib/stores/toast.svelte.js';
 import RecordDrawer from './RecordDrawer.svelte';
 import type { CollectionField } from './types.js';
 
@@ -122,6 +123,26 @@ describe('RecordDrawer', () => {
     expect(post).not.toHaveBeenCalled();
     await fireEvent.click(getAllByRole('button', { name: 'Restore' }).at(-1)!);
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/revisions/r1/revert', {}));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+  });
+
+  it('says which linked records could not be put back', async () => {
+    const r1 = { id: 'r1', action: 'create', delta: null, created_at: '2026-01-01T00:00:00Z' };
+    get.mockImplementation(async (url: string) =>
+      url.endsWith('/comments')
+        ? { comments: [] }
+        : { revisions: [{ ...r1, id: 'r2', action: 'update' }, r1] },
+    );
+    post.mockResolvedValueOnce({ success: true, skipped: [{ field: 'tags', ids: ['t1'] }] });
+    const { component, getByText, findByRole, getAllByRole } = mount();
+    component.openEdit({ id: 'rec-a', title: 'A' });
+    await waitFor(() => getByText(/History/i));
+    await fireEvent.click(getByText(/History/i));
+    await fireEvent.click(await findByRole('button', { name: 'Restore' }));
+    await fireEvent.click(getAllByRole('button', { name: 'Restore' }).at(-1)!);
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('tags')),
+    );
   });
 
   it('shows stored dates, times, JSON and lists in their inputs, and sends only what changed', async () => {

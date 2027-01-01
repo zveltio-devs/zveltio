@@ -29,9 +29,15 @@ import type { Database } from '../../db/index.js';
 import { checkPermission, entityAccessRegistry } from '../tenancy/index.js';
 import { DDLManager, SYSTEM_COLUMNS } from './ddl-manager.js';
 import { collectionScopeId, readScope, type ReadScope } from './read-scope.js';
-import { dynamicDb, isUuid, selectReadable } from './write-pipeline.js';
+import { dynamicDb, engineRead, isUuid, selectReadable } from './write-pipeline.js';
 import { normalizeFields, serializeSnapshot, withBytesAsBase64 } from './shape.js';
 import type { CollectionDef } from './types.js';
+
+/** Records a field named in a revision that are deleted since. */
+export interface SkippedLink {
+  field: string;
+  ids: string[];
+}
 
 export interface RevisionQuery {
   id?: string;
@@ -226,12 +232,18 @@ export async function readableRevisions(
  * shaped out), minus the system columns and the fields that already hold that
  * value — so a read-only column that did not move does not refuse the revert.
  * The write itself is the data API's PATCH, which checks the rest.
+ *
+ * A record that was linked then and is deleted since cannot be linked again:
+ * it is left out and named in `skipped`, and the rest is put back. So is one
+ * that a row rule or the unit hides from the caller, who could not link it
+ * either and is not told which of the two it is. A caller without `read` on the
+ * target's collection is judged by the write, as ever.
  */
 export async function revertPatch(
   effectiveDb: Database,
   scope: ReadScope,
   revision: RevisionRow,
-): Promise<Record<string, unknown>> {
+): Promise<{ patch: Record<string, unknown>; skipped: SkippedLink[] }> {
   const live: Record<string, unknown> = isUuid(revision.record_id)
     ? withBytesAsBase64(
         (await (
@@ -255,5 +267,45 @@ export async function revertPatch(
     if (SYSTEM_COLUMNS.has(k) || computed.has(k)) continue;
     if (json(v) !== json(live[k])) patch[k] = v;
   }
-  return patch;
+  return { patch, skipped: await withoutGone(effectiveDb, revision.collection, patch) };
+}
+
+/** Takes out of `patch` the links to records that are deleted, and names them. */
+async function withoutGone(
+  db: Database,
+  collection: string,
+  patch: Record<string, unknown>,
+): Promise<SkippedLink[]> {
+  const names = Object.keys(patch);
+  if (names.length === 0) return [];
+  const relations = await db
+    .selectFrom('zvd_relations')
+    .select(['source_field', 'target_collection'])
+    .where('source_collection', '=', collection)
+    .where('source_field', 'in', names)
+    .where('type', 'in', ['m2o', 'm2m'])
+    .execute();
+  const skipped: SkippedLink[] = [];
+  for (const { source_field: field, target_collection: target } of relations) {
+    const value = patch[field];
+    const ids = (Array.isArray(value) ? value : [value]).filter(
+      (v): v is string => typeof v === 'string' && isUuid(v),
+    );
+    const def = await DDLManager.getCollection(db, target);
+    if (ids.length === 0 || !def || (def as CollectionDef).source_type === 'virtual') continue;
+    const rows: { id: unknown }[] = await engineRead(false, db, target, () =>
+      dynamicDb(db)
+        .selectFrom(DDLManager.getTableName(target))
+        .select('id')
+        .where('id', 'in', ids)
+        .execute(),
+    );
+    const there = new Set(rows.map((r) => String(r.id)));
+    const gone = ids.filter((id) => !there.has(id));
+    if (gone.length === 0) continue;
+    skipped.push({ field, ids: gone });
+    if (Array.isArray(value)) patch[field] = value.filter((v) => !gone.includes(v as string));
+    else delete patch[field];
+  }
+  return skipped;
 }

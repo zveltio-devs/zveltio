@@ -1530,6 +1530,7 @@
   "record.restoreMsg": "Die Werte vom {when} zurückholen? Spätere Änderungen werden überschrieben und bleiben im Verlauf. Hier eingegebene, nicht gespeicherte Änderungen gehen verloren.",
   "record.restoreTitle": "Diese Version wiederherstellen",
   "record.restored": "Die frühere Version ist wiederhergestellt",
+  "record.restoredWithout": "Die frühere Version ist wieder da, ohne seither gelöschte verknüpfte Datensätze: {fields}",
   "record.save": "Datensatz speichern",
   "record.update": "Datensatz aktualisieren",
   "record.updated": "Datensatz aktualisiert",

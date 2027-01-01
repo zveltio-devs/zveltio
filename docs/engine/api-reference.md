@@ -928,7 +928,7 @@ only.
 |---|---|
 | `GET /api/revisions` | List, newest first. `collection`, `record_id`, `user_id`, `action` (`create`, `update`, `delete`), `page`, `limit` (50, at most 200) |
 | `GET /api/revisions/:id` | `{ revision }` |
-| `POST /api/revisions/:id/revert` | Writes the revision's values back, through the data API's own update: a rule or a validation can refuse it. A `delete` revision is a 400: there is no record to write to |
+| `POST /api/revisions/:id/revert` | Writes the revision's values back, through the data API's own update: a rule or a validation can refuse it. A linked record that was deleted since cannot be linked again: it is left out, the rest is written, and the answer's `skipped` names it (`[{ field, ids }]`). A `delete` revision is a 400: there is no record to write to |
 
 ### Record comments
 
