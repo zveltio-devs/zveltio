@@ -442,9 +442,7 @@
   "colPerms.permUpdated": "Permisiunea a fost actualizată",
   "colPerms.read": "Citire",
   "colPerms.ruleCount": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} regulă",
       "countPlural=few": "{count} reguli",
@@ -457,9 +455,7 @@
   "colPerms.write": "Scriere",
   "collections.blank": "Gol",
   "collections.bulkDeleteMsg": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "Ștergi definitiv {count} colecție și toate datele ei? Operația nu poate fi anulată.",
       "countPlural=few": "Ștergi definitiv {count} colecții și toate datele lor? Operația nu poate fi anulată.",
@@ -467,9 +463,7 @@
     }
   },
   "collections.bulkDeleteTitle": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "Ștergi {count} colecție",
       "countPlural=few": "Ștergi {count} colecții",
@@ -484,9 +478,7 @@
   "collections.deleteMsg": "Ștergi colecția „{name}”? Operația nu poate fi anulată.",
   "collections.deleteSelected": "Șterge colecțiile selectate",
   "collections.dropped": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "A fost ștearsă {count} colecție.",
       "countPlural=few": "Au fost șterse {count} colecții.",
@@ -689,9 +681,7 @@
   "common.selectPlaceholder": "— alege —",
   "common.selected": "selectate",
   "common.selectedCount": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} selectat",
       "countPlural=few": "{count} selectate",
@@ -1550,9 +1540,7 @@
   "dashboard.step.webhook": "Configurează un webhook",
   "dashboard.step.webhookHint": "Anunță alte servicii când se schimbă datele.",
   "dashboard.stepsLeft": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} rămas",
       "countPlural=few": "{count} rămași",
@@ -1573,9 +1561,7 @@
   "data.deleteRecord": "Șterge înregistrarea",
   "data.deleteSelected": "Șterge {count}",
   "data.deleteSelected.message": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "Ștergi {count} înregistrare? Nu se poate anula.",
       "countPlural=few": "Ștergi {count} înregistrări? Nu se poate anula.",
@@ -1904,9 +1890,7 @@
   "erd.beingCreated": "Colecția „{name}” se creează.",
   "erd.cardTitle": "Trage ca să muți · clic ca să deschizi",
   "erd.collectionCount": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} colecție",
       "countPlural=few": "{count} colecții",
@@ -1947,9 +1931,7 @@
   "erd.noCollections": "Nicio colecție încă.",
   "erd.pngFailed": "Codarea PNG a eșuat",
   "erd.relationCount": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} relație",
       "countPlural=few": "{count} relații",
@@ -2446,9 +2428,7 @@
   "flowEdit.stepAria": "Pasul {position}: {name}. Alt+Săgeată sus sau Alt+Săgeată jos pentru reordonare.",
   "flowEdit.stepConfig": "Configurația pasului",
   "flowEdit.stepCount": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} pas",
       "countPlural=few": "{count} pași",
@@ -3115,9 +3095,7 @@
   "invoicing.subtitle": "Creează și gestionează facturi și plăți",
   "invoicing.suggestions.overdueHint": "Verifică și trimite reminder-e din Facturare.",
   "invoicing.suggestions.overdueTitle": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} factură restantă",
       "countPlural=few": "{count} facturi restante",
@@ -3321,9 +3299,7 @@
   "notif.empty": "Nicio notificare încă.",
   "notif.markAllRead": "Marchează toate ca citite",
   "notif.unreadCount": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} notificare necitită",
       "countPlural=few": "{count} notificări necitite",
@@ -4635,9 +4611,7 @@
   "settings.theme.border": "Grosime chenar",
   "settings.theme.colors": "Culori",
   "settings.theme.contrastLow": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} culoare de text nu se citește pe fundalul ei (WCAG AA cere {min}:1). Corecteaz-o ca să salvezi.",
       "countPlural=few": "{count} culori de text nu se citesc pe fundalul lor (WCAG AA cere {min}:1). Corectează-le ca să salvezi.",
@@ -4665,9 +4639,7 @@
   "settings.theme.importHint": "Lipește o temă din generatorul daisyUI sau o regulă [data-theme].",
   "settings.theme.importNothing": "Nimic de importat: nicio valoare de temă daisyUI găsită",
   "settings.theme.imported": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "Importată {count} valoare",
       "countPlural=few": "Importate {count} valori",
@@ -4693,9 +4665,7 @@
   "settings.theme.sample": "Exemplu",
   "settings.theme.save": "Salvează tema",
   "settings.theme.savedWarnings": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "Tema a fost salvată. {count} culoare de text este sub contrastul recomandat: {pairs}",
       "countPlural=few": "Tema a fost salvată. {count} culori de text sunt sub contrastul recomandat: {pairs}",
@@ -4876,9 +4846,7 @@
   "stor.testing": "Se testează…",
   "stor.title": "Stocare",
   "storage.bulkDeleteFailed": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} fișier nu a putut fi șters",
       "countPlural=few": "{count} fișiere nu au putut fi șterse",
@@ -4886,9 +4854,7 @@
     }
   },
   "storage.bulkDeleteMsg": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "Ștergi {count} fișier? Operația nu poate fi anulată.",
       "countPlural=few": "Ștergi {count} fișiere? Operația nu poate fi anulată.",
@@ -5031,9 +4997,7 @@
   "tenants.deleteUsers": "Șterge și conturile utilizatorilor rămași fără firmă",
   "tenants.deleteUsersHint": "Se șterg conturile care nu aparțin altei firme și nu au alt rol. Proprietarul instanței, adminii și tu rămâneți.",
   "tenants.deletedUsers": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} cont de utilizator șters",
       "countPlural=few": "{count} conturi de utilizator șterse",
@@ -5146,9 +5110,7 @@
   "users.blockedUntil": "până la {date}",
   "users.bulkDeleteDone": "Utilizatori șterși: {count}",
   "users.bulkDeleteMsg": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "Ștergi definitiv {count} utilizator selectat? Operația nu poate fi anulată.",
       "countPlural=few": "Ștergi definitiv {count} utilizatori selectați? Operația nu poate fi anulată.",
@@ -5157,9 +5119,7 @@
   },
   "users.bulkDeleteSome": "S-au șters {done} din {count}. {reason}",
   "users.bulkDeleteTitle": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "Ștergi {count} utilizator",
       "countPlural=few": "Ștergi {count} utilizatori",
@@ -5250,9 +5210,7 @@
   "virtualCollections.collectionName": "Nume colecție *",
   "virtualCollections.connectDesc": "Conectează API-uri externe și răsfoiește datele lor din Studio.",
   "virtualCollections.connectionOkRows": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "Conexiune reușită — sursa a întors {count} rând",
       "countPlural=few": "Conexiune reușită — sursa a întors {count} rânduri",

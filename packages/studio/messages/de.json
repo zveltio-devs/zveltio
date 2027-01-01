@@ -442,9 +442,7 @@
   "colPerms.permUpdated": "Berechtigung aktualisiert",
   "colPerms.read": "Lesen",
   "colPerms.ruleCount": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} Regel",
       "countPlural=*": "{count} Regeln"
@@ -456,18 +454,14 @@
   "colPerms.write": "Schreiben",
   "collections.blank": "Leer",
   "collections.bulkDeleteMsg": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} Sammlung und all ihre Daten endgültig verwerfen? Das lässt sich nicht rückgängig machen.",
       "countPlural=*": "{count} Sammlungen und all ihre Daten endgültig verwerfen? Das lässt sich nicht rückgängig machen."
     }
   },
   "collections.bulkDeleteTitle": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} Sammlung löschen",
       "countPlural=*": "{count} Sammlungen löschen"
@@ -481,9 +475,7 @@
   "collections.deleteMsg": "Sammlung „{name}“ löschen? Das lässt sich nicht rückgängig machen.",
   "collections.deleteSelected": "Ausgewählte Sammlungen löschen",
   "collections.dropped": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} Sammlung verworfen.",
       "countPlural=*": "{count} Sammlungen verworfen."
@@ -685,9 +677,7 @@
   "common.selectPlaceholder": "— auswählen —",
   "common.selected": "ausgewählt",
   "common.selectedCount": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} ausgewählt",
       "countPlural=*": "{count} ausgewählt"
@@ -1545,9 +1535,7 @@
   "dashboard.step.webhook": "Webhook einrichten",
   "dashboard.step.webhookHint": "Andere Dienste bei Datenänderungen benachrichtigen.",
   "dashboard.stepsLeft": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} offen",
       "countPlural=*": "{count} offen"
@@ -1567,9 +1555,7 @@
   "data.deleteRecord": "Datensatz löschen",
   "data.deleteSelected": "{count} löschen",
   "data.deleteSelected.message": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} Datensatz löschen? Das lässt sich nicht rückgängig machen.",
       "countPlural=*": "{count} Datensätze löschen? Das lässt sich nicht rückgängig machen."
@@ -1897,9 +1883,7 @@
   "erd.beingCreated": "Sammlung „{name}“ wird erstellt.",
   "erd.cardTitle": "Ziehen zum Verschieben · klicken zum Öffnen",
   "erd.collectionCount": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} Sammlung",
       "countPlural=*": "{count} Sammlungen"
@@ -1939,9 +1923,7 @@
   "erd.noCollections": "Noch keine Sammlungen.",
   "erd.pngFailed": "PNG-Kodierung fehlgeschlagen",
   "erd.relationCount": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} Beziehung",
       "countPlural=*": "{count} Beziehungen"
@@ -2437,9 +2419,7 @@
   "flowEdit.stepAria": "Schritt {position}: {name}. Alt+Pfeil hoch oder Alt+Pfeil runter zum Umsortieren.",
   "flowEdit.stepConfig": "Schritt-Konfiguration",
   "flowEdit.stepCount": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} Schritt",
       "countPlural=*": "{count} Schritte"
@@ -3105,9 +3085,7 @@
   "invoicing.subtitle": "Rechnungen und Zahlungen erstellen und verwalten",
   "invoicing.suggestions.overdueHint": "Prüfen und Erinnerungen aus der Rechnungsstellung senden.",
   "invoicing.suggestions.overdueTitle": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} überfällige Rechnung",
       "countPlural=*": "{count} überfällige Rechnungen"
@@ -3310,9 +3288,7 @@
   "notif.empty": "Noch keine Benachrichtigungen.",
   "notif.markAllRead": "Alle als gelesen markieren",
   "notif.unreadCount": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} ungelesene Benachrichtigung",
       "countPlural=*": "{count} ungelesene Benachrichtigungen"
@@ -4623,9 +4599,7 @@
   "settings.theme.border": "Rahmenbreite",
   "settings.theme.colors": "Farben",
   "settings.theme.contrastLow": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} Textfarbe ist auf ihrem Grund nicht lesbar (WCAG AA verlangt {min}:1). Zum Speichern korrigieren.",
       "countPlural=*": "{count} Textfarben sind auf ihrem Grund nicht lesbar (WCAG AA verlangt {min}:1). Zum Speichern korrigieren."
@@ -4652,9 +4626,7 @@
   "settings.theme.importHint": "Füge ein Design aus dem daisyUI-Designgenerator oder eine [data-theme]-Regel ein.",
   "settings.theme.importNothing": "Nichts zu importieren: keine daisyUI-Designwerte gefunden",
   "settings.theme.imported": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} Wert importiert",
       "countPlural=*": "{count} Werte importiert"
@@ -4679,9 +4651,7 @@
   "settings.theme.sample": "Beispiel",
   "settings.theme.save": "Design speichern",
   "settings.theme.savedWarnings": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "Theme gespeichert. {count} Textfarbe liegt unter dem empfohlenen Kontrast: {pairs}",
       "countPlural=*": "Theme gespeichert. {count} Textfarben liegen unter dem empfohlenen Kontrast: {pairs}"
@@ -4861,18 +4831,14 @@
   "stor.testing": "Wird getestet…",
   "stor.title": "Speicher",
   "storage.bulkDeleteFailed": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} Datei konnte nicht gelöscht werden",
       "countPlural=*": "{count} Dateien konnten nicht gelöscht werden"
     }
   },
   "storage.bulkDeleteMsg": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} Datei löschen? Dies kann nicht rückgängig gemacht werden.",
       "countPlural=*": "{count} Dateien löschen? Dies kann nicht rückgängig gemacht werden."
@@ -5014,9 +4980,7 @@
   "tenants.deleteUsers": "Auch Benutzerkonten ohne Mandant löschen",
   "tenants.deleteUsersHint": "Konten ohne anderen Mandanten und ohne andere Rolle werden gelöscht. Instanzinhaber, Administratoren und Sie bleiben erhalten.",
   "tenants.deletedUsers": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} Benutzerkonto gelöscht",
       "countPlural=*": "{count} Benutzerkonten gelöscht"
@@ -5128,9 +5092,7 @@
   "users.blockedUntil": "bis {date}",
   "users.bulkDeleteDone": "Gelöschte Benutzer: {count}",
   "users.bulkDeleteMsg": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} ausgewählten Benutzer endgültig entfernen? Das lässt sich nicht rückgängig machen.",
       "countPlural=*": "{count} ausgewählte Benutzer endgültig entfernen? Das lässt sich nicht rückgängig machen."
@@ -5138,9 +5100,7 @@
   },
   "users.bulkDeleteSome": "{done} von {count} gelöscht. {reason}",
   "users.bulkDeleteTitle": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "{count} Benutzer löschen",
       "countPlural=*": "{count} Benutzer löschen"
@@ -5230,9 +5190,7 @@
   "virtualCollections.collectionName": "Sammlungsname *",
   "virtualCollections.connectDesc": "Verbinden Sie externe APIs und durchsuchen Sie deren Daten im Studio.",
   "virtualCollections.connectionOkRows": {
-    "declarations": [
-      "local countPlural = count: plural"
-    ],
+    "declarations": ["local countPlural = count: plural"],
     "match": {
       "countPlural=one": "Verbunden — die Quelle lieferte {count} Zeile",
       "countPlural=*": "Verbunden — die Quelle lieferte {count} Zeilen"
