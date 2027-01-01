@@ -34,11 +34,26 @@ const ALLOWED_ATTRS = [
   'target', 'rel', 'class', 'style', 'colspan', 'rowspan',
 ];
 
+let onServer: ((html: string) => string) | null = null;
+
+/**
+ * The sanitizer `safeHtml` uses where there is no DOM. A host that draws pages
+ * on a server hands one over once, from a module only its server loads
+ * (SvelteKit: `hooks.server.ts`), so its first answer has the headings, links
+ * and lists of the page:
+ *
+ *   useServerSanitizer((html) => sanitizeHtml(html, HTML_RULES));
+ */
+export function useServerSanitizer(sanitize: (html: string) => string): void {
+  onServer = sanitize;
+}
+
 /**
  * Returns HTML safe to hand to `{@html ...}`.
  *
- * Server-side there is no DOM for DOMPurify to work against, so tags are
- * stripped entirely rather than trusted. That degrades the first paint of a
+ * Server-side there is no DOM for DOMPurify to work against: the host's own
+ * sanitizer does it (`useServerSanitizer`). Without one, tags are stripped
+ * entirely rather than trusted. That degrades the first paint of a
  * server-rendered page to plain text instead of shipping unsanitised markup,
  * which is the right way round.
  *
@@ -65,6 +80,7 @@ const ALLOWED_ATTRS = [
 export function safeHtml(html: unknown): string {
   if (typeof html !== 'string' || html.length === 0) return '';
   if (typeof window === 'undefined') {
+    if (onServer) return onServer(html);
     return html.replace(/<[^>]*>/g, '').replace(/[<>]/g, (ch) => (ch === '<' ? '&lt;' : '&gt;'));
   }
   return DOMPurify.sanitize(html, {
