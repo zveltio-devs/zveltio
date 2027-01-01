@@ -478,6 +478,7 @@ const SECTIONS: Section[] = [
       `${E}lib/audit.ts`,
       `${E}lib/audit-anchor.ts`,
       `${E}lib/audit-retry.ts`,
+      `${E}lib/audit-window.ts`,
       `${E}routes/settings.ts`,
       `${E}lib/tuning.ts`,
       // The theme validator behind the public settings and the tenant theme route.

@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto';
 import { sql } from 'kysely';
 import { type Database, getDb } from '../db/index.js';
-import { getCurrentTenantTrx, onAfterCommit, withTenantIsolation } from './tenancy/index.js';
+import {
+  getCurrentTenantTrx,
+  onAfterCommit,
+  publishEveryTenant,
+  withTenantIsolation,
+} from './tenancy/index.js';
 import { type AnchorReport, anchorHolds, chainsIn, verifyAnchor } from './audit-anchor.js';
 
 export type AuditEventType =
@@ -415,16 +420,23 @@ export function walkAuditChain(
 
 const VERIFY_BATCH = 1000;
 
-/** Let this transaction read the audit rows of every chain, a purged tenant's included. */
-async function seeEveryChain(trx: Database): Promise<void> {
+/**
+ * `fn` in a transaction of the table owner that reads the whole trail: every
+ * tenant's rows, a purged tenant's and the instance's own (migration 176).
+ */
+export function withWholeTrail<T>(db: Database, fn: (trx: Database) => Promise<T>): Promise<T> {
+  return db.transaction().execute(async (trx) => {
+    await seeWholeTrail(trx);
+    return fn(trx);
+  });
+}
+
+async function seeWholeTrail(trx: Database): Promise<void> {
+  // A pool that does not connect as the owner still sees every live tenant's.
+  await publishEveryTenant(trx);
   await sql`
     SELECT set_config('zveltio.current_tenant', '', true),
-           set_config('zveltio.visible_tenants', coalesce((
-             SELECT string_agg(t, ',') FROM (
-               SELECT tenant_id AS t FROM (${chainsIn('zv_audit_chain')}) c
-                WHERE tenant_id IS NOT NULL
-                UNION SELECT id::text FROM zv_tenants) s), ''), true)
-  `.execute(trx);
+           set_config('zveltio.audit_whole_trail', 'on', true)`.execute(trx);
 }
 
 /** A chain whose oldest entry names a row that is gone: nothing of it is purged any more. */
@@ -441,8 +453,7 @@ export interface StoppedChain {
  * engine deletes a row that way: somebody did, past the append-only trigger.
  */
 export async function stoppedChains(db: Database): Promise<StoppedChain[]> {
-  return db.transaction().execute(async (trx) => {
-    await seeEveryChain(trx);
+  return withWholeTrail(db, async (trx) => {
     const { rows } = await sql<StoppedChain>`
       SELECT t.tenant_id, e.seq::float8 AS seq, e.audit_id::text AS audit_id
         FROM (${chainsIn('zv_audit_chain')}) t
@@ -464,9 +475,8 @@ export async function stoppedChains(db: Database): Promise<StoppedChain[]> {
  * entry, and that no row is outside the chain (`unchained`, a row written with
  * the chain trigger switched off). The first break of each chain is reported.
  *
- * As the table owner, publishing every tenant the chain names besides the live
- * ones: a purged tenant's rows stay until retention takes them, and the
- * published reach of `withEveryTenant` holds live tenants only.
+ * As the table owner, over the whole trail: a purged tenant's rows stay until
+ * retention takes them, and a row may name a tenant that never was.
  */
 export async function verifyAuditChains(db: Database): Promise<{
   ok: boolean;
@@ -480,7 +490,7 @@ export async function verifyAuditChains(db: Database): Promise<{
   // between two batches) left a hole the walk reported as a `gap`.
   const snapshot = db.transaction().setIsolationLevel('repeatable read');
   const walked = await snapshot.execute(async (trx) => {
-    await seeEveryChain(trx);
+    await seeWholeTrail(trx);
     // A chain cut to its last entry is listed by its genesis.
     const tenants = await sql<{ tenant_id: string | null }>`
       SELECT tenant_id FROM (${chainsIn('zv_audit_chain')}) c

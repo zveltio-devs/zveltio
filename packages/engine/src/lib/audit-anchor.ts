@@ -25,6 +25,7 @@ import { isAbsolute, join } from 'node:path';
 import { type RawBuilder, sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { tryAdvisoryLock } from '../db/advisory-lock.js';
+import { auditWindows } from './audit-window.js';
 import { toJsonb } from './jsonb.js';
 
 export interface ChainLink {
@@ -39,9 +40,11 @@ export interface AnchoredChain {
   tenant_id: string | null;
   head: ChainLink;
   genesis: ChainLink | null;
+  /** The chain's retention window then, in days; 0 keeps it all. Absent before 3.0.0-beta.159. */
+  days?: number;
 }
 
-interface AnchorFile {
+export interface AnchorFile {
   v: 1;
   at: string;
   chains: AnchoredChain[];
@@ -49,8 +52,9 @@ interface AnchorFile {
 
 /**
  * `ok`: the anchored entry is still on the chain, unchanged. `covered`: the
- * retention purge cut past it, at least a day after the anchor was written
- * (less an hour of slack) and not dated ahead of now. `behind`: the chain ends before
+ * retention purge cut past it, no sooner after the anchor was written than the
+ * chain's retention window (`cutWindow`, less an hour of slack), and not dated
+ * ahead of now. `behind`: the chain ends before
  * the anchored entry — its newest rows were removed. `changed`: the entry at the
  * anchored seq is gone or hashes differently. `genesis_changed`: the chain's
  * genesis moved back or changed.
@@ -80,7 +84,22 @@ export interface ChainState {
 
 const PREFIX = 'zveltio-audit-anchor-';
 const MAX_MS = 9_999_999_999_999;
-const INTERVAL_MS = 60 * 60_000;
+
+/**
+ * `AUDIT_ANCHOR_INTERVAL_MINUTES`, 5 to 60: rows written since the last anchor
+ * are the ones whose removal it cannot show. Sooner than five minutes would make
+ * the writer, which compares with every anchor of the last day, read too many.
+ */
+function intervalMs(): number {
+  const raw = process.env.AUDIT_ANCHOR_INTERVAL_MINUTES?.trim() || '60';
+  const minutes = /^\d+$/.test(raw) ? Number(raw) : 0;
+  if (minutes >= 5 && minutes <= 60) return minutes * 60_000;
+  console.error(
+    `[audit-anchor] AUDIT_ANCHOR_INTERVAL_MINUTES=${JSON.stringify(raw)} is not a whole ` +
+      'number from 5 to 60; the chains are anchored every 60 minutes.',
+  );
+  return 60 * 60_000;
+}
 
 type Target = { kind: 'dir'; dir: string } | { kind: 's3'; client: Bun.S3Client; prefix: string };
 
@@ -212,6 +231,8 @@ const REPLACED_MS = 60 * 60_000;
  */
 const MIN_WINDOW_MS = 24 * 60 * 60_000;
 const SLACK_MS = 60 * 60_000;
+/** The purge anchors before it cuts, and the anchor goes on being written while it runs. */
+const ANCHORED_BEFORE_CUT_MS = 3 * 60 * 60_000;
 
 const isLink = (l: unknown): l is ChainLink =>
   typeof l === 'object' &&
@@ -237,7 +258,8 @@ function wellFormed(a: unknown, name: string): a is AnchorFile {
       c !== null &&
       (c.tenant_id === null || typeof c.tenant_id === 'string') &&
       isLink(c.head) &&
-      (c.genesis === null || isLink(c.genesis)),
+      (c.genesis === null || isLink(c.genesis)) &&
+      (c.days === undefined || (Number.isSafeInteger(c.days) && c.days >= 0)),
   );
 }
 
@@ -292,11 +314,48 @@ async function writeAnchor(t: Target, a: AnchorFile): Promise<string> {
   return `${t.prefix}${name}`;
 }
 
+const windowMs = (days: number) => (days === 0 ? Infinity : days * 24 * 60 * 60_000);
+
+/**
+ * Pure: how long after an anchor a cut made at `cutMs` may take the entries that
+ * anchor had not seen (ms). The window the engine purged by, which the anchors of
+ * the day before the cut state: the longest of them, so that an added anchor
+ * cannot shorten it, and never longer than the window set now, which an operator
+ * may have shortened since. The engine anchors just before it purges, so a cut no
+ * anchor precedes is not the purge's. Anchors written before they stated a window
+ * hold a cut to the shortest the database admits.
+ */
+export function cutWindow(
+  tenantId: string | null,
+  cutMs: number,
+  anchors: AnchorFile[],
+  daysNow: number,
+): number {
+  let newest = Number.NEGATIVE_INFINITY;
+  let stated: number | null = null;
+  for (const a of anchors) {
+    const at = Date.parse(a.at);
+    if (at > cutMs + SLACK_MS || at < cutMs - MIN_WINDOW_MS) continue;
+    const days = a.chains.find((c) => c.tenant_id === tenantId)?.days;
+    if (days === undefined) continue;
+    newest = Math.max(newest, at);
+    stated = Math.max(stated ?? 0, windowMs(days));
+  }
+  if (stated === null) {
+    const aware = anchors.some(
+      (a) => Date.parse(a.at) <= cutMs && a.chains.some((c) => c.days !== undefined),
+    );
+    return aware ? Infinity : MIN_WINDOW_MS;
+  }
+  if (newest < cutMs - ANCHORED_BEFORE_CUT_MS) return Infinity;
+  return Math.max(MIN_WINDOW_MS, Math.min(stated, windowMs(daysNow)));
+}
+
 /**
  * Pure: how the database stands against one anchored chain, anchored at
  * `anchoredAt` (epoch ms), judged at `now`. A cut past the anchored head
  * reaches entries the anchor had not yet seen, so rows younger than the
- * anchor: the purge cuts them a day later at the earliest. A cut row dated
+ * anchor: the purge cuts them `window` later at the earliest. A cut row dated
  * sooner, or ahead of now, is not one the purge made (the table owner can
  * write one); the writer carries such a chain forward, so a forged date that
  * passes once `now` reaches it meets a newer anchor that still contradicts it.
@@ -306,6 +365,7 @@ export function judgeAnchor(
   db: ChainState,
   anchoredAt: number,
   now = Date.now(),
+  window = MIN_WINDOW_MS,
 ): AnchorStatus {
   const ag = anchored.genesis;
   const g = db.genesis;
@@ -316,8 +376,7 @@ export function judgeAnchor(
   if (!db.head || db.head.seq < a.seq) return 'behind';
   if (g && g.seq >= a.seq) {
     if (g.seq > a.seq) {
-      const purged =
-        g.cut_ms >= anchoredAt + MIN_WINDOW_MS - SLACK_MS && g.cut_ms <= now + SLACK_MS;
+      const purged = g.cut_ms >= anchoredAt + window - SLACK_MS && g.cut_ms <= now + SLACK_MS;
       return purged ? 'covered' : 'changed';
     }
     return g.hash === a.hash ? 'ok' : 'changed';
@@ -384,6 +443,7 @@ async function judgeChain(
   db: Database,
   tenantId: string | null,
   held: Held[],
+  anchors: AnchorFile[],
 ): Promise<{ status: AnchorStatus; anchored: AnchoredChain }> {
   const state = await chainState(db, tenantId);
   const own = tenantId === null ? sql`tenant_id IS NULL` : sql`tenant_id = ${tenantId}::uuid`;
@@ -392,6 +452,11 @@ async function judgeChain(
     SELECT seq::text AS seq, encode(hash, 'hex') AS hash FROM zv_audit_chain
      WHERE ${own}
        AND seq IN (SELECT jsonb_array_elements_text(${seqs})::bigint)`.execute(db);
+  const cutMs = state.genesis?.cut_ms;
+  const window =
+    cutMs === undefined
+      ? undefined
+      : cutWindow(tenantId, cutMs, anchors, auditWindows()?.(tenantId) ?? 0);
   const hashAt = new Map(at.rows.map((r) => [Number(r.seq), r.hash]));
   let worst: { status: AnchorStatus; anchored: AnchoredChain } | null = null;
   for (const h of held) {
@@ -399,6 +464,8 @@ async function judgeChain(
       h.chain,
       { ...state, atAnchored: hashAt.get(h.chain.head.seq) ?? null },
       h.at,
+      undefined,
+      window,
     );
     const rank = SEVERITY[status] - (worst ? SEVERITY[worst.status] : -1);
     if (rank > 0 || (rank === 0 && h.chain.head.seq > worst!.anchored.head.seq)) {
@@ -426,7 +493,7 @@ export async function verifyAnchor(db: Database): Promise<AnchorReport> {
     }
     const chains = [];
     for (const [tenant_id, held] of heldTo(anchors)) {
-      const { status, anchored } = await judgeChain(db, tenant_id, held);
+      const { status, anchored } = await judgeChain(db, tenant_id, held, anchors);
       chains.push({ tenant_id, status, anchored: anchored.head });
     }
     return { configured: true, at: newestAt(anchors), chains };
@@ -444,7 +511,24 @@ export const anchorHolds = (r: AnchorReport): boolean =>
   (!('chains' in r) || r.chains.every((c) => holds(c.status)));
 
 /**
- * Write every chain's head and genesis as a new anchor. A chain behind an
+ * An anchor dated ahead says its head is younger than it is, and a cut the purge
+ * makes on time then reads as one made too soon, for as long as that anchor is
+ * there. Where the two clocks disagree by more than verify allows, none is written.
+ */
+async function refuseClockAhead(db: Database): Promise<void> {
+  const r = await sql<{ ms: number }>`
+    SELECT (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS ms`.execute(db);
+  const ahead = Date.now() - r.rows[0]!.ms;
+  if (ahead > SLACK_MS) {
+    throw new Error(
+      `this machine's clock is ${Math.round(ahead / 60_000)} minutes ahead of the database's: ` +
+        'nothing is anchored until they agree',
+    );
+  }
+}
+
+/**
+ * Write every chain's head, genesis and window as a new anchor. A chain behind an
  * anchor of the last day or changed against it keeps its anchored values: the evidence stays
  * until the operator, having looked, points AUDIT_ANCHOR_TARGET at a new prefix.
  */
@@ -453,6 +537,8 @@ export async function anchorAuditChains(
 ): Promise<{ written: boolean; at?: string; carried?: (string | null)[] }> {
   const target = anchorTarget();
   if (!target) return { written: false };
+  await refuseClockAhead(db);
+  const windowOf = auditWindows();
   // The anchors of the last day (and the newest): verify reads every one, so
   // an added newer anchor cannot hide a cut from it, and reading them all each
   // hour would grow with the target. A day, because a cut past an entry
@@ -470,9 +556,9 @@ export async function anchorAuditChains(
   for (const tenant_id of tenants) {
     const held = prev.get(tenant_id);
     if (held) {
-      const { status, anchored } = await judgeChain(db, tenant_id, held);
+      const { status, anchored } = await judgeChain(db, tenant_id, held, anchors);
       if (!holds(status)) {
-        chains.push(anchored);
+        chains.push({ ...anchored, days: windowOf?.(tenant_id) ?? 0 });
         carried.push(tenant_id);
         continue;
       }
@@ -480,7 +566,12 @@ export async function anchorAuditChains(
     const state = await chainState(db, tenant_id);
     const g = state.genesis;
     if (state.head) {
-      chains.push({ tenant_id, head: state.head, genesis: g && { seq: g.seq, hash: g.hash } });
+      chains.push({
+        tenant_id,
+        head: state.head,
+        genesis: g && { seq: g.seq, hash: g.hash },
+        days: windowOf?.(tenant_id) ?? 0,
+      });
     }
   }
   // Past the newest anchor even if the clock stepped back, or it would sort behind it.
@@ -497,7 +588,7 @@ export async function anchorAuditChains(
 }
 
 /**
- * Anchor at boot and hourly, on one replica at a time. Unset, nothing is
+ * Anchor at boot and every hour (`intervalMs`), on one replica at a time. Unset, nothing is
  * scheduled and verify answers `anchor: { configured: false }`.
  */
 export function scheduleAuditAnchor(db: Database): () => void {
@@ -518,6 +609,6 @@ export function scheduleAuditAnchor(db: Database): () => void {
       console.error('[audit-anchor] write failed:', (err as Error).message),
     );
   void tick();
-  const timer = setInterval(tick, INTERVAL_MS);
+  const timer = setInterval(tick, intervalMs());
   return () => clearInterval(timer);
 }

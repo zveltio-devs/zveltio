@@ -2,7 +2,7 @@
 
 # Environment variable reference
 
-Every environment variable the engine reads, generated from the source. 163 names: contract 86, tuning 26, escape-hatch 21, internal 23, dead 7. 13 switch a guarantee off (`weakens`).
+Every environment variable the engine reads, generated from the source. 164 names: contract 87, tuning 26, escape-hatch 21, internal 23, dead 7. 13 switch a guarantee off (`weakens`).
 
 Classes: **contract** (what an operator sets; the compatibility surface at 1.0), **tuning** (a knob with a safe default), **escape-hatch** (off-default behaviour: dev aids, one-shot migrations, emergency switches), **internal** (set by the installer, compose, systemd or the platform), **dead** (read nowhere; set, it only earns a boot warning). A `weakens` variable must never be editable from the Console. What each variable does is in [Configuration](configuration.md); the "Escape hatches" table there is generated from the operational-mode register.
 
@@ -37,11 +37,12 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `APP_NAME` | contract | `Zveltio` |  | lib/auth.ts |
 | `ARGON_MEMORY_COST_KIB` | tuning | — |  | lib/auth.ts |
 | `ARGON_TIME_COST` | tuning | — |  | lib/auth.ts |
+| `AUDIT_ANCHOR_INTERVAL_MINUTES` | contract | `60` |  | lib/audit-anchor.ts |
 | `AUDIT_ANCHOR_S3_ACCESS_KEY` | contract | — |  | lib/audit-anchor.ts |
 | `AUDIT_ANCHOR_S3_SECRET_KEY` | contract | — |  | lib/audit-anchor.ts |
 | `AUDIT_ANCHOR_TARGET` | contract | — |  | lib/audit-anchor.ts |
-| `AUDIT_LOG_RETENTION_DAYS` | tuning | `365` |  | lib/runtime/garbage-collector.ts |
-| `AUDIT_LOG_RETENTION_TENANT_DAYS` | tuning | — |  | lib/runtime/garbage-collector.ts |
+| `AUDIT_LOG_RETENTION_DAYS` | tuning | `365` |  | lib/audit-window.ts |
+| `AUDIT_LOG_RETENTION_TENANT_DAYS` | tuning | — |  | lib/audit-window.ts |
 | `BACKUP_DB_PASSWORD` | contract | — |  | routes/backup.ts |
 | `BACKUP_DB_USER` | contract | — |  | routes/backup.ts |
 | `BACKUP_DIR` | contract | — |  | lib/storage/config.ts |
