@@ -66,6 +66,7 @@ function stubFetch(status: number, jsonBody: unknown, ok = status < 400): void {
     return {
       ok,
       status,
+      headers: new Headers(),
       json: async () => jsonBody,
       text: async () => (typeof jsonBody === 'string' ? jsonBody : JSON.stringify(jsonBody)),
     } as Response;
@@ -220,7 +221,7 @@ describe('virtualList', () => {
     stubFetch(200, { data: [] });
     const cfg = baseConfig({ source_url: 'http://127.0.0.1/admin' });
     await expect(virtualList(cfg, baseQuery())).rejects.toThrow(
-      /internal\/private address blocked/,
+      /refused: its address is internal or private/,
     );
     expect(lastCall).toBeNull(); // never reached fetch
   });
@@ -283,7 +284,7 @@ describe('virtualGetOne', () => {
     stubFetch(200, { id: 7, ext_name: 'Bob' });
     const cfg = baseConfig({ field_mapping: { name: 'ext_name' } });
     const item = await virtualGetOne(cfg, '7');
-    expect(item.name).toBe('Bob');
+    expect(item!.name).toBe('Bob');
     expect(lastCall?.url).toBe(`${BASE}/7`);
   });
 

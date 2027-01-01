@@ -67,7 +67,7 @@ d('data virtual list HTTP error message (in-process)', () => {
     DDLManager.invalidateCache(COLLECTION);
   });
 
-  it('returns 502 with the upstream error message when virtual list fetch fails', async () => {
+  it('returns 502 with the status of the source, never its text, when virtual list fetch fails', async () => {
     originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => ({
       ok: false,
@@ -80,6 +80,6 @@ d('data virtual list HTTP error message (in-process)', () => {
     const body = (await res.json()) as { detail?: string; error?: string };
     const msg = body.detail ?? body.error ?? '';
     expect(msg).toContain('Virtual source returned 502');
-    expect(msg).toContain('list upstream exploded');
+    expect(msg).not.toContain('list upstream exploded');
   });
 });
