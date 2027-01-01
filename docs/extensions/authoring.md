@@ -161,9 +161,10 @@ List them in `manifest.json` and ship one file per name, in the
 - Their fields, relations and settings are the extension's: an operator's change
   through `/api/collections`, `/api/relations`, Studio or a schema file
   answers 409. Row rules, column permissions, validation rules and grants an
-  operator adds stay: a load adds, changes and removes only the entries the
-  extension's own files declared, judged against what its previous apply
-  declared.
+  operator adds stay: a load adds, changes and removes only the entries an
+  earlier load of the extension wrote. An entry of the extension that an
+  administrator changes is theirs from then on, and one they remove stays
+  removed, also when a later version still declares it.
 - Uninstalling keeps them, with their rows and rules. A purge
   (`uninstall?purgeData=true`) drops every collection the extension owns, with
   its junction tables and every rule naming it — grants in every domain, revoked
