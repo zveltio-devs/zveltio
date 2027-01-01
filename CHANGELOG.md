@@ -8,6 +8,10 @@ All notable changes to Zveltio will be documented in this file.
 
 **`extension-api v2` is frozen, as published in 3.0.0-beta.158** (ADR 0108). An extension written for it keeps working on later versions: the API only grows, and a breaking change needs a v3. What it covers is in `docs/extensions/authoring.md`, "What stays stable". Signing a person in from an extension (`signIn`, `signInRefused`, `signInProviders`, the permission `auth:session`) stays experimental, outside the promise.
 
+**Mail shows a message's images when you ask, and offers your contacts while you write** (extension 5.1.0). Images from the internet stay blocked, because they tell the sender the message was opened; **Show images** loads those of one message and **Always show from this sender** remembers the choice on the sender's contact. To, Cc and Bcc offer contacts as you type, and the lists of identities and folders hold only those of the account in use.
+
+**Three additions to `view/2`**, for any extension: `remote` on a `richtext` field (whose images are shown without asking), `suggest` on a text or `tags` field (records offered while typing), and `among` on a relation field or a picked input (which records the picker offers). See `docs/extensions/ui-model.md`.
+
 ### Fixed
 
 **The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.

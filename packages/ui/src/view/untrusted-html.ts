@@ -14,8 +14,9 @@
  * 3. the result is drawn in a sandboxed `srcdoc` frame with no `allow-scripts`
  *    and a Content-Security-Policy of `default-src 'none'` (`untrustedDocument`).
  *
- * Remote images stay blocked: whether a reader may load them is undecided
- * (ADR 0038 "Not decided here", kept by ADR 0042 decision 10).
+ * Remote images load only when the reader asks (`{ images: true }`, ADR 0042
+ * decision 10 as amended 2027-01-01): an `<img src>` of another site, over
+ * https, with no referrer. Everything else remote stays blocked.
  *
  * Moved from the mail extension's own Studio code (`communications/mail`
  * `studio/src/lib/sanitize.ts`), which ADR 0042 retires: the mail tags are
@@ -94,6 +95,19 @@ export function isRemoteUrl(value: string): boolean {
 }
 
 /**
+ * The https address of a remote image a reader may ask for, or `null`: an
+ * absolute web address of another site. One of this site would be fetched with
+ * the reader's own session, so it stays blocked.
+ */
+export function remoteImage(value: string): string | null {
+  const url = URL.canParse(value) ? new URL(value) : null;
+  if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password) return null;
+  if (url.hostname === window.location.hostname) return null;
+  url.protocol = 'https:';
+  return url.href;
+}
+
+/**
  * Our own DOMPurify: `addHook` on the shared default instance would change
  * every other `{@html}` sanitiser in the tab (the CMS one keeps `url()` styles
  * on purpose).
@@ -112,9 +126,10 @@ function purifier(): ReturnType<typeof DOMPurify> {
 /**
  * Untrusted HTML made inert: sanitised, links opening away with no opener,
  * remote content blocked (kept as `data-blocked-*`, see `restoreBlocked`).
- * With no DOM, the tags are removed and what is left escaped.
+ * With no DOM, the tags are removed and what is left escaped. `images`: the
+ * reader asked for the remote images, which keep their `src` (`remoteImage`).
  */
-export function safeUntrustedHtml(html: unknown): string {
+export function safeUntrustedHtml(html: unknown, { images = false } = {}): string {
   if (typeof html !== 'string' || html.length === 0) return '';
   if (typeof window === 'undefined') {
     return html.replace(/<[^>]*>/g, '').replace(/[<>]/g, (c) => (c === '<' ? '&lt;' : '&gt;'));
@@ -136,6 +151,11 @@ export function safeUntrustedHtml(html: unknown): string {
     for (const attr of URL_ATTRS) {
       const value = el.getAttribute(attr);
       if (value && isRemoteUrl(value)) {
+        const shown = images && attr === 'src' && el.tagName === 'IMG' ? remoteImage(value) : null;
+        if (shown) {
+          el.setAttribute(attr, shown);
+          continue;
+        }
         el.setAttribute(`data-blocked-${attr}`, value);
         el.removeAttribute(attr);
       }
@@ -147,6 +167,15 @@ export function safeUntrustedHtml(html: unknown): string {
     }
   }
   return root.innerHTML;
+}
+
+/** Whether the value has remote images the reader could ask for. */
+export function hasRemoteImages(html: unknown): boolean {
+  if (typeof html !== 'string' || !/<img/i.test(html)) return false;
+  const doc = new DOMParser().parseFromString(safeUntrustedHtml(html), 'text/html');
+  return Array.from(doc.querySelectorAll('img[data-blocked-src]')).some(
+    (el) => remoteImage(el.getAttribute('data-blocked-src') ?? '') !== null,
+  );
 }
 
 /** An editor's content as it is stored: what `safeUntrustedHtml` blocked, put back. */
@@ -175,19 +204,25 @@ export function htmlText(html: unknown): string {
 /** The policy of the frame's own document: nothing is fetched, nothing runs. */
 export const FRAME_CSP =
   "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:";
+/** The same, once the reader asked for the remote images. */
+export const FRAME_CSP_IMAGES = FRAME_CSP.replace('img-src data:', 'img-src data: https:');
 /** No `allow-scripts`: the frame's document runs nothing. Links open in a new tab. */
 export const FRAME_SANDBOX = 'allow-same-origin allow-popups allow-popups-to-escape-sandbox';
 
 const CSS_COLOR = /^(?:rgba?\([\d.,\s%/]+\)|#[0-9a-f]{3,8})$/i;
 
-/** The `srcdoc` of the frame an untrusted value is drawn in; `color` is the text colour around it. */
-export function untrustedDocument(html: unknown, color?: string): string {
+/**
+ * The `srcdoc` of the frame an untrusted value is drawn in; `color` is the text
+ * colour around it, `images` shows its remote images.
+ */
+export function untrustedDocument(html: unknown, color?: string, images = false): string {
   const ink = color && CSS_COLOR.test(color) ? color : 'inherit';
   return (
     '<!doctype html><html><head><meta charset="utf-8">' +
-    `<meta http-equiv="Content-Security-Policy" content="${FRAME_CSP}">` +
+    `<meta http-equiv="Content-Security-Policy" content="${images ? FRAME_CSP_IMAGES : FRAME_CSP}">` +
+    '<meta name="referrer" content="no-referrer">' +
     '<base target="_blank">' +
     `<style>html{color-scheme:light dark}body{margin:0;font:14px/1.5 system-ui,sans-serif;color:${ink};overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%}</style>` +
-    `</head><body>${safeUntrustedHtml(html)}</body></html>`
+    `</head><body>${safeUntrustedHtml(html, { images })}</body></html>`
   );
 }

@@ -224,6 +224,11 @@ const defs: Record<string, Schema> = {
     ...arrayOf({ anyOf: [ref('FilterCondition'), ref('FilterAnyOf')] }, 1),
     description: 'Which records are read: all must hold.',
   },
+  Among: {
+    type: 'object',
+    description: 'For an input `pick` draws as a picker: the records it offers, by input name.',
+    additionalProperties: ref('Filter'),
+  },
   Sort: {
     description: 'A field, or several; `-field` sorts descending.',
     anyOf: [
@@ -251,6 +256,36 @@ const defs: Record<string, Schema> = {
             ...ref('Name'),
             description: 'The field shown instead while this one is empty.',
           },
+          among: {
+            ...ref('Filter'),
+            description:
+              'For a relation: the records its picker offers, out of those the user may read (`$record` is the record as edited).',
+          },
+          suggest: closed(
+            'For a text or `tags` field: what to offer while the user types, from the records of a collection of the extension or of a required dependency. Any other text may still be typed.',
+            {
+              collection: ref('Name'),
+              value: { ...ref('Name'), description: 'The field whose value is written.' },
+              label: { ...ref('Name'), description: 'The field shown beside it.' },
+            },
+            ['collection', 'value'],
+          ),
+          remote: closed(
+            'For a `richtext` field: whose remote images are shown without asking. They are blocked otherwise, and the reader may show those of one record.',
+            {
+              trusted: closed(
+                'They are shown when the collection has a record that meets this, read as the user.',
+                { collection: ref('Name'), filter: ref('Filter') },
+                ['collection', 'filter'],
+              ),
+              trust: closed(
+                'Offered beside the blocked images: the action that makes such a record.',
+                { action: ref('ActionName'), label: ref('Text'), input: ref('Input') },
+                ['action', 'label'],
+              ),
+            },
+            ['trusted'],
+          ),
         },
         ['field'],
       ),
@@ -295,6 +330,7 @@ const defs: Record<string, Schema> = {
               'Inputs drawn as a picker of the records of a collection of the extension or of a required dependency (`prompt` names each); the id is the value.',
             additionalProperties: ref('Name'),
           },
+          among: ref('Among'),
           confirm: ref('Text'),
           when: ref('Conditions'),
           busyWhen: {
@@ -394,6 +430,7 @@ const defs: Record<string, Schema> = {
               'Inputs drawn as a picker of the records of a collection of the extension or of a required dependency; the id is the value.',
             additionalProperties: ref('Name'),
           },
+          among: ref('Among'),
           ...formProps,
         },
         ['action'],
@@ -544,6 +581,7 @@ const defs: Record<string, Schema> = {
           'Inputs drawn as a picker of the records of a collection of the extension or of a required dependency (`prompt` names each); the id is the value.',
         additionalProperties: ref('Name'),
       },
+      among: ref('Among'),
       columns: { ...arrayOf(ref('ReportField'), 1), description: 'What it shows of each row.' },
       groupBy: {
         ...ref('Name'),

@@ -37,5 +37,14 @@
   "fallback": {
     "type": "list",
     "collection": "repairs"
+  },
+  "among": {
+    "id": [
+      {
+        "field": "status",
+        "op": "eq",
+        "value": "open"
+      }
+    ]
   }
 }
