@@ -32,6 +32,9 @@ export function languageTag(locale: unknown): string | null {
   }
 }
 
+/** Whether a publication draws a record of a collection: it answers only with the record's key after its address. */
+export const isRecordPage = (p: Published): boolean => Boolean((p.content as { record_collection?: unknown } | null)?.record_collection);
+
 /** One language of a page: where it is, and `x-default` for the page the others translate. */
 export type Alternate = { language: string; slug: string; is_homepage: boolean };
 
