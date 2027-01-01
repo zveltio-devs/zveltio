@@ -647,9 +647,9 @@ the collections **your extension declares** as the extension itself, through
 - Every read, and every refused collection, is audited
   (`extension.route.read`: the declared route pattern, never the URL sent; the
   collection; the outcome; the ids returned, never a value). The row is written
-  after the request settles, so it survives a failed request, and it is best
-  effort, as the enqueue's audit is: a failed audit write does not fail the
-  request.
+  after the request settles, so it survives a failed request. If it cannot be
+  written then, a job writes it later, with the time of the read in
+  `metadata.occurred_at`; the request does not fail for it.
 - `host.collections` on a public route still reads as the tenant's `public`
   role (ADR 0020): use it for what an anonymous visitor may see (a sitemap).
 
