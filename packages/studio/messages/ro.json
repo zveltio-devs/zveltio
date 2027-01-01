@@ -1173,7 +1173,6 @@
   "content.documents.toast.generated": "Document generat.",
   "content.documents.ui.signer_email": "Email semnatar *",
   "content.documents.ui.signer_name": "Nume semnatar",
-  "content.documents.variablesCount": "{n} variabilă(e)",
   "content.drafts.btn.approve": "Aprobă",
   "content.drafts.btn.publish": "Publică",
   "content.drafts.btn.publishDue": "Publică scadentele",
@@ -1243,8 +1242,6 @@
   "content.media.ui.search": "Caută media…",
   "content.media.ui.tags": "Etichete",
   "content.media.ui.upload_files": "Încarcă fișiere",
-  "content.media.uploadFiles": "Încarcă {n} fișier(e)",
-  "content.media.uploadFilesCount": "Încarcă {n} fișier(e)",
   "content.pages.allSites": "Toate site-urile",
   "content.pages.anySignedIn": "orice utilizator autentificat",
   "content.pages.builder": "Constructor de pagini",
@@ -3097,7 +3094,14 @@
   "invoicing.status.sent": "Trimis",
   "invoicing.subtitle": "Creează și gestionează facturi și plăți",
   "invoicing.suggestions.overdueHint": "Verifică și trimite reminder-e din Facturare.",
-  "invoicing.suggestions.overdueTitle": "{count} facturi restante",
+  "invoicing.suggestions.overdueTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} factură restantă",
+      "countPlural=few": "{count} facturi restante",
+      "countPlural=*": "{count} de facturi restante"
+    }
+  },
   "invoicing.title": "Facturare",
   "invoicing.toast.created": "Factură creată",
   "invoicing.toast.deleted": "Factură ștearsă",

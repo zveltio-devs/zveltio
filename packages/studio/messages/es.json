@@ -1168,7 +1168,6 @@
   "content.documents.toast.generated": "Documento generado.",
   "content.documents.ui.signer_email": "Correo del firmante *",
   "content.documents.ui.signer_name": "Nombre del firmante",
-  "content.documents.variablesCount": "{n} variable(s)",
   "content.drafts.btn.approve": "Aprobar",
   "content.drafts.btn.publish": "Publicar",
   "content.drafts.btn.publishDue": "Publicar pendientes",
@@ -1238,8 +1237,6 @@
   "content.media.ui.search": "Buscar medios…",
   "content.media.ui.tags": "Etiquetas",
   "content.media.ui.upload_files": "Subir archivos",
-  "content.media.uploadFiles": "Subir {n} archivo(s)",
-  "content.media.uploadFilesCount": "Subir {n} archivo(s)",
   "content.pages.allSites": "Todos los sitios",
   "content.pages.anySignedIn": "cualquier usuario autenticado",
   "content.pages.builder": "Constructor de páginas",
@@ -3087,7 +3084,13 @@
   "invoicing.status.sent": "Enviado",
   "invoicing.subtitle": "Crea y gestiona facturas y pagos",
   "invoicing.suggestions.overdueHint": "Revisa y envía recordatorios desde Facturación.",
-  "invoicing.suggestions.overdueTitle": "{count} factura(s) vencida(s)",
+  "invoicing.suggestions.overdueTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} factura vencida",
+      "countPlural=*": "{count} facturas vencidas"
+    }
+  },
   "invoicing.title": "Facturación",
   "invoicing.toast.created": "Factura creada",
   "invoicing.toast.deleted": "Factura eliminada",

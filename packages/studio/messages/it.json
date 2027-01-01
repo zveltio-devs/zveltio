@@ -1168,7 +1168,6 @@
   "content.documents.toast.generated": "Documento generato.",
   "content.documents.ui.signer_email": "E-mail firmatario *",
   "content.documents.ui.signer_name": "Nome firmatario",
-  "content.documents.variablesCount": "{n} variable(s)",
   "content.drafts.btn.approve": "Approva",
   "content.drafts.btn.publish": "Pubblica",
   "content.drafts.btn.publishDue": "Pubblica scaduti",
@@ -1238,8 +1237,6 @@
   "content.media.ui.search": "Cerca media…",
   "content.media.ui.tags": "Tag",
   "content.media.ui.upload_files": "Carica file",
-  "content.media.uploadFiles": "Carica {n} file",
-  "content.media.uploadFilesCount": "Carica {n} file",
   "content.pages.allSites": "Tutti i siti",
   "content.pages.anySignedIn": "qualsiasi utente autenticato",
   "content.pages.builder": "Costruttore di pagine",
@@ -3087,7 +3084,13 @@
   "invoicing.status.sent": "Inviato",
   "invoicing.subtitle": "Crea e gestisci fatture e pagamenti",
   "invoicing.suggestions.overdueHint": "Rivedi e invia promemoria da Fatturazione.",
-  "invoicing.suggestions.overdueTitle": "{count} fattura/e scaduta/e",
+  "invoicing.suggestions.overdueTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} fattura scaduta",
+      "countPlural=*": "{count} fatture scadute"
+    }
+  },
   "invoicing.title": "Fatturazione",
   "invoicing.toast.created": "Fattura creata",
   "invoicing.toast.deleted": "Fattura eliminata",

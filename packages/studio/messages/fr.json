@@ -1168,7 +1168,6 @@
   "content.documents.toast.generated": "Document généré.",
   "content.documents.ui.signer_email": "E-mail du signataire *",
   "content.documents.ui.signer_name": "Nom du signataire",
-  "content.documents.variablesCount": "{n} variable(s)",
   "content.drafts.btn.approve": "Approuver",
   "content.drafts.btn.publish": "Publier",
   "content.drafts.btn.publishDue": "Publier les échus",
@@ -1238,8 +1237,6 @@
   "content.media.ui.search": "Rechercher des médias…",
   "content.media.ui.tags": "Étiquettes",
   "content.media.ui.upload_files": "Téléverser des fichiers",
-  "content.media.uploadFiles": "Téléverser {n} fichier(s)",
-  "content.media.uploadFilesCount": "Téléverser {n} fichier(s)",
   "content.pages.allSites": "Tous les sites",
   "content.pages.anySignedIn": "tout utilisateur connecté",
   "content.pages.builder": "Constructeur de pages",
@@ -3087,7 +3084,13 @@
   "invoicing.status.sent": "Envoyé",
   "invoicing.subtitle": "Créer et gérer les factures et les paiements",
   "invoicing.suggestions.overdueHint": "Vérifiez et envoyez des rappels depuis Facturation.",
-  "invoicing.suggestions.overdueTitle": "{count} facture(s) en retard",
+  "invoicing.suggestions.overdueTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} facture en retard",
+      "countPlural=*": "{count} factures en retard"
+    }
+  },
   "invoicing.title": "Facturation",
   "invoicing.toast.created": "Facture créée",
   "invoicing.toast.deleted": "Facture supprimée",

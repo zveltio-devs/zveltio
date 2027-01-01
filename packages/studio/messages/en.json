@@ -1168,7 +1168,6 @@
   "content.documents.toast.generated": "Document generated.",
   "content.documents.ui.signer_email": "Signer Email *",
   "content.documents.ui.signer_name": "Signer Name",
-  "content.documents.variablesCount": "{n} variable(s)",
   "content.drafts.btn.approve": "Approve",
   "content.drafts.btn.publish": "Publish",
   "content.drafts.btn.publishDue": "Publish due",
@@ -1238,8 +1237,6 @@
   "content.media.ui.search": "Search media…",
   "content.media.ui.tags": "Tags",
   "content.media.ui.upload_files": "Upload Files",
-  "content.media.uploadFiles": "Upload {n} file(s)",
-  "content.media.uploadFilesCount": "Upload {n} file(s)",
   "content.pages.allSites": "All sites",
   "content.pages.anySignedIn": "any signed-in user",
   "content.pages.builder": "Page builder",
@@ -3087,7 +3084,13 @@
   "invoicing.status.sent": "Sent",
   "invoicing.subtitle": "Create and manage invoices and payments",
   "invoicing.suggestions.overdueHint": "Review and send reminders from Invoicing.",
-  "invoicing.suggestions.overdueTitle": "{count} overdue invoice(s)",
+  "invoicing.suggestions.overdueTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} overdue invoice",
+      "countPlural=*": "{count} overdue invoices"
+    }
+  },
   "invoicing.title": "Invoicing",
   "invoicing.toast.created": "Invoice created",
   "invoicing.toast.deleted": "Invoice deleted",

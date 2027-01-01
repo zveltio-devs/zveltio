@@ -1168,7 +1168,6 @@
   "content.documents.toast.generated": "Dokument generiert.",
   "content.documents.ui.signer_email": "E-Mail des Unterzeichners *",
   "content.documents.ui.signer_name": "Name des Unterzeichners",
-  "content.documents.variablesCount": "{n} variable(s)",
   "content.drafts.btn.approve": "Genehmigen",
   "content.drafts.btn.publish": "Veröffentlichen",
   "content.drafts.btn.publishDue": "Fällige veröffentlichen",
@@ -1238,8 +1237,6 @@
   "content.media.ui.search": "Medien suchen…",
   "content.media.ui.tags": "Schlagwörter",
   "content.media.ui.upload_files": "Dateien hochladen",
-  "content.media.uploadFiles": "{n} Datei(en) hochladen",
-  "content.media.uploadFilesCount": "{n} Datei(en) hochladen",
   "content.pages.allSites": "Alle Websites",
   "content.pages.anySignedIn": "jeder angemeldete Benutzer",
   "content.pages.builder": "Seiten-Baukasten",
@@ -3087,7 +3084,13 @@
   "invoicing.status.sent": "Gesendet",
   "invoicing.subtitle": "Rechnungen und Zahlungen erstellen und verwalten",
   "invoicing.suggestions.overdueHint": "Prüfen und Erinnerungen aus der Rechnungsstellung senden.",
-  "invoicing.suggestions.overdueTitle": "{count} überfällige Rechnung(en)",
+  "invoicing.suggestions.overdueTitle": {
+    "declarations": ["local countPlural = count: plural"],
+    "match": {
+      "countPlural=one": "{count} überfällige Rechnung",
+      "countPlural=*": "{count} überfällige Rechnungen"
+    }
+  },
   "invoicing.title": "Rechnungsstellung",
   "invoicing.toast.created": "Rechnung erstellt",
   "invoicing.toast.deleted": "Rechnung gelöscht",
