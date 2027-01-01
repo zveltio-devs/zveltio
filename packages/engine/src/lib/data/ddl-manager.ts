@@ -95,13 +95,6 @@ export class ReachRefusal extends Error {
   }
 }
 
-/**
- * ADR 0074 §6: builds, CONCURRENTLY, the counterpart of every unique key of
- * `tableName` for the other reach — `(tenant_id, …cols)` → `(…cols)` toward
- * `tree`, the reverse toward `member` — and returns which replaces which. A
- * build that finds repeated values refuses with 409 naming the columns; every
- * index built so far is dropped first.
- */
 /** A unique key a change of reach would make instance-wide, and what stands in its way. */
 export interface ReachKey {
   fields: string[];
@@ -131,6 +124,13 @@ async function uniqueKeysOf(
   return rows;
 }
 
+/**
+ * ADR 0074 §6: builds, CONCURRENTLY, the counterpart of every unique key of
+ * `tableName` for the other reach — `(tenant_id, …cols)` → `(…cols)` toward
+ * `tree`, the reverse toward `member` — and returns which replaces which. A
+ * build that finds repeated values refuses with 409 naming the columns; every
+ * index built so far is dropped first.
+ */
 async function rebuildUniqueKeys(
   db: Database,
   tableName: string,
