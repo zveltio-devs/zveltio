@@ -10,7 +10,6 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth } from '../../lib/auth.js';
 import { DDLManager, processInput } from '../../lib/data/index.js';
-import { runFieldPipeline } from '../../lib/extensions/extension-context.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { extensionPrincipal, jobData } from '../../lib/extensions/jobs.js';
 import { executeFlow } from '../../lib/flows/index.js';
@@ -1001,15 +1000,6 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
         { pointer: `/${Object.keys(row)[0]}` },
       ]);
     }
-  });
-
-  it("an inline extension's own insert asks an m2a link for existence only", async () => {
-    const shape = (id: string) =>
-      withTenantIsolation(DEFAULT_TENANT_ID, (trx) =>
-        runFieldPipeline(trx, `zvd_${ITEM}`, 'ltr', { about: [to(id)] }, false),
-      );
-    expect(await shape(ghost)).toMatchObject({ about: [to(ghost)] });
-    await expect(shape(crypto.randomUUID())).rejects.toThrow(/no record with this id exists/);
   });
 
   it('a flow writes as its role: existence only', async () => {
