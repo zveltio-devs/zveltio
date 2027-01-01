@@ -397,6 +397,32 @@ describe('runScheduledBackup — the engine roles (ADR 0047)', () => {
     );
   });
 
+  it('writes the archive again when a role appeared while the dump ran', async () => {
+    const spy = fakeSpawn({ payload: gzipSync('-- PostgreSQL database dump\n') });
+    const db = cannedDb();
+    let reads = 0;
+    db.when(/pg_shdepend/i, () =>
+      ++reads === 1
+        ? [{ name: 'zveltio_rls', bypass: false }]
+        : [
+            { name: 'zveltio_late', bypass: false },
+            { name: 'zveltio_rls', bypass: false },
+          ],
+    );
+    const out = await runScheduledBackup(db.kysely as unknown as Database, {
+      scheduleId: 'sched-roles-late',
+      scheduleName: 'Nightly',
+      target: target(),
+      actorId: null,
+    });
+    spy.mockRestore();
+
+    expect(out.status).toBe('completed');
+    const text = gunzipSync(await Bun.file(lastDest!).bytes()).toString();
+    expect(text).toContain('CREATE ROLE zveltio_late NOLOGIN');
+    expect(text.match(/PostgreSQL database dump/g)).toHaveLength(1);
+  });
+
   it('still refuses an empty dump behind the roles', async () => {
     // The roles member alone is well over 20 bytes: counted with it, a dump of
     // nothing would pass as a backup.

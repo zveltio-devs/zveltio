@@ -5,6 +5,7 @@ import { containedPath, type FilesTable, readPostgres } from './adopt.js';
 import {
   type Call,
   KEY_MAP,
+  type KeyMap,
   loadKeyMap,
   makeCall,
   retry429,
@@ -203,7 +204,7 @@ export async function runAdoptFiles(o: Opts): Promise<FilesReport> {
   };
   const users = o.usersKey ? await loadKeyMap(o.call, o.usersKey) : new Map<string, string>();
   const keymap = await loadKeyMap(o.call, o.key);
-  const others = new Map<string, Map<string, string>>();
+  const others = new Map<string, KeyMap>();
   const elsewhere = async (key: string) => {
     for (const t of new Set((o.tenants ?? []).map((x) => x.slug))) {
       if (t === o.tenant) continue;

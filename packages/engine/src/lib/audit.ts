@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { sql } from 'kysely';
 import { type Database, getDb } from '../db/index.js';
 import { getCurrentTenantTrx, onAfterCommit, withTenantIsolation } from './tenancy/index.js';
-import { type AnchorReport, anchorHolds, verifyAnchor } from './audit-anchor.js';
+import { type AnchorReport, anchorHolds, chainsIn, verifyAnchor } from './audit-anchor.js';
 
 export type AuditEventType =
   | 'auth.login_failed'
@@ -212,7 +212,7 @@ const CURRENT_TENANT = sql`NULLIF(current_setting('zveltio.current_tenant', true
  * outside every tenant's. A refused INSERT would abort the caller's transaction
  * (25P02) on a plain-role install; no row is a decision the caller can act on.
  */
-async function insertRow(db: Database, event: AuditEvent): Promise<boolean> {
+async function insertRow(db: Database, event: AuditEvent, id?: string): Promise<boolean> {
   const { tenantId } = event;
   // An API key is not a `"user"` row, and `user_id` names users only (it had a
   // foreign key until migration 128; writing `apikey:<id>` there lost the row).
@@ -244,9 +244,10 @@ async function insertRow(db: Database, event: AuditEvent): Promise<boolean> {
   // Migration 041 repairs the rows already written.
   const r = await sql`
     INSERT INTO zv_audit_log (
-      event_type, user_id, resource_id, resource_type, metadata, ip, created_at, tenant_id
+      id, event_type, user_id, resource_id, resource_type, metadata, ip, created_at, tenant_id
     )
     SELECT
+      ${id ? sql`${id}::uuid` : sql`gen_random_uuid()`},
       ${event.type},
       ${userId},
       ${event.resourceId ?? null},
@@ -260,22 +261,34 @@ async function insertRow(db: Database, event: AuditEvent): Promise<boolean> {
   return Number(r.numAffectedRows ?? 0) > 0;
 }
 
+/**
+ * Write the row, or throw. With `id` the write may be a repeated one: a row that
+ * is there already is left as it is.
+ */
+export async function putAuditRow(db: Database, event: AuditEvent, id?: string): Promise<void> {
+  if (!id && ((await insertRow(db, event)) || event.tenantId === undefined)) return;
+  // Not this transaction's row to write. Inside a tenant transaction, after it
+  // ends: a second connection taken while this one is held is how the engine
+  // deadlocks at `c = DB_POOL_MAX`. A rollback drops it with the act it records.
+  if (getCurrentTenantTrx()) {
+    onAfterCommit(() => auditLog(getDb(), event));
+  } else if (event.tenantId) {
+    const tenantId = event.tenantId;
+    await withTenantIsolation(tenantId, async (trx) => {
+      if (id) {
+        const there = await sql`SELECT 1 FROM zv_audit_log WHERE id = ${id}::uuid`.execute(trx);
+        if (there.rows.length > 0) return;
+      }
+      if (!(await insertRow(trx, event, id))) throw new Error(`not written for ${tenantId}`);
+    });
+  } else {
+    throw new Error('an instance-level row cannot be written inside a tenant transaction');
+  }
+}
+
 async function writeAuditRow(db: Database, event: AuditEvent): Promise<void> {
   try {
-    if ((await insertRow(db, event)) || event.tenantId === undefined) return;
-    // Not this transaction's row to write. Inside a tenant transaction, after it
-    // ends: a second connection taken while this one is held is how the engine
-    // deadlocks at `c = DB_POOL_MAX`. A rollback drops it with the act it records.
-    if (getCurrentTenantTrx()) {
-      onAfterCommit(() => auditLog(getDb(), event));
-    } else if (event.tenantId) {
-      const tenantId = event.tenantId;
-      await withTenantIsolation(tenantId, async (trx) => {
-        if (!(await insertRow(trx, event))) throw new Error(`not written for ${tenantId}`);
-      });
-    } else {
-      throw new Error('an instance-level row cannot be written inside a tenant transaction');
-    }
+    await putAuditRow(db, event);
   } catch (err) {
     // Audit log failure must never break the main request flow
     console.error(
@@ -374,6 +387,50 @@ export function walkAuditChain(
 
 const VERIFY_BATCH = 1000;
 
+/** Let this transaction read the audit rows of every chain, a purged tenant's included. */
+async function seeEveryChain(trx: Database): Promise<void> {
+  await sql`
+    SELECT set_config('zveltio.current_tenant', '', true),
+           set_config('zveltio.visible_tenants', coalesce((
+             SELECT string_agg(t, ',') FROM (
+               SELECT tenant_id AS t FROM (${chainsIn('zv_audit_chain')}) c
+                WHERE tenant_id IS NOT NULL
+                UNION SELECT id::text FROM zv_tenants) s), ''), true)
+  `.execute(trx);
+}
+
+/** A chain whose oldest entry names a row that is gone: nothing of it is purged any more. */
+export interface StoppedChain {
+  tenant_id: string | null;
+  seq: number;
+  audit_id: string;
+}
+
+/**
+ * The chains the retention purge cannot go on with. It cuts a chain from its
+ * oldest end up to the first row still inside the window, or missing, so what it
+ * leaves at that end is a missing row only when one stopped it. Nothing in the
+ * engine deletes a row that way: somebody did, past the append-only trigger.
+ */
+export async function stoppedChains(db: Database): Promise<StoppedChain[]> {
+  return db.transaction().execute(async (trx) => {
+    await seeEveryChain(trx);
+    const { rows } = await sql<StoppedChain>`
+      SELECT t.tenant_id, e.seq::float8 AS seq, e.audit_id::text AS audit_id
+        FROM (${chainsIn('zv_audit_chain')}) t
+       CROSS JOIN LATERAL (
+         (SELECT c.seq, c.audit_id FROM zv_audit_chain c
+           WHERE t.tenant_id IS NOT NULL AND c.tenant_id = t.tenant_id::uuid
+           ORDER BY c.seq LIMIT 1)
+         UNION ALL
+         (SELECT c.seq, c.audit_id FROM zv_audit_chain c
+           WHERE t.tenant_id IS NULL AND c.tenant_id IS NULL
+           ORDER BY c.seq LIMIT 1)) e
+       WHERE NOT EXISTS (SELECT 1 FROM zv_audit_log a WHERE a.id = e.audit_id)`.execute(trx);
+    return rows;
+  });
+}
+
 /**
  * Check every tenant's chain and the instance's: each link, each row against its
  * entry, and that no row is outside the chain (`unchained`, a row written with
@@ -395,17 +452,11 @@ export async function verifyAuditChains(db: Database): Promise<{
   // between two batches) left a hole the walk reported as a `gap`.
   const snapshot = db.transaction().setIsolationLevel('repeatable read');
   const walked = await snapshot.execute(async (trx) => {
-    await sql`
-      SELECT set_config('zveltio.current_tenant', '', true),
-             set_config('zveltio.visible_tenants', coalesce((
-               SELECT string_agg(DISTINCT t::text, ',') FROM (
-                 SELECT tenant_id AS t FROM zv_audit_chain WHERE tenant_id IS NOT NULL
-                 UNION SELECT id FROM zv_tenants) s), ''), true)
-    `.execute(trx);
+    await seeEveryChain(trx);
     // A chain cut to its last entry is listed by its genesis.
     const tenants = await sql<{ tenant_id: string | null }>`
-      SELECT tenant_id::text AS tenant_id FROM zv_audit_chain
-       UNION SELECT tenant_id::text FROM zv_audit_chain_cut
+      SELECT tenant_id FROM (${chainsIn('zv_audit_chain')}) c
+       UNION SELECT tenant_id FROM (${chainsIn('zv_audit_chain_cut')}) k
        ORDER BY tenant_id NULLS FIRST`.execute(trx);
 
     const chains: AuditChainReport[] = [];
