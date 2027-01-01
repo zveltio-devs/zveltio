@@ -56,5 +56,14 @@ zv local 2>/dev/null | grep -q 'extension notes: updated'
 notes=$(curl -sf "http://localhost:$PORT/api/data/notes_items" -H "Authorization: Bearer $token")
 grep -q '"title":"kept"' <<<"$notes" && grep -q '"pinned"' <<<"$notes" ||
   { echo "The changed extension did not reach the instance: $notes" >&2; exit 1; }
+
+# The engine refuses a version that drops a field. The old files put back are the old version again.
+file=extensions/notes/schema/collections/notes_items.json
+cp "$file" "$WORK/kept.json"
+sed -i 's/, { "name": "pinned", "type": "boolean" }//' "$file"
+! zv local >/dev/null 2>&1 || { echo "A dropped field was not refused" >&2; exit 1; }
+cp "$WORK/kept.json" "$file"
+zv local 2>/dev/null | grep -q 'extension notes: updated'
+curl -sf "http://localhost:$PORT/api/data/notes_items" -H "Authorization: Bearer $token" -o /dev/null
 zv local code | grep -Eq '^[0-9]{6} '
 echo "✓ zveltio local: schema, extension, seed, administrator, and a second run that changes nothing"
