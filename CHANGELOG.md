@@ -8,7 +8,11 @@ All notable changes to Zveltio will be documented in this file.
 
 **`extension-api v2` is frozen, as published in 3.0.0-beta.158** (ADR 0108). An extension written for it keeps working on later versions: the API only grows, and a breaking change needs a v3. What it covers is in `docs/extensions/authoring.md`, "What stays stable". Signing a person in from an extension (`signIn`, `signInRefused`, `signInProviders`, the permission `auth:session`) stays experimental, outside the promise.
 
+**One request can write lists of records in several collections** (ADR 0086). In `POST /api/data`, a `create` takes `records`, a list, in place of `data`, and a later operation names one of them by its place: `{ "$ref": "rows", "index": 3 }`. A `uuid` field takes a `$ref` too. All the lists of a request hold at most 1000 records.
+
 ### Fixed
+
+**`zveltio adopt data` can be stopped at any moment and run again.** A batch of rows and the record of where they came from are now written in one request, so a lost connection no longer makes the next run copy them twice. The links it writes at the end (a row that points at a later one, or at its own table) are finished by the next run, and by `adopt sync`. Its key maps are kept on disk, not in memory, and read by cursor. A PostgreSQL column of a domain, nested ones too, is read as the type under it: `money` and `timestamp` under a domain failed or lost their time zone.
 
 **`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
 
