@@ -29,14 +29,14 @@ function failingRedis() {
     sadd: async () => {
       throw new Error('sadd down');
     },
+    mget: async () => {
+      throw new Error('mget down');
+    },
     smembers: async () => {
       throw new Error('smembers down');
     },
     del: async () => {
       throw new Error('del down');
-    },
-    scan: async () => {
-      throw new Error('scan down');
     },
     expire: async () => 1,
   };
@@ -53,6 +53,11 @@ describe('query cache — backend failure tolerance', () => {
     await expect(setQueryCache('qc:_:c:abc', { rows: [] }, 'u1')).resolves.toBeUndefined();
   });
 
+  it('caches nothing when the generation cannot be read', async () => {
+    _setCacheForTests(failingRedis() as unknown as Redis);
+    expect(await buildQueryCacheKey('c', 'u1', '?a=1', null)).toBeNull();
+  });
+
   it('invalidate helpers resolve when the backend throws', async () => {
     _setCacheForTests(failingRedis() as unknown as Redis);
     await expect(invalidateUserQueryCache('u1')).resolves.toBeUndefined();
@@ -64,6 +69,7 @@ describe('query cache — backend failure tolerance', () => {
     const store = new Map<string, string>();
     const redis = {
       get: async (key: string) => store.get(key) ?? null,
+      mget: async (...keys: string[]) => keys.map((key) => store.get(key) ?? null),
       setex: async (key: string, _ttl: number, val: string) => {
         store.set(key, val);
         return 'OK';
@@ -72,7 +78,7 @@ describe('query cache — backend failure tolerance', () => {
       expire: async () => 1,
     };
     _setCacheForTests(redis as unknown as Redis);
-    const key = buildQueryCacheKey('big', 'u1', '?all=1', null);
+    const key = (await buildQueryCacheKey('big', 'u1', '?all=1', null))!;
     await setQueryCache(key, { blob: 'x'.repeat(600 * 1024) }, 'u1');
     expect(store.has(key)).toBe(false);
   });

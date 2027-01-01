@@ -419,6 +419,11 @@ random uuid; and, from PostgreSQL, a text column's `CHECK (status IN ('a', 'b'))
 report by name: any other default (an insert must then send a value, when the column is required) and any other CHECK, to write as a
 validation rule.
 
+`users` makes one account for each address. Two source users with the same address are one account when they have the same password hash, or
+when one has no password (single sign-on) and the source confirmed the address of both; any other second one is refused, by source id. A
+user the source bars comes in banned; where their address is an active account's already, their rows become that account's and, with
+`--tenant`, they get no membership. Someone who is a member already keeps their role.
+
 `schema` stops while `plan.json` holds a column whose type would change and that you have not accepted. Policies, triggers, functions and
 views are listed in the report, not translated. `users`, `data`, `files` and `sync` need the `developer/byod` extension, which keeps the
 map from old keys to new ones, so each may be run again. `data`, `files` and `sync` read an administrator's API key from `ZVELTIO_API_KEY`.
