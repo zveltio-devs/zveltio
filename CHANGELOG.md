@@ -14,6 +14,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **`zveltio extension validate` refuses what the engine refuses in a collection file:** a row rule other than the owner-only one, `fieldPermits`, `readReach`, `writeReach`, and a relation that adds a column to a collection the extension does not declare. It let them pass, and the extension then did not load.
 
+**A collection that was just created says so until its table exists.** `POST /api/collections` answers before the table is made, and for that second or two `/api/data/<name>` answered 500. It answers `503 collection_not_ready` with `Retry-After` now.
+
 ## [3.0.0-beta.158] - 2027-01-01
 
 ### Breaking

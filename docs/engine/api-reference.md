@@ -455,6 +455,9 @@ List all collections.
 ### POST /api/collections
 
 Create a new collection. Returns `202 Accepted` with a `job_id` — table creation is async.
+Until the job has made the table, `/api/data/<name>` answers `503 collection_not_ready`
+with `Retry-After: 1`. `GET /api/collections/jobs/:jobId` says whether the job is done
+or has failed.
 
 | Field    | Type   | Description                                  |
 | -------- | ------ | -------------------------------------------- |

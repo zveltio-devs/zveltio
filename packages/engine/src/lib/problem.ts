@@ -317,6 +317,25 @@ export async function problemOnError(err: Error, c: Context): Promise<Response> 
     });
   }
 
+  // 42P01 (undefined_table) on a collection's own table: `POST /api/collections`
+  // answers 202 and a job makes the table a moment later. Logged, because a job
+  // that failed for good looks the same from here.
+  if (state === '42P01' && /"(?:\w+\.)?zvd_\w+"/.test(err.message)) {
+    console.warn(`[collections] no table yet: ${err.message}`);
+    return toResponse(
+      {
+        type: 'about:blank',
+        title: statusTitle(503),
+        status: 503,
+        code: 'collection_not_ready',
+        detail: 'The collection has no table yet. If it was just created, try again in a moment.',
+        instance,
+        traceId,
+      },
+      1,
+    );
+  }
+
   // A write the database refused column by column — an extension's `ctx.db`,
   // any path past the data API's own filter. The caller's fault, not ours.
   const guarded = columnGuardRefusal(err);
