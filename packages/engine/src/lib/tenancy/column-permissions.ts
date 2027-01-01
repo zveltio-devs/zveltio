@@ -342,17 +342,24 @@ export interface ColumnPermissionInput {
 
 /**
  * Sets one column permission, keyed by (collection, column, role). The admin
- * route and `POST /api/admin/schema/apply` both write through here.
+ * route and `POST /api/admin/schema/apply` both write through here. `owner` is
+ * the extension whose load writes it; without one it is an administrator's, also
+ * where an extension's stood (migration 173).
  */
-export async function putColumnPermission(db: Database, data: ColumnPermissionInput) {
+export async function putColumnPermission(
+  db: Database,
+  data: ColumnPermissionInput,
+  owner: string | null = null,
+) {
   return writeColumnRules(db, async (trx) => ({
     result: await trx
       .insertInto('zvd_column_permissions')
-      .values(data)
+      .values({ ...data, owner_extension: owner })
       .onConflict((oc) =>
         oc.columns(['collection_name', 'column_name', 'role']).doUpdateSet({
           can_read: data.can_read,
           can_write: data.can_write,
+          owner_extension: owner,
           updated_at: new Date(),
         }),
       )

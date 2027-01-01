@@ -221,7 +221,8 @@ export function spawnProcessRunner(
       proc.stdin.write(bytes);
       proc.stdin.flush();
     },
-    () => proc.kill(),
+    // SIGKILL, as the runner does: a bundle may ignore SIGTERM, and nobody waits to see.
+    () => proc.kill('SIGKILL'),
     proc.stdout,
     async () => `runner exited with code ${await proc.exited}`,
   );

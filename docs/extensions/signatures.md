@@ -82,7 +82,11 @@ nothing else (ADR 0056 d1):
   root is left out, links and all, so a directory signs after `bun install`:
   nothing in it runs. The runner imports only the signed bundle's bytes, in a
   process whose working directory is `/`, so no import resolves from it; pack
-  your dependencies into the bundle. `zveltio install --path` does not copy it.
+  your dependencies into the bundle. A signature says who wrote the code and that it is
+  unchanged, not what the code may do: signed code can still evaluate a string or
+  import a file it can read. What it can read and reach is set by the runner
+  ([security model](../platform/security-model.md)), which shows it no file of
+  the engine and no other extension. `zveltio install --path` does not copy it.
 - **Verified at every load**, not once at install, and again before every
   respawn of its process, against
   `OPERATOR_PUBLIC_KEYS_JSON` only. The process imports only the bundle bytes

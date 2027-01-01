@@ -33,6 +33,14 @@ class FakeCache {
     this.store.set(k, v);
     return 'OK';
   }
+  /** `swapCached`, the one script this path runs. */
+  async eval(_: string, __: number, k: string, was: string, next: string, ttl: string) {
+    const now = this.store.get(k) ?? '';
+    if (now !== was) return now;
+    if (next === '') await this.del(k);
+    else await this.set(k, next, ...(ttl === '' ? ['KEEPTTL'] : ['EX', ttl]));
+    return null;
+  }
   async del(k: string): Promise<number> {
     this.deleted.push(k);
     this.store.delete(k);
