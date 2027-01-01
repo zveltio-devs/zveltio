@@ -342,6 +342,34 @@ d('external anchor of the audit chain heads (ADR 0060 decision 5)', () => {
     expect((await readdir(dir)).some((n) => !n.endsWith('.json'))).toBe(false);
   });
 
+  it('a clock over a day ahead writes no anchor, and one dated ahead is named as such', async () => {
+    const own = await mkdtemp(join(tmpdir(), 'zv-anchor-clock-'));
+    try {
+      process.env[ENV] = own;
+      setSystemTime(new Date(Date.now() + 3 * 24 * 3_600_000));
+      try {
+        await expect(anchorAuditChains(db)).rejects.toThrow('clock is over a day ahead');
+        expect(await readdir(own)).toEqual([]);
+      } finally {
+        setSystemTime();
+      }
+      const ms = Date.now() + 3 * 24 * 3_600_000;
+      const at = new Date(ms).toISOString();
+      await writeFile(
+        join(
+          own,
+          `zveltio-audit-anchor-${9_999_999_999_999 - ms}-${at.replace(/[-:.]/g, '')}.json`,
+        ),
+        JSON.stringify({ v: 1, at, chains: [] }),
+      );
+      expect((await verifyAuditChains(db)).anchor).toMatchObject({
+        error: expect.stringContaining('dated in the future'),
+      });
+    } finally {
+      await rm(own, { recursive: true, force: true });
+    }
+  });
+
   it('an S3 anchor replaced under its own key fails verify', async () => {
     // Object lock keeps the old version; a read returns the new one. A fake
     // store that, like S3, sets LastModified itself on every PUT.

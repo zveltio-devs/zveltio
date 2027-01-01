@@ -124,36 +124,52 @@ function buildAuthHeaders(config: VirtualConfig): Record<string, string> {
   return {};
 }
 
-/** `secret` as a source may repeat it: as sent, URL-encoded, in a JSON string, in base64. */
-function spellings(secret: string): string[] {
-  const url = encodeURIComponent(secret);
-  const bytes = Buffer.from(secret);
-  const all = [
-    secret,
-    url,
-    url.replace(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase()),
-    url.replaceAll('%20', '+'),
-    JSON.stringify(secret).slice(1, -1),
-    bytes.toString('base64'),
-    bytes.toString('base64url'),
-  ];
-  // The longest first: a shorter one inside it would leave its rest in the text.
-  return [...new Set(all)].sort((a, b) => b.length - a.length);
+/**
+ * What the caller is told when the source fails: its status, never its text. A
+ * source may repeat what it was sent, the credential included, in any encoding
+ * or cut short, so no masking of its text is enough.
+ */
+export class VirtualSourceError extends Error {
+  readonly code = 'virtual_source_failed';
 }
 
-/** What the source answered, for the caller: without the credential, which a source may echo. */
-async function sourceError(config: VirtualConfig, response: Response): Promise<Error> {
-  let text = await response.text();
-  const sent = Object.values(buildAuthHeaders(config)).map((h) =>
-    h.replace(/^(Bearer|Basic) /, ''),
-  );
-  // Of `user:password`, the password alone too.
-  const password = config.auth_type === 'basic' && config.auth_value?.replace(/^[^:]*:/, '');
-  for (const secret of [...sent, config.auth_value, password]) {
-    if (!secret) continue;
-    for (const copy of spellings(secret)) text = text.replaceAll(copy, '***');
+/** The source no longer holds the version of the record the caller's write was judged on. */
+export class VirtualRecordChanged extends Error {}
+
+const answered = (response: Response) =>
+  new VirtualSourceError(`Virtual source returned ${response.status}`);
+
+/**
+ * One request to the source. A failure's own message is not passed on either: it
+ * may hold the address or a header. Its kind is, for whoever configures the source.
+ */
+async function ask(
+  config: VirtualConfig,
+  url: string,
+  init: { method?: string; headers?: Record<string, string>; body?: string } = {},
+): Promise<Response> {
+  try {
+    return await safeFetch(url, {
+      ...init,
+      headers: { ...init.headers, ...buildAuthHeaders(config) },
+    });
+  } catch (err) {
+    const { message = '', code } = (err ?? {}) as { message?: string; code?: unknown };
+    if (String(message).includes('internal/private address')) {
+      throw new VirtualSourceError('Virtual source refused: its address is internal or private');
+    }
+    const kind = typeof code === 'string' && /^[A-Za-z_]{1,60}$/.test(code) ? ` (${code})` : '';
+    throw new VirtualSourceError(`Virtual source could not be reached${kind}`);
   }
-  return new Error(`Virtual source returned ${response.status}: ${text}`);
+}
+
+async function json<T>(response: Response): Promise<T> {
+  try {
+    return (await response.json()) as T;
+  } catch {
+    // The parser's message quotes what it could not read.
+    throw new VirtualSourceError('Virtual source did not answer with JSON');
+  }
 }
 
 /** Extract a nested value using a simple dot-path selector (e.g. "$.data.items"). */
@@ -183,6 +199,9 @@ function externalName(config: VirtualConfig, field: string): string {
  * like every other record's, whatever the source also calls `id`.
  */
 function toRecord(config: VirtualConfig, source: unknown): Record<string, unknown> {
+  if (source !== null && source !== undefined && typeof source !== 'object') {
+    throw new VirtualSourceError('Virtual source did not answer with a record');
+  }
   const item = (source ?? {}) as Record<string, unknown>;
   const record = mapToZveltio(item, config.field_mapping);
   const id = item[config.id_field || 'id'];
@@ -258,7 +277,7 @@ export function translateQuery(config: VirtualConfig, query: VirtualQuery): stri
     if (supportedOps && !named.some((op) => supportedOps.includes(op))) {
       // No source_url here: the caller sees this message, and an operator may
       // put a credential in the URL.
-      throw new Error(
+      throw new VirtualSourceError(
         `Virtual source does not support operator "${filter.op}" ` +
           `on field "${filter.field}". Supported operators: ${supportedOps.join(', ')}`,
       );
@@ -335,7 +354,7 @@ export async function virtualList(
   config: VirtualConfig,
   query: VirtualQuery,
 ): Promise<VirtualListResult> {
-  const headers = { Accept: 'application/json', ...buildAuthHeaders(config) };
+  const headers = { Accept: 'application/json' };
 
   // Build URL with translated query
   const baseUrl = config.source_url.replace(/\/$/, '');
@@ -343,95 +362,157 @@ export async function virtualList(
   const qs = translateQuery(config, query);
   const url = `${baseUrl}${listPath}${qs ? `?${qs}` : ''}`;
 
-  const response = await safeFetch(url, { headers });
+  const response = await ask(config, url, { headers });
   if (!response.ok) {
-    throw await sourceError(config, response);
+    throw answered(response);
   }
 
-  const json = await response.json();
+  const body = await json<{
+    total?: number;
+    count?: number;
+    meta?: { total?: number };
+  } | null>(response);
   const extractPath = config.list_path || '$.data';
-  const items = extractByPath(json, extractPath);
+  const items = extractByPath(body, extractPath);
   const data = items.map((item) => toRecord(config, item));
-  const total: number = json.total ?? json.count ?? json.meta?.total ?? data.length;
+  const total: number = body?.total ?? body?.count ?? body?.meta?.total ?? data.length;
 
   return { data, total };
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-export async function virtualGetOne(config: VirtualConfig, id: string): Promise<any | null> {
-  const headers = { Accept: 'application/json', ...buildAuthHeaders(config) };
+/** A record as the source served it, with the strong `ETag` it gave it, if any. */
+export interface VirtualRecord {
+  record: Record<string, unknown>;
+  etag?: string;
+}
+
+export async function virtualGetOne(
+  config: VirtualConfig,
+  id: string,
+): Promise<Record<string, unknown> | null> {
+  return (await virtualRead(config, id))?.record ?? null;
+}
+
+export async function virtualRead(
+  config: VirtualConfig,
+  id: string,
+): Promise<VirtualRecord | null> {
+  const headers = { Accept: 'application/json' };
   const baseUrl = config.source_url.replace(/\/$/, '');
   const getPath = (config.get_endpoint ?? '/:id').replace(':id', encodeURIComponent(id));
   const url = `${baseUrl}${getPath}`;
 
-  const response = await safeFetch(url, { headers });
+  const response = await ask(config, url, { headers });
   if (response.status === 404 || response.status === 410) return null;
   if (!response.ok) {
-    throw await sourceError(config, response);
+    throw answered(response);
   }
 
-  const item = await response.json();
-  return item === null ? null : toRecord(config, item);
+  const item = await json<unknown>(response);
+  if (item === null) return null;
+  const etag = response.headers.get('etag');
+  // `If-Match` compares strongly: a weak tag never matches (RFC 9110).
+  return { record: toRecord(config, item), ...(etag?.startsWith('"') ? { etag } : {}) };
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 export async function virtualCreate(config: VirtualConfig, body: any): Promise<any> {
-  const headers = {
-    'Content-Type': 'application/json',
-    ...buildAuthHeaders(config),
-  };
+  const headers = { 'Content-Type': 'application/json' };
   const externalBody = toSource(config, body);
 
   // The collection resource is where the list is read from: a source with
   // `list_endpoint: '/items'` lists at base/items and creates there too. It
   // used to POST to the bare source_url, a different resource.
   const url = `${config.source_url.replace(/\/$/, '')}${config.list_endpoint ?? ''}`;
-  const response = await safeFetch(url, {
+  const response = await ask(config, url, {
     method: 'POST',
     headers,
     body: JSON.stringify(externalBody),
   });
   if (!response.ok) {
-    throw await sourceError(config, response);
+    throw answered(response);
   }
 
-  const item = await response.json();
+  const item = await json<unknown>(response);
   return toRecord(config, item);
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-export async function virtualUpdate(config: VirtualConfig, id: string, body: any): Promise<any> {
-  const headers = {
-    'Content-Type': 'application/json',
-    ...buildAuthHeaders(config),
-  };
+export async function virtualUpdate(
+  config: VirtualConfig,
+  id: string,
+  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
+  body: any,
+  ifMatch?: string,
+): Promise<Record<string, unknown>> {
+  const headers = { 'Content-Type': 'application/json' };
   const baseUrl = config.source_url.replace(/\/$/, '');
   const getPath = (config.get_endpoint ?? '/:id').replace(':id', encodeURIComponent(id));
   const url = `${baseUrl}${getPath}`;
   const externalBody = toSource(config, body);
 
-  const response = await safeFetch(url, {
+  const response = await ask(config, url, {
     method: 'PATCH',
-    headers,
+    headers: { ...headers, ...(ifMatch ? { 'If-Match': ifMatch } : {}) },
     body: JSON.stringify(externalBody),
   });
+  if (ifMatch && response.status === 412) throw new VirtualRecordChanged();
+  // Written, and the source says nothing of the record: asked for it. Refusing here
+  // would answer that nothing was written.
+  if (response.status === 204) {
+    return (await virtualGetOne(config, id).catch(() => null)) ?? { ...body, id };
+  }
   if (!response.ok) {
-    throw await sourceError(config, response);
+    throw answered(response);
   }
 
-  const item = await response.json();
+  const item = await json<unknown>(response);
   return toRecord(config, item);
 }
 
-export async function virtualDelete(config: VirtualConfig, id: string): Promise<void> {
-  const headers = { Accept: 'application/json', ...buildAuthHeaders(config) };
+export async function virtualDelete(
+  config: VirtualConfig,
+  id: string,
+  ifMatch?: string,
+): Promise<void> {
+  const headers = { Accept: 'application/json' };
   const baseUrl = config.source_url.replace(/\/$/, '');
   const getPath = (config.get_endpoint ?? '/:id').replace(':id', encodeURIComponent(id));
   const url = `${baseUrl}${getPath}`;
 
-  const response = await safeFetch(url, { method: 'DELETE', headers });
+  const response = await ask(config, url, {
+    method: 'DELETE',
+    headers: { ...headers, ...(ifMatch ? { 'If-Match': ifMatch } : {}) },
+  });
+  if (ifMatch && response.status === 412) throw new VirtualRecordChanged();
   if (response.status === 404 || response.status === 204) return;
   if (!response.ok) {
-    throw await sourceError(config, response);
+    throw answered(response);
   }
+}
+
+/**
+ * `write` a record that was judged as `judged`, and only that version of it.
+ * With a strong `ETag` the source itself refuses another one (`If-Match`).
+ * Without one, or where the source does not take back the tag it gave (a proxy
+ * that compresses changes it), the record is read again just before the write and
+ * its `fields` compared. Throws `VirtualRecordChanged`.
+ */
+export async function writeJudged<T>(
+  config: VirtualConfig,
+  id: string,
+  judged: VirtualRecord,
+  fields: readonly string[],
+  write: (ifMatch?: string) => Promise<T>,
+): Promise<T> {
+  if (judged.etag) {
+    try {
+      return await write(judged.etag);
+    } catch (err) {
+      if (!(err instanceof VirtualRecordChanged)) throw err;
+    }
+  }
+  const now = await virtualRead(config, id);
+  const same = now !== null && fields.every((f) => Bun.deepEquals(now.record[f], judged.record[f]));
+  if (!same) throw new VirtualRecordChanged();
+  return write();
 }
