@@ -14,6 +14,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **Three additions to `view/2`**, for any extension: `remote` on a `richtext` field (whose images are shown without asking), `suggest` on a text or `tags` field (records offered while typing), and `among` on a relation field or a picked input (which records the picker offers). See `docs/extensions/ui-model.md`.
 
+**An extension's action can say which fields it refused.** `ActionRefusal` takes a fourth argument, `errors`: a list of `{ pointer, detail, code? }`, answered next to the message as the data API does, and shown by Studio and the App under the message (the first ten). A field the person may not write is refused with `column_write_denied` on every path.
+
 ### Fixed
 
 **The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.

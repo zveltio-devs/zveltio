@@ -616,8 +616,7 @@ export function refusalProblem(err: unknown): Error | null {
   if (r[ACTION_REFUSAL] !== true) return null;
   const { status } = r;
   if (typeof status !== 'number' || !REFUSAL_STATUSES.has(status)) return null;
-  const code =
-    typeof r.code === 'string' && REFUSAL_CODE.test(r.code) ? r.code : 'action_refused';
+  const code = typeof r.code === 'string' && REFUSAL_CODE.test(r.code) ? r.code : 'action_refused';
   return problem(
     code,
     status,
