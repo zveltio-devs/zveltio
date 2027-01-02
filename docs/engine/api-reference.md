@@ -494,6 +494,9 @@ Until the job has made the table, `/api/data/<name>` answers `503 collection_not
 with `Retry-After: 1`. `GET /api/collections/jobs/:jobId` says whether the job is done
 or has failed.
 
+Any request may answer `503 query_canceled` with `Retry-After`: the database stopped its statement while it ran
+(`statement_timeout` set by the operator, `pg_cancel_backend`). Nothing was written; send it again.
+
 | Field    | Type   | Description                                  |
 | -------- | ------ | -------------------------------------------- |
 | `name`   | string | Collection name in `snake_case` _(required)_ |
