@@ -22,7 +22,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-IMAGE="${BUN_IMAGE:-oven/bun:1.4.4}"
+IMAGE="${BUN_IMAGE:-oven/bun:1.5.0}"
 # The unit's RestrictAddressFamilies=AF_UNIX and SystemCallFilter=~io_uring_*
 # (SystemCallErrorNumber=EPERM), as a docker seccomp profile: socket() of any
 # other family fails with EAFNOSUPPORT, io_uring with EPERM.

@@ -15,13 +15,6 @@
 
 import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import type { Database } from '../../db/index.js';
-import { registerCoreFieldTypes } from '../../field-types/index.js';
-import { fieldTypeRegistry } from '../../lib/data/index.js';
-import {
-  createRequestScopedDb,
-  DEFAULT_TENANT_ID,
-  runWithTenantTrx,
-} from '../../lib/tenancy/index.js';
 import { CannedDb } from './fixtures/canned-db.js';
 
 type WorkHandler = (jobs: Array<{ id: string; data: unknown }>) => Promise<unknown>;
@@ -41,6 +34,13 @@ class FakePgBoss {
 
 mock.module('pg-boss', () => ({ PgBoss: FakePgBoss }));
 
+// After the mock: Bun 1.5 loads again the modules that import a package mocked late, so a
+// namespace taken before it would be another copy than the one the code under test uses.
+const { registerCoreFieldTypes } = await import('../../field-types/index.js');
+const { fieldTypeRegistry } = await import('../../lib/data/index.js');
+const { createRequestScopedDb, DEFAULT_TENANT_ID, runWithTenantTrx } = await import(
+  '../../lib/tenancy/index.js'
+);
 const { initDDLQueue, stopDDLQueue } = await import('../../lib/data/ddl-queue.js');
 registerCoreFieldTypes(fieldTypeRegistry);
 
