@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.160] - 2027-01-02
+
+**Every instance goes through this version before 3.0.0-rc.1.** rc.1 replaces the migrations of the whole beta with one file; it refuses a database that has not run them all, changes nothing in it, and names this version.
+
 ### Breaking
 
 - **The six tables of `insights` are dropped** (migration 177, ADR 0051): `zv_dashboards`, `zv_panels`, `zvd_panel_cache`, `zvd_dashboard_shares`, `zvd_dashboard_subscriptions` and `zvd_insight_saved_queries`. The route and the page left earlier and nothing read them since. **If you still want what is in them, export it before this update:** `pg_dump --data-only -t zv_dashboards -t zv_panels -t zvd_insight_saved_queries <database>`. Saved queries (`zv_saved_queries`) stay.
