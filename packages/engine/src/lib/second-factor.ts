@@ -198,7 +198,8 @@ export function secondFactorProof(): BetterAuthPlugin {
               // The code that turns the authenticator on, in the session that replaces this one.
               // With no session before it, the code was a sign-in, which opens nothing (ADR 0010).
               const s = ctx.context.newSession;
-              if (s && ctx.context.session?.session) await openConfigWindow(s.session.id, s.user.id, 'totp');
+              if (s && ctx.context.session?.session)
+                await openConfigWindow(s.session.id, s.user.id, 'totp');
               return;
             }
             await refuseEnded(ctx);
