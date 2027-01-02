@@ -405,6 +405,15 @@ target version's, checked against the release's checksums:
 sudo bash /opt/zveltio/update.sh
 ```
 
+**From a beta to `3.0.0-rc.1` or later, go through `3.0.0-beta.160`.** Later versions replace
+the beta's migrations with one file and refuse a database that did not run them all. The
+updater says so and changes nothing. Update twice:
+
+```bash
+sudo ZVELTIO_VERSION=v3.0.0-beta.160 bash /opt/zveltio/update.sh
+sudo bash /opt/zveltio/update.sh
+```
+
 An install made up to `3.0.0-beta.152` has a script that does not replace itself. Fetch
 the new one once, before the next update:
 

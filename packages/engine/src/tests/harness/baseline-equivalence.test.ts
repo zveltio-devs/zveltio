@@ -40,7 +40,7 @@ import { superuserTitle, superuserUrl } from '../../testing/app-harness.js';
 const SERVER = process.env.TEST_DATABASE_URL ? await superuserUrl() : null;
 const d = SERVER ? describe : describe.skip;
 
-const BASELINE_FILE = '062_ga_baseline.sql';
+const BASELINE_FILE = '178_ga_baseline.sql';
 const baselinePath = join(import.meta.dir, '../../db/migrations/baseline', BASELINE_FILE);
 
 const names = {

@@ -37,13 +37,13 @@ d('rolling back 087 (validation rules to CEL)', () => {
     const { db } = await getTestApp();
     try {
       // Rules written for expr-eval, before 087 ran.
-      expect((await rollbackMigration(db, 86)).success).toBe(true);
+      expect((await rollbackMigration(db, 86, { ignoreBaseline: true })).success).toBe(true);
       const concat = await insertRule(db, 'value || "-x" == "a-x"');
       await insertRule(db, 'value > 1 or value < -1');
       await runPending(db);
       expect(await expressions(db)).toEqual(['value || "-x" == "a-x"', 'value > 1 || value < -1']);
 
-      const refused = await rollbackMigration(db, 86);
+      const refused = await rollbackMigration(db, 86, { ignoreBaseline: true });
       expect(refused.success).toBe(false);
       expect(refused.error).toContain(concat);
       expect(await expressions(db)).toEqual(['value || "-x" == "a-x"', 'value > 1 || value < -1']);
@@ -53,13 +53,13 @@ d('rolling back 087 (validation rules to CEL)', () => {
       expect(at87.rows[0].n).toBe(1);
 
       // A rollback that stops above 087 does not run its DOWN.
-      expect(await rollbackMigration(db, 88)).toEqual({ success: true });
+      expect(await rollbackMigration(db, 88, { ignoreBaseline: true })).toEqual({ success: true });
       await runPending(db);
 
       // A rule written after 087 is CEL: its `||` is logical and goes back to `or`.
       await sql`DELETE FROM zv_validation_rules WHERE collection = ${COLLECTION}`.execute(db);
       await insertRule(db, 'value > 1 || value < -1');
-      expect(await rollbackMigration(db, 86)).toEqual({ success: true });
+      expect(await rollbackMigration(db, 86, { ignoreBaseline: true })).toEqual({ success: true });
       expect(await expressions(db)).toEqual(['value > 1  or  value < -1']);
     } finally {
       await sql`DELETE FROM zv_validation_rules WHERE collection = ${COLLECTION}`.execute(db);

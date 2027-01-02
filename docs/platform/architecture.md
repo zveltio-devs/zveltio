@@ -194,7 +194,10 @@ rewrites the table (ADR 0041, [collections.md](../engine/collections.md)).
 Schema migrations for the engine itself are numbered SQL files in
 `packages/engine/src/db/migrations/sql/`, embedded into the binary by
 `bun run gen:migrations` (a package script in `packages/engine`, not a root one).
-The set was squashed for 3.0; do not assume numbers from older documents.
+A new database is built from one file, `baseline/178_ga_baseline.sql`, generated from
+the chain of 3.0.0-beta.160. A database that ran that whole chain records it and
+runs nothing; one that did not is refused, unchanged, until it has gone through
+3.0.0-beta.160.
 The number orders the files; whether one runs is decided by its row in
 `zv_schema_versions`, so a migration merged after a higher-numbered one still
 runs on every database (boot logs it as applied out of order).

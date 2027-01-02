@@ -71,7 +71,6 @@ import m058 from './sql/058_collection_permissions.sql' with { type: 'text' };
 import m059 from './sql/059_member_role_in_casbin.sql' with { type: 'text' };
 import m060 from './sql/060_tenant_write_reach.sql' with { type: 'text' };
 import m061 from './sql/061_edge_egress_column.sql' with { type: 'text' };
-import m062 from './baseline/062_ga_baseline.sql' with { type: 'text' };
 import m063 from './sql/063_invitations_tenant_not_null.sql' with { type: 'text' };
 import m064 from './sql/064_drop_duplicate_indexes.sql' with { type: 'text' };
 import m065 from './sql/065_identity_tables_rls.sql' with { type: 'text' };
@@ -187,6 +186,7 @@ import m174 from './sql/174_unit_children.sql' with { type: 'text' };
 import m175 from './sql/175_execute_rules_without_actions.sql' with { type: 'text' };
 import m176 from './sql/176_audit_whole_trail.sql' with { type: 'text' };
 import m177 from './sql/177_last_before_baseline.sql' with { type: 'text' };
+import m178 from './baseline/178_ga_baseline.sql' with { type: 'text' };
 
 /** Sorted map of filename → SQL content, embedded at compile time. */
 export const EMBEDDED_MIGRATIONS: Record<string, string> = {
@@ -246,7 +246,6 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '059_member_role_in_casbin.sql': m059,
   '060_tenant_write_reach.sql': m060,
   '061_edge_egress_column.sql': m061,
-  '062_ga_baseline.sql': m062,
   '063_invitations_tenant_not_null.sql': m063,
   '064_drop_duplicate_indexes.sql': m064,
   '065_identity_tables_rls.sql': m065,
@@ -362,4 +361,5 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '175_execute_rules_without_actions.sql': m175,
   '176_audit_whole_trail.sql': m176,
   '177_last_before_baseline.sql': m177,
+  '178_ga_baseline.sql': m178,
 };

@@ -131,6 +131,31 @@ if [[ -n "$OLD_POLKIT" ]]; then
   fi
 fi
 
+# >>> through beta.160 (the same in install/install.sh, install/update.sh and scripts/install.sh: each is downloaded on its own)
+# A version after 3.0.0-beta.160 starts from one file in place of the beta's
+# migrations, and refuses a database that did not run them all. Said here, while
+# the old version still runs, and not by `migrate` once it is stopped.
+THROUGH_VERSION="3.0.0-beta.160"
+
+# older_than <a> <b>: `~` sorts before the end, so 3.0.0-rc.1 comes before 3.0.0.
+older_than() {
+  local a="${1#v}" b="${2#v}"
+  a="${a//-/\~}"; b="${b//-/\~}"
+  [[ "$a" != "$b" && "$(printf '%s\n' "$a" "$b" | sort -V | head -1)" == "$a" ]]
+}
+
+# require_through_version <installed> <target>: a name that is no version
+# (`unknown`, a branch) is left to the engine, which checks the database itself.
+require_through_version() {
+  [[ "${1#v}" =~ ^[0-9]+\.[0-9]+\.[0-9]+ && "${2#v}" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || return 0
+  if older_than "$1" "$THROUGH_VERSION" && older_than "$THROUGH_VERSION" "$2"; then
+    echo "Version ${2#v} installs only over ${THROUGH_VERSION} or newer, and this is ${1#v}." >&2
+    echo "Nothing was changed. Update to ${THROUGH_VERSION} first, then to ${2#v}." >&2
+    return 1
+  fi
+}
+# <<< through beta.160
+
 # ── Native mode needs systemd ─────────────────────────────────────────────────
 # The engine runs as a systemd service. WSL without `systemd=true` in
 # /etc/wsl.conf, and containers without systemd, cannot host it.
@@ -566,6 +591,12 @@ UNIT
   # bare version. Used as-is, every download below was a 404 and the native
   # install stopped at "No pre-built binary found".
   RESOLVED_VERSION="v${RESOLVED_VERSION#v}"
+
+  if [[ -f "${ZVELTIO_DIR}/.version" ]] \
+    && ! require_through_version "$(cat "${ZVELTIO_DIR}/.version")" "$RESOLVED_VERSION"; then
+    error "Run: sudo ZVELTIO_VERSION=v${THROUGH_VERSION} bash ${ZVELTIO_DIR}/update.sh"
+    exit 1
+  fi
 
   info "Installing version: ${RESOLVED_VERSION}"
   # ZVELTIO_RELEASE_BASE points at a mirror of the release assets (the CI

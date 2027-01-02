@@ -4,6 +4,14 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+### Breaking
+
+- **An instance older than 3.0.0-beta.160 updates to 3.0.0-beta.160 first.** One file now stands for the 171 migrations of the beta: a new database is built from it, and a database that ran them all only records it. Any other database is refused and left as it was. The updater and both installers check the installed version before they stop anything; before, `update.sh` would have stopped the engine, been refused by `migrate`, and left it down.
+
+### Fixed
+
+**Two new databases can be set up at the same time on one PostgreSQL server.** The second one failed on the roles that the first was creating, and had to be migrated again.
+
 ## [3.0.0-beta.160] - 2027-01-02
 
 **Every instance goes through this version before 3.0.0-rc.1.** rc.1 replaces the migrations of the whole beta with one file; it refuses a database that has not run them all, changes nothing in it, and names this version.
