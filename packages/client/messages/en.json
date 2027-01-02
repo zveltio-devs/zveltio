@@ -544,5 +544,18 @@
   "passkeys.deleteConfirm": "Delete this passkey? You will not be able to sign in with it anymore.",
   "passkeys.unnamed": "Unnamed passkey",
   "passkeys.elsewhere": "Passkeys work on {address} only. Here, use an authenticator app.",
-  "auth.passkey": "Sign in with passkey"
+  "auth.passkey": "Sign in with passkey",
+  "view.chat.empty": "No messages yet.",
+  "view.chat.new": "New conversation",
+  "view.chat.send": "Send",
+  "view.chat.write": "Write a message",
+  "storage.deleteFolderMsg": "Delete the folder \"{name}\"? Its files and folders are kept and move to the top level.",
+  "storage.deleteMsg": "Delete \"{name}\"? This cannot be undone.",
+  "storage.folderEmpty": "No files in this folder",
+  "storage.folderName": "Folder name",
+  "storage.makePersonal": "Show it only to its owner",
+  "storage.makeShared": "Show it to everyone in the organization",
+  "storage.newFolder": "New folder",
+  "storage.quota": "You have used {used} of {total}.",
+  "storage.topLevel": "All folders"
 }

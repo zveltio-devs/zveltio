@@ -19,6 +19,8 @@ import ViewBoard from './ViewBoard.svelte';
 import ViewTimeline from './ViewTimeline.svelte';
 import ViewTree from './ViewTree.svelte';
 import ViewMatrix from './ViewMatrix.svelte';
+import ViewDrive from './ViewDrive.svelte';
+import ViewChat from './ViewChat.svelte';
 import Self from './ViewNode.svelte';
 
 interface Props {
@@ -42,6 +44,8 @@ const DRAWN = new Set([
   'stat',
   'chart',
   'report',
+  'files',
+  'chat',
   'split',
   'tabs',
 ]);
@@ -103,6 +107,10 @@ const tabIndex = $derived(Math.min(tab, Math.max(parts.length - 1, 0)));
     <ViewChart view={shown} {host} {scope} />
   {:else if shown.type === 'report'}
     <ViewReport view={shown} {host} {scope} />
+  {:else if shown.type === 'files'}
+    <ViewDrive view={shown} {host} {scope} />
+  {:else if shown.type === 'chat'}
+    <ViewChat view={shown} {host} {scope} />
   {:else if shown.type === 'split'}
     <!-- Side by side while each has room to be read, else one under the other. -->
     <div class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr))">

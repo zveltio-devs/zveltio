@@ -41,7 +41,6 @@ const TRANSLATED = [
   'src/routes/(admin)/collections/[name]/+page.svelte',
   'src/routes/(admin)/collections/[name]/fields/+page.svelte',
   'src/routes/(admin)/collections/[name]/relations/+page.svelte',
-  'src/routes/(admin)/ai/chat/+page.svelte',
   'src/routes/(admin)/InstanceHome.svelte',
   'src/routes/(admin)/UnitHome.svelte',
   'src/routes/(admin)/collections/+page.svelte',

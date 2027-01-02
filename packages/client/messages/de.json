@@ -544,5 +544,18 @@
   "passkeys.deleteConfirm": "Diesen Passkey löschen? Sie können sich damit nicht mehr anmelden.",
   "passkeys.unnamed": "Unbenannter Passkey",
   "passkeys.elsewhere": "Passkeys funktionieren nur auf {address}. Verwenden Sie hier eine Authenticator-App.",
-  "auth.passkey": "Mit Passkey anmelden"
+  "auth.passkey": "Mit Passkey anmelden",
+  "view.chat.empty": "Noch keine Nachrichten.",
+  "view.chat.new": "Neue Unterhaltung",
+  "view.chat.send": "Senden",
+  "view.chat.write": "Nachricht schreiben",
+  "storage.deleteFolderMsg": "Ordner „{name}“ löschen? Seine Dateien und Ordner bleiben erhalten und kommen auf die oberste Ebene.",
+  "storage.deleteMsg": "„{name}“ löschen? Dies kann nicht rückgängig gemacht werden.",
+  "storage.folderEmpty": "Keine Dateien in diesem Ordner",
+  "storage.folderName": "Ordnername",
+  "storage.makePersonal": "Nur dem Eigentümer zeigen",
+  "storage.makeShared": "Der ganzen Organisation zeigen",
+  "storage.newFolder": "Neuer Ordner",
+  "storage.quota": "Sie haben {used} von {total} belegt.",
+  "storage.topLevel": "Alle Ordner"
 }

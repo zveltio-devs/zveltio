@@ -48,8 +48,8 @@ my-extension/
 ```
 
 No `studio/dist/`, no per-extension `vite.config.ts` or `package.json`, no
-`studio/pages/*.svelte` (code pages and slot widgets are being retired,
-ADR 0042; a screen that needs code is a front-end package outside the
+`studio/pages/*.svelte`, no slot widget (nothing of an extension is compiled into
+a front end, ADR 0109; a screen that needs code is a front-end package outside the
 extension, see [ui-model.md](ui-model.md#a-screen-that-needs-code)).
 
 ### Building against a checkout of the SDK
@@ -681,5 +681,4 @@ refresh to show newly activated pages. `POST /api/marketplace/:name/enable`
 never builds; its response keeps `studio_rebuild: "skipped"` and
 `studio_pages_prebuilt: true` for compatibility.
 
-Code pages synced into Studio at release are being retired (ADR 0042, slice 8
-deletes the bake).
+A page without a `schema` has nothing to draw: no front end opens it.

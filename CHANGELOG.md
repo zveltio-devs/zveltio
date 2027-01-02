@@ -33,9 +33,14 @@ All notable changes to Zveltio will be documented in this file.
 **A file upload can go on in another run** (`uploadInParts` of `@zveltio/sdk/upload`): `onOpened` gives the upload's id before the first byte, `resume` takes it back. What is sent may be anything with a size and a `slice`.
 **Supplier invoices go into stock, and returns know reverse charge at 11%.** The lines of a supplier invoice name products and can be received into a warehouse, orders are linked to their invoices, and a lot is proposed from an invoice by earliest expiry (`finance/purchases` 1.1.0, `operations/inventory` 5.2.0, `compliance/ro/procurement` 5.1.0, `operations/traceability` 4.1.0). Accounting 4.11.0 books reverse charge at 11% for a whole purchase, a part of it or a supplier, and SAF-T 3.7.0 files it with ANAF's codes, with tariff codes of products and five more charts of accounts. Fixed assets, Helpdesk and e-Transport pick partners and products from Partners and products, which they now need.
 
+**An extension shows files and chats as views** (`view/2`, ADR 0109). `files` is the engine's stored files by folder: upload, open, share, delete and the space used, with the extension's own actions on a file and a star. `chat` draws a collection's records as messages with a box for the next one, sent by an action. Studio, the App, `@zveltio/react` and `@zveltio/vue` draw both. Set `zveltioMinVersion` to this version in an extension that uses them.
+
+**Studio's home and command palette show what extensions bring.** A page marked `"home": true` is drawn on Studio's home as on the App's, and the palette offers to send what was typed to a chat the person can write in.
+
 ### Breaking
 
 - **`POST /api/data` answers `records`, and no `record`, for an operation that sends `records`** (ADR 0086). Every operation a client could send before is answered as before; a generated type now has `results[].record` as optional.
+- **No extension code is built into Studio any more** (ADR 0109). Code pages (`studio/pages/*.svelte`) and slot widgets (`studio/src/contribute.ts`) are not copied into it: a page is a view. `@zveltio/sdk/studio` keeps `FormSchema` and `FormField`; the types of slots, form alters, routes and field types are gone with what they described. An extension at a version before its move to views loses its code page in Studio, and nothing else.
 
 ### Fixed
 

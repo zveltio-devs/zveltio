@@ -6,6 +6,11 @@ import { join } from 'node:path';
 import {
   $,
   actionPath,
+  type ChatView,
+  chatInput,
+  chatOrder,
+  chatStarted,
+  chatStarts,
   defaultView,
   fallbackFor,
   isBound,
@@ -260,6 +265,48 @@ describe('matches', () => {
     expect(matches([either], { ...row, total: 1 }, scope)).toBe(false);
     // An unresolved reference never holds.
     expect(matches([$.where('status', 'eq', $.selected('none'))], row, scope)).toBe(false);
+  });
+});
+
+describe('a chat', () => {
+  const chat: ChatView = {
+    type: 'chat',
+    collection: 'messages',
+    filter: [{ field: 'thread', op: 'eq', value: { $selected: 'thread' } }],
+    text: 'body',
+    mine: [{ field: 'role', op: 'eq', value: 'user' }],
+    send: {
+      action: 'ask',
+      text: 'words',
+      input: { thread: { $selected: 'thread' }, tone: 'kind' },
+      starts: { pane: 'thread', field: 'id' },
+    },
+  };
+  const chosen = { selected: { thread: 't1' } };
+
+  it('reads oldest first, a question before the answer of its own instant', () => {
+    const at = '2027-01-01T10:00:00Z';
+    const rows = [
+      { id: '3', role: 'user', created_at: '2027-01-01T11:00:00Z' },
+      { id: '2', role: 'assistant', created_at: at },
+      { id: '1', role: 'user', created_at: at },
+    ];
+    expect(chatOrder(chat, rows, {}).map((r) => r.id)).toEqual(['1', '2', '3']);
+    expect(rows[0]?.id).toBe('3');
+  });
+
+  it('continues the chosen conversation, or begins one and names it', () => {
+    expect(chatStarts(chat, chosen)).toBe(false);
+    expect(chatInput(chat, 'hi', chosen)).toEqual({ thread: 't1', tone: 'kind', words: 'hi' });
+    expect(chatStarts(chat, {})).toBe(true);
+    expect(chatInput(chat, 'hi', {})).toEqual({ tone: 'kind', words: 'hi' });
+    expect(chatStarted(chat, { id: 7 })).toBe('7');
+    expect(chatStarted(chat, {})).toBeNull();
+  });
+
+  it('with no `starts`, a reference with no value sends nothing', () => {
+    const { starts: _, ...send } = chat.send;
+    expect(chatInput({ ...chat, send }, 'hi', {})).toBeNull();
   });
 });
 

@@ -544,5 +544,18 @@
   "passkeys.deleteConfirm": "¿Eliminar esta clave de acceso? Ya no podrá iniciar sesión con ella.",
   "passkeys.unnamed": "Clave de acceso sin nombre",
   "passkeys.elsewhere": "Las claves de acceso solo funcionan en {address}. Aquí, usa una aplicación de autenticación.",
-  "auth.passkey": "Iniciar sesión con clave de acceso"
+  "auth.passkey": "Iniciar sesión con clave de acceso",
+  "view.chat.empty": "Aún no hay mensajes.",
+  "view.chat.new": "Nueva conversación",
+  "view.chat.send": "Enviar",
+  "view.chat.write": "Escribe un mensaje",
+  "storage.deleteFolderMsg": "¿Eliminar la carpeta «{name}»? Sus archivos y carpetas se conservan y pasan al primer nivel.",
+  "storage.deleteMsg": "¿Eliminar «{name}»? Esta acción no se puede deshacer.",
+  "storage.folderEmpty": "No hay archivos en esta carpeta",
+  "storage.folderName": "Nombre de la carpeta",
+  "storage.makePersonal": "Mostrarlo solo a su propietario",
+  "storage.makeShared": "Mostrarlo a toda la organización",
+  "storage.newFolder": "Nueva carpeta",
+  "storage.quota": "Ha usado {used} de {total}.",
+  "storage.topLevel": "Todas las carpetas"
 }

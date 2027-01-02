@@ -38,6 +38,8 @@ import {
   cell,
   type Choice,
   type Column,
+  type FileRequest,
+  fileSize,
   formValues,
   type Loaded,
   NUMBERS,
@@ -56,6 +58,7 @@ export {
   DRAWN,
   type ExtensionPage,
   extensionPages,
+  type FileRequest,
   formValues,
   holdPoller,
   type Loaded,
@@ -344,6 +347,10 @@ export function ViewRenderer({ node, host }: { node: Loaded; host: ViewHost }) {
         return <Chart node={node} t={t} />;
       case 'report':
         return <Report node={node} host={host} />;
+      case 'files':
+        return <Files node={node} host={host} />;
+      case 'chat':
+        return <Chat node={node} host={host} />;
       case 'list': {
         const pane = node.view.id;
         const facets = node.facets.map((f) => (
@@ -544,6 +551,211 @@ function Report({ node, host }: { node: Extract<Loaded, { kind: 'report' }>; hos
     </>
   );
 }
+
+/** The stored files of a folder, and what the page can do with them. */
+function Files({ node, host }: { node: Extract<Loaded, { kind: 'files' }>; host: ViewHost }) {
+  const { view: v, locale } = node;
+  const { t } = host;
+  const pane = v.id;
+  const ask = host.file && ((x: FileRequest) => host.file?.(node, x));
+  const named = (was = '') => window.prompt('Folder name', was)?.trim();
+  return (
+    <>
+      <nav class="zv-trail">
+        <button type="button" onClick={() => ask?.({ do: 'folder', id: null })}>
+          Files
+        </button>
+        {node.trail.map((f) => (
+          <button key={f.id} type="button" onClick={() => ask?.({ do: 'folder', id: f.id })}>
+            {f.name}
+          </button>
+        ))}
+      </nav>
+      {node.quota && (
+        <small>{`${fileSize(node.quota.used, locale)} / ${fileSize(node.quota.allowed, locale)}`}</small>
+      )}
+      {ask && (
+        <span class="zv-actions">
+          <button
+            type="button"
+            onClick={() => {
+              const name = named();
+              if (name) ask({ do: 'newFolder', name });
+            }}
+          >
+            New folder
+          </button>
+          <label>
+            Upload
+            <input
+              type="file"
+              multiple
+              onChange={(e: Event) => {
+                const from = e.currentTarget as HTMLInputElement;
+                const files = [...(from.files ?? [])];
+                from.value = '';
+                if (files.length) ask({ do: 'upload', files });
+              }}
+            />
+          </label>
+        </span>
+      )}
+      <table class="zv-files">
+        <tbody>
+          {node.folders.map((f) => (
+            <tr key={f.id} data-folder={f.id}>
+              <td colspan={2}>
+                <button type="button" onClick={() => ask?.({ do: 'folder', id: f.id })}>
+                  {f.name}
+                </button>
+              </td>
+              <td>
+                {ask && (
+                  <span class="zv-actions">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const name = named(f.name);
+                        if (name && name !== f.name) ask({ do: 'renameFolder', id: f.id, name });
+                      }}
+                    >
+                      Rename
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm('Delete this folder? What is in it moves to the top.'))
+                          ask({ do: 'deleteFolder', id: f.id });
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </span>
+                )}
+              </td>
+            </tr>
+          ))}
+          {node.files.map((f) => {
+            const id = String(f.id);
+            const shared = f.visibility === 'tenant';
+            const marked = node.marks[id];
+            return (
+              <tr
+                key={id}
+                data-file={id}
+                onClick={pane ? () => host.select(pane, f) : undefined}
+                aria-selected={pane ? host.scope.selected?.[pane] === f.id : undefined}
+              >
+                <td>
+                  <button type="button" onClick={() => ask?.({ do: 'open', id })}>
+                    {shown(f.original_name)}
+                  </button>
+                </td>
+                <td>{fileSize(f.size, locale)}</td>
+                <td>
+                  {ask && (
+                    <span class="zv-actions">
+                      {v.mark && (
+                        <button
+                          type="button"
+                          aria-pressed={marked !== undefined}
+                          onClick={() => ask({ do: 'mark', id, record: marked })}
+                        >
+                          {t(v.mark.label)}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-pressed={shared}
+                        onClick={() => ask({ do: 'share', id, shared: !shared })}
+                      >
+                        Shared
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm('Delete this file?')) ask({ do: 'delete', id });
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </span>
+                  )}
+                  <Buttons
+                    buttons={v.rowActions}
+                    host={host}
+                    scope={{ ...host.scope, record: f }}
+                  />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {node.more && <p role="note">…</p>}
+    </>
+  );
+}
+
+/** A conversation and the box that continues it, or begins one. */
+const Chat = defineComponent({
+  props: {
+    node: { type: Object as PropType<Extract<Loaded, { kind: 'chat' }>>, required: true },
+    host: { type: Object as PropType<ViewHost>, required: true },
+  },
+  setup(props) {
+    const text = ref(props.node.draft);
+    const sending = ref(false);
+    return () => {
+      const { node, host } = props;
+      const pane = node.view.send.starts?.pane;
+      if (node.waiting) return <p role="note">—</p>;
+      const still = sending.value || node.busy;
+      return (
+        <>
+          {pane && host.scope.selected?.[pane] != null && (
+            <button type="button" onClick={() => host.select(pane, {})}>
+              New
+            </button>
+          )}
+          <ol class="zv-messages" aria-live="polite">
+            {node.messages.map((x) => (
+              <li key={x.id} data-mine={String(x.mine)} aria-busy={x.busy || undefined}>
+                {x.error ? <span role="alert">{x.error}</span> : x.busy && !x.text ? '…' : x.text}
+              </li>
+            ))}
+          </ol>
+          {host.say && (
+            <form
+              class="zv-say"
+              onSubmit={(e: Event) => {
+                e.preventDefault();
+                if (still || !text.value.trim()) return;
+                sending.value = true;
+                host.say?.(node.view, text.value.trim()).then((sent) => {
+                  if (sent) text.value = '';
+                  sending.value = false;
+                });
+              }}
+            >
+              <textarea
+                aria-label="Message"
+                rows={2}
+                value={text.value}
+                onInput={(e: Event) => {
+                  text.value = (e.currentTarget as HTMLTextAreaElement).value;
+                }}
+              />
+              <button type="submit" disabled={still || !text.value.trim()}>
+                Send
+              </button>
+            </form>
+          )}
+        </>
+      );
+    };
+  },
+});
 
 const Tabs = defineComponent({
   props: {

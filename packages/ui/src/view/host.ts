@@ -4,7 +4,6 @@
  * it reaches the engine, which words it uses and where a link leads belong to
  * the Console or the App, which calls `setViewHost` once, before it draws.
  */
-import type { FormSchema } from '@zveltio/sdk/studio';
 import { type DateStyle, dateTimeText, dayText, fromWallClock, todayIn } from '../dates.js';
 import type { DataApi } from './data-api.js';
 
@@ -27,9 +26,11 @@ export type ViewWord =
   | 'common.next'
   | 'common.no'
   | 'common.noResults'
+  | 'common.open'
   | 'common.prev'
   | 'common.rangeOf'
   | 'common.remove'
+  | 'common.rename'
   | 'common.required'
   | 'common.save'
   | 'common.saveFailed'
@@ -46,9 +47,18 @@ export type ViewWord =
   | 'ext.reveal.title'
   | 'extPage.renderFailed'
   | 'storage.chooseStored'
+  | 'storage.deleteFolderMsg'
+  | 'storage.deleteMsg'
   | 'storage.folder'
+  | 'storage.folderEmpty'
+  | 'storage.folderName'
+  | 'storage.makePersonal'
+  | 'storage.makeShared'
+  | 'storage.newFolder'
   | 'storage.noFolder'
+  | 'storage.quota'
   | 'storage.showMore'
+  | 'storage.topLevel'
   | 'val.invalidLocation'
   | 'val.invalidVector'
   | 'view.chart.avg'
@@ -58,6 +68,10 @@ export type ViewWord =
   | 'view.chart.other'
   | 'view.chart.table'
   | 'view.chart.truncated'
+  | 'view.chat.empty'
+  | 'view.chat.new'
+  | 'view.chat.send'
+  | 'view.chat.write'
   | 'view.editor.bold'
   | 'view.editor.bulletList'
   | 'view.editor.italic'
@@ -109,6 +123,13 @@ export interface ViewApi {
   delete<T>(path: string, body?: unknown): Promise<T>;
 }
 
+export interface UploadOptions {
+  /** The folder it is stored in; the top level without one. */
+  folderId?: string;
+  /** How much of a file large enough to go in parts was sent. */
+  onProgress?: (sent: number, total: number) => void;
+}
+
 export interface FrontEnd {
   words: ViewWords;
   /** The language on screen; reactive. */
@@ -117,7 +138,7 @@ export interface FrontEnd {
   label(text?: string): string;
   api: ViewApi;
   data: DataApi;
-  upload(file: File): Promise<StoredFile>;
+  upload(file: File, options?: UploadOptions): Promise<StoredFile>;
   notify: { success(text: string): void; error(text: string): void };
   /** The signed-in user, for `$user`; reactive. */
   userId: string | undefined;
@@ -128,8 +149,6 @@ export interface FrontEnd {
   mapTiles(): Promise<MapTiles | null>;
   /** The tenant's formats; reactive. */
   format: { language?: string; timezone?: string; date_format?: string };
-  /** Changes a form before it is drawn (the Console's form alters). */
-  alterForm?(formId: string, schema: FormSchema, ctx: Record<string, unknown>): FormSchema;
 }
 
 let app: FrontEnd | null = null;
@@ -153,16 +172,18 @@ export const i18n = {
 };
 export const labelText = (text?: string): string => host().label(text);
 
-export const api: Pick<ViewApi, 'get' | 'post'> = {
+export const api: ViewApi = {
   get: (path) => host().api.get(path),
   post: (path, body) => host().api.post(path, body),
+  patch: (path, body) => host().api.patch(path, body),
+  delete: (path, body) => host().api.delete(path, body),
 };
 
 // The host's own, asked for on each call.
 export const dataApi = new Proxy({} as DataApi, {
   get: (_, key) => host().data[key as keyof DataApi],
 });
-export const uploadFile = (file: File) => host().upload(file);
+export const uploadFile = (file: File, options?: UploadOptions) => host().upload(file, options);
 export const toast = {
   success: (text: string) => host().notify.success(text),
   error: (text: string) => host().notify.error(text),
@@ -172,8 +193,6 @@ export const open = (path: string) => host().open(path);
 export const onRecords = (collection: string, changed: () => void) =>
   host().onRecords(collection, changed);
 export const mapTiles = () => host().mapTiles();
-export const alterForm = (formId: string, schema: FormSchema, ctx: Record<string, unknown>) =>
-  host().alterForm?.(formId, schema, ctx) ?? schema;
 
 export const formatSettings = () => host().format;
 const style = (): DateStyle => ({

@@ -8,7 +8,6 @@ import { toast } from '#lib/stores/toast.svelte.js';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
 import PasswordSection from '#lib/components/common/PasswordSection.svelte';
 import FactorSections from '#lib/components/common/FactorSections.svelte';
-import Slot from '#lib/components/common/Slot.svelte';
 import { Download, User as UserIcon, Save } from '@lucide/svelte';
 
 let name = $state('');
@@ -110,9 +109,4 @@ async function saveProfile(): Promise<void> {
       </div>
     </div>
   </section>
-
-  <!-- S3-03: slot for extensions to add account-page sections (e.g.
-       API keys, audit log, organization membership). Renders below the
-       built-in sections. ctx exposes the current user. -->
-  <Slot name="account.sections" ctx={{ user: auth.user }} />
 </div>

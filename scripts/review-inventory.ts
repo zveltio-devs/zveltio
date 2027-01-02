@@ -111,12 +111,7 @@ const SECTIONS: Section[] = [
     focus:
       'Destination copies of extension UI. Editing them here is erased by the next sync — ' +
       'they are reviewed in the sibling repository, against its own checklist.',
-    match: [
-      `${S}lib/ext/`,
-      'packages/client/src/lib/ext/',
-      `${S}routes/(admin)/ai/`,
-      `${S}routes/(admin)/developer/`,
-    ],
+    match: [`${S}lib/ext/`, 'packages/client/src/lib/ext/'],
   },
   {
     id: 'X02',
@@ -132,7 +127,6 @@ const SECTIONS: Section[] = [
       `${E}db/migrations/baseline/062_ga_baseline.sql`,
       `${E}lib/worker-extension-runtime-source.generated.ts`,
       `${E}studio-embed/index.ts`,
-      `${S}lib/ext/.contributions.generated.ts`,
     ],
   },
   {
@@ -822,9 +816,7 @@ const SECTIONS: Section[] = [
       `${S}lib/stores/`,
       `${S}lib/utils/`,
       `${S}lib/clipboard.ts`,
-      `${S}lib/extension-api.svelte.ts`,
       `${S}lib/extensions.svelte.ts`,
-      `${S}lib/load-extension-contributions.ts`,
     ],
   },
   {

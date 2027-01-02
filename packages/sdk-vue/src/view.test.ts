@@ -212,4 +212,29 @@ describe('the Vue view/2 renderer', () => {
     press(button('New'));
     expect(went).toEqual([['crm.new', {}]]);
   });
+
+  it('a chat sends what was written, and keeps it when it is refused', async () => {
+    const { root, calls } = open({
+      type: 'chat',
+      collection: 'deals',
+      filter: [],
+      text: 'name',
+      send: { action: 'close', text: 'reason' },
+    });
+    await settled();
+    expect(all(root, 'li').map(text)).toEqual(['Alpha', 'Beta']);
+    const box = () => all(root, 'textarea')[0] as Node;
+    const send = () => {
+      const submit = (all(root, 'form')[0] as Node).props.onSubmit as (e: object) => void;
+      submit({ preventDefault: () => {} });
+    };
+    send();
+    expect(calls.some((c) => c.includes('actions/close'))).toBe(false);
+    (box().props.onInput as (e: object) => void)({ currentTarget: { value: ' Hi ' } });
+    await settled();
+    send();
+    await settled();
+    expect(calls).toContain('/ext/crm/actions/close {"reason":"Hi"}');
+    expect(box().props.value).toBe('');
+  });
 });

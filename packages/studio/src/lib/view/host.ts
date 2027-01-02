@@ -8,7 +8,6 @@ import { resolve } from '$app/paths';
 import { setViewHost } from '@zveltio/ui/view/host';
 import { api, dataApi, uploadFile } from '#lib/api.js';
 import { auth } from '#lib/auth.svelte.js';
-import { studioApi } from '#lib/extension-api.svelte.js';
 import { i18n, labelText, m } from '#lib/i18n.svelte.js';
 import { mapTiles } from '#lib/map-tiles.js';
 import { formatSettings } from '#lib/stores/format.svelte.js';
@@ -30,7 +29,7 @@ setViewHost({
   get data() {
     return dataApi;
   },
-  upload: (file) => uploadFile(file),
+  upload: (file, options) => uploadFile(file, options),
   notify: { success: (text) => void toast.success(text), error: (text) => void toast.error(text) },
   get userId() {
     return auth.user?.id as string | undefined;
@@ -41,5 +40,4 @@ setViewHost({
   get format() {
     return formatSettings();
   },
-  alterForm: (id, schema, ctx) => studioApi.applyFormAlters(id, schema, ctx),
 });

@@ -1,18 +1,9 @@
 <!--
   Schema-driven form renderer (S3-02 closure).
 
-  Lightweight Form component that consumes a `FormSchema` and applies any
-  registered form-alter hooks before rendering. The output is a flat list
-  of native daisyUI form fields — no fancy layout, no nested groups,
-  intentionally minimal. Pages with bespoke layouts keep their own
+  A flat list of native daisyUI form fields, drawn from a `FormSchema`: no
+  layout, no nested groups. Pages with their own layout keep their own
   templates; pages that just need "render this set of inputs" use this.
-
-  Why this exists in core (not just a pattern extensions can copy):
-  - Centralizes the alter pipeline: one place reads
-    the host's `alterForm(formId, schema, ctx)`, every host gets
-    extension contributions for free.
-  - Stable wiring contract: as long as a host emits a `formId` and a
-    schema, every extension form-alter hook fires correctly.
 
   Usage:
 
@@ -27,7 +18,6 @@
         ],
       }}
       bind:values={form}
-      ctx={{ user: auth.user, mode: 'create' }}
     />
 
   Fields supported (matches the FormField shape in @zveltio/sdk/studio):
@@ -38,30 +28,21 @@
   - checkbox                                 → `<input type="checkbox">`
   - hidden                                   → no markup, value preserved
 
-  Unknown types fall back to `text` with a console warning so an
-  extension's `addField({ type: 'fancy' })` does not break the form;
-  the field still renders + persists, just without specialized UI.
+  Any other type is drawn as `text`.
 -->
 <script lang="ts">
 import type { Snippet } from 'svelte';
 import type { FormSchema, FormField } from '@zveltio/sdk/studio';
-import { alterForm, m } from './host.js';
+import { m } from './host.js';
 import { locationText, tagsText, toInput } from '../fields.js';
 import TimeInput, { type TimeKind } from './TimeInput.svelte';
 
 interface Props {
-  /** Stable form id; form-alter hooks match against this. */
+  /** Stable form id: its inputs' ids start with it. */
   formId: string;
-  /** Schema BEFORE alters. The component applies them at render. */
   schema: FormSchema;
   /** Bound value record, keyed by field name. */
   values: Record<string, unknown>;
-  /**
-   * Optional context forwarded to form-alter hooks AND used for live
-   * validation (validators receive the raw value). Typical shape:
-   * `{ user, mode: 'create' | 'edit' }`.
-   */
-  ctx?: Record<string, unknown>;
   /** Optional: forwarded onto the wrapping <form>. */
   class?: string;
   /** Fields the host draws itself, with `editor`, in their place among the others. */
@@ -69,24 +50,11 @@ interface Props {
   editor?: Snippet<[FormField]>;
 }
 
-let {
-  formId,
-  schema,
-  values = $bindable(),
-  ctx = {},
-  class: cls = '',
-  owns,
-  editor,
-}: Props = $props();
+let { formId, schema, values = $bindable(), class: cls = '', owns, editor }: Props = $props();
 
-// Apply alters at mount + on schema change. `alterForm`
-// is idempotent — repeated calls with the same hook set produce the
-// same result. Re-runs when extensions register late.
-const altered = $derived(alterForm(formId, schema, ctx));
-
-// Visible fields = altered minus hidden. Hidden fields still persist
+// Visible fields = all minus hidden. Hidden fields still persist
 // (server-side defaults apply) but don't render.
-const visible = $derived(altered.fields.filter((f: FormField) => !f.hidden));
+const visible = $derived(schema.fields.filter((f: FormField) => !f.hidden));
 
 /** Per-field error messages computed from registered validators. */
 let errors = $state<Record<string, string | null>>({});
@@ -133,7 +101,7 @@ function normalizeOptions(opts: FormField['options']): Array<{ value: string; la
 // Returns true when every field passes. Updates `errors` in place.
 export function validateAll(): boolean {
   let ok = true;
-  for (const f of altered.fields) {
+  for (const f of schema.fields) {
     const e = runValidators(f, values[f.name]);
     errors[f.name] = e;
     if (e) ok = false;
