@@ -129,7 +129,7 @@ services:
       - zveltio
 
   pgdog:
-    image: ghcr.io/pgdogdev/pgdog:v0.1.33
+    image: ghcr.io/pgdogdev/pgdog:0.1.69
     container_name: zveltio-pgdog
     restart: unless-stopped
     depends_on:
