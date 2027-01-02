@@ -10,8 +10,14 @@
  * per collection. Then `@zveltio/react` lists the pages (`extensionPages`),
  * reads each (`loadView`) and draws it on the server (`ViewRenderer`).
  *
+ * The SDK's samples of `files` and `chat` are drawn too.
+ *
+ * `@zveltio/vue` then draws the same read, and its HTML must be React's: the same
+ * elements, attributes and text, so one stylesheet and one set of tests fit both.
+ *
  * Fails on: an empty catalogue, a page that does not validate, a page that
- * throws while read or drawn, a page whose HTML draws nothing.
+ * throws while read or drawn, a page whose HTML draws nothing, a page the two
+ * draw differently.
  *
  * Usage: bun scripts/proof-views.tsx   (from packages/sdk-react)
  */
@@ -19,8 +25,15 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { renderToString } from 'react-dom/server';
 import type { AggregateParams, ZveltioClient } from '@zveltio/sdk';
+import { drawWithVue } from '../../sdk-vue/scripts/draw.ts';
 import { requireSibling, SIBLING_ROOT } from '../../../scripts/lib/require-sibling.ts';
-import { extensionPages, type Loaded, loadView, ViewRenderer } from '../src/view.tsx';
+import {
+  extensionPages,
+  type Loaded,
+  loadView,
+  type ViewHost,
+  ViewRenderer,
+} from '../src/view.tsx';
 
 requireSibling(SIBLING_ROOT, 'proof-views');
 
@@ -74,6 +87,27 @@ for (const file of manifests(SIBLING_ROOT)) {
     actions.push({ extension: m.name, name: a.name, input: a.input ?? {} });
 }
 
+// Kinds the catalogue may have no page of yet: the SDK's own samples of them.
+const samples = join(import.meta.dir, '../../sdk/extension-api/samples/views');
+meta.push({
+  name: 'samples',
+  studio: {
+    pages: ['files', 'chat'].map((kind) => ({
+      path: `/admin/samples/${kind}`,
+      label: kind,
+      schema: read(join(samples, `${kind}.json`)),
+    })),
+  },
+});
+const stored = {
+  id: 'f1',
+  original_name: 'offer.pdf',
+  size: 2048,
+  mimetype: 'application/pdf',
+  visibility: 'tenant',
+  created_at: '2027-01-01T10:00:00Z',
+};
+
 const record = (c: string): Json =>
   Object.fromEntries(
     (collections.get(c) ?? []).map((f) => [f.name, f.name === 'id' ? 'r1' : `${c}.${f.name}`]),
@@ -84,8 +118,12 @@ const engine = {
     if (path === '/api/extensions') return { extensions: meta.map((m) => m.name), meta };
     if (path === '/api/data')
       return { collections: [...collections].map(([name, fields]) => ({ name, fields })) };
+    if (path === '/api/storage/folders')
+      return { folders: [{ id: 'd1', name: 'Offers', parent_id: null }] };
+    if (path.startsWith('/api/storage?')) return { files: [stored] };
     throw new Error(`unexpected GET ${path}`);
   },
+  storage: { quota: async () => ({ used_bytes: 2048, quota_bytes: 4096 }) },
   post: async () => ({ result: null }),
   collection: (c: string) => ({
     list: async () => ({ records: [record(c)], pagination: { total: 1, page: 1, limit: 25 } }),
@@ -98,18 +136,35 @@ const engine = {
   actions: { list: async () => ({ actions }) },
 } as unknown as ZveltioClient;
 
+/** HTML as both frameworks mean it: no comments, attributes in order, one way to write an empty one. */
+const plain = (html: string) =>
+  html
+    .replace(/<!--.*?-->/gs, '')
+    .replace(/<([a-zA-Z0-9]+)((?:\s+[^\s=>/]+(?:="[^"]*")?)*)\s*\/?>/g, (_, tag, attrs: string) => {
+      const list = [...attrs.matchAll(/([^\s=]+)(?:="([^"]*)")?/g)]
+        .map(([, k = '', v]) => [k.toLowerCase(), v])
+        .map(([k, v]) => `${k}="${k === 'style' ? (v ?? '').replace(/;$/, '') : (v ?? '')}"`)
+        .sort();
+      return `<${[tag, ...list].join(' ')}>`;
+    })
+    .replace(/&#x27;|&#39;/g, "'");
+
 const kinds = (n: Loaded): string[] => [
   n.from ? `${n.from}→${n.kind}` : n.kind,
   ...('children' in n ? n.children.flatMap(kinds) : []),
   ...('panels' in n ? n.panels.flatMap(kinds) : []),
 ];
 
-const host = {
+const host: ViewHost = {
   t: (s?: string) => s ?? '',
   scope: {},
   press: () => {},
   select: () => {},
+  facet: () => {},
+  report: () => {},
   save: () => {},
+  file: () => {},
+  say: async () => true,
 };
 const pages = await extensionPages(engine);
 const failures: string[] = [];
@@ -125,12 +180,21 @@ for (const p of pages) {
   try {
     const node = await loadView(engine, p.extension, p.view.view, {
       params: { id: 'r1' },
-      selected: {},
+      // The sample chat is read with its conversation chosen, and so has messages.
+      selected: { conversation: 'c1' },
       user: 'u1',
     });
     const html = renderToString(<ViewRenderer node={node} host={host} />);
     if (!html.includes('zv-view')) failures.push(`${where}: drew nothing`);
     if (html.includes('is not drawn here')) failures.push(`${where}: a kind with no fallback`);
+    const [react, vue] = [plain(html), plain(await drawWithVue(node, host))];
+    if (react !== vue) {
+      const at = [...react].findIndex((c, i) => c !== vue[i]);
+      const around = (x: string) => x.slice(Math.max(0, at - 60), at + 80);
+      failures.push(
+        `${where}: Vue draws it differently\n    react …${around(react)}\n    vue   …${around(vue)}`,
+      );
+    }
     for (const k of kinds(node)) drawn.set(k, (drawn.get(k) ?? 0) + 1);
   } catch (e) {
     failures.push(`${where}: ${e instanceof Error ? e.message : String(e)}`);
@@ -148,4 +212,6 @@ if (failures.length) {
   for (const f of failures) console.error(`  ${f}`);
   process.exit(1);
 }
-console.log(`✓ proof-views: @zveltio/react drew ${pages.length} pages (${summary})`);
+console.log(
+  `✓ proof-views: @zveltio/react and @zveltio/vue drew ${pages.length} pages alike (${summary})`,
+);

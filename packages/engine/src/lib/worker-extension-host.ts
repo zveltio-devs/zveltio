@@ -1986,15 +1986,10 @@ function boxDown(extName: string, disabled?: string): ProblemException {
 async function cancelJoinedStatement(txn: RequestTxn): Promise<void> {
   const at = txn.backend;
   if (!at) return;
-  const { getActiveBunPool } = await import('../db/bun-sql-dialect.js');
-  const cancel = getActiveBunPool()?.unsafe(
-    `SELECT pg_cancel_backend(pid) FROM pg_stat_activity
-      WHERE pid = $1 AND xact_start = $2::timestamptz`,
-    [at.pid, at.started],
-  );
-  // Bounded: a pool too busy to lend a connection must not hold the caller's
+  const { cancelBackend } = await import('../db/index.js');
+  // Bounded: a server with no connection left must not hold the caller's
   // answer; the guard above keeps a late one harmless.
-  await Promise.race([cancel, Bun.sleep(5_000)]).catch((err: Error) =>
+  await Promise.race([cancelBackend(at), Bun.sleep(5_000)]).catch((err: Error) =>
     console.error(`[worker-host] cancelling a timed-out request's statement: ${err.message}`),
   );
 }

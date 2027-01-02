@@ -58,7 +58,7 @@ export function validateView(input: unknown): ViewValidation {
   return issues.length === 0 ? { ok: true, view: input as ViewDocument } : { ok: false, issues };
 }
 
-const CONDITION_LISTS = new Set(['filter', 'when', 'emphasisWhen', 'busyWhen']);
+const CONDITION_LISTS = new Set(['filter', 'among', 'when', 'emphasisWhen', 'busyWhen', 'mine']);
 
 /**
  * What the schema cannot say, checked across keys:
@@ -69,7 +69,8 @@ const CONDITION_LISTS = new Set(['filter', 'when', 'emphasisWhen', 'busyWhen']);
  * - a chart's values are at most the eight the aggregate route takes, each once,
  *   each with a field unless it counts records, and a pie has one;
  * - a button's `prompt` (and its `files.prompt`) never names an input its
- *   `input` already binds, and its `prefill` names only inputs it asks for.
+ *   `input` already binds, and its `prefill` names only inputs it asks for;
+ * - what a chat writes goes in an input its `send.input` does not set.
  */
 function crossChecks(v: unknown, path: string, out: ViewIssue[]): void {
   if (Array.isArray(v)) {
@@ -116,9 +117,22 @@ function crossChecks(v: unknown, path: string, out: ViewIssue[]): void {
       }
     }
   }
+  // `among` narrows a picker: an input (a form field's is a list, its own filter) needs its `pick`.
+  if (isObj(v.among)) {
+    for (const name of Object.keys(v.among)) {
+      if (!(isObj(v.pick) && Object.hasOwn(v.pick, name))) {
+        out.push({ path: `${path}/among/${name}`, message: 'names an input that is not a `pick`' });
+      }
+    }
+  }
   if (v.type === 'report' && typeof v.groupBy === 'string' && Array.isArray(v.columns)) {
     if (!v.columns.some((c) => isObj(c) && c.field === v.groupBy)) {
       out.push({ path: `${path}/groupBy`, message: 'is not one of the columns' });
+    }
+  }
+  if (v.type === 'chat' && isObj(v.send) && isObj(v.send.input)) {
+    if (typeof v.send.text === 'string' && Object.hasOwn(v.send.input, v.send.text)) {
+      out.push({ path: `${path}/send/text`, message: 'names an input `input` already sets' });
     }
   }
   if (v.type === 'chart' && Array.isArray(v.values)) {
@@ -164,6 +178,11 @@ function crossChecks(v: unknown, path: string, out: ViewIssue[]): void {
     });
   }
   for (const [k, x] of Object.entries(v)) {
+    if (k === 'among' && isObj(x)) {
+      for (const [name, f] of Object.entries(x))
+        crossChecks({ filter: f }, `${path}/among/${name}`, out);
+      continue;
+    }
     if (CONDITION_LISTS.has(k) && Array.isArray(x)) {
       const seen = new Set<string>();
       x.forEach((c, i) => {
@@ -261,7 +280,8 @@ const ONE_FIELD: Record<string, readonly string[]> = {
   matrix: ['row', 'column', 'value'],
   map: ['location', 'label'],
   chart: ['groupBy'],
-  // `lines` of a form and a `stat` source carry no `type`.
+  chat: ['text', 'error'],
+  // `lines` of a form, a `stat` source and the `mark` of files carry no `type`.
   '': ['fk', 'order', 'field'],
 };
 
@@ -296,6 +316,10 @@ function fieldRefs(v: Record<string, unknown>): Array<[string, string]> {
   // A related record's field (`customer.city`): the relation is this collection's.
   conditions(v.filter, '/filter', (f) => f.split('.')[0]);
   conditions(v.emphasisWhen, '/emphasisWhen');
+  if (v.type === 'chat') {
+    conditions(v.mine, '/mine');
+    conditions(v.busyWhen, '/busyWhen');
+  }
   if (isObj(v.onOpen)) conditions(v.onOpen.when, '/onOpen/when');
   const sort = typeof v.sort === 'string' ? [v.sort] : v.sort;
   if (Array.isArray(sort)) {
@@ -376,6 +400,41 @@ export function viewNameIssues(view: unknown, names: ViewNames): ViewIssue[] {
           );
         }
       });
+    }
+    // What a picker is narrowed by, and what a field suggests, are fields of their own collection.
+    if (!valuesOnly && isObj(v.among) && isObj(v.pick)) {
+      for (const [name, filter] of Object.entries(v.among)) {
+        const c = v.pick[name];
+        const has = typeof c === 'string' && fields?.get(c);
+        if (!has) continue;
+        for (const [at, f] of fieldRefs({ filter })) {
+          if (!has.has(f))
+            issue(`${path}/among/${name}${at.slice(7)}`, `field "${f}" is not a field of "${c}"`);
+        }
+      }
+    }
+    if (!valuesOnly && isObj(v.suggest)) {
+      const s = v.suggest;
+      const has = typeof s.collection === 'string' && fields?.get(s.collection);
+      for (const k of ['value', 'label'] as const) {
+        const f = s[k];
+        if (has && typeof f === 'string' && !has.has(f))
+          issue(`${path}/suggest/${k}`, `field "${f}" is not a field of "${s.collection}"`);
+      }
+    }
+    // A star is a record the front end writes: never one of another extension.
+    if (!valuesOnly && v.type === 'files' && isObj(v.mark)) {
+      const c = v.mark.collection;
+      if (typeof c === 'string' && readable.has(c) && !collections.has(c))
+        issue(
+          `${path}/mark/collection`,
+          `"${c}" is a dependency's collection, which a view shows and does not change`,
+        );
+    }
+    if (!valuesOnly && v.type === 'chat' && isObj(v.send) && isObj(v.send.starts)) {
+      const pane = v.send.starts.pane;
+      if (typeof pane === 'string' && !panes.has(pane))
+        issue(`${path}/send/starts/pane`, `"${pane}" is not an earlier pane of an enclosing split`);
     }
     const shown = valuesOnly ? undefined : v.collection;
     if (typeof shown === 'string' && readable.has(shown) && !collections.has(shown)) {
@@ -522,6 +581,8 @@ export const view = {
   stat: kind('stat'),
   chart: kind('chart'),
   report: kind('report'),
+  files: kind('files'),
+  chat: kind('chat'),
   split: kind('split'),
   tabs: kind('tabs'),
   document: (v: View, id?: ViewId): ViewDocument => clean({ ...v, spec: VIEW_SPEC, id }),

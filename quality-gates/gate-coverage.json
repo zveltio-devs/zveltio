@@ -16,7 +16,6 @@
   },
   "uncovered": {
     "packages/engine/scripts/upgrade-smoke.ts": "Seeds a database on the previous release and verifies it after upgrading. A planted case needs two engine versions and a database between them — the upgrade-path workflow is its own proof, not audit-gates.",
-    "packages/studio/scripts/check-contributions-registry.ts": "Fails when an extension contribution is missing from the Studio registry. Invisible to this gate until 2026-10-02 (it runs as `bun scripts/…`, not `bun run`). A planted case needs a fake extension contribution in the synced tree.",
     "packages/cli/scripts/quick-start.ts": "Runs docs/platform/quick-start.md word for word against the engine image and uses the page in a browser. A planted case needs Docker, the built image and Chrome: the workflow step is its own proof, as for upgrade-smoke.ts."
   },
   "_single_shape": "One planted case proves a gate RUNS, not that it covers its rule: the E02 review (2026-10-12) measured six gates certified here that each went green on a second shape of their own defect. So every proved gate needs two planted shapes, or an entry below — 'single shape:' where the rule genuinely has one (freshness, a count), 'second shape not yet planted:' where it does not. The list may shrink, never grow; an entry whose gate gains a second case must go.",
@@ -33,7 +32,7 @@
     "scripts/check-ext-snapshot-fresh.ts": "single shape: freshness — a synced Studio file differs from its extension source.",
     "scripts/check-extension-i18n-namespaces.ts": "second shape not yet planted: only an extension shipping a key from the shared vocabulary is planted.",
     "scripts/check-extension-i18n-ownership.ts": "second shape not yet planted: only a Studio page rendering a key another extension owns is planted.",
-    "scripts/check-extension-page-ownership.ts": "second shape not yet planted: only an engine page fetching /ext/* that no extension declares is planted.",
+    "scripts/check-extension-page-ownership.ts": "second shape not yet planted: only a Studio page that calls /ext/* is planted, not one at an address an extension declares.",
     "scripts/check-extension-views.ts": "second shape not yet planted: only one manifest defect (the plant-view-ext manifest) is planted.",
     "scripts/check-i18n-core.ts": "second shape not yet planted: only a hardcoded string appended to one listed page is planted.",
     "scripts/check-jsonb-binding.ts": "second shape not yet planted: only JSON.stringify bound to a jsonb column of a real table is planted.",

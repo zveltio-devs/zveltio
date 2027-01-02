@@ -513,10 +513,6 @@ d('identity provisioning through ctx.internals', () => {
     ).rejects.toMatchObject({ code: 'invalid_input' });
   });
 
-  it('isSingleTenantInstance is ungated and sees the tenants this suite made', async () => {
-    expect(await bare.isSingleTenantInstance()).toBe(false);
-  });
-
   // The account and the Casbin grade used to be written on other connections
   // (better-auth's pool, the enforcer's), so a provisioning step that failed
   // after them rolled back the membership and left the account and the grade.

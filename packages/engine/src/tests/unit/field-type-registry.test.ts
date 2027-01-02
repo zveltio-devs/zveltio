@@ -248,6 +248,27 @@ describe('CORE_FIELD_TS_TYPES', () => {
     expect(sdk).toBe(r.generateTypeScript('probe', fields as Any));
   });
 
+  it('names the collections an m2a field takes and keeps the description, in both generators', () => {
+    const r = new FieldTypeRegistry();
+    registerCoreFieldTypes(r);
+    const fields = [
+      {
+        name: 'about',
+        type: 'm2a',
+        description: 'What it is about: /* an invoice */\n or a client',
+        options: { related_collections: ['invoices', 'clients'] },
+      },
+      { name: 'any', type: 'm2a' },
+    ];
+    const sdk = emitCollectionTypes({ name: 'probe', fields });
+    expect(sdk).toContain(
+      '  /** What it is about: /* an invoice * / or a client */\n' +
+        '  about?: { collection: "invoices" | "clients"; id: string }[] | null;',
+    );
+    expect(sdk).toContain('  any?: { collection: string; id: string }[] | null;');
+    expect(sdk).toBe(r.generateTypeScript('probe', fields as Any));
+  });
+
   // ADR 0079 d3: an m2m field is written as a set or `{ add, remove }` and read as the set.
   it('types an m2m input as a set or a change, and the record as the set, in both generators', () => {
     const r = new FieldTypeRegistry();

@@ -128,7 +128,7 @@ DATABASE_PORT_DIRECT=5432
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `BETTER_AUTH_SECRET` | — | **Required** unless `BETTER_AUTH_SECRETS` is set. Session signing secret. In production the engine does not start with one shorter than 32 characters. Beside `BETTER_AUTH_SECRETS` it is only the key that decrypts values written before the list |
-| `BETTER_AUTH_SECRETS` | — | Versioned secrets for rotation, Better Auth's format `<version>:<secret>,<version>:<secret>`. The **first** entry is current: everything is signed and encrypted with it; older entries only decrypt what they wrote. A malformed list stops the engine at boot. See [Rotating the auth secret](security.md#rotating-better_auth_secret) |
+| `BETTER_AUTH_SECRETS` | — | Versioned secrets for rotation, Better Auth's format `<version>:<secret>,<version>:<secret>`. The **first** entry is current: everything is signed and encrypted with it; older entries only decrypt what they wrote. A malformed list stops the engine at boot. Do not leave an `AUTH_SECRET` in the environment: with the list set and `BETTER_AUTH_SECRET` absent, the Better Auth library also tries that name as the old key that only decrypts. The engine itself never reads it. See [Rotating the auth secret](security.md#rotating-better_auth_secret) |
 | `BETTER_AUTH_URL` | — | **Required.** Public engine URL for OAuth callbacks |
 
 Generate a secure secret:
@@ -177,7 +177,8 @@ endpoint) when you want shared/off-host storage or horizontal scaling.
 | `S3_REGION` | `us-east-1` | Region (any value for non-AWS) |
 | `S3_PUBLIC_URL` | — | Base URL for **public** objects only (`public/`, `media/` keys). Private objects are always served by presigned URL. When `S3_ENDPOINT` is reached only by the server or its containers (`localhost`, `127.*`, a name without a dot such as `http://storage:8333`, or one that ends in `.svc`, `.local` or `.internal`), the engine serves the files itself, at `/files`, and this one matters only if it names another host. |
 | `BACKUP_DIR` | `.backups` in the local storage directory | Directory of the backup files. Point it at another disk if you can; it must survive a restart |
-| `AUDIT_ANCHOR_TARGET` | — (no anchor) | Where each audit chain's head is anchored outside the database, at boot and hourly, one new file per write (ADR 0060 decision 5): an absolute directory that must already exist (never created: an absent one is an unmounted target), or `s3://<bucket>/<prefix>` (write-once needs the bucket's object lock) with `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY` and `S3_SECRET_KEY` read from the environment, never from the Studio's storage settings. `GET /api/admin/audit/verify` compares the chains with every anchor in the target, so an added newer anchor cannot hide a cut; to re-baseline (after an incident or a database restore), point it at a new, empty prefix or directory. Point it at storage the database host cannot rewrite, one directory or prefix per instance: two instances sharing one read each other's anchors and verify fails on both. See [security-model.md](security-model.md#audit-trail-adr-0060). |
+| `AUDIT_ANCHOR_TARGET` | — (no anchor) | Where each audit chain's head is anchored outside the database, at boot, every `AUDIT_ANCHOR_INTERVAL_MINUTES` and before the nightly purge (which purges no audit row when it cannot anchor), one new file per write (ADR 0060 decision 5): an absolute directory that must already exist (never created: an absent one is an unmounted target), or `s3://<bucket>/<prefix>` (write-once needs the bucket's object lock) with `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY` and `S3_SECRET_KEY` read from the environment, never from the Studio's storage settings. `GET /api/admin/audit/verify` compares the chains with every anchor in the target, so an added newer anchor cannot hide a cut; to re-baseline (after an incident or a database restore), point it at a new, empty prefix or directory. Point it at storage the database host cannot rewrite, one directory or prefix per instance: two instances sharing one read each other's anchors and verify fails on both. See [security-model.md](security-model.md#audit-trail-adr-0060). |
+| `AUDIT_ANCHOR_INTERVAL_MINUTES` | `60` | How often the chains are anchored, 5 to 60. The audit rows written since the last anchor are the ones whose removal it cannot show; a shorter interval makes more files. |
 | `AUDIT_ANCHOR_S3_ACCESS_KEY` / `AUDIT_ANCHOR_S3_SECRET_KEY` | — (use `S3_ACCESS_KEY` / `S3_SECRET_KEY`) | The anchor bucket's own credentials, set together. Give them to an account that may list, read and write under the anchor prefix but never delete, so whoever holds the files store's keys cannot delete anchors. Not write-only: each write and each verify lists and reads every anchor first, and a write-only account writes nothing (verify answers `error`). |
 
 ### local driver (default)
@@ -190,6 +191,11 @@ STORAGE_LOCAL_DIR=/opt/zveltio/storage   # or leave unset for <cwd>/storage
 At boot the engine probes this directory and warns loudly if it is not writable
 (uploads would otherwise fail with a 502). Grant the service user write access,
 point `STORAGE_LOCAL_DIR` at a writable path, or switch to `s3`.
+
+A whole file that the engine passes on from a store on the same server goes out without a `Content-Length`: Bun,
+the runtime, sends a stream in chunks and drops the header (checked up to Bun 1.5.0). The bytes are the same, but a
+browser shows no progress for such a download. A part of a file (`Range`) says the whole size in `Content-Range`, and
+a file on the engine's own disk has its length.
 
 ### SeaweedFS / S3-compatible example
 
@@ -352,20 +358,11 @@ EXTENSIONS_DIR=/home/you/zveltio-extensions
 > marketplace install artifacts, not the source repo. Stale installs can lag
 > behind `zveltio-extensions`. Prefer `EXTENSIONS_DIR` pointing at the clone.
 
-**First boot needs the npm registry.** Extensions import `hono`, `zod`,
-`kysely` and `@hono/zod-validator` by name, and the compiled binary does not
-expose its own copies. At boot, if `<EXTENSIONS_DIR>/node_modules/hono` is
-missing, the engine creates `EXTENSIONS_DIR` if needed, writes a
-`package.json` there with the engine's own version ranges, and runs
-`bun install`; without `bun` on the `PATH`, or when it fails (the log says
-which, with its last error line), it downloads the four tarballs from
-`registry.npmjs.org` at the versions the engine was built against. A boot
-that cannot do either logs `Core package install failed` and keeps running,
-but an extension with engine routes then does not load. On an air-gapped host,
-populate `<EXTENSIONS_DIR>/node_modules` beforehand (`bun install` in that
-directory on a connected machine, then copy it). Worker-isolated extensions'
-jobs need nothing downloaded, but a kernel with Landlock: see
-`ZVELTIO_JOB_RUNNER_CONCURRENCY`.
+No package is installed for an extension: its bundle holds everything it uses,
+so a server without access to npm runs extensions as any other. Their jobs need
+a kernel with Landlock: see `ZVELTIO_JOB_RUNNER_CONCURRENCY`. A `node_modules`,
+a `package.json` and a lock file directly in `EXTENSIONS_DIR` are from a version
+before 3.0.0-beta.159 and can be deleted.
 
 ### Format
 
@@ -492,7 +489,7 @@ for the same reason:
 | `CLIENT_DIST_PATH` | `$CWD/client-dist` | Where the compiled public web host is served from. |
 | `ZVELTIO_CLIENT_SSR` | on | Public pages are drawn on the server, inside the engine process (ADR 0005), so a search engine reads them and they appear at once. A page that fails to render falls back to the shell the browser fills. `0` sends the shell always. |
 | `STORAGE_DIR` | `STORAGE_LOCAL_DIR`, else `$CWD/storage` | Root of the `local` storage driver. |
-| `PASSKEY_RP_ID` | hostname of `BASE_URL` | WebAuthn relying-party id. Set it when the browser origin differs from the engine's. |
+| `PASSKEY_RP_ID` | hostname of `BASE_URL` | WebAuthn relying-party id. Set it when the browser origin differs from the engine's. Studio and the App use the same passkeys; on an address outside this one, and on an IP address, a person uses an authenticator app. |
 | `PASSWORD_LEGACY_SCRYPT_DEADLINE` | — | ISO date after which a legacy scrypt password hash is refused rather than transparently re-hashed to argon2id. |
 | `MIGRATIONS_AUTO` | `1` | `0` boots without applying pending migrations. The engine still refuses to run against a schema NEWER than itself. |
 | `ZVELTIO_VERSION` | the build's version | Overrides the version the migration runner compares against. Diagnostics only. |
@@ -718,7 +715,7 @@ naming the setting until it is unset.
 | `max_upload_size_mb` | `MAX_UPLOAD_BYTES` | `50` | 1–10240 | Largest file, by any route. In parts (`/api/storage/uploads`) it costs the engine 8 MB of memory whatever its size. |
 | `max_request_upload_size_mb` | | `50` | 1–10240 | Largest file sent in one request (`POST /api/storage/upload`), which the engine holds in memory whole, once for each running at the same time; the request cap is this plus 5 MB of envelope. The lower of the two settings applies there. |
 | `max_ext_body_size_mb` | `MAX_EXT_BODY_BYTES` | `100` | 1–10240 | Largest request body an `/ext/*` route may receive, plus 5 MB of envelope. |
-| `query_cache_ttl_seconds` | `QUERY_CACHE_TTL_SECONDS` | `10` | 0–3600 | TTL of the Valkey-backed GET list cache; `0` disables it. Invalidated on any write to the collection. |
+| `query_cache_ttl_seconds` | `QUERY_CACHE_TTL_SECONDS` | `10` | 0–3600 | TTL of the Valkey-backed GET list cache; `0` disables it. Invalidated on any write to the collection, and never served under other access than it was read with. |
 | `flow_run_retention_days` | | `0` | 0–36500 | Days finished flow runs and dead letters keep; `0` keeps forever. |
 | `request_log_retention_days` | `REQUEST_LOG_RETENTION_DAYS` | `30` | 0–36500 | Days `zv_request_logs` and `zv_slow_queries` keep; `0` keeps forever. |
 | `request_log_sample_rate` | `REQUEST_LOG_SAMPLE_RATE` | `1` | 0–1 | Fraction of non-error requests written to the request log. Errors are always logged. |

@@ -156,7 +156,7 @@ async function remove() {
   {:else if loading}
     <div class="flex justify-center py-12"><span class="loading loading-spinner"></span></div>
   {:else if loadError}
-    <div class="alert alert-error">
+    <div role="alert" class="alert alert-error">
       <span>{loadError}</span>
       <button class="btn btn-sm btn-ghost" onclick={load}>{m['common.retry']()}</button>
     </div>

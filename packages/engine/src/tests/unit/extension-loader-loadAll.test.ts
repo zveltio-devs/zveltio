@@ -84,33 +84,6 @@ describe('ExtensionLoader.loadAll', () => {
     await loader.loadAll(noApp, { db: new CannedDb().kysely } as ExtensionContext);
     expect(calls).toEqual(['only-one']);
   });
-
-  it('continues boot when ensureExtensionCoreDeps rejects (non-fatal warn)', async () => {
-    savedExtensions = process.env.ZVELTIO_EXTENSIONS;
-    process.env.ZVELTIO_EXTENSIONS = 'deps-ok';
-
-    const deps = await import('../../lib/extensions/extension-deps.js');
-    const warn = spyOn(console, 'warn').mockImplementation(() => {});
-    const depsSpy = spyOn(deps, 'ensureExtensionCoreDeps').mockRejectedValue(
-      new Error('npm registry down'),
-    );
-
-    const loader = new ExtensionLoader();
-    loader.loadExtension = async (name) => {
-      loader.loaded.set(name, { registeredRoutes: false } as never);
-    };
-
-    try {
-      await loader.loadAll(noApp, { db: new CannedDb().kysely } as ExtensionContext);
-      expect(loader.isActive('deps-ok')).toBe(true);
-      expect(warn.mock.calls.some((c) => String(c[0]).includes('Core dep install failed'))).toBe(
-        true,
-      );
-    } finally {
-      warn.mockRestore();
-      depsSpy.mockRestore();
-    }
-  });
 });
 
 describe('ExtensionLoader boot order — ZVELTIO_EXTENSIONS and the registry together', () => {
@@ -132,8 +105,6 @@ describe('ExtensionLoader boot order — ZVELTIO_EXTENSIONS and the registry tog
     process.env.ZVELTIO_EXTENSIONS = 'env-ext';
     process.env.EXTENSIONS_DIR = base;
     delete process.env.ZVELTIO_EXTENSIONS_PATH;
-    const deps = await import('../../lib/extensions/extension-deps.js');
-    const depsSpy = spyOn(deps, 'ensureExtensionCoreDeps').mockResolvedValue(undefined as never);
     try {
       const db = new CannedDb();
       db.when(/from "zv_extension_registry"/i, [
@@ -154,7 +125,6 @@ describe('ExtensionLoader boot order — ZVELTIO_EXTENSIONS and the registry tog
       // Once each, dependency first.
       expect(order).toEqual(['db-ext', 'env-ext']);
     } finally {
-      depsSpy.mockRestore();
       if (savedDir === undefined) delete process.env.EXTENSIONS_DIR;
       else process.env.EXTENSIONS_DIR = savedDir;
       rmSync(base, { recursive: true, force: true });

@@ -33,6 +33,7 @@ export const REPAIR: Record<string, string> = {
   public_function: 'developer/edge-functions',
   public_extension_route: 'marketplace',
   registration_open: 'settings',
+  audit_row_missing: 'audit',
   backup_missing: 'backup',
   backup_failed: 'backup',
   backup_on_this_machine_only: 'backup',

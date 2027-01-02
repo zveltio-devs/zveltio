@@ -297,16 +297,23 @@ export function tenantAdmits(tenantId: string, standing: MembershipStanding): bo
  * a caller that has none. `membershipsOf` reads past `zv_tenant_users`'s
  * policy, which inside a request's transaction answers for the published actor.
  * Throws when the read fails.
+ *
+ * Nobody is a member in force of a unit that is not active (suspended,
+ * archived, purged): the tenant middleware refuses every request to it, and a
+ * door that asks about another unit than the request's has only this answer.
  */
 export async function membershipStanding(
   db: Database,
   userId: string,
   tenantId: string,
 ): Promise<MembershipStanding> {
-  const r = await sql<{ n: number; live: number }>`
-    SELECT count(*)::int AS n, count(*) FILTER (WHERE ${activeMembership('tu')})::int AS live
+  const r = await sql<{ n: number; live: number; closed: boolean }>`
+    SELECT count(*)::int AS n, count(*) FILTER (WHERE ${activeMembership('tu')})::int AS live,
+           EXISTS (SELECT 1 FROM zv_tenants t
+                    WHERE t.id = ${tenantId}::uuid AND t.status <> 'active') AS closed
       FROM ${membershipsOf(userId)} WHERE tu.tenant_id = ${tenantId}::uuid`.execute(db);
-  const { n = 0, live = 0 } = r.rows[0] ?? {};
+  const { n = 0, live = 0, closed = false } = r.rows[0] ?? {};
+  if (closed) return 'lapsed';
   return n === 0 ? 'none' : live > 0 ? 'active' : 'lapsed';
 }
 

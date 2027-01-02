@@ -159,7 +159,8 @@ and no framed document is served. A screen that genuinely needs code is a
 front-end package, not part of an extension. See [ui-model.md](ui-model.md).
 
 An extension **owns its Studio page** — `scripts/check-extension-page-ownership.ts`
-enforces that the host does not carry per-extension page code.
+enforces that the host does not carry per-extension page code, and nothing of an
+extension is copied into Studio (ADR 0109).
 
 ---
 
@@ -176,7 +177,7 @@ Signing uses Ed25519; installs verify signatures, always. Extra signers go in
 `REGISTRY_PUBLIC_KEYS_JSON`, and your own extensions are signed with a key on
 `OPERATOR_PUBLIC_KEYS_JSON`, local development included. An unsigned extension
 never runs, whatever its name and whatever `NODE_ENV`
-([signatures](signatures.md#what-runs-inline-u3)); a first-party source checkout
+([signatures](signatures.md#what-the-signature-decides-u3)); a first-party source checkout
 is signed with a development registry key
 ([signatures](signatures.md#a-first-party-source-checkout)).
 

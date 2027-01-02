@@ -87,9 +87,8 @@ export class CapabilityDeniedError extends Error {
 /**
  * Which capability each guarded `ctx.internals` member requires.
  *
- * Members absent from this map are ungated — they are helpers with no ambient
- * authority (`validatePublicUrl`, `buildCondition`, …). Gating those would add
- * friction without removing power.
+ * `readRecord` and `listRecords` are absent: they read only what the request's
+ * caller could read through the data API.
  */
 export const INTERNALS_CAPABILITY: Readonly<Record<string, Capability>> = {
   // Collection records, as the request's caller

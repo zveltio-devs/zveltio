@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { m } from '#lib/i18n.svelte.js';
 import { problemText } from '#lib/engine-fetch.js';
+import { read } from '#lib/offline-writes.svelte.js';
 import { workspaceFetch } from '#lib/tenant.js';
 import {
   filterParam,
@@ -63,14 +64,15 @@ export const load: PageLoad = async ({ fetch: send, params, parent, url }) => {
         dates.timezone,
       ),
     );
-  const res = await fetch(`${engineUrl}/api/data/${encodeURIComponent(collection.name)}?${qs}`, {
-    credentials: 'include',
+  const path = `/api/data/${encodeURIComponent(collection.name)}?${qs}`;
+  const body = await read(path, async () => {
+    const res = await fetch(`${engineUrl}${path}`, { credentials: 'include' });
+    if (!res.ok) error(res.status, (await problemText(res)) ?? m['data.load_failed']());
+    return (await res.json()) as {
+      records: Array<Record<string, unknown> & { id: string }>;
+      pagination: { total?: number; page: number; limit: number; pages?: number };
+    };
   });
-  if (!res.ok) error(res.status, (await problemText(res)) ?? m['data.load_failed']());
-  const body = (await res.json()) as {
-    records: Array<Record<string, unknown> & { id: string }>;
-    pagination: { total?: number; page: number; limit: number; pages?: number };
-  };
   return {
     collection,
     records: body.records,

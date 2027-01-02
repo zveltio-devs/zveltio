@@ -448,6 +448,12 @@
     "tenant": {
      "type": "object",
      "properties": {
+      "awaiting_first_admin": {
+       "type": "boolean"
+      },
+      "child_limit": {
+       "type": "number"
+      },
       "closed_at": {
        "type": [
         "string",
@@ -1371,8 +1377,11 @@
      "items": {
       "type": "object",
       "properties": {
-       "id": {
-        "type": "string"
+       "can_read": {
+        "type": "boolean"
+       },
+       "can_write": {
+        "type": "boolean"
        },
        "collection_name": {
         "type": "string"
@@ -1380,18 +1389,21 @@
        "column_name": {
         "type": "string"
        },
-       "role": {
-        "type": "string"
-       },
-       "can_read": {
-        "type": "boolean"
-       },
-       "can_write": {
-        "type": "boolean"
-       },
        "created_at": {
         "type": "string",
         "format": "date-time"
+       },
+       "id": {
+        "type": "string"
+       },
+       "owner_extension": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "role": {
+        "type": "string"
        },
        "updated_at": {
         "type": "string",
@@ -4276,6 +4288,66 @@
    ]
   }
  },
+ "GET /api/collections/:name/reach-keys": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "keys": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "fields": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "repeated": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "records": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "tenant_id": {
+           "type": "string"
+          },
+          "tenant_name": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         },
+         "required": [
+          "id",
+          "tenant_id",
+          "tenant_name"
+         ]
+        }
+       }
+      },
+      "required": [
+       "fields",
+       "records",
+       "repeated"
+      ]
+     }
+    }
+   },
+   "required": [
+    "keys"
+   ]
+  }
+ },
  "GET /api/collections/field-types": {
   "200": {
    "type": "object",
@@ -7126,6 +7198,12 @@
      "items": {
       "type": "object",
       "properties": {
+       "awaiting_first_admin": {
+        "type": "boolean"
+       },
+       "child_limit": {
+        "type": "number"
+       },
        "closed_at": {
         "type": [
          "string",
@@ -7459,6 +7537,55 @@
    },
    "required": [
     "shares"
+   ]
+  }
+ },
+ "GET /api/tenants/current/children": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "children": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "slug": {
+        "type": "string"
+       },
+       "status": {
+        "type": "string"
+       },
+       "created_at": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "awaiting_first_admin": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "awaiting_first_admin",
+       "created_at",
+       "id",
+       "name",
+       "slug",
+       "status"
+      ]
+     }
+    },
+    "child_limit": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "child_limit",
+    "children"
    ]
   }
  },
@@ -7879,6 +8006,12 @@
      "items": {
       "type": "object",
       "properties": {
+       "awaiting_first_admin": {
+        "type": "boolean"
+       },
+       "child_limit": {
+        "type": "number"
+       },
        "closed_at": {
         "type": [
          "string",
@@ -8267,6 +8400,12 @@
        "name": {
         "type": "string"
        },
+       "owner_extension": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
        "rule_ids": {
         "type": "array",
         "items": {
@@ -8329,6 +8468,12 @@
         "type": "boolean"
        },
        "nl_description": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "owner_extension": {
         "type": [
          "string",
          "null"
@@ -9937,6 +10082,12 @@
     "tenant": {
      "type": "object",
      "properties": {
+      "awaiting_first_admin": {
+       "type": "boolean"
+      },
+      "child_limit": {
+       "type": "number"
+      },
       "closed_at": {
        "type": [
         "string",
@@ -10169,6 +10320,12 @@
         "null"
        ]
       },
+      "owner_extension": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
       "rule_config": {
        "type": "object",
        "additionalProperties": true
@@ -10379,9 +10536,6 @@
     "key": {
      "type": "string"
     },
-    "key_hash": {
-     "type": "string"
-    },
     "key_hash_version": {
      "type": [
       "number",
@@ -10466,7 +10620,6 @@
     "id",
     "is_active",
     "key",
-    "key_hash",
     "key_hash_version",
     "key_prefix",
     "last_ip",
@@ -10508,6 +10661,12 @@
       },
       "id": {
        "type": "string"
+      },
+      "owner_extension": {
+       "type": [
+        "string",
+        "null"
+       ]
       },
       "role": {
        "type": "string"
@@ -12724,12 +12883,18 @@
         "type": "object",
         "additionalProperties": true
        },
+       "records": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": true
+        }
+       },
        "status": {
         "type": "number"
        }
       },
       "required": [
-       "record",
        "status"
       ]
      }
@@ -13256,6 +13421,27 @@
      "type": "object",
      "additionalProperties": true
     },
+    "skipped": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "field": {
+        "type": "string"
+       },
+       "ids": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "field",
+       "ids"
+      ]
+     }
+    },
     "success": {
      "type": "boolean"
     }
@@ -13647,6 +13833,9 @@
   "201": {
    "type": "object",
    "properties": {
+    "email_verified": {
+     "type": "boolean"
+    },
     "environments": {
      "type": "array",
      "items": {
@@ -13656,6 +13845,12 @@
     "tenant": {
      "type": "object",
      "properties": {
+      "awaiting_first_admin": {
+       "type": "boolean"
+      },
+      "child_limit": {
+       "type": "number"
+      },
       "closed_at": {
        "type": [
         "string",
@@ -13763,9 +13958,52 @@
   }
  },
  "POST /api/tenants/:id/members": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "email_verified": {
+     "type": "boolean"
+    },
+    "read_scope": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "scope_list": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "string"
+     }
+    },
+    "success": {
+     "type": "boolean"
+    },
+    "user_id": {
+     "type": "string"
+    },
+    "write_scope": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "read_scope",
+    "role",
+    "scope_list",
+    "success",
+    "user_id",
+    "write_scope"
+   ]
+  },
   "201": {
    "type": "object",
    "properties": {
+    "email_verified": {
+     "type": "boolean"
+    },
     "read_scope": {
      "type": "string"
     },
@@ -13910,6 +14148,65 @@
    },
    "required": [
     "share"
+   ]
+  }
+ },
+ "POST /api/tenants/current/children": {
+  "201": {
+   "type": "object",
+   "properties": {
+    "child": {
+     "type": "object",
+     "properties": {
+      "awaiting_first_admin": {
+       "type": "boolean"
+      },
+      "created_at": {
+       "type": "string",
+       "format": "date-time"
+      },
+      "id": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "slug": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "awaiting_first_admin",
+      "created_at",
+      "id",
+      "name",
+      "slug",
+      "status"
+     ]
+    },
+    "invited": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "child",
+    "invited"
+   ]
+  }
+ },
+ "POST /api/tenants/current/children/:id/invitation": {
+  "201": {
+   "type": "object",
+   "properties": {
+    "success": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "success"
    ]
   }
  },
@@ -14143,6 +14440,12 @@
       "name": {
        "type": "string"
       },
+      "owner_extension": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
       "rule_ids": {
        "type": "array",
        "items": {
@@ -14202,6 +14505,12 @@
        "type": "boolean"
       },
       "nl_description": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "owner_extension": {
        "type": [
         "string",
         "null"
@@ -14784,7 +15093,10 @@
            "type": "boolean"
           },
           "detail": {
-           "type": "object",
+           "type": [
+            "object",
+            "null"
+           ],
            "additionalProperties": true
           },
           "id": {
@@ -14860,6 +15172,12 @@
       },
       "id": {
        "type": "string"
+      },
+      "owner_extension": {
+       "type": [
+        "string",
+        "null"
+       ]
       },
       "role": {
        "type": "string"

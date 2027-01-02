@@ -1,4 +1,4 @@
-import { engineUrlOf } from '../lib/engine-session.js';
+import { engineUrlOf, errorOf } from '../lib/engine-session.js';
 import { promptHidden, promptLine } from '../lib/prompt.js';
 
 export async function createGodCommand(opts: {
@@ -78,8 +78,7 @@ export async function createGodCommand(opts: {
     });
 
     if (!res.ok) {
-      const err = await res.json().catch(() => ({ message: res.statusText }));
-      throw new Error(err.message || `HTTP ${res.status}`);
+      throw new Error(await errorOf(res));
     }
 
     await res.json();
@@ -127,11 +126,8 @@ export async function createGodCommand(opts: {
       console.log('   next recovery, and note that any previous god was stood down.\n');
       console.log(`👉 Log in at: ${engineUrl}/admin\n`);
     } else {
-      const body = (await permRes.json().catch(() => ({}))) as { error?: string };
       console.log(`\n✅ User created: ${email.trim()}`);
-      console.error(
-        `\n❌ The role was NOT granted: ${body.error ?? `engine returned ${permRes.status}`}\n`,
-      );
+      console.error(`\n❌ The role was NOT granted: ${await errorOf(permRes)}\n`);
       process.exit(1);
     }
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01

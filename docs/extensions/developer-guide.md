@@ -274,7 +274,7 @@ computes the SHA-256, and patches these blocks in place.
 | `studio.pages` | object[] | no | `[{ path, label, icon, schema? }]`. One entry per Studio page. The first page's `label` names the extension in Studio's side menu: a message key of yours is shown in the reader's language, any other text as written. Its `icon` is drawn beside it: a Lucide name (`Truck`, `scan-search`) from the list in `packages/ui/src/view/icons.ts`; any other name shows a puzzle piece. |
 | `studio.pages[].schema` | string | no | Path to a declarative page schema (e.g. `schemas/crm.json`), relative to the extension root. Present → the page renders from JSON (no `+page.svelte`, no per-host build). Absent → the page is a code `+page.svelte`. See §10. |
 | `quotas.bundleSizeKbMax` | number | no | Default 50000. |
-| `quotas.nodeModulesSizeMbMax` | number | no | Default 200. |
+| `quotas.nodeModulesSizeMbMax` | number | no | Accepted and without effect: no package is installed on the server. |
 | `engine.entry` | string | yes (v2) | Path to bundled JS. Default `engine/index.js`. |
 | `engine.format` | `"esm"` | no | Always `esm`. |
 | `engine.target` | `"bun" \| "node" \| "*"` | no | Default `"bun"`. |
@@ -647,9 +647,9 @@ the collections **your extension declares** as the extension itself, through
 - Every read, and every refused collection, is audited
   (`extension.route.read`: the declared route pattern, never the URL sent; the
   collection; the outcome; the ids returned, never a value). The row is written
-  after the request settles, so it survives a failed request, and it is best
-  effort, as the enqueue's audit is: a failed audit write does not fail the
-  request.
+  after the request settles, so it survives a failed request. If it cannot be
+  written then, a job writes it later, with the time of the read in
+  `metadata.occurred_at`; the request does not fail for it.
 - `host.collections` on a public route still reads as the tenant's `public`
   role (ADR 0020): use it for what an anonymous visitor may see (a sitemap).
 
@@ -906,6 +906,10 @@ UTC (ADR 0048 decision 1, from 3.0.0-beta.126).
 - Several replicas enqueue each occurrence once. After downtime the job runs
   once to catch up, not once per missed occurrence; a schedule written in the
   middle of a minute runs that minute's occurrence at once.
+- An occurrence that comes while the database cannot answer, or on a replica
+  that has not loaded the extension yet, is tried again for about five minutes,
+  on any replica, and still queues each run once. Of several occurrences waiting
+  for the extension, only the latest is made.
 - The load refuses an expression it cannot read, a scheduled job without
   `data:system`, and an input schema that refuses `{}`; `extension validate`
   checks the first two.
@@ -958,7 +962,7 @@ step does, where the engine's URL is a public address.
 
 A page is a `zveltio.view/2` document under `studio/schemas/`, named by
 `manifest.studio.pages[].schema`. It names collections, fields and actions;
-Studio, `@zveltio/react` and any other front end draw it, and nothing is
+Studio, `@zveltio/react`, `@zveltio/vue` and any other front end draw it, and nothing is
 built (ADR 0042). The format, the kinds, navigation and what
 `extension validate` checks: [ui-model.md](ui-model.md). No extension code
 runs in a browser; a screen that needs code is a front-end package outside
@@ -1163,10 +1167,9 @@ Two concurrent loops:
 
 1. **Engine watch** — per-file `fs.watch` over `engine/**/*.{ts,js}`,
    debounced 250ms. On change, POSTs `{ name }` to
-   `<engine>/__zveltio_dev_reload`. The engine clears the cached module +
-   scoped state (services, queryAlter, entityAccess, cron schedules) and
-   re-imports via the existing cache-buster query string. Next request
-   hits the new code; no engine restart.
+   `<engine>/__zveltio_dev_reload`. The engine forgets what
+   it holds for the extension (its actions, capabilities and messages) and
+   loads it again from disk. Next request hits the new code; no engine restart.
 2. **Studio watch** — runs `bun run dev` inside `studio/`. Vite handles
    browser HMR; the CLI just keeps the process alive. Skip with
    `--no-studio` when you're only touching backend code.
@@ -1377,11 +1380,10 @@ Republishing the same version is forbidden.
 
 ## 13.5. Isolation tiers (be honest about what you ship)
 
-Every extension runs as a worker (ADR 0062); Zveltio offers two runtime tiers. Pick based on
-**who wrote the code** and **what they're trusted with**, not based on
-performance hopes.
+Every extension runs as a worker, in a process of its own (ADR 0062). There is
+nothing to pick; this section says what that gives and what it does not.
 
-### Tier 1 — `worker` (every extension, ADR 0062)
+### `worker` — every extension (ADR 0062)
 
 The extension runs in a process of its own — on the extension runner in
 production, a child of the engine elsewhere. It is declared model only: the
@@ -1499,7 +1501,7 @@ Inspect runtime state at `GET /api/admin/extensions/health`:
   "engine_rss_mb": 412,
   "engine_heap_used_mb": 187,
   "extensions": [
-    { "name": "crm", "isolation": "inline", "status": "running" },
+    { "name": "my-views-only-extension", "isolation": "none", "status": "running" },
     {
       "name": "third-party-thing",
       "isolation": "worker",
@@ -1517,13 +1519,16 @@ Inspect runtime state at `GET /api/admin/extensions/health`:
 }
 ```
 
-`status` is `running`, `crashed` (between a crash and its respawn) or
+`isolation` is `none` for an active extension that has no code to run
+(`contributes.engine: false`) and `worker` for every other.
+
+`status` is `running`, `idle` (no process until its next call), `crashed` (between a crash and its respawn) or
 `disabled` (with `disabledReason`); `recentCrashes` counts the last ten
 minutes; `inFlightRequests` and `totalRequests` count routes, actions and
 service calls made in a request. A disabled extension also fails the
 `extensions` check of `GET /api/health/deep`.
 
-### How the tier is decided
+### What the publisher tier decides
 
 Where an extension runs is the engine's choice (ADR 0062 d1): every extension
 runs as a worker, whatever the tier. There is
@@ -1550,7 +1555,7 @@ zveltio keys export <keyId>   # → marketplace@zveltio.com
 
 # 2. Check what tier you've been granted
 curl -H "Authorization: Bearer $ZVELTIO_REGISTRY_TOKEN" \
-  https://registry.zveltio.com/api/dev/publisher/self   # → { "tier": "...", "allows_inline": ... }
+  https://registry.zveltio.com/api/dev/publisher/self   # → { "tier": "...", ... }
 
 # 3. Pack
 zveltio extension pack
@@ -1559,21 +1564,13 @@ zveltio extension pack
 ZVELTIO_REGISTRY_TOKEN=zvt_… zveltio extension publish
 ```
 
-### Tier 2 — subprocess / WASM (not implemented)
+### What it is not
 
-True OS-level RSS isolation, OOM-kill per extension, sandboxed
-filesystem and network would require either subprocess workers
-(`Bun.spawn` with stdin/stdout JSON-RPC) or WASM extensions. Both
-are large investments: subprocess adds fork + serialization cost
-to every query (estimated 5–10× slower for chatty workloads); WASM
-needs a complete ABI redesign (~6 months of work) before existing
-extensions could migrate.
-
-The honest position: until there's evidence of a third-party
-extension actively abusing memory or trying to exfiltrate
-credentials, Tier 2 stays a "future if needed" item. Don't
-oversell Tier 1 as a sandbox — `worker` mode is crash isolation +
-credential separation, not OS sandboxing.
+The runner is an operating-system boundary (a uid, a cgroup and no network, of
+the extension's own), not a sandbox anyone has attacked. The signature and the
+publisher tier decide *whether* code runs; the runner constrains it once it
+does. What the boundary covers, and what it does not, is in
+[security-model.md](../platform/security-model.md#extension-isolation--what-it-does-and-does-not-guarantee).
 
 ---
 
@@ -1620,8 +1617,7 @@ the first time.
 
 **The allow-list is a real gate, not a formality.** A dependency the platform has
 not accepted fails with `PEERDEP_NOT_ALLOWED`. Adding one is a pull request
-against `packages/engine/src/lib/peer-deps-allowlist.ts` — and against the CLI's
-inline copy, which a drift test keeps in step with it.
+against `PEER_DEPS_ALLOWLIST` in `packages/cli/src/commands/extension-validate.ts`.
 
 ### Choosing a dependency
 
@@ -1674,11 +1670,11 @@ Ask, in this order:
 
 ### "Extension failed to load: cannot find module 'X'"
 
-Cause: a `peerDependency` you forgot to declare, or the engine's shim list
-doesn't include the package.
+Cause: the bundle imports a package it does not hold. Nothing is installed on
+the server, and the runner sees no `node_modules`.
 
-Fix: add the package to `manifest.peerDependencies`. Re-install via the
-marketplace UI or `POST /api/marketplace/<name>/install`.
+Fix: name the package in `manifest.peerDependencies`, with
+`engine.bundlePeers: true`, and pack again.
 
 ### "Route returns 404 after enable"
 

@@ -714,7 +714,7 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
 export interface PeerDepsValidationInput {
   /** From manifest.json: `{ "lodash": "^4.0.0", ... }` (or undefined). */
   peerDependencies: Record<string, string> | undefined;
-  /** The platform allow-list (caller supplies it — see peer-deps-allowlist.ts). */
+  /** The platform allow-list (the caller supplies it). */
   allowedPackages: ReadonlySet<string>;
 }
 
@@ -753,7 +753,7 @@ export function validatePeerDependencies(input: PeerDepsValidationInput): Valida
       out.push(
         err(
           'PEERDEP_NOT_ALLOWED',
-          `peerDependency "${pkg}" is not on the platform allow-list — open a PR to peer-deps-allowlist.ts to request inclusion`,
+          `peerDependency "${pkg}" is not on the platform allow-list — open a PR to the CLI's extension-validate.ts to request inclusion`,
         ),
       );
     }

@@ -25,14 +25,18 @@ function engine(
   const member = new Set(members);
   const imports: any[][] = [];
   const added: string[] = [];
+  const joinedMeanwhile = new Set<string>();
   let n = 0;
   const admin = async (method: string, path: string, body?: any) => {
     if (path === '/api/tenants') return reply(200, { tenants: [{ id: 'tid', slug: 'acme' }] });
     if (path === '/api/tenants/tid/members' && method === 'GET')
       return reply(200, { members: [...member].map((user_id) => ({ user_id })) });
     if (path === '/api/tenants/tid/members') {
+      expect(body.if_absent).toBe(true);
+      const id = users.get(body.user_email)!;
+      if (joinedMeanwhile.has(id)) return reply(200, { success: true, role: 'admin' });
       added.push(body.user_email);
-      member.add(users.get(body.user_email)!);
+      member.add(id);
       return reply(201, { success: true });
     }
     if (path.startsWith('/api/users?')) {
@@ -67,12 +71,12 @@ function engine(
   const call = async (method: string, _path: string, body?: any) => {
     if (method === 'GET')
       return reply(200, {
-        records: new URL(`http://x${_path}`).searchParams.get('page') === '1' ? km : [],
+        records: km,
       });
     km.push(...body.records);
     return reply(201, { records: [] });
   };
-  return { admin, call, users, km, imports, added, banned };
+  return { admin, call, users, km, imports, added, banned, joinedMeanwhile };
 }
 const user = (key: string, email: string | null, hash: string | null = BCRYPT): SrcUser => ({
   key,
@@ -226,6 +230,57 @@ describe('adopt users', () => {
     const again = await go(e, all, { batch: 10, tenant: 'acme' });
     expect(again.members).toBe(0);
     expect(e.added.length).toBe(1);
+  });
+
+  it('counts nobody who became a member while it ran, and changes no role', async () => {
+    const e = engine({ 'a@x.io': 'OLD' });
+    e.joinedMeanwhile.add('OLD');
+    const rep = await go(e, [user('1', 'a@x.io')], { batch: 10, tenant: 'acme' });
+    expect(rep).toMatchObject({ members: 0, mapped: 1, failed: false });
+  });
+
+  it('a barred user mapped to an account of the engine gets no place in the tenant', async () => {
+    const e = engine({ 'a@x.io': 'OLD' });
+    const rep = await go(e, [{ ...user('1', 'a@x.io'), blocked: true }, user('2', 'b@x.io')], {
+      batch: 10,
+      tenant: 'acme',
+    });
+    expect(e.added).toEqual(['b@x.io']);
+    expect(e.km.find((r) => r.source_key === '1')!.record_id).toBe('OLD');
+    expect(rep.notes).toEqual([
+      '1: barred in the source and mapped to an account that is not, not added to acme',
+    ]);
+    expect(rep.failed).toBe(false);
+  });
+
+  it('a single sign-on user and a password user of one confirmed address are one account', async () => {
+    const sso = { ...user('1', 'a@x.io', null), verified: true };
+    const withPassword = { ...user('2', 'A@x.io', ARGON), verified: true };
+    for (const all of [
+      [sso, withPassword],
+      [
+        { ...withPassword, key: '1' },
+        { ...sso, key: '2' },
+      ],
+    ]) {
+      const e = engine();
+      expect(await go(e, all, { batch: 10 })).toMatchObject({
+        imported: 1,
+        mapped: 1,
+        failed: false,
+      });
+      expect(e.imports[0]![0].password_hash).toBe(ARGON);
+      expect(e.km[0].record_id).toBe(e.km[1].record_id);
+      // Another password is still somebody else.
+      const third = { ...user('3', 'a@x.io', BCRYPT), verified: true };
+      expect((await go(engine(), [...all, third], { batch: 10 })).refused).toHaveLength(1);
+    }
+    // Across pages the account is there already, without a password.
+    const late = await go(engine(), [sso, withPassword], { batch: 1 });
+    expect(late.notes[0]).toContain('without a password');
+    // An address one of them never confirmed may be somebody else's.
+    const unproven = await go(engine(), [sso, { ...withPassword, verified: false }], { batch: 10 });
+    expect(unproven.refused).toHaveLength(1);
   });
 
   it('refuses an unknown tenant before importing anything', async () => {

@@ -44,7 +44,8 @@ const skipAll = !TEST_DB_URL;
 const SFX = String(Date.now()).slice(-6);
 const ENGINE_DIR = resolve(import.meta.dir, '../../..');
 const REPO_ROOT = resolve(ENGINE_DIR, '../..');
-const RUNNER_IMAGE = process.env.ZVELTIO_E2E_RUNNER_IMAGE ?? 'oven/bun:1.3.14';
+// The Bun that runs this test is the one the product is built with.
+const RUNNER_IMAGE = process.env.ZVELTIO_E2E_RUNNER_IMAGE ?? `oven/bun:${Bun.version}`;
 const RUNNER_UID_BASE = 200_000;
 const DEFAULT_TENANT = '00000000-0000-0000-0000-000000000001';
 const PASSWORD = 'E2eRunnerPass123!';

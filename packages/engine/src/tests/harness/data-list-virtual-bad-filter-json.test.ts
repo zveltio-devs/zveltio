@@ -72,6 +72,7 @@ d('data virtual list malformed filter JSON (in-process)', () => {
     originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => ({
       ok: true,
+      headers: new Headers(),
       status: 200,
       json: async () => ({ items: [{ id: 'v1', name: 'ok' }], total: 1 }),
     })) as unknown as typeof fetch;
@@ -89,7 +90,12 @@ d('data virtual list malformed filter JSON (in-process)', () => {
     let dialed = '';
     globalThis.fetch = (async (url: string | URL) => {
       dialed = String(url);
-      return { ok: true, status: 200, json: async () => ({ items: [], total: 0 }) };
+      return {
+        ok: true,
+        headers: new Headers(),
+        status: 200,
+        json: async () => ({ items: [], total: 0 }),
+      };
     }) as unknown as typeof fetch;
 
     const filter = JSON.stringify({ id: {}, title: { eq: 'kept' } });

@@ -12,6 +12,7 @@ import {
   runAdoptData,
 } from './adopt-data.js';
 import type { SrcTable } from './adopt.js';
+import { withOperations } from './adopt-fake.js';
 
 describe('adopt data: values', () => {
   it('refuses a JSON number a double would round, from every source', () => {
@@ -117,13 +118,7 @@ const col = (name: string, over: Partial<Col> = {}): Col => ({
   ...over,
 });
 
-function fake(
-  opts: {
-    refuse?: (coll: string, records: any[]) => any;
-    failKeyMap?: boolean;
-    failDelete?: boolean;
-  } = {},
-) {
+function fake(opts: { refuse?: (coll: string, records: any[]) => any; failKeyMap?: boolean } = {}) {
   const calls: { method: string; path: string; body?: any }[] = [];
   let n = 0;
   const call = async (method: string, path: string, body?: any) => {
@@ -134,9 +129,8 @@ function fake(
       text: JSON.stringify(json),
     });
     if (method === 'GET') return reply(200, { records: [] });
-    if (path.includes('byod_key_map') && opts.failKeyMap) return reply(500, { error: 'boom' });
-    if (method === 'DELETE')
-      return opts.failDelete ? reply(500, { error: 'nope' }) : reply(200, {});
+    if (path.includes('byod_key_map') && opts.failKeyMap) return reply(500, { detail: 'boom' });
+    if (method === 'DELETE') return reply(200, {});
     if (method === 'PATCH') return reply(200, {});
     const coll = path.split('/')[3];
     const refused = coll !== 'byod_key_map' && opts.refuse?.(coll, body.records);
@@ -144,7 +138,7 @@ function fake(
     if (coll === 'byod_key_map') return reply(201, { records: [] });
     return reply(201, { records: body.records.map(() => ({ id: `id${++n}` })) });
   };
-  return { call, calls };
+  return { call: withOperations(call), calls };
 }
 const srcOf = (
   data: Record<string, [string, unknown[]][]>,
@@ -346,16 +340,22 @@ describe('adopt data: run', () => {
     expect(sent.body.records).toEqual([{ source_created_at: '2019-05-04 03:02:01+00' }]);
   });
 
-  it('removes the batch again when the key map write fails, and says so when it cannot', async () => {
-    const jobs = [{ table: table('t'), cols: [col('a')] }];
-    let f = fake({ failKeyMap: true });
-    let rep = await run(f, jobs, { t: [['1', ['x']]] });
-    expect(f.calls.some((c) => c.method === 'DELETE' && c.body.ids[0] === 'id1')).toBe(true);
-    expect(rep[0].failed).toBe(true);
-    f = fake({ failKeyMap: true, failDelete: true });
-    rep = await run(f, jobs, { t: [['1', ['x']]] });
-    expect(rep[0].notes.join()).toContain('could NOT be removed');
-    expect(rep[0].notes.join()).toContain('id1');
+  it('sends the rows and their keys in one request, and stops when it is refused', async () => {
+    const f = fake({ failKeyMap: true });
+    const sent: string[] = [];
+    const rep = await runAdoptData({
+      call: (m, p, b, t) => {
+        if (m !== 'GET') sent.push(`${m} ${p}`);
+        return f.call(m, p, b, t);
+      },
+      src: srcOf({ t: [['1', ['x']]] }),
+      jobs: [{ table: table('t'), cols: [col('a')] }],
+      batch: 10,
+      log: () => {},
+    });
+    expect(sent).toEqual(['POST /api/data']);
+    expect(rep[0]).toMatchObject({ failed: true, copied: 0 });
+    expect(rep[0]!.notes.join()).toContain('batch refused: 500 boom');
   });
 
   it('names a refused row by its source key, stops the table, lets an independent one continue', async () => {
@@ -466,8 +466,7 @@ function fakeStore(preset: Record<string, [string, string][]> = {}) {
     if (method === 'GET') {
       const p = new URL(`http://x${path}`).searchParams;
       return reply(200, {
-        records:
-          p.get('page') === '1' ? (maps.get(kk(tenant, p.get('collection[eq]')!)) ?? []) : [],
+        records: maps.get(kk(tenant, p.get('collection[eq]')!)) ?? [],
       });
     }
     const coll = path.split('/')[3];
@@ -481,7 +480,7 @@ function fakeStore(preset: Record<string, [string, string][]> = {}) {
     writes.push({ tenant, coll, records: body.records });
     return reply(201, { records: body.records.map(() => ({ id: `id${++n}` })) });
   };
-  return { call, writes, maps };
+  return { call: withOperations(call), writes, maps };
 }
 const tenants = [
   { id: 't-a-id', slug: 'a' },
@@ -753,7 +752,7 @@ describe('adopt data: file references', () => {
       path.startsWith('/api/storage/')
         ? stored[path.split('/')[3]]
           ? { status: 200, json: { file: stored[path.split('/')[3]] }, text: '' }
-          : { status: 404, json: { error: 'File not found' }, text: '' }
+          : { status: 404, json: { detail: 'File not found' }, text: '' }
         : f.call(method, path, body, tenant),
   });
   const runF = (f: ReturnType<typeof fakeStore>, data: any, extra: any = {}) =>
@@ -821,6 +820,8 @@ describe('adopt data: file references', () => {
         pathExpr: '"filename_disk"',
         nameExpr: '"filename_disk"',
         ownerExpr: null,
+        publicExpr: null,
+        folders: null,
         local: true,
         count: 1,
       },

@@ -9,6 +9,17 @@ import type { CollectionField } from '@zveltio/ui/view/labels';
 
 export type { CollectionField, FieldOptions } from '@zveltio/ui/view/labels';
 
+/** ADR 0074: whose rows a collection's reader sees, or its writer updates. */
+export type Reach = 'member' | 'tree';
+
+/** A unique key that `readReach: "tree"` makes instance-wide (`GET …/reach-keys`). */
+export interface ReachKey {
+  fields: string[];
+  /** Values several units hold; null: too many records to count. */
+  repeated: number | null;
+  records: Array<{ id: string; tenant_id: string; tenant_name: string | null }>;
+}
+
 /** A relation row from `/api/relations`. */
 export interface Relation {
   id: string;

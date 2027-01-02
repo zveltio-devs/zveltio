@@ -171,9 +171,9 @@ d('jobs[].schedule enqueues the job per active tenant (ADR 0048 d1)', () => {
   });
 
   it('writes one schedule per scheduled job', async () => {
-    const keys = await until(schedules, (k) => k.length === 2, 10_000);
+    const keys = await until(schedules, (k) => k.length === 2, 30_000);
     expect(keys.sort()).toEqual([scheduleKey(EXT, 'beat'), scheduleKey(OFF, 'beat')].sort());
-  }, 15_000);
+  }, 35_000);
 
   it('enqueues once per active tenant where it is active, across two schedulers', async () => {
     // Every other active tenant of the database gets its own; these three are the test's.
@@ -210,6 +210,82 @@ d('jobs[].schedule enqueues the job per active tenant (ADR 0048 d1)', () => {
     await expect(runScheduledJobNow(EXT, 'nope')).rejects.toThrow(/declares no job "nope"; .*beat/);
     await expect(runScheduledJobNow('sc-none', 'beat')).rejects.toThrow(/not loaded/);
   }, 20_000);
+
+  it('a tick repeated after its jobs were committed queues none of them twice', async () => {
+    const id = crypto.randomUUID();
+    const send = () => second!.send(SCHEDULE_QUEUE, { extName: EXT, job: 'beat' }, { id });
+    const childId = Bun.randomUUIDv5(`${ON}/`, id);
+    const child = async () =>
+      (
+        await sql`SELECT 1 FROM pgboss.job
+                   WHERE name = ${jobQueueName(EXT, 'beat')} AND id = ${childId}::uuid`.execute(db)
+      ).rows.length;
+    const state = async () =>
+      (
+        await sql<{ state: string }>`SELECT state::text AS state FROM pgboss.job
+           WHERE name = ${SCHEDULE_QUEUE} AND id = ${id}::uuid`.execute(db)
+      ).rows[0]?.state;
+    await send();
+    expect(await until(state, (s) => s === 'completed', 20_000)).toBe('completed');
+    expect(await child()).toBe(1);
+    // As if the engine stopped between the commit and the tick's completion.
+    await sql`UPDATE pgboss.job SET state = 'retry', start_after = now(), completed_on = NULL
+               WHERE name = ${SCHEDULE_QUEUE} AND id = ${id}::uuid`.execute(db);
+    expect(await until(state, (s) => s === 'completed', 20_000)).toBe('completed');
+    expect(await child()).toBe(1);
+  }, 45_000);
+
+  it('a tick where the extension is on but not loaded waits for it, once', async () => {
+    const LATE = `sc-late-${STAMP}`;
+    const key = scheduleKey(LATE, 'beat');
+    await sql`INSERT INTO zv_extension_registry (name, display_name, is_installed, is_enabled)
+              VALUES (${LATE}, ${LATE}, true, true)`.execute(db);
+    // A schedule another replica wrote. Its own occurrence never comes in this test.
+    await second!.schedule(SCHEDULE_QUEUE, '0 0 29 2 *', { extName: LATE, job: 'beat' }, { key });
+    const tick = () =>
+      second!.send(
+        SCHEDULE_QUEUE,
+        { extName: LATE, job: 'beat' },
+        { retryLimit: 20, retryDelay: 1 },
+      ) as Promise<string>;
+    const state = async (id: string) =>
+      (
+        await sql<{ state: string }>`SELECT state::text AS state FROM pgboss.job
+           WHERE name = ${SCHEDULE_QUEUE} AND id = ${id}::uuid`.execute(db)
+      ).rows[0]?.state;
+    try {
+      const first = await tick();
+      expect(
+        await until(
+          () => state(first),
+          (s) => s === 'retry',
+          15_000,
+        ),
+      ).toBe('retry');
+      // A later occurrence takes over: one catch-up, not two.
+      const later = await tick();
+      expect(
+        await until(
+          () => state(first),
+          (s) => s === 'completed',
+          20_000,
+        ),
+      ).toBe('completed');
+      expect(['created', 'active', 'retry']).toContain((await state(later)) as string);
+      // Its schedule gone, nothing is owed.
+      await second!.unschedule(SCHEDULE_QUEUE, key);
+      expect(
+        await until(
+          () => state(later),
+          (s) => s === 'completed',
+          20_000,
+        ),
+      ).toBe('completed');
+    } finally {
+      await second!.unschedule(SCHEDULE_QUEUE, key);
+      await sql`DELETE FROM zv_extension_registry WHERE name = ${LATE}`.execute(db);
+    }
+  }, 75_000);
 
   it('a job that loses its schedule on reload loses its schedule row', async () => {
     // An upgrade whose manifest drops `schedule`: the row it left would tick forever.

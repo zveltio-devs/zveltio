@@ -112,6 +112,7 @@ d('several writes in one request (ADR 0086 a)', () => {
       [
         { name: 'order', type: 'm2o', options: { related_collection: ORD } },
         { name: 'qty', type: 'integer' },
+        { name: 'source', type: 'uuid' },
         { name: 'state', type: 'text', writtenBy: 'actions' },
       ],
       { extension: `bo-${SFX}`, defaultGrants: false },
@@ -171,6 +172,87 @@ d('several writes in one request (ADR 0086 a)', () => {
     await sql`DELETE FROM zv_api_keys WHERE id::text = ${keyId}`.execute(db);
     await sql`DELETE FROM zvd_collections WHERE name = ${VIRT}`.execute(db);
     for (const c of [LINE, ORD, VAULT, TAG]) await dropTestCollection(db, c).catch(() => {});
+  });
+
+  it('a list of records, each named by its place in the list', async () => {
+    const a = await batch([
+      {
+        op: 'create',
+        collection: ORD,
+        records: ['many1', 'many2'].map((name) => ({ name, status: 'open' })),
+        as: 'orders',
+      },
+      {
+        op: 'create',
+        collection: LINE,
+        records: [1, 0].map((index) => ({
+          name: `of ${index}`,
+          order: { $ref: 'orders', index },
+          source: { $ref: 'orders', index },
+        })),
+      },
+    ]);
+    expect(a).toMatchObject({ status: 200 });
+    const [orders, lines] = (a.body.results as { status: number; records: Rec[] }[]).map((r) => {
+      expect(r.status).toBe(201);
+      return r.records;
+    });
+    expect(lines!.map((r) => r.order)).toEqual([orders![1]!.id, orders![0]!.id]);
+    expect(lines!.map((r) => r.source)).toEqual([orders![1]!.id, orders![0]!.id]);
+    const gone = await batch([
+      ...lines!.map((r) => ({ op: 'delete', collection: LINE, id: r.id })),
+      ...orders!.map((r) => ({ op: 'delete', collection: ORD, id: r.id })),
+    ]);
+    expect(gone.status).toBe(200);
+  });
+
+  it('a refused record of a list undoes the whole request and says which', async () => {
+    const before = await traces();
+    const list = (records: Rec[], rest: Rec = {}) => ({
+      op: 'create',
+      collection: ORD,
+      records,
+      as: 'os',
+      ...rest,
+    });
+    const fine = { name: 'x', status: 'open' };
+    const late = await batch([
+      list([fine]),
+      { op: 'create', collection: LINE, records: [{ name: 'ok' }, { qty: 1 }] },
+    ]);
+    expect(late.status).toBe(422);
+    expect(pointers(late)).toEqual(['/operations/1/records/1/name']);
+
+    // The rules of a bulk insert hold: a member's row rule and read-only column.
+    const asMember = { cookie: member };
+    const ruled = await batch([list([fine, { name: 'y', status: 'secret' }])], asMember);
+    expect(ruled.status).toBeGreaterThanOrEqual(400);
+    const column = await batch([list([{ ...fine, locked: 'z' }])], asMember);
+    expect(pointers(column)).toEqual(['/operations/0/records/0/locked']);
+    const unseen = await batch(
+      [{ op: 'create', collection: VAULT, records: [{ name: 'n' }] }],
+      asMember,
+    );
+    expect(unseen.status).toBe(403);
+
+    for (const [operations, pointer] of [
+      [[list([fine], { data: fine })], '/operations/0/data'],
+      [[list([])], '/operations/0/records'],
+      [[list(Array(1001).fill(fine))], '/operations/0/records'],
+      [
+        [list([fine]), { op: 'update', collection: ORD, id: { $ref: 'os' }, data: {} }],
+        '/operations/1/id',
+      ],
+      [
+        [list([fine]), list([{ ...fine, parent: { $ref: 'os', index: 1 } }], { as: 'b' })],
+        '/operations/1/records/0/parent',
+      ],
+    ] as [unknown[], string][]) {
+      const a = await batch(operations);
+      expect(a).toMatchObject({ status: 400, body: { code: 'invalid_batch' } });
+      expect(pointers(a)).toEqual([pointer]);
+    }
+    expect(await traces()).toEqual(before);
   });
 
   it('an order, its lines and its tags, named by the operation that made them', async () => {

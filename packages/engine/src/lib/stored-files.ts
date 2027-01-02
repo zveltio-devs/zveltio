@@ -15,7 +15,15 @@
 
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
-import { apiKeyRowId, isApiKeyPrincipal, type RequestUser, rowAuthorId } from './data/index.js';
+import {
+  apiKeyRowId,
+  checkAccess,
+  DDLManager,
+  isApiKeyPrincipal,
+  ownedFileFields,
+  type RequestUser,
+  rowAuthorId,
+} from './data/index.js';
 import { type FileVisibility, mayDeleteFile, mayReadFile } from './media-visibility.js';
 import { getStorage, isPublicKey } from './storage/index.js';
 import { tuning } from './tuning.js';
@@ -423,9 +431,34 @@ export async function fileActorOf(
  * set: no query). null for none, empty or the own unit: the request as always.
  * Another unit of the person's write set: that unit. false for any other unit,
  * whoever asks: refused (`unit_not_writable`) before anything is stored.
+ * `collection` (`uploadCollection`) also opens the owner unit of a live
+ * `read_write` share of it (ADR 0080 decision 7), for a file its rows will own.
  */
-export const fileUnitOf = (requestUnit: string, named: unknown): string | null | false =>
-  insertUnitOf(requestUnit, named === '' ? null : named, null);
+export const fileUnitOf = (
+  requestUnit: string,
+  named: unknown,
+  collection: string | null = null,
+): string | null | false => insertUnitOf(requestUnit, named === '' ? null : named, collection);
+
+/**
+ * The collection a request names beside `tenant_id`, when a file may be stored
+ * for its rows: one with a field that owns its file, and that the caller creates
+ * or changes records in. Else null, which opens no more than no collection does:
+ * the answer is the one for a unit that is not theirs to write.
+ */
+export async function uploadCollection(
+  db: Database,
+  user: Parameters<typeof checkAccess>[1],
+  named: string | null | undefined,
+): Promise<string | null> {
+  if (!named) return null;
+  const def = await DDLManager.getCollection(db, named).catch(() => null);
+  if (!def || ownedFileFields(def).length === 0) return null;
+  for (const action of ['update', 'create']) {
+    if (await checkAccess(db, user, def.name, action)) return def.name;
+  }
+  return null;
+}
 
 /**
  * `actor` acting in `unit` (`fileUnitOf`): in another unit of the write set, as
@@ -891,8 +924,9 @@ export function storeFileInUnit(
   unit: string | null,
   actor: FileActor,
   input: Parameters<typeof storeFile>[2],
+  collection: string | null = null,
 ): ReturnType<typeof storeFile> {
-  return inWriteUnit(db, requestUnit, unit, null, () =>
+  return inWriteUnit(db, requestUnit, unit, collection, () =>
     storeFile(db, actorInUnit(actor, unit), input),
   );
 }

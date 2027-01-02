@@ -45,6 +45,18 @@ describe('checkViews', () => {
     expect(checkViews(dir, m)).toEqual([]);
   });
 
+  it('warns of `lines` and `autosave` on an action form, which view/2 takes and nobody draws', () => {
+    const extra = { lines: { collection: 'invoices', fk: 'a' }, autosave: true };
+    const form = (of: object) => ({ spec: 'zveltio.view/2', type: 'form', ...of, ...extra });
+    const dir = fixture({ a: form({ action: 'pay' }), c: form({ collection: 'invoices' }) });
+    const m = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+    const found = checkViews(dir, m).filter((e) => e.code === 'VIEW_NOT_DRAWN');
+    expect(found.map((e) => [e.severity, e.file, e.message.split(' ')[0]])).toEqual([
+      ['warning', 'studio/views/a.json', '/lines'],
+      ['warning', 'studio/views/a.json', '/autosave'],
+    ]);
+  });
+
   it('reports a document in another format and a view that names what it does not own', () => {
     const dir = fixture({});
     writeFileSync(

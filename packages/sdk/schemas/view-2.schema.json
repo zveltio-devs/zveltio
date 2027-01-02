@@ -244,6 +244,9 @@
                 "$ref": "#/$defs/Name"
               }
             },
+            "among": {
+              "$ref": "#/$defs/Among"
+            },
             "fields": {
               "$ref": "#/$defs/Fields"
             },
@@ -841,6 +844,9 @@
             "$ref": "#/$defs/Name"
           }
         },
+        "among": {
+          "$ref": "#/$defs/Among"
+        },
         "columns": {
           "type": "array",
           "items": {
@@ -867,6 +873,161 @@
         "type",
         "action",
         "columns"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "description": "The engine's stored files, by folder, as the signed-in user. The front end offers what the file API has for everybody: folders, upload, open, share with the unit, delete and the space used.",
+      "properties": {
+        "spec": {
+          "const": "zveltio.view/2"
+        },
+        "type": {
+          "const": "files"
+        },
+        "id": {
+          "$ref": "#/$defs/ViewId",
+          "description": "Names this file for `navigate` and `open`."
+        },
+        "title": {
+          "$ref": "#/$defs/Text"
+        },
+        "actions": {
+          "$ref": "#/$defs/Buttons",
+          "description": "Toolbar actions of this view; a detail's act on the record it shows (`$record`)."
+        },
+        "fallback": {
+          "$ref": "#/$defs/View",
+          "description": "What a front end that does not know this view kind draws instead."
+        },
+        "rowActions": {
+          "$ref": "#/$defs/Buttons",
+          "description": "The extension's actions on a file. `$record` is the file: `id`, `original_name`, `size`, `mimetype`, `visibility`, `created_at`."
+        },
+        "mark": {
+          "type": "object",
+          "description": "A star on a file. A marked file is a record of the extension's collection whose `field` is the file's id.",
+          "properties": {
+            "collection": {
+              "$ref": "#/$defs/Name"
+            },
+            "field": {
+              "$ref": "#/$defs/Name"
+            },
+            "label": {
+              "$ref": "#/$defs/Text",
+              "description": "What the star means: `Favourite`."
+            }
+          },
+          "required": [
+            "collection",
+            "field",
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "spec",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "description": "The records of a collection as messages, oldest first, and a box to write the next one.",
+      "properties": {
+        "spec": {
+          "const": "zveltio.view/2"
+        },
+        "type": {
+          "const": "chat"
+        },
+        "id": {
+          "$ref": "#/$defs/ViewId",
+          "description": "Names this file for `navigate` and `open`."
+        },
+        "title": {
+          "$ref": "#/$defs/Text"
+        },
+        "actions": {
+          "$ref": "#/$defs/Buttons",
+          "description": "Toolbar actions of this view; a detail's act on the record it shows (`$record`)."
+        },
+        "fallback": {
+          "$ref": "#/$defs/View",
+          "description": "What a front end that does not know this view kind draws instead."
+        },
+        "collection": {
+          "$ref": "#/$defs/Name"
+        },
+        "filter": {
+          "$ref": "#/$defs/Filter"
+        },
+        "text": {
+          "$ref": "#/$defs/Name",
+          "description": "The field with the words."
+        },
+        "mine": {
+          "$ref": "#/$defs/Conditions",
+          "description": "The messages on the reader's side; the others are on the other side."
+        },
+        "error": {
+          "$ref": "#/$defs/Name",
+          "description": "The field shown, when it has a value, as why an answer failed."
+        },
+        "busyWhen": {
+          "$ref": "#/$defs/Conditions",
+          "description": "The messages still being written: nothing is sent meanwhile."
+        },
+        "send": {
+          "type": "object",
+          "description": "Runs the action with what was written.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/ActionName"
+            },
+            "text": {
+              "$ref": "#/$defs/Name",
+              "description": "The input that takes what was written."
+            },
+            "input": {
+              "$ref": "#/$defs/Input"
+            },
+            "starts": {
+              "type": "object",
+              "description": "Lets a conversation begin with none selected: the inputs with no value are left out, and the answer's `field` is selected in the pane.",
+              "properties": {
+                "pane": {
+                  "$ref": "#/$defs/PaneId",
+                  "description": "The earlier pane with the conversations."
+                },
+                "field": {
+                  "$ref": "#/$defs/Name",
+                  "description": "The conversation's id in the answer."
+                }
+              },
+              "required": [
+                "pane",
+                "field"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "spec",
+        "type",
+        "collection",
+        "text",
+        "send"
       ],
       "additionalProperties": false
     },
@@ -1383,6 +1544,13 @@
       "minItems": 1,
       "description": "Which records are read: all must hold."
     },
+    "Among": {
+      "type": "object",
+      "description": "For an input `pick` draws as a picker: the records it offers, by input name.",
+      "additionalProperties": {
+        "$ref": "#/$defs/Filter"
+      }
+    },
     "Sort": {
       "description": "A field, or several; `-field` sorts descending.",
       "anyOf": [
@@ -1437,6 +1605,79 @@
             "fallback": {
               "$ref": "#/$defs/Name",
               "description": "The field shown instead while this one is empty."
+            },
+            "among": {
+              "$ref": "#/$defs/Filter",
+              "description": "For a relation: the records its picker offers, out of those the user may read (`$record` is the record as edited)."
+            },
+            "suggest": {
+              "type": "object",
+              "description": "For a text or `tags` field: what to offer while the user types, from the records of a collection of the extension or of a required dependency. Any other text may still be typed.",
+              "properties": {
+                "collection": {
+                  "$ref": "#/$defs/Name"
+                },
+                "value": {
+                  "$ref": "#/$defs/Name",
+                  "description": "The field whose value is written."
+                },
+                "label": {
+                  "$ref": "#/$defs/Name",
+                  "description": "The field shown beside it."
+                }
+              },
+              "required": [
+                "collection",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            "remote": {
+              "type": "object",
+              "description": "For a `richtext` field: whose remote images are shown without asking. They are blocked otherwise, and the reader may show those of one record.",
+              "properties": {
+                "trusted": {
+                  "type": "object",
+                  "description": "They are shown when the collection has a record that meets this, read as the user.",
+                  "properties": {
+                    "collection": {
+                      "$ref": "#/$defs/Name"
+                    },
+                    "filter": {
+                      "$ref": "#/$defs/Filter"
+                    }
+                  },
+                  "required": [
+                    "collection",
+                    "filter"
+                  ],
+                  "additionalProperties": false
+                },
+                "trust": {
+                  "type": "object",
+                  "description": "Offered beside the blocked images: the action that makes such a record.",
+                  "properties": {
+                    "action": {
+                      "$ref": "#/$defs/ActionName"
+                    },
+                    "label": {
+                      "$ref": "#/$defs/Text"
+                    },
+                    "input": {
+                      "$ref": "#/$defs/Input"
+                    }
+                  },
+                  "required": [
+                    "action",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "trusted"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
@@ -1543,6 +1784,9 @@
               "additionalProperties": {
                 "$ref": "#/$defs/Name"
               }
+            },
+            "among": {
+              "$ref": "#/$defs/Among"
             },
             "confirm": {
               "$ref": "#/$defs/Text"
@@ -1878,6 +2122,9 @@
               "additionalProperties": {
                 "$ref": "#/$defs/Name"
               }
+            },
+            "among": {
+              "$ref": "#/$defs/Among"
             },
             "fields": {
               "$ref": "#/$defs/Fields"
@@ -2457,6 +2704,9 @@
             "$ref": "#/$defs/Name"
           }
         },
+        "among": {
+          "$ref": "#/$defs/Among"
+        },
         "columns": {
           "type": "array",
           "items": {
@@ -2482,6 +2732,151 @@
         "type",
         "action",
         "columns"
+      ],
+      "additionalProperties": false
+    },
+    "FilesView": {
+      "type": "object",
+      "description": "The engine's stored files, by folder, as the signed-in user. The front end offers what the file API has for everybody: folders, upload, open, share with the unit, delete and the space used.",
+      "properties": {
+        "type": {
+          "const": "files"
+        },
+        "id": {
+          "$ref": "#/$defs/PaneId"
+        },
+        "title": {
+          "$ref": "#/$defs/Text"
+        },
+        "actions": {
+          "$ref": "#/$defs/Buttons",
+          "description": "Toolbar actions of this view; a detail's act on the record it shows (`$record`)."
+        },
+        "fallback": {
+          "$ref": "#/$defs/View",
+          "description": "What a front end that does not know this view kind draws instead."
+        },
+        "rowActions": {
+          "$ref": "#/$defs/Buttons",
+          "description": "The extension's actions on a file. `$record` is the file: `id`, `original_name`, `size`, `mimetype`, `visibility`, `created_at`."
+        },
+        "mark": {
+          "type": "object",
+          "description": "A star on a file. A marked file is a record of the extension's collection whose `field` is the file's id.",
+          "properties": {
+            "collection": {
+              "$ref": "#/$defs/Name"
+            },
+            "field": {
+              "$ref": "#/$defs/Name"
+            },
+            "label": {
+              "$ref": "#/$defs/Text",
+              "description": "What the star means: `Favourite`."
+            }
+          },
+          "required": [
+            "collection",
+            "field",
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "ChatView": {
+      "type": "object",
+      "description": "The records of a collection as messages, oldest first, and a box to write the next one.",
+      "properties": {
+        "type": {
+          "const": "chat"
+        },
+        "id": {
+          "$ref": "#/$defs/PaneId"
+        },
+        "title": {
+          "$ref": "#/$defs/Text"
+        },
+        "actions": {
+          "$ref": "#/$defs/Buttons",
+          "description": "Toolbar actions of this view; a detail's act on the record it shows (`$record`)."
+        },
+        "fallback": {
+          "$ref": "#/$defs/View",
+          "description": "What a front end that does not know this view kind draws instead."
+        },
+        "collection": {
+          "$ref": "#/$defs/Name"
+        },
+        "filter": {
+          "$ref": "#/$defs/Filter"
+        },
+        "text": {
+          "$ref": "#/$defs/Name",
+          "description": "The field with the words."
+        },
+        "mine": {
+          "$ref": "#/$defs/Conditions",
+          "description": "The messages on the reader's side; the others are on the other side."
+        },
+        "error": {
+          "$ref": "#/$defs/Name",
+          "description": "The field shown, when it has a value, as why an answer failed."
+        },
+        "busyWhen": {
+          "$ref": "#/$defs/Conditions",
+          "description": "The messages still being written: nothing is sent meanwhile."
+        },
+        "send": {
+          "type": "object",
+          "description": "Runs the action with what was written.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/ActionName"
+            },
+            "text": {
+              "$ref": "#/$defs/Name",
+              "description": "The input that takes what was written."
+            },
+            "input": {
+              "$ref": "#/$defs/Input"
+            },
+            "starts": {
+              "type": "object",
+              "description": "Lets a conversation begin with none selected: the inputs with no value are left out, and the answer's `field` is selected in the pane.",
+              "properties": {
+                "pane": {
+                  "$ref": "#/$defs/PaneId",
+                  "description": "The earlier pane with the conversations."
+                },
+                "field": {
+                  "$ref": "#/$defs/Name",
+                  "description": "The conversation's id in the answer."
+                }
+              },
+              "required": [
+                "pane",
+                "field"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "action",
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "type",
+        "collection",
+        "text",
+        "send"
       ],
       "additionalProperties": false
     },
@@ -2589,6 +2984,12 @@
         },
         {
           "$ref": "#/$defs/ReportView"
+        },
+        {
+          "$ref": "#/$defs/FilesView"
+        },
+        {
+          "$ref": "#/$defs/ChatView"
         },
         {
           "$ref": "#/$defs/SplitView"

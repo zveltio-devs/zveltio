@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { expect, it, vi } from 'vitest';
+import { safeHtml } from '#lib/ext/content/pages/sanitize.js';
 import { handleFetch } from './hooks.server';
 
 const refusal = () =>
-  Response.json({ code: 'second_factor_required', error: 'second factor' }, { status: 403 });
+  Response.json({ code: 'second_factor_required', detail: 'second factor' }, { status: 403 });
 
 async function load(init?: RequestInit) {
   // The engine refuses the unproven session and serves the visitor.
@@ -29,4 +30,10 @@ it('never sends a write again without the session', async () => {
   const { res, engineFetch } = await load({ method: 'POST' });
   expect(res.status).toBe(403);
   expect(engineFetch).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the headings and links of authored text in what the server draws', () => {
+  expect(safeHtml('<h2>Chairs</h2><a href="/shop">shop</a><script>x()</script>')).toBe(
+    '<h2>Chairs</h2><a href="/shop">shop</a>',
+  );
 });

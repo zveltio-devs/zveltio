@@ -156,6 +156,10 @@ program
   .command('mcp')
   .description('Serve the engine to an AI agent over MCP (stdio), as the owner of ZVELTIO_API_KEY')
   .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
+  .option(
+    '--schema <dir>',
+    'Also let it read the schema and propose changes in <dir>, as the user of `zveltio login`',
+  )
   .action(mcpCommand);
 
 // ── zveltio version ───────────────────────────────────────────────────────────
@@ -387,7 +391,7 @@ adopt
 adopt
   .command('files')
   .description(
-    "Copy Supabase storage.objects / Directus directus_files through POST /api/storage/upload, each as its owner's (re-runnable; PostgreSQL only; ZVELTIO_API_KEY of an instance administrator with rls_bypass; a file with no source owner is stored as the key's issuer; run `adopt users` first; needs `zveltio login` to list the tenants, and developer/byod 2.1.0 for the key map)",
+    "Copy Supabase storage.objects / Directus directus_files, each as its owner's, in its folder, and public when its bucket was (re-runnable; PostgreSQL only; ZVELTIO_API_KEY of an instance administrator with rls_bypass; a file with no source owner is stored as the key's issuer; run `adopt users` first; needs `zveltio login` to list the tenants, and developer/byod 2.2.0 for the key map)",
   )
   .option('--source <dsn>', 'postgres://… (env: ZVELTIO_ADOPT_SOURCE)')
   .option('--schema <name>', 'PostgreSQL schema to read (Directus files live there)', 'public')
@@ -399,6 +403,11 @@ adopt
   .option(
     '--tenant <slug>',
     'Store the files in this tenant, and read the users key map there (pass the same --tenant to adopt users and adopt data)',
+  )
+  .option(
+    '--visibility <who>',
+    'Who sees a file in the library: personal (its owner) or tenant (everyone in the tenant)',
+    'personal',
   )
   .action(adoptFilesCommand);
 
@@ -701,13 +710,25 @@ adminMarketplace
 
 adminMarketplace
   .command('approve <nameOrId>')
-  .description('Approve a pending submission (status → published)')
+  .description('Publish a waiting version')
   .option('--registry-url <url>', 'Registry base URL')
   .option('--cookie <cookie>', 'Admin session cookie')
+  .option('--certify', 'You read the source of this version: it is published as `verified`')
   .option('--note <note>', 'Optional internal note for the audit trail')
   .action(async (nameOrId: string, opts) => {
     const { adminMarketplaceApprove } = await import('./commands/admin-marketplace.js');
     await adminMarketplaceApprove(nameOrId, opts);
+  });
+
+adminMarketplace
+  .command('certify <versionId>')
+  .description('Mark a published version as `verified`: you read its source')
+  .option('--registry-url <url>', 'Registry base URL')
+  .option('--cookie <cookie>', 'Admin session cookie')
+  .option('--note <note>', 'Optional internal note for the audit trail')
+  .action(async (versionId: string, opts) => {
+    const { adminMarketplaceCertify } = await import('./commands/admin-marketplace.js');
+    await adminMarketplaceCertify(versionId, opts);
   });
 
 adminMarketplace

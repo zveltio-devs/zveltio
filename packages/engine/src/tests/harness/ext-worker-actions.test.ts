@@ -73,7 +73,7 @@ const entry = `
 const ACTION_REFUSAL = Symbol.for('zveltio.extension.action-refusal');
 class ActionRefusal extends Error {
   [ACTION_REFUSAL] = true;
-  constructor(status, code, message) { super(message); this.status = status; this.code = code; }
+  constructor(status, code, message, errors) { super(message); this.status = status; this.code = code; this.errors = errors; }
 }
 export default {
   name: '${EXT}',
@@ -91,7 +91,12 @@ export default {
       throw new Error('the action failed after writing');
     },
     refuseOddly: async (input) => {
-      throw new ActionRefusal(input.status, 'odd', 'odd');
+      throw new ActionRefusal(input.status, 'odd', 'odd', [
+        { pointer: '/rows/3/email', detail: 'not an address', code: 'invalid', other: 1 },
+        { pointer: '/rows/4', detail: 'refused', code: 'Not A Slug' },
+        { detail: 'nowhere' }, null,
+        ...Array.from({ length: 200 }, (_, i) => ({ pointer: '/more/' + i, detail: 'x' })),
+      ]);
     },
     // Writes what it may, then reaches a collection its manifest does not list.
     sneak: async (input, host) => {
@@ -365,7 +370,16 @@ d('a worker-isolated extension’s actions run in its worker, decided by the eng
   });
 
   it('honours only the statuses an inline refusal may answer', async () => {
-    expect((await act('refuseOddly', { status: 422 }, member.cookie)).status).toBe(422);
+    const odd = await act('refuseOddly', { status: 422 }, member.cookie);
+    expect(odd.status).toBe(422);
+    // Each reason at its place in the input, as the data API names them.
+    const { errors } = (await odd.json()) as { errors: unknown[] };
+    expect(errors.slice(0, 3)).toEqual([
+      { pointer: '/rows/3/email', detail: 'not an address', code: 'invalid' },
+      { pointer: '/rows/4', detail: 'refused' },
+      { pointer: '/more/0', detail: 'x' },
+    ]);
+    expect(errors.length).toBeLessThanOrEqual(100);
     for (const status of [200, 401, 500]) {
       expect((await act('refuseOddly', { status }, member.cookie)).status).toBe(500);
     }

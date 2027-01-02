@@ -13,6 +13,7 @@
 import type {
   Button,
   AnyOf,
+  ChatView,
   Condition,
   Conditions,
   Field,
@@ -41,6 +42,8 @@ export interface ViewScope {
   user?: string;
   /** `YYYY-MM-DD` (`$today`); defaults to the local date. */
   today?: string;
+  /** The stored folder on screen: a file a button asks for (`files.prompt`) is stored in it. */
+  folder?: string;
 }
 
 const isRef = (v: unknown): v is Ref =>
@@ -440,6 +443,52 @@ export function relatedOf(f: SchemaField | undefined): string | null {
     : null;
 }
 
+/**
+ * A chat's messages in reading order: oldest first. A question and its answer
+ * stored by one action share their instant, so at a tie the reader's goes first.
+ */
+export function chatOrder<T extends Record<string, unknown>>(
+  view: ChatView,
+  rows: readonly T[],
+  s: ViewScope,
+): T[] {
+  const at = (r: T) => Date.parse(String(r.created_at ?? '')) || 0;
+  const side = (r: T) => (view.mine && matches(view.mine, r, s) ? 0 : 1);
+  return [...rows].sort((a, b) => at(a) - at(b) || side(a) - side(b));
+}
+
+/** No conversation is chosen and what is written begins one (`send.starts`). */
+export const chatStarts = (view: ChatView, s: ViewScope): boolean =>
+  !!view.send.starts && !own(s.selected, view.send.starts.pane);
+
+/**
+ * The input a chat sends with what was written; `null` while a reference has no
+ * value. Beginning a conversation leaves the inputs with no value out.
+ */
+export function chatInput(
+  view: ChatView,
+  text: string,
+  s: ViewScope,
+): Record<string, unknown> | null {
+  const { input, text: into } = view.send;
+  if (!chatStarts(view, s)) {
+    const bound = resolveInput(input, s);
+    return bound && { ...bound, [into]: text };
+  }
+  const known = Object.entries(input ?? {}).flatMap(([k, v]) => {
+    const r = resolveValue(v, s);
+    return r === undefined || r === null ? [] : [[k, r] as const];
+  });
+  return { ...Object.fromEntries(known), [into]: text };
+}
+
+/** The id of the conversation an answer began, to select in `send.starts.pane`. */
+export function chatStarted(view: ChatView, result: unknown): string | null {
+  const field = view.send.starts?.field;
+  const id = field ? at(result, field) : undefined;
+  return id === undefined || id === null || id === '' ? null : String(id);
+}
+
 /** A facet value as the choice declares it. */
 export type FacetValue = string | number | boolean;
 
@@ -527,23 +576,16 @@ export function withFacets(
   return added.length ? ([...(filter ?? []), ...added] as Conditions) : filter;
 }
 
-const LABEL_FIELDS = [
-  'name',
-  'full_name',
-  'display_name',
-  'title',
-  'label',
-  'email',
-  'slug',
-  'code',
-  'number',
-];
+const NAME_FIELDS = ['name', 'full_name', 'display_name', 'title', 'label'];
+const LABEL_FIELDS = [...NAME_FIELDS, 'email', 'slug', 'code', 'number'];
 const SYSTEM_FIELDS = /^(id|tenant_id|created_.*|updated_.*)$/;
 const ID_VALUE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
  * What a record is called where only one text fits (a picker's option): its
- * name (a person's `first_name` and `last_name`), else its code or number
+ * name (a person's `first_name` and `last_name`), after its `code` if it has
+ * one (`401 · Suppliers`: who works by codes looks for the code), else its
+ * code or number
  * (`order_number`), else its first own value that is not another record's id,
  * else the start of its id.
  */
@@ -560,5 +602,11 @@ export function recordLabel(record: Record<string, unknown>): string {
       record[k] !== '' &&
       !ID_VALUE.test(String(record[k])),
   );
-  return key ? String(record[key]) : String(record.id ?? '—').slice(0, 8);
+  if (!key) return String(record.id ?? '—').slice(0, 8);
+  const { code } = record;
+  const coded =
+    NAME_FIELDS.includes(key) &&
+    (typeof code === 'number' || (typeof code === 'string' && code !== '' && !ID_VALUE.test(code)));
+  const label = String(record[key]);
+  return coded && String(code) !== label ? `${code} · ${label}` : label;
 }

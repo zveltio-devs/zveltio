@@ -355,6 +355,83 @@ describe('pick and facets (DR-45)', () => {
     expect(viewNameIssues(odd, names)).toEqual([]);
   });
 
+  it('`among` narrows a `pick`, `suggest` and `remote` name their own collection (view/2)', () => {
+    const known = {
+      ...names,
+      fields: new Map([...names.fields, ['people', ['id', 'email', 'team']]]),
+    };
+    const at = (v: unknown) => [...paths(v), ...viewNameIssues(v, known).map((i) => i.path)];
+    const among = (field: string) => ({
+      owner: [{ field, op: 'eq', value: { $record: 'stage' } }],
+    });
+    const pick = { prompt: ['owner'], pick: { owner: 'people' } };
+    expect(at(button({ ...pick, among: among('team') }))).toEqual([]);
+    expect(at(button({ ...pick, among: among('ghost') }))).toEqual([
+      '/rowActions/0/among/owner/0/field',
+    ]);
+    expect(at(button({ among: among('team') }))).toEqual(['/rowActions/0/among/owner']);
+    expect(
+      at(button({ ...pick, among: { owner: [...among('team').owner, ...among('team').owner] } })),
+    ).toEqual(['/rowActions/0/among/owner/filter/1']);
+    const field = (extra: Record<string, unknown>) => ({
+      spec: VIEW_SPEC,
+      type: 'form',
+      collection: 'deals',
+      fields: [{ field: 'notes', ...extra }],
+    });
+    const trusted = (f: string) => ({
+      trusted: { collection: 'people', filter: [{ field: f, op: 'eq', value: true }] },
+    });
+    expect(
+      at(field({ suggest: { collection: 'people', value: 'email' }, remote: trusted('team') })),
+    ).toEqual([]);
+    expect(at(field({ suggest: { collection: 'people', value: 'ghost' } }))).toEqual([
+      '/fields/0/suggest/value',
+    ]);
+    expect(at(field({ suggest: { collection: 'others', value: 'email' } }))).toEqual([
+      '/fields/0/suggest/collection',
+    ]);
+    expect(at(field({ remote: trusted('ghost') }))).toEqual([
+      '/fields/0/remote/trusted/filter/0/field',
+    ]);
+  });
+
+  it('a star is a record of its own collection; a chat begins in an earlier pane (ADR 0109)', () => {
+    const own = {
+      collections: ['drive_favorites', 'assistant_conversations', 'assistant_messages'],
+      actions: ['addVersion', 'ask'],
+      fields: new Map([
+        ['drive_favorites', ['file_id']],
+        ['assistant_conversations', ['title', 'updated_at']],
+        ['assistant_messages', ['conversation_id', 'content', 'role', 'status', 'error']],
+      ]),
+    };
+    const files = fixtures.valid['stored files with a star and an action'];
+    const split = fixtures.valid['a conversation begun from its list'] as { panes: unknown[] };
+    const at = (v: unknown, n: typeof own & { dependencyCollections?: string[] }) =>
+      viewNameIssues(v, n).map((i) => i.path);
+    expect(at(files, own)).toEqual([]);
+    expect(at(split, own)).toEqual([]);
+    expect(
+      at(files, {
+        ...own,
+        collections: [],
+        dependencyCollections: ['drive_favorites'],
+      }),
+    ).toEqual(['/mark/collection']);
+    expect(
+      at(files, { ...own, fields: new Map([...own.fields, ['drive_favorites', ['file']]]) }),
+    ).toEqual(['/mark/field']);
+    const alone = { spec: VIEW_SPEC, ...(split.panes[1] as object) };
+    expect(at(alone, own)).toContain('/send/starts/pane');
+    const wrong = new Map([...own.fields, ['assistant_messages', ['conversation_id', 'content']]]);
+    expect(at(split, { ...own, fields: wrong })).toEqual([
+      '/panes/1/error',
+      '/panes/1/mine/0/field',
+      '/panes/1/busyWhen/0/field',
+    ]);
+  });
+
   it('a dependency collection is moved by an action, never patched', () => {
     const board = (move: unknown) => ({
       spec: VIEW_SPEC,

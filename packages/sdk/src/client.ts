@@ -246,11 +246,14 @@ const onQuery = (on: string | string[]) =>
 /** The id of the record an earlier operation of the batch wrote `as` this name. */
 export interface BatchRef {
   $ref: string;
+  /** Which record, from 0, when that operation wrote a list. */
+  index?: number;
 }
 
 /** One write of `client.batch`. */
 export type BatchOperation =
   | { op: 'create'; collection: string; data: Record<string, unknown>; as?: string }
+  | { op: 'create'; collection: string; records: Record<string, unknown>[]; as?: string }
   | {
       op: 'upsert';
       collection: string;
@@ -267,10 +270,14 @@ export type BatchOperation =
     }
   | { op: 'delete'; collection: string; id: string | BatchRef };
 
-/** What the operation would answer on its own; a delete's `record` is `{ success, id }`. */
+/**
+ * What the operation would answer on its own; a delete's `record` is `{ success, id }`.
+ * A create of `records` answers `records`, in the order sent, and no `record`.
+ */
 export interface BatchResult {
   status: number;
   record: Record<string, unknown> & { id: string };
+  records?: Array<Record<string, unknown> & { id: string }>;
 }
 
 /**
@@ -906,12 +913,16 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
     },
     get: (id: string) =>
       this.request<{ revision: Revision }>('GET', `/api/revisions/${encodeURIComponent(id)}`),
-    /** Write a revision's values back, as an ordinary update of the record. */
+    /**
+     * Write a revision's values back, as an ordinary update of the record.
+     * `skipped` names, by field, the linked records that are deleted since.
+     */
     revert: (id: string) =>
-      this.request<{ success: true; record: Record<string, unknown> }>(
-        'POST',
-        `/api/revisions/${encodeURIComponent(id)}/revert`,
-      ),
+      this.request<{
+        success: true;
+        record: Record<string, unknown>;
+        skipped: { field: string; ids: string[] }[];
+      }>('POST', `/api/revisions/${encodeURIComponent(id)}/revert`),
     comments: (collection: string, recordId: string) =>
       this.request<{ comments: RecordComment[] }>('GET', commentsPath(collection, recordId)),
     addComment: (collection: string, recordId: string, comment: string) =>
@@ -1025,7 +1036,10 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
       file: File,
       folder?: string,
       options?: {
+        /** The unit the file lands in: one of those the person writes. */
         tenantId?: string;
+        /** The collection that `tenantId` shares with this unit to write: the file is for its rows. */
+        collection?: string;
         onProgress?: (sent: number, total: number) => void;
         signal?: AbortSignal;
       },
@@ -1049,6 +1063,7 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
       // lands in the root.
       if (folder) fd.append('folder_id', folder);
       if (options?.tenantId) fd.append('tenant_id', options.tenantId);
+      if (options?.collection) fd.append('collection', options.collection);
       return this.upload('/api/storage/upload', fd);
     },
     list: (folder?: string) =>

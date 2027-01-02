@@ -527,7 +527,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         results.push({ recordId: op.recordId, status: 'error', error: refused });
         continue;
       }
-      dropReachedLists(reached, here);
+      dropReachedLists(reached);
 
       // ADR 0075 d9, as on `POST /api/data`: a create names its unit in
       // `tenant_id`. Another unit the request writes the collection in (write
@@ -637,6 +637,50 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         },
         rows,
       );
+
+    // RLS conditions depend on the caller and the collection, not the row, so
+    // resolve each collection once per push instead of per operation — a batch
+    // commonly touches the same few collections many times.
+    const rlsCache = new Map<string, Awaited<ReturnType<typeof getRlsFilters>>>();
+    // The session user, shaped for getRlsFilters. `role` is defaulted where the
+    // session is read at the top of this route, so it is always present.
+    const syncUser = () => c.get('user') as { id: string; email?: string; role: string };
+    // The write's rules, not the read's: the exemption reads every row and
+    // writes none past a rule (ADR 0037).
+    const syncRlsFilters = async (coll: string, op: 'read' | 'update' | 'delete') => {
+      const hit = rlsCache.get(`${op}:${coll}`);
+      if (hit) return hit;
+      const filters = await getRlsFilters(coll, syncUser(), c.get('authType') ?? 'session', op);
+      rlsCache.set(`${op}:${coll}`, filters);
+      return filters;
+    };
+
+    // What an update or delete that touched nothing met (decision 4, ADR 0037):
+    // a row the caller reads and its write rules refuse is said as such; a row
+    // it cannot read, or that is gone, is a conflict as before.
+    // Extension alters too, as `/api/data` finds the row (`readBefore`).
+    const seen = async (coll: string, id: string) => {
+      const q = queryAlterRegistry.applyAll(
+        applyRlsFilters(
+          (await selectReadable(effectiveDb, coll)).where('id', '=', id),
+          await syncRlsFilters(coll, 'read'),
+        ),
+        coll,
+        syncUser(),
+      );
+      const run = () => q.executeTakeFirst();
+      // Under a savepoint, as each write: an extension alter whose SQL fails
+      // would otherwise abort the push's transaction, every later operation
+      // with it; here it fails this operation alone (its per-operation catch).
+      return withSavepoint<Awaited<ReturnType<typeof run>>>(
+        effectiveDb,
+        'sync_push_seen',
+        () => (readable.get(coll) ? run() : withCollectionRead(effectiveDb, coll.slice(4), run)),
+        (err) => {
+          throw err;
+        },
+      );
+    };
 
     // Batch insert per collection — single INSERT with ON CONFLICT DO NOTHING.
     // One row the database refuses (a duplicate, a row rule) refuses the whole
@@ -774,7 +818,21 @@ export function syncRoutes(db: Database, _auth: any): Hono {
           if (!row) {
             // The id is already taken. `conflict` is the status the client needs
             // to re-pull and reconcile; `ok` told it to throw its copy away.
-            results.push({ recordId, status: 'conflict' });
+            // Only for a row the caller reads, or made (a create whose answer
+            // was lost, without read): any other is refused in the words of a
+            // row the database refuses, which do not say that it exists.
+            const taken = await seen(collection, recordId);
+            const theirs =
+              taken && (readable.get(collection) || taken.created_by === syncUser().id);
+            results.push(
+              theirs
+                ? { recordId, status: 'conflict' }
+                : {
+                    recordId,
+                    status: 'error',
+                    error: describeWriteRefusal(`table "${collection}"`),
+                  },
+            );
             continue;
           }
           results.push({ recordId, status: 'ok', serverVersion: now });
@@ -804,49 +862,6 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     };
     for (const group of createsByCollection.values()) await landCreates(group);
 
-    // RLS conditions depend on the caller and the collection, not the row, so
-    // resolve each collection once per push instead of per operation — a batch
-    // commonly touches the same few collections many times.
-    const rlsCache = new Map<string, Awaited<ReturnType<typeof getRlsFilters>>>();
-    // The session user, shaped for getRlsFilters. `role` is defaulted where the
-    // session is read at the top of this route, so it is always present.
-    const syncUser = () => c.get('user') as { id: string; email?: string; role: string };
-    // The write's rules, not the read's: the exemption reads every row and
-    // writes none past a rule (ADR 0037).
-    const syncRlsFilters = async (coll: string, op: 'read' | 'update' | 'delete') => {
-      const hit = rlsCache.get(`${op}:${coll}`);
-      if (hit) return hit;
-      const filters = await getRlsFilters(coll, syncUser(), c.get('authType') ?? 'session', op);
-      rlsCache.set(`${op}:${coll}`, filters);
-      return filters;
-    };
-
-    // What an update or delete that touched nothing met (decision 4, ADR 0037):
-    // a row the caller reads and its write rules refuse is said as such; a row
-    // it cannot read, or that is gone, is a conflict as before.
-    // Extension alters too, as `/api/data` finds the row (`readBefore`).
-    const seen = async (coll: string, id: string) => {
-      const q = queryAlterRegistry.applyAll(
-        applyRlsFilters(
-          (await selectReadable(effectiveDb, coll)).where('id', '=', id),
-          await syncRlsFilters(coll, 'read'),
-        ),
-        coll,
-        syncUser(),
-      );
-      const run = () => q.executeTakeFirst();
-      // Under a savepoint, as each write: an extension alter whose SQL fails
-      // would otherwise abort the push's transaction, every later operation
-      // with it; here it fails this operation alone (its per-operation catch).
-      return withSavepoint<Awaited<ReturnType<typeof run>>>(
-        effectiveDb,
-        'sync_push_seen',
-        () => (readable.get(coll) ? run() : withCollectionRead(effectiveDb, coll.slice(4), run)),
-        (err) => {
-          throw err;
-        },
-      );
-    };
     const missed = async (coll: string, id: string): Promise<(typeof results)[number]> =>
       (await seen(coll, id))
         ? { recordId: id, status: 'error', error: 'row_level_security_violation' }

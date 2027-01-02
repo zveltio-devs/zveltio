@@ -78,6 +78,24 @@ d('admin system routes (in-process)', () => {
     expect(typeof body).toBe('object');
   });
 
+  it('both paths make the same key: row security as asked, and never the hash', async () => {
+    for (const path of ['/api/admin/api-keys', '/api/api-keys']) {
+      const make = (body: object) =>
+        app.request(path, {
+          method: 'POST',
+          headers: { ...h(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'one mint', ...body }),
+        });
+      const res = await make({ rls_bypass: true });
+      expect(res.status).toBe(200);
+      const key = (await res.json()) as Record<string, unknown>;
+      expect(key.rls_bypass).toBe(true);
+      expect(String(key.key)).toStartWith('zvk_');
+      expect(key).not.toHaveProperty('key_hash');
+      expect((await make({ expires_at: 'not a date' })).status).toBe(400);
+    }
+  });
+
   it('GET /api/admin/audit returns the audit log', async () => {
     const res = await app.request('/api/admin/audit', { headers: h() });
     expect(res.status).toBe(200);

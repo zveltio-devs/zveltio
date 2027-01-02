@@ -290,7 +290,8 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
           .executeTakeFirst();
         const after = await trx
           .updateTable('zvd_column_permissions')
-          .set({ ...data, updated_at: new Date() })
+          // An extension's permission changed here is the administrator's from now on (173).
+          .set({ ...data, owner_extension: null, updated_at: new Date() })
           .where('id', '=', c.req.param('id'))
           .returningAll()
           .executeTakeFirst();
@@ -404,11 +405,11 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
 
   // GET /extensions/health — per-extension runtime status.
   //
-  // Returns inline + worker extensions in a single list. Worker
+  // Returns every active extension in a single list. Worker
   // extensions carry isolation bookkeeping (workerGeneration, crash /
   // hang timestamps, in-flight + total request counts, integrity).
-  // Inline extensions return a minimal record because there's no
-  // separate runtime to observe.
+  // An extension without code (`contributes.engine: false`) has no process:
+  // it returns a minimal record with `isolation: 'none'`.
   //
   // NOTE: rssBytes is NOT included per-extension: the extension's process
   // may be the runner's, which the engine cannot read.
@@ -419,12 +420,12 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
     const { extensionLoader, jobsWait } = await import('../../lib/extensions/index.js');
     const host = getWorkerHostIfInitialized();
     const workers = host ? host.getHealth() : [];
-    const inlineNames = extensionLoader
+    const codelessNames = extensionLoader
       .getActive()
       .filter((n) => !workers.some((w) => w.name === n));
-    const inline = inlineNames.map((name) => ({
+    const codeless = codelessNames.map((name) => ({
       name,
-      isolation: 'inline' as const,
+      isolation: 'none' as const,
       status: 'running' as const,
       loadError: extensionLoader.getLastLoadError(name),
     }));
@@ -434,7 +435,7 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
       engine_heap_used_mb: Math.round(memoryUsage.heapUsed / 1024 / 1024),
       // Why jobs that run in the job runner wait, or null (ADR 0062 d6).
       runner_jobs_wait: jobsWait(),
-      extensions: [...inline, ...workers],
+      extensions: [...codeless, ...workers],
     });
   });
 }

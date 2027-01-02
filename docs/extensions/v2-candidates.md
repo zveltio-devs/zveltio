@@ -624,8 +624,9 @@ though no extension code runs in a browser (ADR 0042).
 engine code uses.
 
 **Shipped** (ADR 0108). The four members are gone from `ZveltioExtension`, which
-is `actions` and `routes`. The Studio types are in `@zveltio/sdk/studio`, which
-exported them already. A packed bundle that still has the members loads as
+is `actions` and `routes`. Of the Studio types, `FormSchema` and `FormField` are in
+`@zveltio/sdk/studio`; the others left the SDK with the registries they described
+(ADR 0109). A packed bundle that still has the members loads as
 before: the engine ignores them, and refuses a `register` that uses what it is
 handed.
 

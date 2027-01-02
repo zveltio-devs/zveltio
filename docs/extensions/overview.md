@@ -31,7 +31,7 @@ zveltio extensions disable <name>
 Installs verify an **Ed25519 signature**, always. Additional trusted signers go
 in `REGISTRY_PUBLIC_KEYS_JSON`, and your own extensions are signed with a key on
 `OPERATOR_PUBLIC_KEYS_JSON`. An unsigned extension never runs, whatever its name
-([signatures](signatures.md#what-runs-inline-u3)).
+([signatures](signatures.md#what-the-signature-decides-u3)).
 
 Installing an extension shows you what it is asking for — its declared
 permissions — and records your consent. An extension cannot quietly acquire a

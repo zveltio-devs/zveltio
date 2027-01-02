@@ -176,7 +176,7 @@ describe('adopt schema', () => {
         if (path === '/api/collections/fleet_vehicles')
           return Response.json({ collection: { name: 'fleet_vehicles', fields: [] } });
         if (path.startsWith('/api/collections/'))
-          return Response.json({ error: 'Collection not found' }, { status: 404 });
+          return Response.json({ detail: 'Collection not found' }, { status: 404 });
         planned = ((await req.json()) as { files: Record<string, string> }).files;
         return Response.json({ steps: [] });
       },
@@ -738,6 +738,8 @@ describe('adopt plan: files', () => {
     pathExpr: '"filename_disk"',
     nameExpr: '"filename_disk"',
     ownerExpr: null,
+    publicExpr: null,
+    folders: null,
     local,
     count: 4,
   });
@@ -821,10 +823,14 @@ describe.skipIf(!PG)('adopt plan: files (PostgreSQL)', () => {
     sql = new Bun.SQL(PG as string);
     await sql.unsafe(`
       CREATE SCHEMA ${schema};
-      CREATE TABLE ${schema}.directus_files (id uuid PRIMARY KEY, filename_disk text, filename_download text, type text, filesize bigint, uploaded_by uuid);
+      CREATE TABLE ${schema}.directus_files (id uuid PRIMARY KEY, filename_disk text, filename_download text, type text, filesize bigint, uploaded_by uuid, folder uuid);
+      CREATE TABLE ${schema}.directus_folders (id uuid PRIMARY KEY, name text, parent uuid);
+      INSERT INTO ${schema}.directus_folders VALUES
+        ('00000000-0000-0000-0000-0000000000f1', 'Site', NULL),
+        ('00000000-0000-0000-0000-0000000000f2', 'Covers', '00000000-0000-0000-0000-0000000000f1');
       INSERT INTO ${schema}.directus_files VALUES
-        ('00000000-0000-0000-0000-000000000001', 'disk1.png', 'Cover.png', 'image/png', 10, '00000000-0000-0000-0000-0000000000aa'),
-        ('00000000-0000-0000-0000-000000000002', 'disk2.bin', NULL, NULL, NULL, NULL);
+        ('00000000-0000-0000-0000-000000000001', 'disk1.png', 'Cover.png', 'image/png', 10, '00000000-0000-0000-0000-0000000000aa', '00000000-0000-0000-0000-0000000000f2'),
+        ('00000000-0000-0000-0000-000000000002', 'disk2.bin', NULL, NULL, NULL, NULL, NULL);
       CREATE TABLE ${schema}.post (id int PRIMARY KEY, cover uuid REFERENCES ${schema}.directus_files(id));
 `);
   });
@@ -843,9 +849,9 @@ describe.skipIf(!PG)('adopt plan: files (PostgreSQL)', () => {
     });
     const { pgFileSource } = await import('./adopt-files.js');
     const rows = await pgFileSource(sql, intro.files!).page(null, 10);
-    expect(rows.map((r) => [r.path, r.name, r.owner])).toEqual([
-      ['disk1.png', 'Cover.png', '00000000-0000-0000-0000-0000000000aa'],
-      ['disk2.bin', 'disk2.bin', null],
+    expect(rows.map((r) => [r.path, r.name, r.owner, r.folder, r.public])).toEqual([
+      ['disk1.png', 'Cover.png', '00000000-0000-0000-0000-0000000000aa', ['Site', 'Covers'], false],
+      ['disk2.bin', 'disk2.bin', null, [], false],
     ]);
     const { plan } = buildPlan(intro, schema);
     expect(plan.tables.find((t) => t.name === 'directus_files')!.collection).toBeNull();
@@ -879,6 +885,8 @@ describe.skipIf(!PG)('adopt plan: files (PostgreSQL)', () => {
     if (had) return;
     await sql.unsafe(`CREATE SCHEMA storage;
       CREATE TABLE storage.objects (id uuid PRIMARY KEY, bucket_id text, name text, owner uuid, owner_id text, metadata jsonb);
+      CREATE TABLE storage.buckets (id text PRIMARY KEY, name text, public boolean);
+      INSERT INTO storage.buckets VALUES ('avatars', 'avatars', true), ('docs', 'docs', false);
       INSERT INTO storage.objects VALUES
         ('00000000-0000-0000-0000-000000000003', 'avatars', 'u/me.png', NULL, 'owner-1', '{}'),
         ('00000000-0000-0000-0000-000000000004', 'docs', 'old.pdf', '00000000-0000-0000-0000-0000000000bb', NULL, '{}')`);
@@ -897,12 +905,16 @@ describe.skipIf(!PG)('adopt plan: files (PostgreSQL)', () => {
           path: 'avatars/u/me.png',
           name: 'me.png',
           owner: 'owner-1',
+          folder: ['avatars', 'u'],
+          public: true,
         },
         {
           key: '00000000-0000-0000-0000-000000000004',
           path: 'docs/old.pdf',
           name: 'old.pdf',
           owner: '00000000-0000-0000-0000-0000000000bb',
+          folder: ['docs'],
+          public: false,
         },
       ]);
     } finally {

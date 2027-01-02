@@ -97,6 +97,11 @@ d('health routes (in-process)', () => {
     expect(res.status).not.toBe(401);
   });
 
+  it('GET /api/health/update-check is for the administrators of the instance', async () => {
+    const headers = { cookie: memberCookie };
+    expect((await app.request('/api/health/update-check', { headers })).status).toBe(403);
+  });
+
   it('update-check sees a later beta of the same version', async () => {
     const real = globalThis.fetch;
     const [base, n] = ENGINE_VERSION.split('-beta.');

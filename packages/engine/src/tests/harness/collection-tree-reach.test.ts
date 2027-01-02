@@ -531,6 +531,20 @@ d('a collection widens its reach to the tree (ADR 0074)', () => {
     expect(await names(uA, A, INSP)).toEqual(['a-insp']);
   });
 
+  it('6c. the records that stand in the way are listed, by id and unit, to the instance administrator', async () => {
+    const ask = (cookie: string) =>
+      app.request(`/api/collections/${INSP}/reach-keys`, { headers: { cookie } });
+    const res = await ask(god);
+    expect(res.status).toBe(200);
+    const { keys } = (await res.json()) as {
+      keys: { fields: string[]; repeated: number; records: { id: string; tenant_id: string }[] }[];
+    };
+    expect(keys.map((k) => [k.fields, k.repeated])).toEqual([[['cui'], 1]]);
+    expect(keys[0]!.records.map((r) => r.tenant_id).sort()).toEqual([A.id, B.id].sort());
+    expect(JSON.stringify(keys)).not.toContain('X1');
+    expect((await ask(uA.cookie)).status).toBe(403);
+  });
+
   it('7. Casbin, a row rule and a masked column still hold on a tree collection', async () => {
     expect((await call(uNoGrant, A, 'GET', `/api/data/${REG}`)).status).toBe(403);
     expect((await call(uReadOnly, A, 'GET', `/api/data/${REG}`)).status).toBe(200);

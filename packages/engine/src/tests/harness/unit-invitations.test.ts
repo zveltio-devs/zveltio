@@ -270,6 +270,18 @@ d('a unit administrator invites into their own unit', () => {
     expect(await grants(u, gone.userId)).toEqual(['tenant_viewer']);
   }, 60_000);
 
+  it('a role granted without a membership row is not lowered by accepting', async () => {
+    const u = await unit();
+    const admin = await join(u, 'admin');
+    const p = await createMemberSession(app, db, { configWindow: true });
+    await (await getEnforcer()).addRoleForUser(p.userId, 'tenant_admin', u.id);
+    await invalidateUserPermCache(p.userId);
+    expect((await invite(u, admin, p.email, 'viewer')).status).toBe(201);
+    expect((await accept(mailed(), p, {})).status).toBe(201);
+    expect((await row(u, p.userId))?.role).toBe('admin');
+    expect(await grants(u, p.userId)).toEqual(['tenant_admin']);
+  });
+
   it('opens for a person signed in where they do not belong yet, or no longer', async () => {
     const u = await unit();
     const admin = await join(u, 'admin');

@@ -107,6 +107,8 @@ export const pgBucketExpr = (pk: string, intKey: boolean) =>
 /** PostgreSQL: the row hash over the key and the copied columns (JSON form: nulls explicit, `char(n)` padding kept). */
 export const pgHashExpr = (pk: string, cols: Col[]) =>
   `(('x' || left(md5(to_json(ROW(${[pk, ...cols.map((c) => c.name)].map(q).join(', ')}))::text), 16))::bit(64)::bigint)`;
+/** The type a column's values are read as: the one under a domain. */
+const readAs = (c: SrcColumn) => c.baseType ?? c.sourceType;
 const pgIntKey = (sourceType: string) => /^(smallint|integer|bigint)$/.test(sourceType);
 
 /**
@@ -290,7 +292,7 @@ interface Src {
 
 export function pgSource(tx: Bun.SQL, schema: string): Src {
   const from = (t: SrcTable) => `${q(schema)}.${q(t.name)}`;
-  const pkType = (t: SrcTable) => t.columns.find((c) => c.name === t.pk[0])!.sourceType;
+  const pkType = (t: SrcTable) => readAs(t.columns.find((c) => c.name === t.pk[0])!);
   const bexpr = (t: SrcTable) => pgBucketExpr(t.pk[0], pgIntKey(pkType(t)));
   const select = (t: SrcTable, cols: Col[]) =>
     [
@@ -865,17 +867,39 @@ export interface Answer {
   detail?: string;
   error?: string;
   code?: string;
+  next_cursor?: string | null;
   records?: {
     id: string;
     source_key: string;
     record_id: string;
     bucket?: string | null;
     row_hash?: string | null;
+    created_at?: string;
     hash?: string;
   }[];
+  /** `POST /api/data`: one entry per operation. */
+  results?: { status: number; records?: { id: string }[] }[];
   /** `/api/storage/upload` and `/api/storage/:id`: the stored file. */
-  file?: { id: string; original_name?: string; size?: string | number; mimetype?: string };
+  file?: StoredFile;
+  /** `GET /api/storage`: the files of a folder, the newest first. */
+  files?: StoredFile[];
+  /** `/api/storage/folders`. */
+  folders?: Folder[];
+  folder?: Folder;
   errors?: { pointer: string; detail: string; code?: string }[];
+}
+export interface StoredFile {
+  id: string;
+  original_name?: string;
+  size?: string | number;
+  mimetype?: string;
+  created_by?: string | null;
+  created_at?: string;
+}
+export interface Folder {
+  id: string;
+  name: string;
+  parent_id: string | null;
 }
 export interface Reply {
   status: number;
@@ -1029,29 +1053,34 @@ export async function deleteGone(call: Call, collection: string, ids: string[]):
 }
 
 /** Every row of `collection` (a BYOD bookkeeping collection) matching `filters`, paged. */
-async function readAll(
+async function readAll(...args: Parameters<typeof pages>): Promise<NonNullable<Answer['records']>> {
+  const out: NonNullable<Answer['records']> = [];
+  for await (const recs of pages(...args)) out.push(...recs);
+  return out;
+}
+
+/** The same, a page at a time and by cursor: the last page costs what the first does. */
+async function* pages(
   call: Call,
   collection: string,
   filters: Record<string, string>,
   sort: string,
   tenant?: string,
 ) {
-  const out: NonNullable<Answer['records']> = [];
-  for (let page = 1; ; page++) {
+  for (let cursor: string | undefined; ; ) {
     const p = new URLSearchParams({
       ...filters,
       limit: '500',
-      page: String(page),
       sort,
       order: 'asc',
       count: 'none',
+      ...(cursor ? { cursor } : {}),
     });
     const r = await call('GET', `/api/data/${collection}?${p}`, undefined, tenant);
     if (r.status !== 200) throw new Error(`cannot read ${collection}: ${why(r)}`);
-    const recs = r.json?.records ?? [];
-    out.push(...recs);
-    // Until an empty page: the engine may cap a page below the 500 asked for.
-    if (!recs.length) return out;
+    yield r.json?.records ?? [];
+    cursor = r.json?.next_cursor ?? undefined;
+    if (!cursor) return;
   }
 }
 
@@ -1063,14 +1092,82 @@ async function readAll(
 export const tenantSlug = (tenants: { id: string; slug: string }[], given: string): string | null =>
   tenants.find((t) => t.slug === given || t.id === given)?.slug ?? null;
 
-/** The key map rows of `collection` in `tenant` (source key -> record id). */
+/** Source key -> record id. */
+export interface KeyMap {
+  get(key: string): string | undefined;
+  has(key: string): boolean;
+  set(key: string, id: string): unknown;
+  delete(key: string): unknown;
+}
+
+/**
+ * A key map in a SQLite file of its own: a source of millions of rows does not
+ * have to fit in memory. The empty name is SQLite's temporary file, which it
+ * spills to past its cache and deletes when the process ends.
+ */
+class DiskKeyMap implements KeyMap {
+  readonly #db = new Database('');
+  readonly #get;
+  readonly #set;
+  readonly #delete;
+  constructor() {
+    this.#db.run('CREATE TABLE m (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID');
+    this.#get = this.#db.query<{ v: string }, [string]>('SELECT v FROM m WHERE k = ?');
+    this.#set = this.#db.query('INSERT OR REPLACE INTO m VALUES (?, ?)');
+    this.#delete = this.#db.query('DELETE FROM m WHERE k = ?');
+  }
+  get(key: string) {
+    return this.#get.get(key)?.v;
+  }
+  has(key: string) {
+    return this.#get.get(key) !== null;
+  }
+  set(key: string, id: string) {
+    this.#set.run(key, id);
+  }
+  delete(key: string) {
+    this.#delete.run(key);
+  }
+  add(rows: { source_key: string; record_id: string }[]) {
+    this.#db.transaction(() => {
+      for (const r of rows) this.set(r.source_key, r.record_id);
+    })();
+  }
+}
+
+/**
+ * The `row_hash` of a file whose bytes were not all stored when the row was
+ * written (`adopt files`): its `record_id` is the upload's, and the file's once
+ * the next run has finished it.
+ */
+export const UNFINISHED = 'unfinished';
+export interface Unfinished {
+  /** The key map row. */
+  row: string;
+  upload: string;
+  /** When the row was written: before any byte of the file. */
+  since?: string;
+}
+
+/**
+ * The key map rows of `collection` in `tenant` (source key -> record id). A file
+ * not finished is not in it: it goes to `unfinished`, when given.
+ */
 export async function loadKeyMap(
   call: Call,
   collection: string,
   tenant?: string,
-): Promise<Map<string, string>> {
-  const recs = await readAll(call, KEY_MAP, { 'collection[eq]': collection }, 'source_key', tenant);
-  return new Map(recs.map((x) => [x.source_key, x.record_id]));
+  unfinished?: Map<string, Unfinished>,
+): Promise<KeyMap> {
+  const map = new DiskKeyMap();
+  const filters = { 'collection[eq]': collection };
+  for await (const recs of pages(call, KEY_MAP, filters, 'source_key', tenant)) {
+    map.add(recs.filter((r) => r.row_hash !== UNFINISHED));
+    for (const r of recs)
+      if (r.row_hash === UNFINISHED)
+        unfinished?.set(r.source_key, { row: r.id, upload: r.record_id, since: r.created_at });
+  }
+  return map;
 }
 
 // ── The run ─────────────────────────────────────────────────────────────────
@@ -1110,6 +1207,20 @@ interface Pending {
   targetKey: string;
   srcKey: string;
   tenant?: string;
+  /** The row's key map entry, sealed once its references are written. */
+  seal?: Seal;
+}
+/**
+ * A key map row whose record still waits for a deferred reference: it is written
+ * without its `row_hash`, and gets it after the reference. A run that stops
+ * between the two leaves the hash null, so `adopt sync` writes the row again.
+ */
+interface Seal {
+  id: string;
+  hash?: string;
+  tenant?: string;
+  /** A reference was refused: the hash stays null. */
+  open?: boolean;
 }
 interface Opts {
   /** `adopt sync`: copy the differences by bucket hash instead of the rows not yet mapped. */
@@ -1196,7 +1307,8 @@ export function buildJobs(
     }
     // A key MySQL compares as a double, or by index order, cannot be paged by `key > ?`: refused, not guessed.
     // SQL Server: only the types `mssqlKeyCast` lists (float and real are approximate, a CLR type is unknown).
-    const pkType = table.columns.find((c) => c.name === table.pk[0])?.sourceType ?? '';
+    const pkColumn = table.columns.find((c) => c.name === table.pk[0]);
+    const pkType = pkColumn ? readAs(pkColumn) : '';
     if (
       (intro.kind === 'mysql' && /^(float|double|real|enum|set|bit)\b/i.test(pkType)) ||
       (intro.kind === 'mssql' && mssqlKeyCast(pkType, 0) === null)
@@ -1225,7 +1337,7 @@ export function buildJobs(
         // source says it is, and the engine judges it for the field. SQLite's types are
         // advice, so there the field's is what its values are checked against.
         ftype: dest && intro.kind !== 'sqlite' ? (sc.mapped.type ?? f.type) : f.type,
-        sourceType: sc.sourceType,
+        sourceType: readAs(sc),
         required: Boolean(f.required),
       };
       if (userFk.has(sc.name) && intro.users) {
@@ -1274,7 +1386,7 @@ export function buildJobs(
         cols.push({
           name: sc.name,
           ftype: 'text',
-          sourceType: sc.sourceType,
+          sourceType: readAs(sc),
           required: false,
           hidden: true,
         });
@@ -1364,8 +1476,13 @@ const report = (table: string): TableReport => ({
 
 export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<TableReport[]> {
   const reports = new Map(pre.map((r) => [r.table, r]));
-  const keymaps = new Map<string, Map<string, string>>();
+  const keymaps = new Map<string, KeyMap>();
   const pendings: Pending[] = [];
+  const seals: Seal[] = [];
+  /** References of rows an earlier run copied: written if that run stopped before them. */
+  const resumed: Pending[] = [];
+  /** Bucket hashes that wait for the deferred references of their rows. */
+  const waiting: { seals: Seal[]; store: () => Promise<void> }[] = [];
 
   // Tenants: a value (id or slug) -> slug; the base tenant is `undefined`.
   const slugOf = new Map<string, string>();
@@ -1499,10 +1616,16 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
     }
   }
 
+  await dropWritten(resumed);
   // Deferred references, now that every target is loaded.
   const byColl = new Map<
     string,
-    { collection: string; tenant?: string; recs: Map<string, Record<string, unknown>> }
+    {
+      collection: string;
+      tenant?: string;
+      recs: Map<string, Record<string, unknown>>;
+      seals: Map<string, Seal>;
+    }
   >();
   for (const p of pendings) {
     const rid = (await loadKeymap(p.target, p.tenant)).get(p.targetKey);
@@ -1516,14 +1639,21 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
         p.tenant,
       );
       rep.refused.push(`${p.srcKey}: ${why}; left null`);
+      if (p.seal) p.seal.open = true;
       continue;
     }
     const k = kmKey(p.collection, p.tenant);
-    const g = byColl.get(k) ?? { collection: p.collection, tenant: p.tenant, recs: new Map() };
+    const g = byColl.get(k) ?? {
+      collection: p.collection,
+      tenant: p.tenant,
+      recs: new Map(),
+      seals: new Map(),
+    };
     byColl.set(k, g);
+    if (p.seal) g.seals.set(p.id, p.seal);
     g.recs.set(p.id, { ...(g.recs.get(p.id) ?? { id: p.id }), [p.field]: rid });
   }
-  for (const { collection, tenant, recs } of byColl.values()) {
+  for (const { collection, tenant, recs, seals: sealOf } of byColl.values()) {
     const rep = reports.get(collection)!;
     const all = [...recs.values()];
     for (let i = 0; i < all.length; i += o.batch) {
@@ -1538,10 +1668,51 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
       else {
         rep.notes.push(`deferred patch refused for ${chunk.length} row(s): ${why(r)}`);
         rep.failed = true;
+        for (const x of chunk) {
+          const s = sealOf.get(x.id as string);
+          if (s) s.open = true;
+        }
       }
     }
   }
+  const done = seals.filter((s) => !s.open);
+  for (const tenant of new Set(done.map((s) => s.tenant))) {
+    const own = done.filter((s) => s.tenant === tenant);
+    for (let i = 0; i < own.length; i += o.batch) {
+      const chunk = own.slice(i, i + o.batch);
+      const r = await o.call(
+        'PATCH',
+        `/api/data/${KEY_MAP}/bulk`,
+        { records: chunk.map((s) => ({ id: s.id, row_hash: s.hash })) },
+        tenant,
+      );
+      // Not an error: the rows are whole, and `adopt sync` writes them once more.
+      if (r.status !== 200 && r.status !== 201) for (const s of chunk) s.open = true;
+    }
+  }
+  for (const w of waiting) if (!w.seals.some((s) => s.open)) await w.store();
   return [...reports.values()];
+
+  /** Of the rows copied before, those whose reference is still null join the deferred ones. */
+  async function dropWritten(list: Pending[]) {
+    const groups = Map.groupBy(list, (p) => kmKey(`${p.collection}\u0000${p.field}`, p.tenant));
+    for (const g of groups.values()) {
+      const { collection, field, tenant } = g[0]!;
+      for (let i = 0; i < g.length; i += 100) {
+        const chunk = g.slice(i, i + 100);
+        const q = new URLSearchParams({
+          'id[in]': chunk.map((p) => p.id).join(','),
+          [`${field}[is_null]`]: 'true',
+          limit: '100',
+          count: 'none',
+        });
+        const r = await o.call('GET', `/api/data/${goesTo(collection)}?${q}`, undefined, tenant);
+        if (r.status !== 200) throw new Error(`cannot read ${goesTo(collection)}: ${why(r)}`);
+        const empty = new Set((r.json?.records ?? []).map((x) => x.id));
+        pendings.push(...chunk.filter((p) => empty.has(p.id)));
+      }
+    }
+  }
 
   async function copyTable(job: Job, rep: TableReport) {
     const { table, cols } = job;
@@ -1612,8 +1783,21 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
       const groups = new Map<string, { tenant?: string; rows: SrcRow[] }>();
       for (const r of rows) {
         const t = tenantOf.get(r);
-        if ((await loadKeymap(coll, t)).has(r.key)) {
+        const copied = (await loadKeymap(coll, t)).get(r.key);
+        if (copied !== undefined) {
           rep.skipped++;
+          for (const [i, c] of cols.entries()) {
+            if (!c.deferred || c.hidden || r.vals[i] === null) continue;
+            resumed.push({
+              collection: coll,
+              id: copied,
+              field: c.field ?? c.name,
+              target: c.ref!.target,
+              targetKey: targetKey(c, r.vals[i] as string) ?? String(r.vals[i]),
+              srcKey: r.key,
+              tenant: t,
+            });
+          }
           continue;
         }
         // Copied before into another tenant: never a second copy here.
@@ -1707,6 +1891,7 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
             orphans,
           );
         for (const b of changed) {
+          const from = seals.length;
           let km = byBucket.get(b);
           if (!km && !legacy) {
             km = new Map();
@@ -1757,16 +1942,32 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
           // The bucket is done: remember the hash of what was written.
           const old = stored.get(b);
           const done = hashes.size ? (o.src.combine ?? xorHashes)(hashes.values()) : null;
-          const w =
+          const store = () =>
             done === null
-              ? old && (await o.call('DELETE', `/api/data/${BUCKET_HASH}/${old.id}`))
+              ? old && o.call('DELETE', `/api/data/${BUCKET_HASH}/${old.id}`)
               : old
-                ? await o.call('PATCH', `/api/data/${BUCKET_HASH}/${old.id}`, { hash: done })
-                : await o.call('POST', `/api/data/${BUCKET_HASH}`, {
+                ? o.call('PATCH', `/api/data/${BUCKET_HASH}/${old.id}`, { hash: done })
+                : o.call('POST', `/api/data/${BUCKET_HASH}`, {
                     collection: coll,
                     bucket: b,
                     hash: done,
                   });
+          // Rows that wait for a deferred reference: the bucket stays changed until it is written.
+          const own = seals.slice(from);
+          if (own.length) {
+            waiting.push({
+              seals: own,
+              store: async () => {
+                const w = await store();
+                if (w && w.status >= 300)
+                  rep.notes.push(
+                    `bucket ${b} hash not stored (${why(w)}); the next run re-checks it`,
+                  );
+              },
+            });
+            continue;
+          }
+          const w = await store();
           if (w && w.status >= 300) {
             rep.notes.push(
               `bucket ${b} written but its hash not stored (${why(w)}); the next run re-checks it`,
@@ -1794,7 +1995,11 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
         return false;
       }
       const k = await o.call('PATCH', `/api/data/${KEY_MAP}/bulk`, {
-        records: rows.map((r) => ({ id: km.get(r.key)!.id, bucket: r.bucket, row_hash: r.hash })),
+        records: rows.map((r, i) => ({
+          id: km.get(r.key)!.id,
+          bucket: r.bucket,
+          row_hash: built.later[i].length ? null : r.hash,
+        })),
       });
       if (k.status !== 200 && k.status !== 201) {
         rep.notes.push(
@@ -1803,11 +2008,17 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
         rep.failed = true;
         return false;
       }
-      rows.forEach((r, i) => {
-        for (const d of built.later[i]) pendings.push({ ...d, id: km.get(r.key)!.record_id });
-      });
+      rows.forEach((r, i) => defer(built.later[i], km.get(r.key)!.record_id, km.get(r.key)!.id, r));
       rep.updated += rows.length;
       return true;
+    }
+
+    /** A written row's deferred references, and its key map row's hash, for the end of the run. */
+    function defer(later: Omit<Pending, 'id'>[], id: string, mapId: string, r: SrcRow) {
+      if (!later.length) return;
+      const seal: Seal = { id: mapId, hash: r.hash, tenant: later[0]!.tenant };
+      if (r.hash !== undefined) seals.push(seal);
+      for (const d of later) pendings.push({ ...d, id, seal });
     }
 
     /** The records for these source rows, references resolved; null (and the refusals reported) when any cannot be. */
@@ -1872,54 +2083,49 @@ export async function runAdoptData(o: Opts, pre: TableReport[] = []): Promise<Ta
       const built = await buildRecords(rows, tenant);
       if (!built) return false;
       const { records, later } = built;
-      const made = await o.call('POST', `/api/data/${into}/bulk`, { records }, tenant);
+      // The rows and their key map entries in one transaction (ADR 0086): a run that
+      // stops, or an answer that is lost, leaves both or neither, never a row that the
+      // next run would copy again.
+      const made = await o.call(
+        'POST',
+        '/api/data',
+        {
+          operations: [
+            { op: 'create', collection: into, records, as: 'rows' },
+            {
+              op: 'create',
+              collection: KEY_MAP,
+              records: rows.map((r, index) => ({
+                collection: coll,
+                source_key: r.key,
+                record_id: { $ref: 'rows', index },
+                bucket: r.bucket,
+                row_hash: later[index].length ? null : r.hash,
+              })),
+            },
+          ],
+        },
+        tenant,
+      );
       if (made.status === 422 && made.json?.code === 'bulk_refused') {
-        // `/records/<i>/<field>` (ADR 0072): the row by its index, then what it names.
+        // `/operations/0/records/<i>/<field>`: the row by its index, then what it names.
         for (const e of made.json.errors ?? []) {
-          const [, , i, ...field] = e.pointer.split('/');
+          const [, , , , i, ...field] = e.pointer.split('/');
           const at = field.length ? ` ${field.join('/')}:` : '';
           rep.refused.push(`${rows[Number(i)]?.key ?? `#${i}`}:${at} ${e.detail}`);
         }
         return false;
       }
-      if (made.status !== 201 || made.json?.records?.length !== rows.length) {
+      const [wrote, mapped] = made.json?.results ?? [];
+      if (made.status !== 200 || mapped?.records?.length !== rows.length || !wrote?.records) {
         rep.notes.push(`batch refused: ${why(made)}`);
         rep.failed = true;
         return false;
       }
-      const ids = (made.json?.records ?? []).map((x) => x.id);
-      // ponytail: a crash between this write and the key map below leaves rows a
-      // re-run would copy again; and a crash before the deferred patches leaves
-      // their fields null (a re-run skips mapped rows). Upgrade: a per-run journal.
-      const km = await o.call(
-        'POST',
-        `/api/data/${KEY_MAP}/bulk`,
-        {
-          records: rows.map((r, i) => ({
-            collection: coll,
-            source_key: r.key,
-            record_id: ids[i],
-            bucket: r.bucket,
-            row_hash: r.hash,
-          })),
-        },
-        tenant,
-      );
-      if (km.status !== 201) {
-        const del = await o.call('DELETE', `/api/data/${into}/bulk`, { ids }, tenant);
-        rep.notes.push(
-          `key map write failed (${why(km)}); ${
-            del.status === 200
-              ? 'the batch was removed again'
-              : `the batch could NOT be removed (${why(del)}); delete these ids from ${into}: ${ids.join(', ')}`
-          }`,
-        );
-        rep.failed = true;
-        return false;
-      }
       rows.forEach((r, i) => {
-        keymaps.get(kmKey(coll, tenant))?.set(r.key, ids[i]);
-        for (const d of later[i]) pendings.push({ ...d, id: ids[i] });
+        const id = wrote.records![i]!.id;
+        keymaps.get(kmKey(coll, tenant))?.set(r.key, id);
+        defer(later[i], id, mapped.records![i]!.id, r);
       });
       rep.copied += rows.length;
       return true;
@@ -2089,11 +2295,9 @@ async function runCommand(opts: CommandOpts, sync: boolean) {
       j.cols.some(
         (c) =>
           c.ftype === 'datetime' &&
-          j.table.columns
-            .find((x) => x.name === c.name)
-            ?.sourceType.match(
-              /^(timestamp without|datetime2?\b|smalldatetime\b|timestamp\b(?!\s+with))/i,
-            ),
+          /^(timestamp without|datetime2?\b|smalldatetime\b|timestamp\b(?!\s+with))/i.test(
+            c.sourceType,
+          ),
       ),
     );
     const run = (src: Src) =>

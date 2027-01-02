@@ -325,11 +325,11 @@ What it costs, and what it still does not give:
   schedules or a cleanup hook.** All three require running its code in the engine
   process, which is the thing being avoided. No extension runs inline any more
   (ADR 0062 step 6), so none can keep them.
-- The worker is a Bun thread, not a subprocess: there is no per-extension RSS
-  accounting or OOM kill, and no OS-level restriction on what the thread can
-  reach through `node:fs` or the network beyond the SSRF filter. Treat the
-  publisher tier and signature as the controls that decide *whether* code runs,
-  and the worker as what constrains it once it does.
+- The worker is a process of its own, on the extension runner in production,
+  under limits for memory, CPU and processes. The engine does not measure its
+  memory, and the runner is not a sandbox anyone has attacked: the publisher
+  tier and the signature decide *whether* code runs, and the runner constrains
+  it once it does.
 
 The subprocess-per-invocation runner is the **only** runner for edge functions.
 The in-process Worker mode was removed: a thread cannot be given a memory
@@ -481,8 +481,13 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
 
 ### Audit trail (ADR 0060)
 
-**Today (migrations 128, 129, 130 and 135, and the external anchor):**
+**Today (migrations 128, 129, 130, 135 and 176, and the external anchor):**
 
+- A row is written after the act it records was saved. When the database does
+  not take it then, a job (`audit.retry`) writes it later, once, with the time
+  of the act in `metadata.occurred_at`; if the queue does not take it either,
+  the engine logs the whole row. A row written inside the act's own transaction
+  is undone with it.
 - The request role `zveltio_rls` may only insert and read audit rows; UPDATE,
   DELETE and TRUNCATE are refused, and the boot reconciler keeps it that way.
   A row's `created_at` is the database's `now()` for every role but the table
@@ -531,7 +536,9 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   missing), `link` (an entry does not follow from the one before),
   `row_changed` (the row no longer hashes to its entry), `row_missing` (the row
   is gone and its entry is still there, at the oldest end too). `unchained`
-  names a row outside every chain (written with the chain trigger off).
+  names a row outside every chain (written with the chain trigger off), whatever
+  tenant it names. A second writer in `REPEATABLE READ` whose snapshot is older
+  than the chain's head fails with `40001`, which its client retries.
 - The purge cuts each chain from its oldest end only. It deletes the chain's
   oldest rows up to the first one still inside the window, and a trigger on
   the delete checks they are the chain's oldest entries, contiguous from its
@@ -541,7 +548,8 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   there, from the genesis when every entry was cut. A row deleted any other
   way — the owner with the append-only trigger off — cuts nothing, and verify
   reports it `row_missing`. A row that is missing stops the purge of its chain
-  at that row. Migration 130 cut, once, the leading run of entries whose rows
+  at that row, for good: the nightly run logs it as an error, naming the chain
+  and the entry, and the Advisor shows it as critical. Migration 130 cut, once, the leading run of entries whose rows
   the purge had deleted under 129 (which left them); a missing row after a row
   still there it left as it was.
 - Erasing a user (`DELETE /api/me`, an admin, SCIM, `compliance/gdpr`) deletes
@@ -558,7 +566,8 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   correlation does not cross it. Rows an engine up to 3.0.0-beta.134 wrote keep the
   value until retention removes them ([v2-candidates](../extensions/v2-candidates.md)
   entry 11).
-- Purging a tenant leaves its trail, its chain and its cuts; the retention
+- Purging a tenant leaves its trail, its chain and its cuts, and an instance
+  admin still reads its rows (`GET /api/admin/audit`); the retention
   purge removes the rows with every other firm's, in the tenant's window.
 
 - The chain alone cannot show its newest rows deleted together with their
@@ -567,10 +576,11 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   where: an absolute directory, or `s3://<bucket>/<prefix>` (with the engine's
   `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` from the
   environment — never the Studio's storage settings, which live in the
-  database the anchor guards). At boot and every hour one replica writes a new
+  database the anchor guards). At boot and every `AUDIT_ANCHOR_INTERVAL_MINUTES`
+  (5 to 60, 60 unless set), and before the nightly purge, one replica writes a new
   file `zveltio-audit-anchor-<…>.json` holding, per chain, the tenant id, the
   head (`seq`, `hash`; the genesis when every entry was cut), the genesis
-  (`seq`, `hash`, or `null`) and when — ids and hashes only, each later than
+  (`seq`, `hash`, or `null`), its retention window in days and when — ids and hashes only, each later than
   the one before even if the clock stepped back. A directory file is written
   whole to a temporary name and linked into place, which refuses an existing
   name, so none is ever rewritten. The engine never creates the directory: an
@@ -587,9 +597,12 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   newest: it judges the chain against every entry any anchor names for it, each
   at the latest time an anchor named it, and answers its worst status. An anchor
   file must be well formed, named for its own date, and dated no later than a
-  day ahead; any other fails verify (`error`). Per anchored chain: `ok` (the anchored entry is still on the chain, unchanged),
-  `covered` (a cut past it, the purge's: dated at least a day after the
-  anchor, less an hour of clock slack, and not over an hour ahead of now),
+  day ahead; any other fails verify (`error`). If the clocks were wrong and an
+  anchor is dated in the future, verify says so: set the clocks right, then point
+  `AUDIT_ANCHOR_TARGET` at a new directory or prefix. Per anchored chain: `ok` (the anchored entry is still on the chain, unchanged),
+  `covered` (a cut past it, the purge's: dated no sooner after the anchor than
+  the chain's retention window, less an hour of clock slack, and not over an
+  hour ahead of now),
   `behind` (the chain ends
   before the anchored entry: its newest rows were removed), `changed` (the
   entry at the anchored `seq` is gone or hashes differently: the chain was
@@ -599,10 +612,15 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   holds chains (`missing: true`), makes `ok` false. The boot writes the first
   anchor at once, so a fresh install answers `missing` only until then.
   Entries past an anchored head were not on the chain when the anchor was
-  written, so they are younger than it, and the retention purge never cuts a
-  row under a day old (the database refuses a shorter window): a cut past
-  them sooner is not the purge's — a cut row the database owner writes into
-  `zv_audit_chain_cut` and the entries it covers deleted. Before each write
+  written, so they are younger than it, and the purge cuts none of them before
+  the window has passed. The window is the longest one the anchors of the day before the
+  cut state, so an added anchor cannot shorten it; the purge keeps to the same
+  one, so a window you shorten is the purge's a day later. The purge anchors before it cuts, and
+  purges nothing when it cannot: so a cut with no anchor in the three hours
+  before it is not the purge's either. Any other cut is a row the database owner
+  wrote into `zv_audit_chain_cut`, or the purge role used with a window of its
+  own. Anchors written before 3.0.0-beta.159 state no window and hold a cut to a
+  day, the shortest the database admits. Before each write
   the engine compares the same way against the anchors of the last day (and
   the newest), and a chain no longer matching keeps its anchored head in the
   new file — the engine does not launder a cut by anchoring the shorter
@@ -615,12 +633,15 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   `AUDIT_ANCHOR_TARGET` at a new, empty prefix or directory; the next write
   starts it. Restoring the database from a backup puts every chain behind its
   anchors in the same way, so a restore needs that re-baseline too.
-- What the anchor does not show: rows written after the latest anchor (at
-  most an hour's), and whether a cut was due under the operator's window — a
-  cut row the database owner forges over entries anchored more than a day
-  before it is `covered` like a one-day purge's. A row the owner imports with
-  an old date and the purge then cuts within a day of an anchor that had not
-  seen it reads `changed` (a false alarm). Write access to
+- What the anchor does not show: rows written after the latest anchor, so at
+  most `AUDIT_ANCHOR_INTERVAL_MINUTES` of them. A shorter interval makes more
+  files, and verify reads each one. Nothing is anchored while the engine's clock and
+  the database's are more than an hour apart: an anchor dated ahead would make a
+  later purge read `changed`. A cut the purge made while the anchor was off (the
+  target unset, or an engine older than 3.0.0-beta.159 for a time) reads
+  `changed` as well: re-baseline when you turn the anchor on again. A row the
+  owner imports with an old date and the purge then cuts sooner than a window
+  after an anchor that had not seen it reads `changed` too. Write access to
   the target is outside the anchor's threat model: whoever can delete or replace
   anchor files can re-baseline it. Adding files is not enough, so the anchor
   holds against the engine's own credentials only where older anchors cannot be
