@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+**The drive, the AI chat and overdue invoices open in the App too, as views** (ADR 0109; `storage/cloud` 4.2.0, `ai` 2.2.0, `finance/invoicing` 4.2.0, which need 3.0.0-beta.159). In Cloud Storage a version keeps its own file, and a version past the limit takes that file with it.
+
 ### Fixed
 
 **Signing in with an authenticator app no longer opens the configuration window.** Since beta.159, the code given at a sign-in let that session change configuration for five minutes without being asked for a factor again. Only the code that turns the authenticator on opens it now, as for a passkey.
