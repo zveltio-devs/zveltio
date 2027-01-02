@@ -400,14 +400,6 @@
       "text": "body",
       "send": { "action": "/api/chat", "text": "body" }
     },
-    "a chat whose text is bound": {
-      "spec": "zveltio.view/2",
-      "type": "chat",
-      "collection": "ticket_messages",
-      "filter": [{ "field": "ticket_id", "op": "eq", "value": { "$param": "id" } }],
-      "text": "body",
-      "send": { "action": "reply", "text": "body", "input": { "body": "x" } }
-    },
     "a chat that starts in no pane": {
       "spec": "zveltio.view/2",
       "type": "chat",

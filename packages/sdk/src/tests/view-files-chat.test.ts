@@ -1,7 +1,7 @@
 /** `files` and `chat` open in a page (ADR 0109): what is read, and what each request does. */
 import { describe, expect, it } from 'bun:test';
 import type { ZveltioClient } from '../client.js';
-import type { View } from '../view/index.js';
+import { type View, validateView } from '../view/index.js';
 import { type Loaded, ViewPage } from '../view/reader.js';
 
 const settled = () => Bun.sleep(2);
@@ -138,6 +138,22 @@ describe('files', () => {
 });
 
 describe('chat', () => {
+  // Across keys, which the JSON Schema cannot say: the CLI refuses it, not the engine.
+  it('what is written may not name an input the view already sets', () => {
+    const chat = (input: object) =>
+      validateView({
+        spec: 'zveltio.view/2',
+        type: 'chat',
+        collection: 'ticket_messages',
+        text: 'body',
+        send: { action: 'reply', text: 'body', input },
+      });
+    expect(chat({ ticket_id: 't1' }).ok).toBe(true);
+    const refused = chat({ body: 'x' });
+    expect(refused.ok).toBe(false);
+    expect(JSON.stringify(refused)).toContain('/send/text');
+  });
+
   it('with no conversation chosen, what is written begins one and opens it', async () => {
     const { page, calls } = open(chat(true), [
       message('2', 'assistant', 'Hello.'),
