@@ -30,9 +30,9 @@
     "test:harness:coverage": "bun test src/tests/harness --timeout 30000 --coverage --coverage-reporter=lcov --coverage-dir=coverage-harness"
   },
   "dependencies": {
-    "@better-auth/kysely-adapter": "1.7.31",
-    "@better-auth/passkey": "^1.7.31",
-    "@better-auth/sso": "1.7.31",
+    "@better-auth/kysely-adapter": "1.7.32",
+    "@better-auth/passkey": "^1.7.32",
+    "@better-auth/sso": "1.7.32",
     "@bufbuild/cel": "0.6.1",
     "@bufbuild/re2": "0.6.2",
     "@hono/zod-validator": "^0.9.1",
@@ -42,7 +42,7 @@
     "@pdf-lib/fontkit": "^1.1.1",
     "@simplewebauthn/server": "13.3.3",
     "aws4fetch": "^1.0.20",
-    "better-auth": "^1.7.31",
+    "better-auth": "^1.7.32",
     "casbin": "^5.51.1",
     "dejavu-fonts-ttf": "2.37.3",
     "hono": "^4.13.27",
