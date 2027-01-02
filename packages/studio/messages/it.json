@@ -42,6 +42,8 @@
   "advisor.backup_on_this_machine_only.why": "Un disco guasto porta via insieme dati e backup. Inviate una copia a un altro archivio.",
   "advisor.clear": "Niente da riparare",
   "advisor.clearDesc": "Il consulente ricontrolla ogni ora finché lo stato del sistema è sorvegliato, o su richiesta.",
+  "advisor.console_shares_host": "Studio risponde all'indirizzo dell'app",
+  "advisor.console_shares_host.why": "Uno script entrato in una pagina dell'app potrebbe agire come l'amministratore connesso. Dia a Studio un indirizzo proprio con ZVELTIO_CONSOLE_HOST.",
   "advisor.created": "Creata: {time}",
   "advisor.critical": "Critico",
   "advisor.failed": "Questi controlli non sono riusciti a partire:",

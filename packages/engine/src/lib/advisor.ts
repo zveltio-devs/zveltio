@@ -6,6 +6,7 @@
 import { type RawBuilder, sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { stoppedChains } from './audit.js';
+import { isProduction } from './operational-modes.js';
 import { withEveryTenant } from './tenancy/index.js';
 
 export type AdvisorLevel = 'critical' | 'warning' | 'info';
@@ -229,6 +230,14 @@ const CHECKS: Check[] = [
       const { isRegistrationEnabled } = await import('../routes/settings.js');
       return (await isRegistrationEnabled(db)) ? [{ id: 'instance', label: '' }] : [];
     },
+  },
+  {
+    // The Console and the App on one host share a session: a script that gets into
+    // a page of the App can act as the administrator who is signed in (ADR 0006).
+    check: 'console_shares_host',
+    level: 'info',
+    run: async () =>
+      isProduction() && !process.env.ZVELTIO_CONSOLE_HOST ? [{ id: 'instance', label: '' }] : [],
   },
   { check: 'public_read', level: 'info', run: (db) => openTo(db, ['read']) },
   {

@@ -156,7 +156,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `ZVELTIO_ALLOW_PLAINTEXT_ENCRYPTED_FIELDS` | escape-hatch | — | yes | lib/data/field-crypto.ts |
 | `ZVELTIO_CATALOG_PATH` | internal | — |  | lib/extensions/extension-catalog.ts |
 | `ZVELTIO_CLIENT_SSR` | tuning | — |  | lib/client-ssr.ts |
-| `ZVELTIO_CONSOLE_HOST` | contract | — |  | middleware/console-host.ts |
+| `ZVELTIO_CONSOLE_HOST` | contract | — |  | lib/advisor.ts, middleware/console-host.ts |
 | `ZVELTIO_DB_DRIVER` | tuning | `bun` |  | db/pg-dialect.ts |
 | `ZVELTIO_EDGE_TRANSPORT` | escape-hatch | — | yes | lib/edge-functions/subprocess-runner.ts, lib/startup-guards.ts |
 | `ZVELTIO_ENGINE_UID` | internal | — |  | lib/ext-runner.ts |

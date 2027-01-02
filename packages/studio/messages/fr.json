@@ -42,6 +42,8 @@
   "advisor.backup_on_this_machine_only.why": "Un disque en panne emporte les données et les sauvegardes. Envoyez une copie vers un autre stockage.",
   "advisor.clear": "Rien à réparer",
   "advisor.clearDesc": "Le conseiller revérifie toutes les heures tant que l'état du système est surveillé, ou à la demande.",
+  "advisor.console_shares_host": "Studio répond à l’adresse de l’application",
+  "advisor.console_shares_host.why": "Un script introduit dans une page de l’application pourrait agir comme l’administrateur connecté. Donnez à Studio sa propre adresse avec ZVELTIO_CONSOLE_HOST.",
   "advisor.created": "Créée : {time}",
   "advisor.critical": "Critique",
   "advisor.failed": "Ces vérifications n'ont pas pu s'exécuter :",

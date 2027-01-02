@@ -33,6 +33,8 @@
   "advisor.backup_on_this_machine_only.why": "Een kapotte schijf neemt gegevens en back-ups tegelijk mee. Stuur een kopie naar andere opslag.",
   "advisor.clear": "Niets te herstellen",
   "advisor.clearDesc": "De adviseur controleert elk uur opnieuw zolang de systeemstatus wordt bewaakt, of op verzoek.",
+  "advisor.console_shares_host": "Studio antwoordt op het adres van de app",
+  "advisor.console_shares_host.why": "Een script dat in een pagina van de app terechtkomt, zou als de aangemelde beheerder kunnen handelen. Geef Studio een eigen adres met ZVELTIO_CONSOLE_HOST.",
   "advisor.created": "Gemaakt: {time}",
   "advisor.critical": "Kritiek",
   "advisor.failed": "Deze controles konden niet draaien:",
