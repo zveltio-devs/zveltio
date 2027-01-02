@@ -12,8 +12,7 @@
  *
  * The owner's rule settles where the fix belongs: everything belonging to an
  * extension lives in the extension. So the renderer is the extension's, and the
- * host takes a copy — the same arrangement Studio already has for extension
- * pages (`packages/studio/scripts/sync-extensions.ts`), for the same reason.
+ * host takes a copy, as Studio does (`packages/studio/scripts/sync-extensions.ts`).
  *
  * RELEASE-SAFE, and that is not decoration. With no sibling checkout and no
  * EXTENSIONS_DIR — which is every release build — this exits without writing,
@@ -35,7 +34,7 @@ import { join } from 'path';
 
 const CLIENT_ROOT = join(import.meta.dir, '..');
 
-// Same resolution order as the Studio script.
+// As the Studio script.
 const EXT_ROOTS = [
   // Dev: zveltio-extensions sits beside the monorepo.
   join(CLIENT_ROOT, '../../../zveltio-extensions'),

@@ -1,0 +1,17 @@
+{
+  "spec": "zveltio.view/2",
+  "id": "files",
+  "title": "repairs.files",
+  "actions": [{ "action": "summary", "label": "repairs.summary" }],
+  "mark": { "collection": "repairs", "field": "report", "label": "repairs.report" },
+  "rowActions": [
+    {
+      "action": "attachReport",
+      "label": "repairs.attach",
+      "input": { "id": { "$record": "id" } },
+      "files": { "prompt": { "input": "file", "label": "repairs.file" } }
+    }
+  ],
+  "type": "files",
+  "fallback": { "type": "list", "collection": "devices" }
+}

@@ -547,5 +547,18 @@
   "passkeys.deleteConfirm": "Usunąć ten klucz dostępu? Nie zalogujesz się już za jego pomocą.",
   "passkeys.unnamed": "Klucz dostępu bez nazwy",
   "passkeys.elsewhere": "Klucze dostępu działają tylko na {address}. Tutaj użyj aplikacji uwierzytelniającej.",
-  "auth.passkey": "Zaloguj się kluczem dostępu"
+  "auth.passkey": "Zaloguj się kluczem dostępu",
+  "view.chat.empty": "Brak wiadomości.",
+  "view.chat.new": "Nowa rozmowa",
+  "view.chat.send": "Wyślij",
+  "view.chat.write": "Napisz wiadomość",
+  "storage.deleteFolderMsg": "Usunąć folder „{name}”? Jego pliki i foldery zostaną zachowane i przejdą na najwyższy poziom.",
+  "storage.deleteMsg": "Usunąć „{name}”? Tej operacji nie można cofnąć.",
+  "storage.folderEmpty": "Brak plików w tym folderze",
+  "storage.folderName": "Nazwa folderu",
+  "storage.makePersonal": "Pokaż tylko właścicielowi",
+  "storage.makeShared": "Pokaż całej organizacji",
+  "storage.newFolder": "Nowy folder",
+  "storage.quota": "Wykorzystano {used} z {total}.",
+  "storage.topLevel": "Wszystkie foldery"
 }

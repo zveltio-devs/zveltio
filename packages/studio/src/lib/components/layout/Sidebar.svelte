@@ -14,7 +14,6 @@
 import { resolve } from '$app/paths';
 import { basePath } from '#lib/paths.js';
 import { page } from '$app/state';
-import Slot from '#lib/components/common/Slot.svelte';
 import { m, i18n } from '#lib/i18n.svelte.js';
 import { navLabel } from '#lib/nav-i18n.js';
 import type { ExtensionNavGroup, ExtensionNavGroupId, NavGroup } from '#lib/nav-model.js';
@@ -184,11 +183,6 @@ $effect(() => {
       {/each}
     {/each}
   </nav>
-
-  <!-- Extension slot — above the footer -->
-  <div class="shrink-0 px-2 py-1">
-    <Slot name="sidebar.bottom" ctx={{ user, collapsed }} />
-  </div>
 
   <!-- Footer -->
   <div class="shrink-0 px-2 py-2 space-y-0.5 bg-base-200/40">

@@ -11,4 +11,10 @@ describe('ActionRefusal (extension-api)', () => {
     expect(r[ACTION_REFUSAL]).toBe(true);
     expect([r.status, r.code, r.message]).toEqual([409, 'already_paid', 'Invoice already paid']);
   });
+
+  it('carries the fields it refused, and nothing when none is named', () => {
+    const errors = [{ pointer: '/lines/0/quantity', detail: 'must be above 0', code: 'min' }];
+    expect(new ActionRefusal(422, 'bad_lines', 'Check the lines', errors).errors).toEqual(errors);
+    expect(new ActionRefusal(409, 'already_paid', 'Invoice already paid').errors).toBeUndefined();
+  });
 });

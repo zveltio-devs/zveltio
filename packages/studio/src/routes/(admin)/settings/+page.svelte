@@ -18,7 +18,6 @@ import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
 import { refreshFormat } from '#lib/stores/format.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
-import Slot from '#lib/components/common/Slot.svelte';
 import AccountMailsPanel from '#lib/components/admin/AccountMailsPanel.svelte';
 import LimitsPanel from '#lib/components/admin/LimitsPanel.svelte';
 import ThemeEditor from '#lib/components/admin/ThemeEditor.svelte';
@@ -487,9 +486,6 @@ let confirmState = $state<{
  <!-- Storage config lives on its own route (its own driver/probe state). -->
  <a class="tab gap-2" href="/admin/settings/storage">{m['nav.storage']()}</a>
  {/if}
- <!-- S3-03: settings.tabs slot — extensions contribute custom tab buttons here.
-      Contributions are rendered after the core tabs. -->
- <Slot name="settings.tabs" ctx={{ user: auth.user, activeTab: tab }} />
  </div>
 
  {#if loading}

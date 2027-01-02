@@ -396,6 +396,42 @@ describe('pick and facets (DR-45)', () => {
     ]);
   });
 
+  it('a star is a record of its own collection; a chat begins in an earlier pane (ADR 0109)', () => {
+    const own = {
+      collections: ['drive_favorites', 'assistant_conversations', 'assistant_messages'],
+      actions: ['addVersion', 'ask'],
+      fields: new Map([
+        ['drive_favorites', ['file_id']],
+        ['assistant_conversations', ['title', 'updated_at']],
+        ['assistant_messages', ['conversation_id', 'content', 'role', 'status', 'error']],
+      ]),
+    };
+    const files = fixtures.valid['stored files with a star and an action'];
+    const split = fixtures.valid['a conversation begun from its list'] as { panes: unknown[] };
+    const at = (v: unknown, n: typeof own & { dependencyCollections?: string[] }) =>
+      viewNameIssues(v, n).map((i) => i.path);
+    expect(at(files, own)).toEqual([]);
+    expect(at(split, own)).toEqual([]);
+    expect(
+      at(files, {
+        ...own,
+        collections: [],
+        dependencyCollections: ['drive_favorites'],
+      }),
+    ).toEqual(['/mark/collection']);
+    expect(
+      at(files, { ...own, fields: new Map([...own.fields, ['drive_favorites', ['file']]]) }),
+    ).toEqual(['/mark/field']);
+    const alone = { spec: VIEW_SPEC, ...(split.panes[1] as object) };
+    expect(at(alone, own)).toContain('/send/starts/pane');
+    const wrong = new Map([...own.fields, ['assistant_messages', ['conversation_id', 'content']]]);
+    expect(at(split, { ...own, fields: wrong })).toEqual([
+      '/panes/1/error',
+      '/panes/1/mine/0/field',
+      '/panes/1/busyWhen/0/field',
+    ]);
+  });
+
   it('a dependency collection is moved by an action, never patched', () => {
     const board = (move: unknown) => ({
       spec: VIEW_SPEC,

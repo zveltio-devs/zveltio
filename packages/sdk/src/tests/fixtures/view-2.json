@@ -165,6 +165,59 @@
           ]
         }
       ]
+    },
+    "stored files with a star and an action": {
+      "spec": "zveltio.view/2",
+      "type": "files",
+      "mark": { "collection": "drive_favorites", "field": "file_id", "label": "drive.favorite" },
+      "rowActions": [
+        {
+          "action": "addVersion",
+          "label": "drive.newVersion",
+          "input": { "file_id": { "$record": "id" } },
+          "files": { "prompt": { "input": "file", "label": "drive.file" } }
+        }
+      ]
+    },
+    "stored files, nothing added": { "spec": "zveltio.view/2", "type": "files" },
+    "a conversation begun from its list": {
+      "spec": "zveltio.view/2",
+      "type": "split",
+      "panes": [
+        {
+          "type": "list",
+          "id": "conversation",
+          "collection": "assistant_conversations",
+          "fields": ["title"],
+          "sort": "-updated_at",
+          "delete": true
+        },
+        {
+          "type": "chat",
+          "collection": "assistant_messages",
+          "filter": [
+            { "field": "conversation_id", "op": "eq", "value": { "$selected": "conversation" } }
+          ],
+          "text": "content",
+          "mine": [{ "field": "role", "op": "eq", "value": "user" }],
+          "error": "error",
+          "busyWhen": [{ "field": "status", "op": "in", "value": ["pending", "running"] }],
+          "send": {
+            "action": "ask",
+            "text": "content",
+            "input": { "conversation_id": { "$selected": "conversation" } },
+            "starts": { "pane": "conversation", "field": "conversation_id" }
+          }
+        }
+      ]
+    },
+    "the chat of a record": {
+      "spec": "zveltio.view/2",
+      "type": "chat",
+      "collection": "ticket_messages",
+      "filter": [{ "field": "ticket_id", "op": "eq", "value": { "$param": "id" } }],
+      "text": "body",
+      "send": { "action": "reply", "text": "body", "input": { "ticket_id": { "$param": "id" } } }
     }
   },
   "invalid": {
@@ -318,7 +371,43 @@
       "pageSize": 501
     },
     "an unknown kind": { "spec": "zveltio.view/2", "type": "gallery", "collection": "a" },
-    "detail without a record": { "spec": "zveltio.view/2", "type": "detail", "collection": "a" }
+    "detail without a record": { "spec": "zveltio.view/2", "type": "detail", "collection": "a" },
+    "files of a collection": { "spec": "zveltio.view/2", "type": "files", "collection": "deals" },
+    "a mark without its field": {
+      "spec": "zveltio.view/2",
+      "type": "files",
+      "mark": { "collection": "drive_favorites", "label": "x" }
+    },
+    "a chat without a text": {
+      "spec": "zveltio.view/2",
+      "type": "chat",
+      "collection": "ticket_messages",
+      "filter": [{ "field": "ticket_id", "op": "eq", "value": { "$param": "id" } }],
+      "send": { "action": "reply", "text": "body", "input": { "ticket_id": { "$param": "id" } } }
+    },
+    "a chat that sends nothing": {
+      "spec": "zveltio.view/2",
+      "type": "chat",
+      "collection": "ticket_messages",
+      "filter": [{ "field": "ticket_id", "op": "eq", "value": { "$param": "id" } }],
+      "text": "body"
+    },
+    "a chat that sends to a URL": {
+      "spec": "zveltio.view/2",
+      "type": "chat",
+      "collection": "ticket_messages",
+      "filter": [{ "field": "ticket_id", "op": "eq", "value": { "$param": "id" } }],
+      "text": "body",
+      "send": { "action": "/api/chat", "text": "body" }
+    },
+    "a chat that starts in no pane": {
+      "spec": "zveltio.view/2",
+      "type": "chat",
+      "collection": "ticket_messages",
+      "filter": [{ "field": "ticket_id", "op": "eq", "value": { "$param": "id" } }],
+      "text": "body",
+      "send": { "action": "reply", "text": "body", "starts": { "field": "id" } }
+    }
   },
   "actionResults": {
     "valid": {

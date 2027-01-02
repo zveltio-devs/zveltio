@@ -10,11 +10,9 @@
  *      cached module + scoped state and rebuilds its Hono app — the next
  *      request hits the new code without restarting the engine process.
  *
- *   2. **Studio**: tier-3 pages and slot contributions are compile-time copies
- *      into the monorepo Studio (`sync-extensions.ts`), not a per-extension
- *      Vite bundle. If `studio/package.json` exists (legacy scaffold only),
- *      forwards to `bun run dev` there; otherwise prints how to preview via
- *      `packages/studio` dev + sync.
+ *   2. **Studio**: nothing to build: a page is a view document the engine
+ *      serves (ADR 0109). If `studio/package.json` exists (legacy scaffold
+ *      only), forwards to `bun run dev` there.
  *
  * Designed for the local-development loop: an extension author edits a
  * route handler, sees the change live within ~1s, no engine restart.
@@ -234,8 +232,8 @@ export async function extensionDevCommand(opts: ExtensionDevOptions = {}): Promi
     process.exit(1);
   }
 
-  // Legacy per-extension Studio vite (v1 scaffold only). v2 extensions use
-  // compile-time sync into packages/studio — no studio/package.json.
+  // Legacy per-extension Studio vite (v1 scaffold only): a v2 extension has
+  // views, which the engine serves, and no studio/package.json.
   let studioProc: ReturnType<typeof Bun.spawn> | null = null;
   const studioPkg = join(dir, 'studio', 'package.json');
   if (opts.studio !== false && existsSync(studioPkg)) {
@@ -247,7 +245,7 @@ export async function extensionDevCommand(opts: ExtensionDevOptions = {}): Promi
     console.log(`  Studio:     ${c.green('watching (legacy studio/package.json vite dev)')}`);
   } else if (opts.studio !== false && existsSync(join(dir, 'studio'))) {
     console.log(
-      `  Studio:     ${c.dim('tier-3 pages — run packages/studio dev after sync-extensions (see dev guide §2)')}`,
+      `  Studio:     ${c.dim('views — nothing to build; refresh the page after a change')}`,
     );
   } else {
     console.log(

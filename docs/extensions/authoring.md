@@ -48,8 +48,8 @@ my-extension/
 ```
 
 No `studio/dist/`, no per-extension `vite.config.ts` or `package.json`, no
-`studio/pages/*.svelte` (code pages and slot widgets are being retired,
-ADR 0042; a screen that needs code is a front-end package outside the
+`studio/pages/*.svelte`, no slot widget (nothing of an extension is compiled into
+a front end, ADR 0109; a screen that needs code is a front-end package outside the
 extension, see [ui-model.md](ui-model.md#a-screen-that-needs-code)).
 
 ### Building against a checkout of the SDK
@@ -363,7 +363,11 @@ export default { sendReceipt };
   as an OpenAPI or Postman export returned as `{ file }`. Absent on engines
   before 3.0.0-beta.135.
 - `throw new ActionRefusal(status, code, message)` answers the caller with that
-  4xx. Any other throw answers 500. Both roll back what the action wrote.
+  4xx. Any other throw answers 500. Both roll back what the action wrote. A fourth
+  argument, `[{ pointer, detail, code? }]`, names each reason at its place in the
+  input (`/rows/3/email`), up to 100; the caller gets them as `errors`, as the
+  data API answers them, and a screen shows the first ten (engines after
+  3.0.0-beta.158; an older one sends the message alone).
 - A worker-isolated extension has actions too
   (ADR 0056): the function runs in its process, and the engine decides
   everything around it — the permission, the input, the
@@ -677,5 +681,4 @@ refresh to show newly activated pages. `POST /api/marketplace/:name/enable`
 never builds; its response keeps `studio_rebuild: "skipped"` and
 `studio_pages_prebuilt: true` for compatibility.
 
-Code pages synced into Studio at release are being retired (ADR 0042, slice 8
-deletes the bake).
+A page without a `schema` has nothing to draw: no front end opens it.
