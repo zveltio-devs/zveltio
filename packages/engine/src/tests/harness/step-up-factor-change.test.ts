@@ -125,6 +125,22 @@ d('removing a factor or changing the password closes step-up', () => {
     expect(await codeOf(reveal)).toBe('step_up_required');
   });
 
+  it('the code that turns TOTP on opens the window; the same code at a sign-in does not', async () => {
+    const first = await createGodSession(app, db, { factor: false });
+    const email = await emailOf(first);
+    const { cookie, totpURI } = await enrollTotp(req, first, PASSWORD);
+    expect((await configure(cookie)).status).toBe(200);
+
+    const challenge = await signIn(email);
+    const v = await post('/api/auth/two-factor/verify-totp', challenge, {
+      code: totpCode(totpURI),
+    });
+    expect(v.status).toBe(200);
+    const res = await configure(cookieOf(v));
+    expect(res.status).toBe(403);
+    expect(await codeOf(res)).toBe('step_up_required');
+  });
+
   it('disabling TOTP closes the window its own step-up opened', async () => {
     const first = await createGodSession(app, db, { factor: false });
     const { id: userId } = await meOf(first);
