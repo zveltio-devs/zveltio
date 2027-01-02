@@ -30,7 +30,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `ai` | AI | 2.1.7 | preview | AI chat on providers the operator allows: OpenAI, Anthropic, Ollama or any OpenAI-compatible server, with prompt templates and a usage log. The assistant acts as its caller and nothing more. |
+| `ai` | AI | 2.2.0 | preview | AI chat on providers the operator allows: OpenAI, Anthropic, Ollama or any OpenAI-compatible server, with prompt templates and a usage log. The assistant acts as its caller and nothing more. |
 
 ## analytics
 
@@ -85,12 +85,12 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `content/pages` | Pages | 2.20.1 | preview | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
+| `content/pages` | Pages | 2.20.2 | preview | Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules. |
 | `content/media` | Media Library | 3.0.4 | preview | Tags, favorites, curated collections and AI metadata for the engine’s media files |
 | `content/documents` | Document Generator | 3.0.8 | preview | Numbered documents generated from templates as the caller, with signatures by logged-in users |
 | `content/document-templates` | Document Templates | 3.0.6 | preview | HTML templates with {{variable}} interpolation, rendered to PDF as the caller |
 | `content/drafts` | Content Drafts | 3.1.5 | preview | Draft, review and publish workflow for content collections, through the data API as the publishing user |
-| `content/pdf-viewer` | PDF Viewer | 1.0.3 | preview | Inline PDF viewer components for client apps and integrator-built pages. Exports PdfViewer and PdfBlock; no page-builder block type is registered. |
+| `content/pdf-viewer` | PDF Viewer | 1.0.4 | preview | Inline PDF viewer components for client apps and integrator-built pages. Exports PdfViewer and PdfBlock; no page-builder block type is registered. |
 
 ## data
 
@@ -116,7 +116,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `finance/invoicing` | Invoicing | 4.1.5 | preview | Recurring invoices, payment tracking and overdue management |
+| `finance/invoicing` | Invoicing | 4.2.0 | preview | Recurring invoices, payment tracking and overdue management |
 | `finance/purchases` | Supplier invoices | 1.1.1 | preview | Invoices from suppliers: recorded from the e-Facturi received through SPV, a file or by hand, tied to the shared partner, then approved and paid |
 | `finance/accounting` | Accounting | 4.11.1 | preview | Double-entry bookkeeping: chart of accounts, journal entries, fiscal years, budgets, trial balance, P&L and balance sheet; issued and supplier invoices, credit notes and payments post themselves; the Romanian VAT return (D300) from them, as the file ANAF takes |
 | `finance/banking` | Banking Sync | 2.7.2 | preview | Import bank statements, auto-reconcile transactions with invoices and track cash flow |
@@ -134,7 +134,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `geospatial/postgis` | PostGIS | 2.3.6 | preview | Location history and map components — proximity and bounding-box search through the data API |
+| `geospatial/postgis` | PostGIS | 2.3.7 | preview | Location history and map components — proximity and bounding-box search through the data API |
 
 ## hr
 
@@ -186,7 +186,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `storage/cloud` | Cloud Storage | 4.1.4 | preview | A document library with fixed addresses and versions, favorites and retention rules over the engine's stored files |
+| `storage/cloud` | Cloud Storage | 4.2.0 | preview | A document library with fixed addresses and versions, favorites and retention rules over the engine's stored files |
 
 ## templates
 
