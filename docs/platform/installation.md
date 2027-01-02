@@ -120,6 +120,9 @@ carry on. Those jobs then wait in their queues, and
 asks each extension runner itself before it hands it a job, so a runner
 container with a stricter seccomp profile than the engine's is named there too.
 
+On a system without a Valkey package (Debian 12) the installer builds Valkey from its source, and `update.sh` builds the
+version of each release, with its security fixes. Elsewhere Valkey is a package, updated with the system.
+
 Valkey moved from optional to required deliberately, and the reason is written
 down in [CONFIGURATION.md](configuration.md#cache-valkeyredis): without a shared
 cache, a permission change is not a slower operation, it is one that silently

@@ -184,6 +184,10 @@ export function landlockAttr(abi: number): { fs: number; scoped: number } {
 }
 const LANDLOCK_TABLE = Array.from({ length: LANDLOCK_KNOWN_ABI + 1 }, (_, i) => landlockAttr(i));
 const LANDLOCK_EXECUTE = 1;
+const LANDLOCK_WRITE_FILE = 2;
+// Write a file, remove, make (any kind), move, truncate: every right but
+// execute, the two reads and the device ioctl.
+const LANDLOCK_WRITES = 0x7fff & ~(LANDLOCK_EXECUTE | 4 | 8);
 const LANDLOCK_READ_FILE = 4;
 
 /**
@@ -194,12 +198,12 @@ const LANDLOCK_READ_FILE = 4;
 function loaderSource(
   filter: Uint8Array,
   pidOffsets: number[],
-  jail: { cpuSeconds: number } | null,
+  jail: { cpuSeconds: number } | 'no-disk' | null,
 ): string {
   const b64 = Buffer.from(filter).toString('base64');
   return `const { dlopen, FFIType: T, ptr, read } = require("bun:ffi");
 const fs = require("node:fs");
-const fail = (why) => { console.error("[${jail ? 'job-jail' : 'socket-ban'}] " + why); process.exit(126); };
+const fail = (why) => { console.error("[${jail && jail !== 'no-disk' ? 'job-jail' : 'socket-ban'}] " + why); process.exit(126); };
 const argv = fs.readFileSync("/proc/self/cmdline", "latin1").split("\\0").slice(3, -1);
 const env = JSON.parse(process.env.${EXEC_ENV});
 const file = argv[0].includes("/") ? argv[0] : Bun.which(argv[0]);
@@ -219,7 +223,7 @@ const cstr = (s, enc) => { const b = Buffer.from(s + "\\0", enc); keep.push(b); 
 const list = (xs, enc) => { const v = new BigUint64Array([...xs.map((x) => cstr(x, enc)), 0n]); keep.push(v); return v; };
 // PR_SET_NO_NEW_PRIVS: seccomp and Landlock need it without privilege.
 if (c.prctl(38, 1, 0, 0, 0) !== 0) fail("PR_SET_NO_NEW_PRIVS failed");
-${jail ? jailSource(jail.cpuSeconds) : ''}const prog = Buffer.from("${b64}", "base64");
+${jail === 'no-disk' ? noDiskSource() : jail ? jailSource(jail.cpuSeconds) : ''}const prog = Buffer.from("${b64}", "base64");
 ${
   pidOffsets.length
     ? `// Its own pid, which the process keeps across execve: the one it may signal.
@@ -238,6 +242,51 @@ c.execve(path, list(argv, "latin1"), list(Object.entries(env).map(([k, v]) => k 
 fail("execve " + file + " failed (errno " + errno() + ")");`;
 }
 
+/** Loader steps both rulesets use: make one, allow a path in it, enter it. */
+const LANDLOCK_STEPS = `const ruleset = (rights, scoped) => {
+  const attr = new BigUint64Array([BigInt(rights), 0n, BigInt(scoped)]);
+  keep.push(attr);
+  const rs = Number(c.syscall(${LANDLOCK.create}, BigInt(ptr(attr)), scoped ? 24 : 8, 0, 0));
+  if (rs < 0) fail("landlock_create_ruleset failed (errno " + errno() + ")");
+  return rs;
+};
+const allow = (rs, p, access, flags) => {
+  const fd = c.open(cstr(p, "latin1"), flags);
+  if (fd < 0) return fail("cannot open " + p + " (errno " + errno() + ")");
+  // struct landlock_path_beneath_attr { u64 allowed_access; s32 parent_fd; } packed
+  const rule = Buffer.alloc(12);
+  rule.writeBigUInt64LE(BigInt(access), 0);
+  rule.writeInt32LE(fd, 8);
+  keep.push(rule);
+  if (Number(c.syscall(${LANDLOCK.addRule}, rs, 1, BigInt(ptr(rule)), 0)) !== 0) fail("landlock_add_rule " + p + " failed (errno " + errno() + ")");
+};
+const enter = (rs) => { if (Number(c.syscall(${LANDLOCK.restrict}, rs, 0, 0, 0)) !== 0) fail("landlock_restrict_self failed (errno " + errno() + ")"); };
+const abi = Number(c.syscall(${LANDLOCK.create}, 0, 0, 1, 0));
+// Past the newest ABI this engine knows, the rights of that ABI: never an unknown bit.
+const known = Math.min(Math.max(abi, 0), ${LANDLOCK_KNOWN_ABI});
+`;
+
+/**
+ * A worker's and an edge invocation's part of the loader: nothing is written to
+ * disk. Their cgroup bounds memory, CPU and processes and none of it the disk:
+ * \`/tmp\` and \`/var/tmp\` are the server's own, and a full one stops the
+ * database. They keep nothing in files; what they return goes over the channel.
+ * RLIMIT_FSIZE 0 refuses a file's first byte on every kernel; Landlock also
+ * refuses to make, remove or empty one, where the kernel has it.
+ */
+function noDiskSource(): string {
+  const writes = LANDLOCK_TABLE.map((a) => a.fs & LANDLOCK_WRITES);
+  return `const none = new BigUint64Array([0n, 0n]);
+if (c.setrlimit(1, ptr(none)) !== 0) fail("setrlimit(RLIMIT_FSIZE) failed");
+${LANDLOCK_STEPS}if (known > 0) {
+  const rs = ruleset([${writes.join(', ')}][known], 0);
+  // O_PATH | O_CLOEXEC
+  allow(rs, "/dev/null", ${LANDLOCK_WRITE_FILE}, 0x280000);
+  enter(rs);
+}
+`;
+}
+
 /**
  * A job's part of the loader (ADR 0062 d6): RLIMIT_CPU, then Landlock. The
  * files it may read and execute are the ones this same binary has mapped now —
@@ -252,30 +301,13 @@ function jailSource(cpuSeconds: number): string {
   return `// RLIMIT_CPU, soft and hard: the job cannot raise it.
 const lim = new BigUint64Array([${cpuSeconds}n, ${cpuSeconds}n]);
 if (c.setrlimit(0, ptr(lim)) !== 0) fail("setrlimit(RLIMIT_CPU) failed");
-const abi = Number(c.syscall(${LANDLOCK.create}, 0, 0, 1, 0));
-if (abi < 1) fail("this kernel enforces no Landlock (errno " + errno() + "), so a job could read any file its uid can: jobs do not run here (ADR 0062 d6)");
-// Past the newest ABI this engine knows, the rights of that ABI: never an unknown bit.
-const known = Math.min(abi, ${LANDLOCK_KNOWN_ABI});
-const scoped = [${LANDLOCK_TABLE.map((a) => a.scoped).join(', ')}][known];
-const attr = new BigUint64Array([BigInt([${LANDLOCK_TABLE.map((a) => a.fs).join(', ')}][known]), 0n, BigInt(scoped)]);
-keep.push(attr);
-const rs = Number(c.syscall(${LANDLOCK.create}, BigInt(ptr(attr)), scoped ? 24 : 8, 0, 0));
-if (rs < 0) fail("landlock_create_ruleset failed (errno " + errno() + ")");
-const allow = (p, access, flags) => {
-  const fd = c.open(cstr(p, "latin1"), flags);
-  if (fd < 0) return fail("cannot open " + p + " (errno " + errno() + ")");
-  // struct landlock_path_beneath_attr { u64 allowed_access; s32 parent_fd; } packed
-  const rule = Buffer.alloc(12);
-  rule.writeBigUInt64LE(BigInt(access), 0);
-  rule.writeInt32LE(fd, 8);
-  keep.push(rule);
-  if (Number(c.syscall(${LANDLOCK.addRule}, rs, 1, BigInt(ptr(rule)), 0)) !== 0) fail("landlock_add_rule " + p + " failed (errno " + errno() + ")");
-};
+${LANDLOCK_STEPS}if (known < 1) fail("this kernel enforces no Landlock (errno " + errno() + "), so a job could read any file its uid can: jobs do not run here (ADR 0062 d6)");
+const rs = ruleset([${LANDLOCK_TABLE.map((a) => a.fs).join(', ')}][known], [${LANDLOCK_TABLE.map((a) => a.scoped).join(', ')}][known]);
 // O_PATH | O_CLOEXEC
 const mapped = new Set(fs.readFileSync("/proc/self/maps", "latin1").split("\\n").map((l) => l.slice(l.indexOf("/"))).filter((p) => p.startsWith("/") && !p.endsWith(" (deleted)")));
-for (const p of mapped) allow(p, ${LANDLOCK_READ_FILE | LANDLOCK_EXECUTE}, 0x280000);
-allow("/proc/" + process.pid + "/maps", ${LANDLOCK_READ_FILE}, 0x200000);
-if (Number(c.syscall(${LANDLOCK.restrict}, rs, 0, 0, 0)) !== 0) fail("landlock_restrict_self failed (errno " + errno() + ")");
+for (const p of mapped) allow(rs, p, ${LANDLOCK_READ_FILE | LANDLOCK_EXECUTE}, 0x280000);
+allow(rs, "/proc/" + process.pid + "/maps", ${LANDLOCK_READ_FILE}, 0x200000);
+enter(rs);
 `;
 }
 
@@ -290,8 +322,8 @@ if (Number(c.syscall(${LANDLOCK.restrict}, rs, 0, 0, 0)) !== 0) fail("landlock_r
  * Debian 11 and 12) ship util-linux older than 2.41. Nothing on disk for a
  * process to rewrite before the next one starts. The loader reads its argv
  * from /proc/self/cmdline: `bun -e` drops a `--` from process.argv.
- * `confined` (a worker or an edge invocation, ADR 0062 d6): the job's filter, without
- * Landlock or RLIMIT_CPU — no new process (a child would outlive the kill and,
+ * `confined` (a worker or an edge invocation, ADR 0062 d6): the job's filter, and no
+ * write to disk (`noDiskSource`), without the rest of a job's jail or RLIMIT_CPU — no new process (a child would outlive the kill and,
  * in containers, the uid's release), no ptrace or another process's memory,
  * signals to itself alone (on systemd it shares its runner's uid).
  */
@@ -302,7 +334,7 @@ export function socketBanned(
 ): { argv: string[]; env: Record<string, string> } {
   if (!opts.confined) return loaded(loaderSource(socketBanFilter(), [], null), argv, env);
   const { bytes, pidOffsets } = jobFilter();
-  return loaded(loaderSource(bytes, pidOffsets, null), argv, env);
+  return loaded(loaderSource(bytes, pidOffsets, 'no-disk'), argv, env);
 }
 
 /**

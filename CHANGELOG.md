@@ -35,6 +35,14 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Fixed
 
+**The engine downloads nothing from npm.** At its first start it installed `hono`, `zod`, `kysely` and `@hono/zod-validator` beside the extensions, and a manifest's `peerDependencies` at each load, by running `bun` or `npm`. Nothing imported them: an extension's bundle holds all it uses. A server without access to npm logged a failure and could refuse an extension over it.
+
+**An extension or an edge function can no longer fill the server's disk.** Its memory, CPU and processes were limited and its temporary folder was not: `/tmp` is the server's disk on most systems, and a full one stops the database. Their processes write no files now. Jobs never could.
+
+**An update brings Valkey's security fixes too, where the installer built it.** On a system without a Valkey package (Debian 12) an install kept the Valkey of the day it was made. `update.sh` now builds the version of its release while Zveltio still runs, and keeps the data. The source is checked against a known checksum, also at install.
+
+**An extension of your own can be published, and updated.** The registry refused every archive `zveltio extension publish` sends, and could not hold a second version of an extension. It now checks each version: it builds the bundle again from your sources, runs your tests and scans the dependencies. An update that asks for nothing new is published when the checks pass; the first version waits for a person. `zveltio admin marketplace approve --certify` and `certify` mark a version whose source was read. See `docs/extensions/marketplace-policy.md`.
+
 **A trusted device gives the code again after the authenticator is replaced.** A device trusted for 30 days went on skipping the code when an authenticator was removed, or reset by an administrator, and another was set up. Setting one up now ends every trusted device of the account, with the links and codes already mailed for it.
 
 **With Valkey, two changes of one session at the same moment are both kept.** The later one used to put back what it had read, so a second factor just proved could be forgotten, a session just ended could come back, and a sign-in could be missing from the sessions that "sign out everywhere" ends.
