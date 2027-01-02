@@ -377,15 +377,15 @@ export async function extensionPublishCommand(opts: ExtensionPublishOptions = {}
     });
     if (result.ok) {
       console.log(c.green(`  HTTP ${result.status} — submission received.`));
-      console.log(c.dim(`  Body: ${result.body.slice(0, 200)}`));
-      console.log('');
-      console.log(c.yellow('  ⏳ Your submission is in the review queue (status: pending).'));
-      console.log(
-        c.dim(`     Marketplace admins review community submissions before they go live.`),
-      );
-      console.log(
-        c.dim(`     You'll be notified at your registered email when the decision lands.`),
-      );
+      // The registry says whether a person or its checks publish this version.
+      let message = 'Waiting for review.';
+      try {
+        message = (JSON.parse(result.body) as { message?: string }).message ?? message;
+      } catch {
+        /* an older registry */
+      }
+      console.log(`  ${message}`);
+      console.log(c.dim('     You are told at your registered email when a person decides.'));
       console.log(c.dim(`     Check status: zveltio extension status ${manifest.name}`));
     } else if (result.status === 404) {
       // Friendly message: this is the expected state until the registry

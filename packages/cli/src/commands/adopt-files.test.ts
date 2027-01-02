@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
+  type Bytes,
   dirBytes,
   makeUpload,
   parseS3,
@@ -10,6 +11,7 @@ import {
   s3Bytes,
   safeSourceError,
   type SrcFile,
+  type Upload,
 } from './adopt-files.js';
 import { loadKeyMap, tenantSlug } from './adopt-data.js';
 
@@ -28,64 +30,102 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-/** An engine: key maps per tenant (header), an upload that stores and answers an id. */
+/** What is read of a file, two bytes at a time. */
+const read = async (b: Awaited<ReturnType<Bytes>>) => {
+  let text = '';
+  for (let i = 0; i < b!.size; i += 2) text += await b!.slice(i, i + 2).text();
+  return text;
+};
+
+interface Row {
+  id: string;
+  tenant: string;
+  collection: string;
+  source_key: string;
+  record_id: string;
+  row_hash?: string | null;
+}
+/** An engine: key maps per tenant (header), folders, and uploads that name their id first. */
 function engine(
   seed: { tenant?: string; collection: string; source_key: string; record_id: string }[] = [],
   opts: {
-    failKeyMap?: boolean;
+    /** The key map refuses every write, or only the ones that take marks off. */
+    failKeyMap?: 'all' | 'marks';
     maxBytes?: number;
     uploadStatus?: number;
+    /** Opened, and the connection is lost before the bytes. */
     uploadThrows?: string;
-    noId?: boolean;
-    /** The key map row is committed, then the answer is a 500. */
-    commitThen500?: boolean;
-    kmThrows?: boolean;
-    deleteThrows?: boolean;
-    idPrefix?: string;
   } = {},
 ) {
-  const km = [...seed.map((r) => ({ tenant: r.tenant ?? '', ...r }))];
-  const uploads: { name: string; owner?: string; size: number }[] = [];
-  const deleted: string[] = [];
+  const km: Row[] = seed.map((r, i) => ({ tenant: '', id: `S${i}`, ...r }));
+  const uploads: { name: string; owner?: string; folderId?: string; isPublic?: boolean }[] = [];
+  const open = new Set<string>();
+  const stored = new Set<string>();
+  const shown: string[] = [];
+  const folders: { id: string; name: string; parent_id: string | null }[] = [];
   let n = 0;
   const call = async (method: string, path: string, body?: any, tenant?: string) => {
-    if (method === 'DELETE') {
-      if (opts.deleteThrows) throw new Error('net');
-      deleted.push(path);
-      return reply(200, {});
+    if (path.startsWith('/api/storage/folders')) {
+      if (method === 'GET') return reply(200, { folders });
+      const folder = { id: `D${folders.length + 1}`, ...body };
+      folders.push(folder);
+      return reply(201, { folder });
+    }
+    if (path.startsWith('/api/storage/')) {
+      shown.push(`${path.split('/').pop()} ${body.visibility}`);
+      return reply(200, { file: {} });
     }
     if (method === 'GET') {
       const p = new URL(`http://x${path}`).searchParams;
-      const all = km.filter(
-        (r) => r.collection === p.get('collection[eq]') && r.tenant === (tenant ?? ''),
-      );
-      return reply(200, { records: all });
+      return reply(200, {
+        records: km.filter(
+          (r) => r.collection === p.get('collection[eq]') && r.tenant === (tenant ?? ''),
+        ),
+      });
     }
-    if (opts.kmThrows) throw new Error('net');
-    if (opts.commitThen500) {
-      for (const r of body.records) km.push({ tenant: tenant ?? '', ...r });
-      return reply(500, { title: 'Internal Server Error', detail: 'boom' });
+    if (opts.failKeyMap === 'all') return reply(500, { detail: 'boom' });
+    if (method === 'POST') {
+      const records = body.records.map((r: object) => ({
+        id: `K${km.length}`,
+        tenant: tenant ?? '',
+        ...r,
+      }));
+      km.push(...records);
+      return reply(201, { records });
     }
-    if (opts.failKeyMap) return reply(500, { title: 'Internal Server Error', detail: 'boom' });
-    for (const r of body.records) km.push({ tenant: tenant ?? '', ...r });
-    return reply(201, { records: [] });
+    if (path.endsWith('/bulk')) {
+      if (opts.failKeyMap) return reply(500, { detail: 'boom' });
+      for (const r of body.records) Object.assign(km.find((k) => k.id === r.id)!, r);
+    } else Object.assign(km.find((k) => k.id === path.split('/').pop())!, body);
+    return reply(200, { records: [] });
   };
-  const upload = async (blob: Blob, name: string, owner?: string) => {
-    if (opts.uploadThrows === name) throw new Error('net');
-    uploads.push({ name, owner, size: blob.size });
-    if (opts.noId) return reply(201, { file: {} });
-    if (opts.uploadStatus) return reply(opts.uploadStatus, { title: 'Refused', detail: 'no' });
+  const upload: Upload = async (blob, { resume, onOpened, ...as }) => {
+    if (opts.uploadStatus) {
+      uploads.push(as);
+      return reply(opts.uploadStatus, { detail: 'no' });
+    }
     if (opts.maxBytes && blob.size > opts.maxBytes)
       return reply(413, { detail: 'File too large. Maximum allowed size is 0 MB.' });
-    return reply(201, { file: { id: `${opts.idPrefix ?? ''}F${++n}` } });
+    let id = resume && (open.has(resume) || stored.has(resume)) ? resume : '';
+    if (!id) {
+      id = `F${++n}`;
+      await onOpened(id);
+      open.add(id);
+    }
+    if (opts.uploadThrows === as.name) throw new Error('net');
+    if (!stored.has(id)) uploads.push(as);
+    stored.add(id);
+    return reply(201, { file: { id } });
   };
-  return { call, upload, km, uploads, deleted };
+  return { call, upload, km, uploads, folders, open, stored, shown, opts };
 }
 const file = (key: string, owner: string | null, path = 'b/a.txt', name = 'a.txt'): SrcFile => ({
   key,
   path,
   name,
   owner,
+  folder: [],
+  public: false,
 });
 const srcOf = (all: SrcFile[]) => ({
   async page(after: string | null, limit: number) {
@@ -200,12 +240,76 @@ describe('adopt files', () => {
     expect(e.uploads.length).toBe(1);
   });
 
-  it('removes the stored file again when the key map write fails', async () => {
-    const e = engine([], { failKeyMap: true });
-    const rep = await go(e, [file('f1', null)]);
+  it('stops when the key map cannot keep an upload, before any byte of it', async () => {
+    const e = engine([], { failKeyMap: 'all' });
+    const rep = await go(e, [file('f1', null), file('f2', null)]);
     expect(rep.failed).toBe(true);
-    expect(e.deleted).toEqual(['/api/storage/F1']);
-    expect(rep.notes[0]).toContain('removed again');
+    expect(rep.notes).toEqual(['key map write for f1 failed (500 boom); run it again']);
+    expect([e.uploads.length, e.stored.size]).toEqual([0, 0]);
+  });
+
+  it('a file is not in the key map until it is whole, and the next run finishes it', async () => {
+    const e = engine([], { uploadThrows: 'a.txt' });
+    const all = [file('f1', null), file('f2', null, 'b/big.bin', 'big.bin')];
+    const rep = await go(e, all);
+    expect(rep.refused).toEqual(['f1 (a.txt): upload failed (Error); run it again']);
+    expect(rep.copied).toBe(1);
+    const map = await loadKeyMap(e.call, 'storage.objects');
+    expect([map.has('f1'), map.get('f2')]).toEqual([false, 'F2']);
+    e.opts.uploadThrows = undefined;
+    expect(await go(e, all)).toMatchObject({ copied: 1, skipped: 1, failed: false });
+    expect(e.km.map((r) => [r.source_key, r.record_id, r.row_hash])).toEqual([
+      ['f1', 'F1', null],
+      ['f2', 'F2', null],
+    ]);
+  });
+
+  it('a run that stopped with files stored and still marked uploads none of them again', async () => {
+    const e = engine([], { failKeyMap: 'marks' });
+    const all = [file('f1', null), file('f2', null), file('f3', null)];
+    const rep = await go(e, all);
+    expect(rep.notes[0]).toContain('the files are stored');
+    expect(rep.failed).toBe(true);
+    e.opts.failKeyMap = undefined;
+    expect(await go(e, all)).toMatchObject({ copied: 3, failed: false });
+    expect(e.uploads.length).toBe(3);
+  });
+
+  it('opens an upload anew when the engine has let go of it, in the same key map row', async () => {
+    const e = engine([], { uploadThrows: 'a.txt' });
+    await go(e, [file('f1', null)]);
+    e.open.clear();
+    e.opts.uploadThrows = undefined;
+    expect((await go(e, [file('f1', null)])).copied).toBe(1);
+    expect(e.km.map((r) => [r.record_id, r.row_hash])).toEqual([['F2', null]]);
+  });
+
+  it('puts each file in its folder, made once, and keeps a public bucket public', async () => {
+    const e = engine();
+    e.folders.push({ id: 'D1', name: 'photos', parent_id: null });
+    const rep = await go(e, [
+      { ...file('f1', null), folder: ['photos', 'a', 'b'], public: true },
+      { ...file('f2', null), folder: ['photos', '', 'a '] },
+      file('f3', null),
+    ]);
+    expect(rep).toMatchObject({ copied: 3, public: 1, failed: false });
+    expect(e.folders.map((f) => [f.id, f.name, f.parent_id])).toEqual([
+      ['D1', 'photos', null],
+      ['D2', 'a', 'D1'],
+      ['D3', 'b', 'D2'],
+    ]);
+    expect(e.uploads.map((u) => [u.folderId, u.isPublic])).toEqual([
+      ['D3', true],
+      ['D2', false],
+      [undefined, false],
+    ]);
+    expect(e.shown).toEqual([]);
+  });
+
+  it('shows the files to the tenant when asked', async () => {
+    const e = engine();
+    expect((await go(e, [file('f1', null)], { visibility: 'tenant' })).failed).toBe(false);
+    expect(e.shown).toEqual(['F1 tenant']);
   });
 });
 
@@ -221,43 +325,13 @@ describe('adopt files: review fixes', () => {
       await expect(bytes('b/link.txt')).rejects.toThrow('not a regular file');
       await expect(bytes('b/pipe')).rejects.toThrow('not a regular file');
       await expect(bytes('linkdir/secret')).rejects.toThrow('outside the directory');
-      expect(await (await bytes('b/a.txt'))!.text()).toBe('AAA');
+      expect(await read(await bytes('b/a.txt'))).toBe('AAA');
       const e = engine();
       const rep = await go(e, [file('f1', null, 'b/link.txt'), file('f2', null)]);
       expect(rep.refused[0]).toContain('f1: b/link.txt is not a regular file');
       expect(e.uploads.length).toBe(1);
     } finally {
       rmSync(outside, { recursive: true, force: true });
-    }
-  });
-
-  it('sends an S3 object as the form part, through the real upload', async () => {
-    let got = '';
-    const s3 = Bun.serve({
-      port: 0,
-      fetch: () => new Response('S3BYTES', { headers: { 'content-length': '7' } }),
-    });
-    const eng = Bun.serve({
-      port: 0,
-      async fetch(req) {
-        got = await ((await req.formData()).get('file') as File).text();
-        return Response.json({ file: { id: 'F1' } }, { status: 201 });
-      },
-    });
-    try {
-      const client = new Bun.S3Client({
-        bucket: 'bkt',
-        endpoint: `http://localhost:${s3.port}`,
-        accessKeyId: 'k',
-        secretAccessKey: 's',
-      });
-      const blob = await s3Bytes(client, '')('a.bin');
-      const r = await makeUpload(`http://localhost:${eng.port}`, 'K')(blob!, 'a.bin');
-      expect(r.status).toBe(201);
-      expect(got).toBe('S3BYTES');
-    } finally {
-      s3.stop(true);
-      eng.stop(true);
     }
   });
 
@@ -289,42 +363,6 @@ describe('adopt files: review fixes', () => {
     expect(rep.refused[0]).toContain('adopt users --tenant a');
   });
 
-  it('a network failure on the upload refuses that file as unknown outcome and goes on', async () => {
-    const e = engine([], { uploadThrows: 'a.txt' });
-    const rep = await go(e, [file('f1', null), file('f2', null, 'b/big.bin', 'big.bin')]);
-    expect(rep.refused[0]).toContain('f1 (a.txt): upload failed');
-    expect(rep.refused[0]).toContain('may be stored');
-    expect(rep.copied).toBe(1);
-  });
-
-  it('stops on a 201 without a file id, naming the file', async () => {
-    const e = engine([], { noId: true });
-    const rep = await go(e, [file('f1', null), file('f2', null)]);
-    expect(rep.failed).toBe(true);
-    expect(rep.notes[0]).toContain('f1 answered 201 without a file id');
-    expect(e.uploads.length).toBe(1);
-  });
-
-  it('keeps the file when the key map write failed after it committed', async () => {
-    const e = engine([], { commitThen500: true });
-    const rep = await go(e, [file('f1', null)]);
-    expect(e.deleted).toEqual([]);
-    expect(rep).toMatchObject({ copied: 1, failed: false });
-  });
-
-  it('encodes the file id in the rollback path', async () => {
-    const e = engine([], { failKeyMap: true, idPrefix: 'a/' });
-    await go(e, [file('f1', null)]);
-    expect(e.deleted).toEqual(['/api/storage/a%2FF1']);
-  });
-
-  it('reports the engine file id as orphaned when the key map write and the delete both fail', async () => {
-    const e = engine([], { kmThrows: true, deleteThrows: true });
-    const rep = await go(e, [file('f1', null)]);
-    expect(rep.failed).toBe(true);
-    expect(rep.notes[0]).toContain('engine file F1 is orphaned');
-  });
-
   it('says what failed on a source error, with its code or class only', () => {
     const dsn = new Error('postgres://u:pw@h/db');
     expect(safeSourceError('x', Object.assign(dsn, { code: '28P01' }))).toBe('x: 28P01');
@@ -333,40 +371,52 @@ describe('adopt files: review fixes', () => {
 });
 
 describe('adopt files: the real upload', () => {
-  it('sends the file, its name and owner as multipart with the key and tenant, and waits out a 429', async () => {
-    const seen: { auth: string | null; tenant: string | null; owner: unknown; name: string }[] = [];
+  it('sends an empty file whole, with the key and tenant, and waits out a 429', async () => {
+    const seen: unknown[] = [];
     const server = Bun.serve({
       port: 0,
       async fetch(req) {
         const f = await req.formData();
-        seen.push({
-          auth: req.headers.get('authorization'),
-          tenant: req.headers.get('x-tenant-slug'),
-          owner: f.get('owner'),
-          name: (f.get('file') as File).name,
-        });
+        seen.push([
+          new URL(req.url).pathname,
+          req.headers.get('authorization'),
+          req.headers.get('x-tenant-slug'),
+          ...['owner', 'folder_id', 'public'].map((k) => f.get(k)),
+          (f.get('file') as File).name,
+        ]);
         return seen.length === 1
           ? new Response('{}', { status: 429 })
           : Response.json({ file: { id: 'F1' } }, { status: 201 });
       },
     });
     try {
+      const ids: string[] = [];
       const up = makeUpload(`http://localhost:${server.port}`, 'K', 'acme', 1);
-      const r = await up(Bun.file(join(dir, 'b', 'a.txt')), 'Report.txt', 'E1');
+      const r = await up(new Blob([]), {
+        name: 'Empty.txt',
+        owner: 'E1',
+        folderId: 'D1',
+        isPublic: true,
+        onOpened: async (id) => void ids.push(id),
+      });
       expect(r.status).toBe(201);
       expect(seen.length).toBe(2);
-      expect(seen[1]).toEqual({
-        auth: 'Bearer K',
-        tenant: 'acme',
-        owner: 'E1',
-        name: 'Report.txt',
-      });
+      expect(seen[1]).toEqual([
+        '/api/storage/upload',
+        'Bearer K',
+        'acme',
+        'E1',
+        'D1',
+        'true',
+        'Empty.txt',
+      ]);
+      expect(ids).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/), 'F1']);
     } finally {
       server.stop(true);
     }
   });
 
-  it('sends a large file in parts, for its owner, and answers a refusal as one', async () => {
+  it('sends a file in parts, for its owner, and answers a refusal as one', async () => {
     const seen: { method: string; auth: string | null; tenant: string | null }[] = [];
     let meta = '';
     let full = false;
@@ -401,16 +451,26 @@ describe('adopt files: the real upload', () => {
       },
     });
     try {
-      const large = new Blob([new Uint8Array(9 * 1024 * 1024)]);
+      const small = Bun.file(join(dir, 'b', 'a.txt'));
       const up = makeUpload(`http://localhost:${server.port}`, 'K', 'acme', 1);
-      const r = await up(large, 'film.mp4', 'E1');
+      const ids: string[] = [];
+      const as = {
+        name: 'Report.txt',
+        owner: 'E1',
+        onOpened: async (id: string) => void ids.push(id),
+      };
+      const r = await up(small, as);
       expect(r.status).toBe(201);
-      expect(r.json?.file?.id).toBe('F2');
-      expect(meta).toBe(`filename ${btoa('film.mp4')},owner ${btoa('E1')}`);
+      expect([r.json?.file?.id, ...ids]).toEqual(['F2', 'F2']);
+      expect(meta.split(',').sort()).toEqual([
+        `filename ${btoa('Report.txt')}`,
+        `filetype ${btoa(small.type)}`,
+        `owner ${btoa('E1')}`,
+      ]);
       expect(seen.map((s) => s.method)).toEqual(['POST', 'PATCH', 'GET']);
       expect(seen.every((s) => s.auth === 'Bearer K' && s.tenant === 'acme')).toBe(true);
       full = true;
-      const refused = await up(large, 'film.mp4');
+      const refused = await up(small, as);
       expect(refused.status).toBe(413);
       expect(refused.text).toContain('Storage quota exceeded');
     } finally {
@@ -418,6 +478,18 @@ describe('adopt files: the real upload', () => {
     }
   });
 });
+
+/** An object store's answer: its size to HEAD, a range of it to GET. */
+const s3Object = (req: Request, text: string) => {
+  const [, from, to] = /bytes=(\d+)-(\d*)/.exec(req.headers.get('range') ?? '') ?? [];
+  if (req.method === 'HEAD' || from === undefined)
+    return new Response(text, { headers: { 'content-length': String(text.length) } });
+  const part = text.slice(Number(from), to ? Number(to) + 1 : undefined);
+  return new Response(part, {
+    status: 206,
+    headers: { 'content-range': `bytes ${from}-${Number(from) + part.length - 1}/${text.length}` },
+  });
+};
 
 describe('adopt files: S3', () => {
   it('parses the location', () => {
@@ -434,7 +506,7 @@ describe('adopt files: S3', () => {
         const p = new URL(req.url).pathname;
         asked.push(`${req.method} ${p}`);
         return p === '/bkt/pre/b/a.txt'
-          ? new Response('AAA', { headers: { 'content-length': '3' } })
+          ? s3Object(req, 'AAABB')
           : new Response('<Error><Code>NoSuchKey</Code></Error>', { status: 404 });
       },
     });
@@ -446,7 +518,12 @@ describe('adopt files: S3', () => {
         secretAccessKey: 's',
       });
       const bytes = s3Bytes(client, 'pre/');
-      expect(await (await bytes('b/a.txt'))!.text()).toBe('AAA');
+      const f = await bytes('b/a.txt');
+      expect(f!.size).toBe(5);
+      // Nothing of it is read yet, and then only the ranges asked for.
+      expect(asked.some((a) => a.startsWith('GET'))).toBe(false);
+      expect(await read(f)).toBe('AAABB');
+      expect(asked.filter((a) => a.startsWith('GET')).length).toBe(3);
       expect(await bytes('b/none.txt')).toBeNull();
       await expect(bytes('../x')).rejects.toThrow('outside');
     } finally {

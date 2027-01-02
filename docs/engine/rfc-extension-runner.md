@@ -251,7 +251,7 @@ container it sees the image's files, the nodes directly under `/data` (`.env`,
 `storage`, `extensions` and each extension's directory, 0700: nothing beneath
 them) and which pids run under which uid (`/proc`, no file of them). It lists
 no directory and reads no file. That is less than the same extension's worker
-sees on the same host, which runs without Landlock, so it tells an extension
+sees on the same host, whose Landlock refuses writes alone, so it tells an extension
 nothing it does not have. A private mount namespace per job would hide it, and
 the container runner cannot make one: with `CAP_SETUID`, `CAP_SETGID` and
 `CAP_KILL` and Docker's default seccomp profile, `unshare(CLONE_NEWNS)`,
@@ -260,6 +260,15 @@ the container runner cannot make one: with `CAP_SETUID`, `CAP_SETGID` and
 `CAP_SYS_CHROOT` and a jail tree in the image), a larger runner than the one
 this RFC gives it. On systemd the runner is no root, and an unprivileged user
 namespace cannot mount where AppArmor restricts them (Ubuntu 24.04+: EACCES).
+
+A worker and an edge invocation write no file at all, in every mode
+(2027-01-01, `noDiskSource` in `socket-ban.ts`): `/tmp` and `/var/tmp` are the
+server's disk, no cgroup bounds it, and a full one stops the database. The loader
+sets a file size limit of zero, and Landlock refuses every write right where the
+kernel has it. Checked on a server the same day, on a runner started from its
+unit: a runaway allocation is killed at 1 GiB and the runner starts again, four
+loops get a tenth of a core, the 65th task is refused, and the engine's
+answers stay as fast as before.
 
 An extension's worker (its routes and actions) loads the job's seccomp
 filter too, without Landlock or the CPU limit (ADR 0062 d6): no new process,

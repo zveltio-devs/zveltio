@@ -11,19 +11,17 @@ import type { Context, Hono } from 'hono';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import type { Database } from '../db/index.js';
-import { sendAccountMail } from '../lib/account-mail.js';
 import { MAIL_LANGUAGES } from '../lib/account-mail-texts.js';
 import { auditLog } from '../lib/audit.js';
-import { isEmailConfigured } from '../lib/email.js';
 import { revokeTenantMembership } from '../lib/identity.js';
 import { problem } from '../lib/problem.js';
-import { newInvitationToken } from '../lib/security/index.js';
-import { siteIdentity } from '../lib/site-identity.js';
 import { activeMembership, getCurrentDomainOrNull } from '../lib/tenancy/index.js';
 import {
   administersUnit,
   giveUnitRole,
   inUnit,
+  invitationsWaiting,
+  inviteIntoUnit,
   mayHandle,
   memberToChange,
   ownersOnly,
@@ -31,17 +29,16 @@ import {
   unitRoleSql,
 } from '../lib/unit-members.js';
 
-const INVITATION_HOURS = 48;
-const PER_HOUR = 20;
-const MAX_WAITING = 100;
+/** An address to invite, as the invitation stores it. */
+export const InvitedEmail = z
+  .string()
+  .trim()
+  .max(320)
+  .email()
+  .transform((e) => e.toLowerCase());
 
 const InviteSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .max(320)
-    .email()
-    .transform((e) => e.toLowerCase()),
+  email: InvitedEmail,
   name: z.string().trim().max(200).optional(),
   role: z.enum(UNIT_ROLES),
   language: z.enum(MAIL_LANGUAGES).optional(),
@@ -64,13 +61,6 @@ export function registerUnitMemberRoutes(router: Hono, db: Database): void {
       .select(['id', 'slug'])
       .where('id', '=', id)
       .executeTakeFirstOrThrow();
-
-  const waiting = (q: Database, tenantId: string) =>
-    q
-      .selectFrom('zv_invitations as i')
-      .where('i.tenant_id', '=', tenantId)
-      .where('i.accepted_at', 'is', null)
-      .where('i.expires_at', '>', sql<Date>`now()`);
 
   router.get('/current/members', async (c) => {
     const { tenantId } = await administrator(c);
@@ -141,7 +131,7 @@ export function registerUnitMemberRoutes(router: Hono, db: Database): void {
 
   router.get('/current/invitations', async (c) => {
     const { tenantId } = await administrator(c);
-    const invitations = await waiting(db, tenantId)
+    const invitations = await invitationsWaiting(db, tenantId)
       .leftJoin('user as u', 'u.id', 'i.invited_by')
       .select([
         'i.id',
@@ -162,85 +152,15 @@ export function registerUnitMemberRoutes(router: Hono, db: Database): void {
     const { userId, tenantId, mine } = await administrator(c);
     const { email, name, role, language } = c.req.valid('json');
     if (!mayHandle(mine, role)) throw ownersOnly();
-    // The link goes only into the mail (decision 6), so without mail there is no way.
-    if (!isEmailConfigured()) {
-      throw problem(
-        'email_not_configured',
-        409,
-        "No mail server is set: the installation's administrator invites.",
-      );
-    }
-    const token = newInvitationToken();
-    const { id } = await inUnit(tenantId, async (trx) => {
-      // Replaced and withdrawn ones stay as expired rows, so this counts them too.
-      const recent = await trx
-        .selectFrom('zv_invitations')
-        .select(sql<number>`count(*)::int`.as('n'))
-        .where('tenant_id', '=', tenantId)
-        .where('created_at', '>', sql<Date>`now() - interval '1 hour'`)
-        .executeTakeFirstOrThrow();
-      if (recent.n >= PER_HOUR) {
-        const err = problem(
-          'tenant.invitations_too_many',
-          429,
-          `A unit sends at most ${PER_HOUR} invitations an hour.`,
-        );
-        err.retryAfter = 3600;
-        throw err;
-      }
-      const open = await waiting(trx, tenantId).select(['i.id', 'i.email', 'i.role']).execute();
-      const same = open.filter((i) => i.email.toLowerCase() === email);
-      if (same.some((i) => !mayHandle(mine, i.role))) throw ownersOnly();
-      if (open.length - same.length >= MAX_WAITING) {
-        throw problem(
-          'tenant.invitations_full',
-          409,
-          `${MAX_WAITING} invitations of this unit already wait: withdraw one first.`,
-        );
-      }
-      if (same.length) {
-        await trx
-          .updateTable('zv_invitations')
-          .set({ expires_at: sql<Date>`now()` })
-          .where(
-            'id',
-            'in',
-            same.map((i) => i.id),
-          )
-          .execute();
-      }
-      return trx
-        .insertInto('zv_invitations')
-        .values({
-          email,
-          name: name || email.split('@')[0],
-          role,
-          token: token.stored,
-          language: language ?? null,
-          expires_at: new Date(Date.now() + INVITATION_HOURS * 3_600_000),
-          invited_by: userId,
-          tenant_id: tenantId,
-        })
-        .returning('id')
-        .executeTakeFirstOrThrow();
+    const id = await inviteIntoUnit(db, {
+      tenantId,
+      invitedBy: userId,
+      email,
+      name,
+      role,
+      language,
+      mayReplace: (i) => mayHandle(mine, i.role),
     });
-    const { url } = await siteIdentity(db);
-    try {
-      await sendAccountMail(
-        'invitation',
-        email,
-        { link: `${url}/accept-invite?token=${token.mailed}` },
-        language,
-      );
-    } catch (err) {
-      console.warn('[unit] invitation not sent:', err instanceof Error ? err.message : err);
-      await db
-        .updateTable('zv_invitations')
-        .set({ expires_at: sql<Date>`now()` })
-        .where('id', '=', id)
-        .execute();
-      throw problem('email_not_sent', 502, 'The mail server did not take the invitation.');
-    }
     await auditLog(db, {
       type: 'user.invited',
       tenantId,
@@ -258,7 +178,7 @@ export function registerUnitMemberRoutes(router: Hono, db: Database): void {
     const id = z.guid().safeParse(c.req.param('id'));
     const invite = await inUnit(tenantId, async (trx) => {
       const found = id.success
-        ? await waiting(trx, tenantId)
+        ? await invitationsWaiting(trx, tenantId)
             .select(['i.id', 'i.role'])
             .where('i.id', '=', id.data)
             .executeTakeFirst()

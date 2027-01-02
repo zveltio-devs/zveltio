@@ -272,8 +272,7 @@ export function registerActivePool(pool: RawPool | null): void {
   _registeredPool = pool;
 }
 
-/** The active pool: the worker-extension host cancels a timed-out request's
- *  statement through it (`cancelJoinedStatement`). */
+/** The engine's active pool, whichever driver made it. */
 export function getActiveBunPool(): RawPool | null {
   return _activeBunPool ?? _registeredPool;
 }
@@ -456,9 +455,7 @@ class BunSqlDriver implements Driver {
     //   thrown away so no prepared plan outlives them. A no-op there brings the
     //   bug back.
     //
-    //   `getActiveBunPool()` keeps handing out a CLOSED pool. The
-    //   worker-extension host cancels timed-out statements through exactly
-    //   that handle.
+    //   `getActiveBunPool()` keeps handing out a CLOSED pool.
     //
     // It surfaced as a harness test that failed in CI and never locally:
     // `expect(after).not.toBe(before)` — the pool was the same object, because

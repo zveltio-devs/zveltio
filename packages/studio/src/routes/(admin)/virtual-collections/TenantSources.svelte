@@ -122,7 +122,7 @@ async function remove() {
 </script>
 
 {#if error}
-  <div class="alert alert-error">{error}</div>
+  <div role="alert" class="alert alert-error">{error}</div>
 {:else if rows.length > 0}
   <section class="space-y-3" aria-labelledby="vc-own">
     <div>

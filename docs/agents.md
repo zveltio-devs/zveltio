@@ -182,7 +182,7 @@ asks for an authenticator code when the step-up window is closed (`--totp
 `zveltio schema validate [dir]` checks the directory with no engine: every
 refusal the plan and apply would make on any instance, listed at once, exit 1
 (ADR 0071). What only an instance can answer is a warning: a non-core field
-type, CEL expressions, a grant on an object the files don't declare. So is a
+type, a grant on an object the files don't declare. So is a
 field key the engine does not read (`requierd`).
 
 ## 4. Data, tenants and actions
@@ -209,7 +209,8 @@ Data CRUD, Bulk Operations), [`platform/multi-tenancy.md`](platform/multi-tenanc
   permissions, never more.
 - Tenants: `POST /api/tenants` `{ slug, name, admin_user_email, parent_id? }`,
   `GET /api/tenants?slug=`, `POST /api/tenants/:id/members`
-  `{ user_email, role, read_scope?, scope_list?, write_scope? }`. These are configuration:
+  `{ user_email, role, read_scope?, scope_list?, write_scope? }`. A unit's own administrator:
+  `POST /api/tenants/current/children`, within `child_limit`. These are configuration:
   session + step-up. CLI: `zveltio tenant create|list` (handles step-up).
   `read_scope` (`self`, `list`, `subtree`, `org`) is a person's reach over
   every collection at once; a collection declared `readReach: "tree"` is read
@@ -313,15 +314,22 @@ a passkey cannot be registered (WebAuthn needs a domain).
   "Errors").
 - Step-up refusals: §5.
 
-## 9. MCP for data, not for building
+## 9. MCP for data, and for proposing a schema
 
 `zveltio mcp` (ADR 0027, `packages/cli/src/commands/mcp.ts`) serves the
 instance over MCP on stdio, as the owner of `ZVELTIO_API_KEY` (`ZVELTIO_URL`
 for the engine). Tools: `list_collections`, `list_records`, `get_record`,
 `create_record`, `update_record`, `delete_record`, `run_action`, plus one typed
-tool per action the key may run. There is **no schema, DDL or SQL tool, by
+tool per action the key may run. There is **no DDL or SQL tool, by
 decision**, and a key gets no step-up: an agent builds the template as files
 (§2) and a person applies it (§3, §5).
+
+`zveltio mcp --schema <dir>` adds two tools that follow the same rule.
+`read_schema` answers the schema files: those in `<dir>`, or the instance's when
+it holds none. `propose_schema` takes the files to change, checks them as
+`zveltio schema validate` does, writes them in `<dir>` and answers the steps.
+The instance changes only when a person runs `zveltio schema apply --dir <dir>`.
+Both ask as the user of `zveltio login`, an administrator of the instance.
 
 ## 10. Known limitations, in one list
 
