@@ -735,6 +735,7 @@
   "compliance.gdpr.col.severity": "Ważność",
   "compliance.gdpr.col.withdrawn": "Wycofano",
   "compliance.gdpr.confirm.withdraw": "Wycofać tę zgodę? W tym wpisie nie można jej udzielić ponownie.",
+  "compliance.gdpr.confirm.withdrawRequest": "Wycofać to żądanie? Aby poprosić ponownie, złóż nowe.",
   "compliance.gdpr.in.source": "Gdzie udzielono (web, papier, telefon)",
   "compliance.gdpr.tab.breaches": "Naruszenia",
   "compliance.gdpr.tab.consents": "Zgody",
