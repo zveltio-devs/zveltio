@@ -25,7 +25,7 @@ import type {
 import type { DataApiAnswer } from './host-types.js';
 import { getDb } from '../../db/index.js';
 import { auditLog } from '../audit.js';
-import { problem, ProblemException, toFieldErrors } from '../problem.js';
+import { type FieldError, problem, ProblemException, toFieldErrors } from '../problem.js';
 import { egressAllows } from '../edge-functions/egress.js';
 import {
   declaredCapabilities,
@@ -580,6 +580,7 @@ function withoutFiles(body: { $files: unknown }): Record<string, unknown> {
 
 // The SDK's `ACTION_REFUSAL`, by its registered key: the engine imports only
 // types from the SDK, and the compiled binary does not resolve it at runtime.
+const REFUSAL_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 const ACTION_REFUSAL = Symbol.for('zveltio.extension.action-refusal');
 /** The SDK's `RefusalStatus` — the record's keys must be exactly that union, so the two cannot drift. */
 const REFUSAL_STATUSES: ReadonlySet<number> = new Set(
@@ -610,13 +611,33 @@ export function refusalProblem(err: unknown): Error | null {
     status?: unknown;
     code?: unknown;
     message?: unknown;
+    errors?: unknown;
   };
   if (r[ACTION_REFUSAL] !== true) return null;
   const { status } = r;
   if (typeof status !== 'number' || !REFUSAL_STATUSES.has(status)) return null;
-  const code =
-    typeof r.code === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(r.code) ? r.code : 'action_refused';
-  return problem(code, status, typeof r.message === 'string' ? r.message.slice(0, 500) : undefined);
+  const code = typeof r.code === 'string' && REFUSAL_CODE.test(r.code) ? r.code : 'action_refused';
+  return problem(
+    code,
+    status,
+    typeof r.message === 'string' ? r.message.slice(0, 500) : undefined,
+    refusalReasons(r.errors),
+  );
+}
+
+/** What an action may name in one refusal: as many as an import names rows. */
+const MAX_REASONS = 100;
+
+/** The reasons of a refusal as the envelope's `errors`; anything not of that shape is left out. */
+function refusalReasons(errors: unknown): FieldError[] | undefined {
+  if (!Array.isArray(errors)) return undefined;
+  const reasons = errors.slice(0, MAX_REASONS).flatMap((e: Partial<FieldError> | null) => {
+    if (typeof e?.pointer !== 'string' || typeof e.detail !== 'string') return [];
+    const reason: FieldError = { pointer: e.pointer.slice(0, 500), detail: e.detail.slice(0, 500) };
+    if (typeof e.code === 'string' && REFUSAL_CODE.test(e.code)) reason.code = e.code;
+    return [reason];
+  });
+  return reasons.length > 0 ? reasons : undefined;
 }
 
 /**
@@ -624,11 +645,17 @@ export function refusalProblem(err: unknown): Error | null {
  * marked again, so `refusalProblem` decides it exactly as an inline one, and a
  * calling action catches it as it would inline.
  */
-export function crossedRefusal(r: { status?: unknown; code?: unknown; message?: string }): Error {
+export function crossedRefusal(r: {
+  status?: unknown;
+  code?: unknown;
+  message?: string;
+  errors?: unknown;
+}): Error {
   return Object.assign(new Error(r.message ?? 'action refused'), {
     [ACTION_REFUSAL]: true,
     status: r.status,
     code: r.code,
+    errors: r.errors,
   });
 }
 

@@ -756,6 +756,8 @@ export const missingTarget = (field: string): FieldError =>
 export function readOnlyBody(fields: string[]) {
   return {
     error: `Fields are read-only for your role: ${fields.join(', ')}`,
+    // The code the write guard's refusal has too: one fact, one code.
+    code: 'column_write_denied',
     errors: fields.map((f) => fieldError([f], 'read-only for your role', 'column_write_denied')),
   };
 }
