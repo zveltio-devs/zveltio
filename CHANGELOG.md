@@ -167,6 +167,12 @@ All notable changes to Zveltio will be documented in this file.
 
 **An extension's process always ends when the engine stops it.** In development, where the engine starts the process itself, it asked it to end (SIGTERM) and a bundle that ignores the signal kept running after the extension was reloaded or disabled. The engine now ends it at once, as the production runner already did.
 
+**The engine runs on Bun 1.5.0**, in the binaries, the image and the installer. `bun-types` and every pin in the repository go with it, and the runtime of an extension's process is built with it too.
+
+**Newer OpenTelemetry, better-auth and pg-boss.** The trace exporter and its SDK go to 0.303 on one 3.x core, better-auth and its plugins to 1.7.32, `@bufbuild/re2` to 0.6.2, and pg-boss to 12.38.0. pg-boss is held there on purpose: from 12.38.1 its workers time their polls on the system clock, so after a clock stepped back every schema job would wait for the whole step.
+
+**The compose files take PgDog 0.1.69** (from 0.1.33), and the one in the repository takes Prometheus 2.55.1. The file a release ships and the file in the repository pin the same PgDog again.
+
 ### Documentation
 
 **What an edge function may do in development and not in production** is in the API reference: without an `egress` list, `fetch` works in development and is refused in production.
