@@ -12,6 +12,7 @@ import type { Database } from '../../db/index.js';
 import { getAuth, passkeyRelyingParty } from '../../lib/auth.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
+import { closeStepUps } from '../../lib/step-up.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
@@ -93,7 +94,7 @@ d('an extension mutation authorized against admin needs the configuration window
       name: COLL,
       fields: [{ name: 'title', type: 'text', required: false, unique: false, indexed: false }],
     } as never);
-    // A god with a passkey and no step-up yet.
+    // A god with a passkey whose window, opened by adding it, has closed again.
     cookie = await createGodSession(engine, db, { factor: false });
     const pk = await newSoftPasskey();
     const { origin } = passkeyRelyingParty();
@@ -102,6 +103,10 @@ d('an extension mutation authorized against admin needs the configuration window
       (await registerSoftPasskey(req, cookie, pk, origin, { password: 'Plum-4821-orchard' }))
         .status,
     ).toBe(200);
+    const me = (await (await req('/api/me', { headers: { cookie } })).json()) as {
+      user: { id: string };
+    };
+    await closeStepUps(me.user.id);
     stepUp = () => passkeyStepUp(req, cookie, pk, 'config', origin);
 
     app.use('/ext/*', sessionPrefetch(getAuth(), db));
