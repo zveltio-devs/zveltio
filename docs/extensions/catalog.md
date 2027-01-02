@@ -68,7 +68,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `compliance/gdpr` | GDPR Compliance | 4.1.5 | preview | GDPR register: consents, data-subject requests, processing activities, breaches |
+| `compliance/gdpr` | GDPR Compliance | 4.2.0 | preview | GDPR register: consents, data-subject requests, processing activities, breaches |
 
 ## compliance/ro — Romanian regulatory
 

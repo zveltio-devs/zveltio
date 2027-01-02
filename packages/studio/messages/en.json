@@ -727,6 +727,7 @@
   "compliance.gdpr.col.severity": "Severity",
   "compliance.gdpr.col.withdrawn": "Withdrawn",
   "compliance.gdpr.confirm.withdraw": "Withdraw this consent? It cannot be given back on this record.",
+  "compliance.gdpr.confirm.withdrawRequest": "Withdraw this request? To ask again, submit a new one.",
   "compliance.gdpr.in.source": "Where it was given (web, paper, phone)",
   "compliance.gdpr.tab.breaches": "Breaches",
   "compliance.gdpr.tab.consents": "Consents",

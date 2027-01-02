@@ -727,6 +727,7 @@
   "compliance.gdpr.col.severity": "Schweregrad",
   "compliance.gdpr.col.withdrawn": "Zurückgezogen",
   "compliance.gdpr.confirm.withdraw": "Diese Einwilligung widerrufen? In diesem Eintrag lässt sie sich nicht wieder erteilen.",
+  "compliance.gdpr.confirm.withdrawRequest": "Diese Anfrage zurückziehen? Um erneut zu fragen, reichen Sie eine neue ein.",
   "compliance.gdpr.in.source": "Wo erteilt (Web, Papier, Telefon)",
   "compliance.gdpr.tab.breaches": "Verstöße",
   "compliance.gdpr.tab.consents": "Einwilligungen",

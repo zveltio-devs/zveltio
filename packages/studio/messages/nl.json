@@ -727,6 +727,7 @@
   "compliance.gdpr.col.severity": "Ernst",
   "compliance.gdpr.col.withdrawn": "Ingetrokken",
   "compliance.gdpr.confirm.withdraw": "Deze toestemming intrekken? Ze kan op deze registratie niet opnieuw worden gegeven.",
+  "compliance.gdpr.confirm.withdrawRequest": "Dit verzoek intrekken? Dien een nieuw verzoek in om het opnieuw te vragen.",
   "compliance.gdpr.in.source": "Waar gegeven (web, papier, telefoon)",
   "compliance.gdpr.tab.breaches": "Inbreuken",
   "compliance.gdpr.tab.consents": "Toestemmingen",

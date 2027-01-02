@@ -142,6 +142,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **A scheduled job no longer misses its turn because of a bad moment.** A turn that came while the database did not answer, or on an engine instance that had not loaded the extension yet, was skipped. It is tried again for about five minutes, on any instance, and still runs once per organization.
 
+**Somebody who asked for their data, or for its deletion, can take the request back (`compliance/gdpr` 4.2.0)** while it is open, with **Withdraw**; before, only the person who decides requests could record it. A data protection officer who is also a plain member of the tenant is told which grade to ask for, instead of `row_level_security_violation`.
+
 **Sign-in does not wait for a collection to be deleted.** Deleting one locked the accounts' table from its first step to its last; now only for the last one.
 
 **A request the database stopped answers `503 query_canceled`, not 500.** An operator's `statement_timeout` or `pg_cancel_backend` is not a fault of the request, and the answer says when to try again. A request of an extension that timed out is also stopped when every database connection is taken.
