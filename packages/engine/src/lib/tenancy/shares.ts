@@ -80,24 +80,34 @@ export interface RemovedShare {
  */
 export async function pruneShares(db: Db, moved: string): Promise<RemovedShare[]> {
   // The shares that touch the moved subtree are the only ones a move can change.
-  // ponytail: one check per candidate; a set-based delete if a unit ever holds thousands.
-  const candidates = await sql<RemovedShare>`
-    SELECT id::text AS id, owner_tenant_id::text AS owner_tenant_id,
-           grantee_tenant_id::text AS grantee_tenant_id, collection, access
-      FROM zv_tenant_shares
-     WHERE owner_tenant_id IN (SELECT zveltio_tenant_subtree(${moved}::uuid))
-        OR grantee_tenant_id IN (SELECT zveltio_tenant_subtree(${moved}::uuid))`.execute(
+  // One statement however many there are; `up` walks each of their units to its
+  // root, as `shareRefusal` does for one share.
+  const r = await sql<RemovedShare>`
+    WITH RECURSIVE sub AS (SELECT zveltio_tenant_subtree(${moved}::uuid) AS id),
+    touched AS (
+      SELECT * FROM zv_tenant_shares
+       WHERE owner_tenant_id IN (SELECT id FROM sub) OR grantee_tenant_id IN (SELECT id FROM sub)
+    ),
+    up(unit, id, parent_id, d) AS (
+      SELECT t.id, t.id, t.parent_id, 0 FROM zv_tenants t
+       WHERE t.id IN (SELECT owner_tenant_id FROM touched
+                      UNION SELECT grantee_tenant_id FROM touched)
+      UNION ALL
+      SELECT w.unit, p.id, p.parent_id, w.d + 1
+        FROM zv_tenants p JOIN up w ON p.id = w.parent_id WHERE w.d < 64
+    )
+    DELETE FROM zv_tenant_shares s USING touched t
+     WHERE s.id = t.id
+       AND (((SELECT id FROM up WHERE unit = t.owner_tenant_id AND parent_id IS NULL)
+             = (SELECT id FROM up WHERE unit = t.grantee_tenant_id AND parent_id IS NULL))
+              IS NOT TRUE
+            OR EXISTS (SELECT 1 FROM up
+                        WHERE unit = t.owner_tenant_id AND id = t.grantee_tenant_id AND d > 0))
+    RETURNING s.id::text AS id, s.owner_tenant_id::text AS owner_tenant_id,
+              s.grantee_tenant_id::text AS grantee_tenant_id, s.collection, s.access`.execute(
     db as Kysely<unknown>,
   );
-  const removed: RemovedShare[] = [];
-  for (const sh of candidates.rows) {
-    if (!(await shareRefusal(db, sh.owner_tenant_id, sh.grantee_tenant_id))) continue;
-    await sql`DELETE FROM zv_tenant_shares WHERE id = ${sh.id}::uuid`.execute(
-      db as Kysely<unknown>,
-    );
-    removed.push(sh);
-  }
-  return removed;
+  return r.rows;
 }
 
 /**

@@ -10,7 +10,6 @@ import {
   checkPermission,
   getEnforcer,
   revalidatePrincipalsEverywhere,
-  withEveryTenant,
 } from '../../lib/tenancy/index.js';
 import { clientIpForAudit, csvCell } from '../../lib/security/index.js';
 import { apiKeyUsable, escapeLike, memberKeyScopeRefusal } from '../../lib/data/index.js';
@@ -20,7 +19,7 @@ import { DDLManager, enqueueDDLJob, readableRevisions } from '../../lib/data/ind
 import { getCache } from '../../lib/runtime/index.js';
 import { reqDb, tenantId } from '../../lib/route-db.js';
 import { acceptedId, ADVISOR_ACCEPTED_KEY, ADVISOR_CHECKS, advise } from '../../lib/advisor.js';
-import { auditLog, verifyAuditChains } from '../../lib/audit.js';
+import { auditLog, verifyAuditChains, withWholeTrail } from '../../lib/audit.js';
 import { exportSchema, SCHEMA_FORMAT } from '../../lib/schema-artifact/export.js';
 import { SchemaFileError } from '../../lib/schema-artifact/plan.js';
 import {
@@ -533,10 +532,10 @@ export function registerSystemRoutes(app: Hono, db: Database, auth: SessionSourc
     // who did the thing, and a request per row is worse than a left join on an
     // admin-only route.
     // LEFT, not INNER: a deleted user must not delete their audit trail.
-    // Every firm's rows and the instance's (NULL tenant): this path opens no
-    // request transaction (TXN_SKIP_PREFIXES), and the pool alone would show a
-    // plain-role install the default firm's only.
-    const entries = await withEveryTenant(db, (trx) => {
+    // Every firm's rows, a purged firm's and the instance's (NULL tenant): this
+    // path opens no request transaction (TXN_SKIP_PREFIXES), and the pool alone
+    // would show a plain-role install the default firm's only.
+    const entries = await withWholeTrail(db, (trx) => {
       let query = trx
         .selectFrom('zv_audit_log')
         .leftJoin('user', 'user.id', 'zv_audit_log.user_id')
@@ -580,7 +579,7 @@ export function registerSystemRoutes(app: Hono, db: Database, auth: SessionSourc
     const { user_id, event_type, from, to } = c.req.query();
 
     // The same reach as GET /audit.
-    const rows = await withEveryTenant(db, (trx) => {
+    const rows = await withWholeTrail(db, (trx) => {
       let query = trx
         .selectFrom('zv_audit_log')
         .selectAll()

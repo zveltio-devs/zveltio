@@ -78,7 +78,9 @@ export async function extensionStatusCommand(
     }
     switch (body.status) {
       case 'pending':
-        console.log(c.dim('  Awaiting marketplace admin review.'));
+        console.log(
+          c.dim('  Waiting for the registry: its checks, then a person where one is needed.'),
+        );
         break;
       case 'published':
         console.log(c.dim('  Live in marketplace.'));

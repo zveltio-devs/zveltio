@@ -382,6 +382,41 @@ refuses it. A second invitation to an address replaces the first. A unit sends a
 `tenant.invitations_full`). A member who accepts gets the invited role only when it is
 higher than theirs; a membership that had ended starts again at the invited role.
 
+### Units below a unit: `/api/tenants/current/children`
+
+A unit's owner or administrator creates units directly below the one the request runs in
+and invites the first administrator of each (ADR 0110). A session only, with the step-up
+for changes. It gives them no membership, role or reach in the child.
+
+| Route | What |
+|---|---|
+| `GET /api/tenants/current/children` | `children` that are not archived: `id`, `name`, `slug`, `status`, `created_at`, `awaiting_first_admin`; and `child_limit` |
+| `POST /api/tenants/current/children` | `{ "name", "slug", "admin_email", "admin_name"?, "language"? }`; 201 `{ "child", "invited" }` |
+| `POST /api/tenants/current/children/:id/invitation` | `{ "email", "name"?, "language"? }`: invites the first administrator again, also another address; the invitation before it stops working |
+
+How many is the unit's `child_limit`, which the installation's administrator sets with
+`PATCH /api/tenants/:id` (0 to 1000). **It is 0 unless set**, for a created child too, and
+counts every direct child that is not archived. The child's slug is the parent's, a
+hyphen and the one given, at most 63 characters together.
+
+The invited person becomes the child's owner when they accept, as with any invitation of a
+unit: the answer does not say whether the address has an account, and the link is only in
+the mail. `invited: false` means that the unit was made and the mail server refused the
+message. The invitation is worth what its author is worth in the parent when it is
+accepted. From the child's first membership on, `awaiting_first_admin` is false for good
+and the parent no longer says who administers it.
+
+| Status | `code` | When |
+|---|---|---|
+| 403 | `forbidden` | not an administrator of this unit |
+| 404 | `tenant.child_not_found` | `:id` is not a unit directly below this one |
+| 409 | `tenant.child_limit` | the unit has as many as it may have |
+| 409 | `tenant.slug_taken` | that slug exists |
+| 409 | `tenant.child_has_members` | someone joined the child |
+| 409 | `email_not_configured` | no mail server is set; nothing is created |
+| 409 | `tenant.hierarchy_refused` | the tree would be deeper than 64 |
+| 422 | `tenant.slug_too_long`, `tenant.parent_inactive` | |
+
 ### POST /api/users/import
 
 Creates accounts brought from another system, each keeping the password hash that
@@ -459,6 +494,9 @@ Until the job has made the table, `/api/data/<name>` answers `503 collection_not
 with `Retry-After: 1`. `GET /api/collections/jobs/:jobId` says whether the job is done
 or has failed.
 
+Any request may answer `503 query_canceled` with `Retry-After`: the database stopped its statement while it ran
+(`statement_timeout` set by the operator, `pg_cancel_backend`). Nothing was written; send it again.
+
 | Field    | Type   | Description                                  |
 | -------- | ------ | -------------------------------------------- |
 | `name`   | string | Collection name in `snake_case` _(required)_ |
@@ -503,6 +541,14 @@ column when a change of `readReach` would make an existing unique key collide
 across units (the key becomes instance-wide on `tree`, per unit on `member`).
 Open realtime subscriptions re-resolve their reach. See
 [multi-tenancy § A collection that reads the whole tree](../platform/multi-tenancy.md#a-collection-that-reads-the-whole-tree-adr-0074).
+
+### GET /api/collections/:name/reach-keys
+
+What a change to `readReach: "tree"` does to the unique keys, before it is asked.
+`{ "keys": [{ "fields": ["cui"], "repeated": 1, "records": [{ "id", "tenant_id", "tenant_name" }] }] }`:
+each key that becomes instance-wide, how many of its values more than one unit holds
+(`null` when the collection is too large to count within 5 s), and up to 20 of the records
+that hold them. Ids and units, never the values. For the instance administrator.
 
 ### DELETE /api/collections/:name
 
@@ -604,7 +650,8 @@ GET /api/data/invoices?fields=number,customer_id.name&expand=customer_id
 `<field>.<column>` (`<field>.<next>.<column>` at the second level) narrows that row to the columns named, beside its `id` and
 `_label`, what the row is called: its `name`, `full_name` or `display_name`, a
 person's `first_name` and `last_name`, its `title`, `label` or `email`, or the
-start of its id. Without `fields`, the answer carries every field the caller may read.
+start of its id. A record that has a `code` beside its name is called by both,
+as in `401 · Suppliers`. Without `fields`, the answer carries every field the caller may read.
 
 It only narrows: column permissions apply first. A field that does not exist and
 one the caller may not read both answer `400` `Unknown field: '<name>'`. Filters
@@ -844,6 +891,11 @@ Create a new record.
 ```
 
 A caller who may create but not read gets only `{ "id": "rec_xyz789" }`.
+
+**An id of your own.** `?id=<uuid>` gives the new record that id, so a request whose answer was lost can be sent again
+without making a second record. The second time it answers 409 `record_exists`. An id held by a record you
+did not create is refused with 403, which does not say that the record exists. An `id` in the body is ignored, as before. A
+virtual collection ignores the parameter: its source names its records.
 
 **The row's unit.** A row lands in the unit the request signed in to. A person
 with `write_scope: "subtree"` there (ADR 0075 decision 9) names another unit of
@@ -1159,8 +1211,8 @@ does not sync: `pull` and `held` answer `400`, and `push` an `error` for each of
 
 Up to 500 writes (`create`, `update`, `delete`) made offline, each under the write
 rules of `/api/data`. A create keeps its `recordId`. `results` holds one entry per
-write, matched by `recordId`, not by order: `ok`, `conflict` (a create's id is taken,
-or the row of an update or delete is not there for the caller) or `error` with the
+write, matched by `recordId`, not by order: `ok`, `conflict` (a create's id is taken
+by a row the caller may read, or the row of an update or delete is not there for the caller) or `error` with the
 reason and, for a field, `errors`. One refused write does not stop the others.
 
 ### POST /api/sync/pull
@@ -1369,6 +1421,13 @@ that unit may then own it (an `ownsFile` field). Any other unit, whoever asks:
 403 `unit_not_writable`, nothing stored. `owner` cannot be combined with a
 target unit: 400 `owner_with_target_unit` (pointer `/owner`), nothing stored.
 
+`collection`, beside `tenant_id`, is for a file of a shared row: it also opens the unit
+that shares that collection with the signed-in one to read and write (ADR 0080). The
+collection needs a field that owns its file, and the caller the right to create or change
+its records; otherwise the answer is the same 403. `GET`, `PATCH` and `DELETE` of that
+file, and every step of an upload in parts, take `?tenant_id=` and `?collection=` too; the
+`Location` of an upload in parts carries them.
+
 `owner` (a user id) records the file as that user's: theirs to see and delete,
 counted against their quota, and not the key's own upload. For an import that keeps
 who owned each file (`zveltio adopt`, ADR 0054). Only an instance administrator,
@@ -1403,7 +1462,7 @@ method, is the storing of a file: a key needs `$storage` `create`.
 
 `Upload-Length` is the file's size in bytes, above 0. `Upload-Metadata` takes
 what `/upload` takes in its form, base64 as tus has it: `filename` (required),
-`filetype`, `folder_id`, `public` (`true`), `tenant_id`, `owner`. Answers 201 with
+`filetype`, `folder_id`, `public` (`true`), `tenant_id`, `collection`, `owner`. Answers 201 with
 the upload's address in `Location` and the time it lapses in `Upload-Expires`.
 What can be refused is refused here: 413 above `max_upload_size_mb` (with
 `Tus-Max-Size`) or over the quota, 415 for a type `allowed_file_types` leaves out, 404 for the folder, 403 `unit_not_writable`.
@@ -2313,10 +2372,10 @@ The routes below are the instance administrator's (god, or `admin` in the root t
 
 | Route | Body / query | Answer |
 |---|---|---|
-| `GET /api/tenants` | `?slug=` (optional, exact) | `{ tenants: [{ id, slug, name, status, parent_id, closed_at, merged_into, settings, created_at, updated_at }] }`, `[]` when no slug matches |
+| `GET /api/tenants` | `?slug=` (optional, exact) | `{ tenants: [{ id, slug, name, status, parent_id, closed_at, merged_into, settings, child_limit, awaiting_first_admin, created_at, updated_at }] }`, `[]` when no slug matches |
 | `GET /api/tenants/me` | | `{ tenants, current }`: the tenants the caller may work in (every one, for an instance administrator), and the slug of the one this request is answered from |
 | `POST /api/tenants` | `{ slug, name, admin_user_email, parent_id? }` (`parent_id`: uuid or null) | 201 `{ tenant, environments }` |
-| `PATCH /api/tenants/:id` | `{ name?, status?, settings?, parent_id? }` (`null` detaches) | 200 `{ tenant }` |
+| `PATCH /api/tenants/:id` | `{ name?, status?, settings?, parent_id?, child_limit? }` (`parent_id: null` detaches; `child_limit`: [units below a unit](#units-below-a-unit-apitenantscurrentchildren)) | 200 `{ tenant }` |
 | `GET /api/tenants/:id/members` | | `{ members: [{ user_id, email, name, role, joined_at, read_scope, scope_list, write_scope }] }` |
 | `POST /api/tenants/:id/members` | `{ user_email, role?, read_scope?, scope_list?, write_scope?, if_absent? }` | 201 `{ success, user_id, role, read_scope, scope_list, write_scope }` |
 | `GET /api/tenants/:id/shares` | | `{ shares: [{ id, owner_tenant_id, grantee_tenant_id, collection, access, expires_at, created_by, created_at, owner_tenant_name, grantee_tenant_name }] }`: what unit `:id` shares out; the two names are the units' names (the POST answer has none) |

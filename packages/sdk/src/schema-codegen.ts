@@ -85,7 +85,13 @@ export interface CollectionShape {
     type: string;
     required?: boolean;
     defaultValue?: unknown;
-    options?: { multiple?: boolean; values?: unknown; result?: unknown };
+    description?: string | null;
+    options?: {
+      multiple?: boolean;
+      values?: unknown;
+      result?: unknown;
+      related_collections?: unknown;
+    };
   }[];
 }
 
@@ -101,6 +107,20 @@ export function enumUnion(field: {
   const values = field.options?.values;
   if (field.type !== 'enum' || !Array.isArray(values) || values.length === 0) return undefined;
   return [...new Set(values.map((v) => JSON.stringify(String(v))))].join(' | ');
+}
+
+/** An `m2a` field that names its collections takes only those. */
+function m2aType(f: CollectionShape['fields'][number]): string | undefined {
+  const named = f.options?.related_collections;
+  if (f.type !== 'm2a' || !Array.isArray(named) || named.length === 0) return undefined;
+  const union = [...new Set(named.map((n) => JSON.stringify(String(n))))].join(' | ');
+  return `{ collection: ${union}; id: string }[]`;
+}
+
+/** What the field's author said of it, where an editor shows it. */
+function fieldDoc(f: CollectionShape['fields'][number]): string {
+  const text = f.description?.replace(/\s+/g, ' ').replaceAll('*/', '* /').trim();
+  return text ? `  /** ${text} */\n` : '';
 }
 
 /**
@@ -129,7 +149,7 @@ export function emitCollectionTypes(
       const one = tsTypeOf(String(f.options?.result ?? 'number')) || 'any';
       return { f, ts: `${one} | null`, optional: true, alwaysSet: true };
     }
-    const one = enumUnion(f) ?? (tsTypeOf(f.type) || 'any');
+    const one = enumUnion(f) ?? m2aType(f) ?? (tsTypeOf(f.type) || 'any');
     // `options.multiple` stores a list of the type (a `file` field's files).
     const set = f.options?.multiple ? `Array<${one}>` : one;
     // The API answers `null` for an optional field with no value, and a write
@@ -142,7 +162,7 @@ export function emitCollectionTypes(
   });
   const inputFields = typed
     .filter(({ f }) => f.type !== 'computed')
-    .map(({ f, ts, optional }) => `  ${f.name}${optional ? '?' : ''}: ${ts};`)
+    .map(({ f, ts, optional }) => `${fieldDoc(f)}  ${f.name}${optional ? '?' : ''}: ${ts};`)
     .join('\n');
   // An m2m field is written as a set or a change, and always read as the set.
   const recordFields = typed

@@ -177,7 +177,8 @@ endpoint) when you want shared/off-host storage or horizontal scaling.
 | `S3_REGION` | `us-east-1` | Region (any value for non-AWS) |
 | `S3_PUBLIC_URL` | — | Base URL for **public** objects only (`public/`, `media/` keys). Private objects are always served by presigned URL. When `S3_ENDPOINT` is reached only by the server or its containers (`localhost`, `127.*`, a name without a dot such as `http://storage:8333`, or one that ends in `.svc`, `.local` or `.internal`), the engine serves the files itself, at `/files`, and this one matters only if it names another host. |
 | `BACKUP_DIR` | `.backups` in the local storage directory | Directory of the backup files. Point it at another disk if you can; it must survive a restart |
-| `AUDIT_ANCHOR_TARGET` | — (no anchor) | Where each audit chain's head is anchored outside the database, at boot and hourly, one new file per write (ADR 0060 decision 5): an absolute directory that must already exist (never created: an absent one is an unmounted target), or `s3://<bucket>/<prefix>` (write-once needs the bucket's object lock) with `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY` and `S3_SECRET_KEY` read from the environment, never from the Studio's storage settings. `GET /api/admin/audit/verify` compares the chains with every anchor in the target, so an added newer anchor cannot hide a cut; to re-baseline (after an incident or a database restore), point it at a new, empty prefix or directory. Point it at storage the database host cannot rewrite, one directory or prefix per instance: two instances sharing one read each other's anchors and verify fails on both. See [security-model.md](security-model.md#audit-trail-adr-0060). |
+| `AUDIT_ANCHOR_TARGET` | — (no anchor) | Where each audit chain's head is anchored outside the database, at boot, every `AUDIT_ANCHOR_INTERVAL_MINUTES` and before the nightly purge (which purges no audit row when it cannot anchor), one new file per write (ADR 0060 decision 5): an absolute directory that must already exist (never created: an absent one is an unmounted target), or `s3://<bucket>/<prefix>` (write-once needs the bucket's object lock) with `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY` and `S3_SECRET_KEY` read from the environment, never from the Studio's storage settings. `GET /api/admin/audit/verify` compares the chains with every anchor in the target, so an added newer anchor cannot hide a cut; to re-baseline (after an incident or a database restore), point it at a new, empty prefix or directory. Point it at storage the database host cannot rewrite, one directory or prefix per instance: two instances sharing one read each other's anchors and verify fails on both. See [security-model.md](security-model.md#audit-trail-adr-0060). |
+| `AUDIT_ANCHOR_INTERVAL_MINUTES` | `60` | How often the chains are anchored, 5 to 60. The audit rows written since the last anchor are the ones whose removal it cannot show; a shorter interval makes more files. |
 | `AUDIT_ANCHOR_S3_ACCESS_KEY` / `AUDIT_ANCHOR_S3_SECRET_KEY` | — (use `S3_ACCESS_KEY` / `S3_SECRET_KEY`) | The anchor bucket's own credentials, set together. Give them to an account that may list, read and write under the anchor prefix but never delete, so whoever holds the files store's keys cannot delete anchors. Not write-only: each write and each verify lists and reads every anchor first, and a write-only account writes nothing (verify answers `error`). |
 
 ### local driver (default)
@@ -190,6 +191,11 @@ STORAGE_LOCAL_DIR=/opt/zveltio/storage   # or leave unset for <cwd>/storage
 At boot the engine probes this directory and warns loudly if it is not writable
 (uploads would otherwise fail with a 502). Grant the service user write access,
 point `STORAGE_LOCAL_DIR` at a writable path, or switch to `s3`.
+
+A whole file that the engine passes on from a store on the same server goes out without a `Content-Length`: Bun,
+the runtime, sends a stream in chunks and drops the header (checked up to Bun 1.5.0). The bytes are the same, but a
+browser shows no progress for such a download. A part of a file (`Range`) says the whole size in `Content-Range`, and
+a file on the engine's own disk has its length.
 
 ### SeaweedFS / S3-compatible example
 
@@ -352,20 +358,11 @@ EXTENSIONS_DIR=/home/you/zveltio-extensions
 > marketplace install artifacts, not the source repo. Stale installs can lag
 > behind `zveltio-extensions`. Prefer `EXTENSIONS_DIR` pointing at the clone.
 
-**First boot needs the npm registry.** Extensions import `hono`, `zod`,
-`kysely` and `@hono/zod-validator` by name, and the compiled binary does not
-expose its own copies. At boot, if `<EXTENSIONS_DIR>/node_modules/hono` is
-missing, the engine creates `EXTENSIONS_DIR` if needed, writes a
-`package.json` there with the engine's own version ranges, and runs
-`bun install`; without `bun` on the `PATH`, or when it fails (the log says
-which, with its last error line), it downloads the four tarballs from
-`registry.npmjs.org` at the versions the engine was built against. A boot
-that cannot do either logs `Core package install failed` and keeps running,
-but an extension with engine routes then does not load. On an air-gapped host,
-populate `<EXTENSIONS_DIR>/node_modules` beforehand (`bun install` in that
-directory on a connected machine, then copy it). Worker-isolated extensions'
-jobs need nothing downloaded, but a kernel with Landlock: see
-`ZVELTIO_JOB_RUNNER_CONCURRENCY`.
+No package is installed for an extension: its bundle holds everything it uses,
+so a server without access to npm runs extensions as any other. Their jobs need
+a kernel with Landlock: see `ZVELTIO_JOB_RUNNER_CONCURRENCY`. A `node_modules`,
+a `package.json` and a lock file directly in `EXTENSIONS_DIR` are from a version
+before 3.0.0-beta.159 and can be deleted.
 
 ### Format
 

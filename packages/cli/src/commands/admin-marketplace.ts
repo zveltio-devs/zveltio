@@ -9,7 +9,8 @@
  *
  * Usage:
  *   $ zveltio admin marketplace pending
- *   $ zveltio admin marketplace approve <name-or-id> [--note "..."]
+ *   $ zveltio admin marketplace approve <name-or-id> [--certify] [--note "..."]
+ *   $ zveltio admin marketplace certify <version-id> [--note "..."]
  *   $ zveltio admin marketplace reject <name-or-id> --reason "..."
  *   $ zveltio admin marketplace takedown <name-or-id> --reason "..."
  *   $ zveltio admin marketplace publishers
@@ -31,6 +32,8 @@ export interface AdminMarketplaceOptions {
   cookie?: string;
   reason?: string;
   note?: string;
+  /** The reviewer read the source of this version (ADR 0111). */
+  certify?: boolean;
   name?: string;
   email?: string;
   keyId?: string;
@@ -70,6 +73,22 @@ async function adminFetch(
   });
 }
 
+interface BuildReport {
+  reproducible: boolean;
+  valid: boolean;
+  tests: boolean;
+  dependencies: boolean;
+  notes: string[];
+}
+
+function buildLine(b: BuildReport | null): string {
+  if (!b) return c.dim('builder: not run yet');
+  const failed = (['reproducible', 'valid', 'tests', 'dependencies'] as const).filter((k) => !b[k]);
+  return failed.length
+    ? c.red(`builder: failed (${failed.join(', ')}) ${b.notes.join('; ')}`)
+    : c.green('builder: built again the same, valid, tests pass, dependencies clean');
+}
+
 /** Resolve a name OR id to an extension id by hitting the public list. */
 async function resolveExtensionId(
   opts: AdminMarketplaceOptions,
@@ -106,6 +125,12 @@ export async function adminMarketplacePending(opts: AdminMarketplaceOptions): Pr
       created_at: string;
       publisher_email: string;
       publisher_name: string | null;
+      published_version?: string | null;
+      checks?: {
+        capabilities: { added: string[]; removed: string[] };
+        needsReview: string[];
+        build: BuildReport | null;
+      } | null;
     }>;
     count: number;
   };
@@ -118,7 +143,13 @@ export async function adminMarketplacePending(opts: AdminMarketplaceOptions): Pr
     console.log(`  ${c.bold(e.name)} v${e.version}  ${c.dim(`(${e.category})`)}`);
     console.log(`    id:        ${c.dim(e.id)}`);
     console.log(`    publisher: ${e.publisher_name ?? '(no name)'} <${e.publisher_email}>`);
-    console.log(`    submitted: ${c.dim(e.created_at)}\n`);
+    console.log(`    submitted: ${c.dim(e.created_at)}`);
+    if (e.published_version) console.log(`    published: v${e.published_version}`);
+    for (const p of e.checks?.capabilities.added ?? []) console.log(c.yellow(`    + ${p}`));
+    for (const p of e.checks?.capabilities.removed ?? []) console.log(c.dim(`    - ${p}`));
+    for (const why of e.checks?.needsReview ?? []) console.log(`    waits for a person: ${why}`);
+    if (e.checks) console.log(`    ${buildLine(e.checks.build)}`);
+    console.log('');
   }
 }
 
@@ -130,13 +161,30 @@ export async function adminMarketplaceApprove(
   const res = await adminFetch(opts, `/api/admin/approve/${id}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ note: opts.note ?? null }),
+    body: JSON.stringify({ note: opts.note ?? null, certify: opts.certify }),
   });
   if (!res.ok) {
     console.error(c.red(`Approve failed (${res.status}): ${await res.text()}`));
     process.exit(1);
   }
   console.log(c.green(`✓ Approved ${nameOrId}`));
+}
+
+/** The version's id, not a name: a published one is no longer in the queue. */
+export async function adminMarketplaceCertify(
+  versionId: string,
+  opts: AdminMarketplaceOptions,
+): Promise<void> {
+  const res = await adminFetch(opts, `/api/admin/certify/${encodeURIComponent(versionId)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ note: opts.note ?? null }),
+  });
+  if (!res.ok) {
+    console.error(c.red(`Certify failed (${res.status}): ${await res.text()}`));
+    process.exit(1);
+  }
+  console.log(c.green(`✓ Certified ${versionId}`));
 }
 
 export async function adminMarketplaceReject(

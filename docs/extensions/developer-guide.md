@@ -274,7 +274,7 @@ computes the SHA-256, and patches these blocks in place.
 | `studio.pages` | object[] | no | `[{ path, label, icon, schema? }]`. One entry per Studio page. The first page's `label` names the extension in Studio's side menu: a message key of yours is shown in the reader's language, any other text as written. Its `icon` is drawn beside it: a Lucide name (`Truck`, `scan-search`) from the list in `packages/ui/src/view/icons.ts`; any other name shows a puzzle piece. |
 | `studio.pages[].schema` | string | no | Path to a declarative page schema (e.g. `schemas/crm.json`), relative to the extension root. Present → the page renders from JSON (no `+page.svelte`, no per-host build). Absent → the page is a code `+page.svelte`. See §10. |
 | `quotas.bundleSizeKbMax` | number | no | Default 50000. |
-| `quotas.nodeModulesSizeMbMax` | number | no | Default 200. |
+| `quotas.nodeModulesSizeMbMax` | number | no | Accepted and without effect: no package is installed on the server. |
 | `engine.entry` | string | yes (v2) | Path to bundled JS. Default `engine/index.js`. |
 | `engine.format` | `"esm"` | no | Always `esm`. |
 | `engine.target` | `"bun" \| "node" \| "*"` | no | Default `"bun"`. |
@@ -962,7 +962,7 @@ step does, where the engine's URL is a public address.
 
 A page is a `zveltio.view/2` document under `studio/schemas/`, named by
 `manifest.studio.pages[].schema`. It names collections, fields and actions;
-Studio, `@zveltio/react` and any other front end draw it, and nothing is
+Studio, `@zveltio/react`, `@zveltio/vue` and any other front end draw it, and nothing is
 built (ADR 0042). The format, the kinds, navigation and what
 `extension validate` checks: [ui-model.md](ui-model.md). No extension code
 runs in a browser; a screen that needs code is a front-end package outside
@@ -1617,8 +1617,7 @@ the first time.
 
 **The allow-list is a real gate, not a formality.** A dependency the platform has
 not accepted fails with `PEERDEP_NOT_ALLOWED`. Adding one is a pull request
-against `packages/engine/src/lib/peer-deps-allowlist.ts` — and against the CLI's
-inline copy, which a drift test keeps in step with it.
+against `PEER_DEPS_ALLOWLIST` in `packages/cli/src/commands/extension-validate.ts`.
 
 ### Choosing a dependency
 
@@ -1671,11 +1670,11 @@ Ask, in this order:
 
 ### "Extension failed to load: cannot find module 'X'"
 
-Cause: a `peerDependency` you forgot to declare, or the engine's shim list
-doesn't include the package.
+Cause: the bundle imports a package it does not hold. Nothing is installed on
+the server, and the runner sees no `node_modules`.
 
-Fix: add the package to `manifest.peerDependencies`. Re-install via the
-marketplace UI or `POST /api/marketplace/<name>/install`.
+Fix: name the package in `manifest.peerDependencies`, with
+`engine.bundlePeers: true`, and pack again.
 
 ### "Route returns 404 after enable"
 

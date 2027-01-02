@@ -66,11 +66,9 @@ describe('DDLManager.dropCollection — metadata edge cases', () => {
       await expect(DDLManager.dropCollection(asDb(db), 'notes')).rejects.toThrow(
         /permission denied/,
       );
-      // The table IS already dropped here — the metadata delete runs after it —
-      // so the throw is what stops `zvd_collections` from being deleted too,
-      // leaving a row that says the collection still exists and an operator who
-      // can see something went wrong.
-      expect(db.executed(/DROP TABLE IF EXISTS zvd_notes CASCADE/)).toHaveLength(1);
+      // The tables go last (their DROP locks the sign-in tables), so a failed
+      // metadata delete leaves the table and the collection's own row in place.
+      expect(db.executed(/DROP TABLE IF EXISTS zvd_notes CASCADE/)).toHaveLength(0);
       expect(db.executed(/delete from "zvd_collections"/i)).toHaveLength(0);
     } finally {
       warn.mockRestore();

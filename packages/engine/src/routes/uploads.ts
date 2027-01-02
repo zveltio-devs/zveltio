@@ -92,8 +92,11 @@ export function uploadRoutes(db: Database, auth: SessionSource): Hono {
   const busy = (c: Context) =>
     c.json({ error: 'Another request is writing to this upload; try again shortly' }, 423);
   const notFound = (c: Context) => c.json({ error: 'Upload not found' }, 404);
-  const who = (c: Context): Promise<Uploader> =>
-    uploaderOf(c.get('user') as RequestUser, tenantId(c));
+  /** A file for a row another unit shares names that unit and the collection at every step. */
+  const who = (
+    c: Context,
+    named = { unit: c.req.query('tenant_id'), collection: c.req.query('collection') },
+  ): Promise<Uploader> => uploaderOf(c.get('user') as RequestUser, tenantId(c), named);
   const expiry = (c: Context, u: Upload) => c.header('Upload-Expires', u.expires_at.toUTCString());
 
   app.use('*', async (c, next) => {
@@ -130,12 +133,19 @@ export function uploadRoutes(db: Database, auth: SessionSource): Hono {
       tenantId: meta.get('tenant_id'),
       owner: meta.get('owner'),
     };
-    const upload = await openUpload(await who(c), input);
+    const named = { unit: input.tenantId, collection: meta.get('collection') };
+    const uploader = await who(c, named);
+    const upload = await openUpload(uploader, input);
     if (isRefusal(upload)) {
       if (upload.status === 413) c.header('Tus-Max-Size', String(maxUploadBytes()));
       return refuse(c, upload);
     }
-    c.header('Location', `/api/storage/uploads/${upload.id}`);
+    // A client follows this address as it is, so it carries what each step names.
+    const { shared } = uploader;
+    const query = shared
+      ? `?${new URLSearchParams({ tenant_id: shared.unit, collection: shared.collection })}`
+      : '';
+    c.header('Location', `/api/storage/uploads/${upload.id}${query}`);
     expiry(c, upload);
     return c.body(null, 201);
   });

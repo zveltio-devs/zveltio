@@ -448,6 +448,12 @@
     "tenant": {
      "type": "object",
      "properties": {
+      "awaiting_first_admin": {
+       "type": "boolean"
+      },
+      "child_limit": {
+       "type": "number"
+      },
       "closed_at": {
        "type": [
         "string",
@@ -4282,6 +4288,66 @@
    ]
   }
  },
+ "GET /api/collections/:name/reach-keys": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "keys": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "fields": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "repeated": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "records": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "tenant_id": {
+           "type": "string"
+          },
+          "tenant_name": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         },
+         "required": [
+          "id",
+          "tenant_id",
+          "tenant_name"
+         ]
+        }
+       }
+      },
+      "required": [
+       "fields",
+       "records",
+       "repeated"
+      ]
+     }
+    }
+   },
+   "required": [
+    "keys"
+   ]
+  }
+ },
  "GET /api/collections/field-types": {
   "200": {
    "type": "object",
@@ -7132,6 +7198,12 @@
      "items": {
       "type": "object",
       "properties": {
+       "awaiting_first_admin": {
+        "type": "boolean"
+       },
+       "child_limit": {
+        "type": "number"
+       },
        "closed_at": {
         "type": [
          "string",
@@ -7465,6 +7537,55 @@
    },
    "required": [
     "shares"
+   ]
+  }
+ },
+ "GET /api/tenants/current/children": {
+  "200": {
+   "type": "object",
+   "properties": {
+    "children": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "slug": {
+        "type": "string"
+       },
+       "status": {
+        "type": "string"
+       },
+       "created_at": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "awaiting_first_admin": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "awaiting_first_admin",
+       "created_at",
+       "id",
+       "name",
+       "slug",
+       "status"
+      ]
+     }
+    },
+    "child_limit": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "child_limit",
+    "children"
    ]
   }
  },
@@ -7885,6 +8006,12 @@
      "items": {
       "type": "object",
       "properties": {
+       "awaiting_first_admin": {
+        "type": "boolean"
+       },
+       "child_limit": {
+        "type": "number"
+       },
        "closed_at": {
         "type": [
          "string",
@@ -9955,6 +10082,12 @@
     "tenant": {
      "type": "object",
      "properties": {
+      "awaiting_first_admin": {
+       "type": "boolean"
+      },
+      "child_limit": {
+       "type": "number"
+      },
       "closed_at": {
        "type": [
         "string",
@@ -13709,6 +13842,12 @@
     "tenant": {
      "type": "object",
      "properties": {
+      "awaiting_first_admin": {
+       "type": "boolean"
+      },
+      "child_limit": {
+       "type": "number"
+      },
       "closed_at": {
        "type": [
         "string",
@@ -14000,6 +14139,65 @@
    },
    "required": [
     "share"
+   ]
+  }
+ },
+ "POST /api/tenants/current/children": {
+  "201": {
+   "type": "object",
+   "properties": {
+    "child": {
+     "type": "object",
+     "properties": {
+      "awaiting_first_admin": {
+       "type": "boolean"
+      },
+      "created_at": {
+       "type": "string",
+       "format": "date-time"
+      },
+      "id": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "slug": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "awaiting_first_admin",
+      "created_at",
+      "id",
+      "name",
+      "slug",
+      "status"
+     ]
+    },
+    "invited": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "child",
+    "invited"
+   ]
+  }
+ },
+ "POST /api/tenants/current/children/:id/invitation": {
+  "201": {
+   "type": "object",
+   "properties": {
+    "success": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "success"
    ]
   }
  },

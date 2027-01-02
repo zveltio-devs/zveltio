@@ -393,7 +393,8 @@ on `GET /api/storage`, `GET /api/storage/:id` (and its `/signed-url`,
 `/transform`) and `DELETE /api/storage/:id` (the writer's own
 uploads in that unit only; its media library stays the unit's). A file of the
 writer's own unit, or of any other unit, is refused (`file_not_claimable`): a
-claim never moves a file across units. Without write scope, naming any unit but the own one is
+claim never moves a file across units. For a row of a shared collection (a live
+`read_write` share), the same routes take `collection` beside `tenant_id`. Without write scope, naming any unit but the own one is
 refused the same way (before 2026-12-12 it was ignored and the row landed in
 the own unit, where its writer did not ask for it).
 A row of a unit outside the set (a sibling, or the rest of the org
@@ -751,7 +752,10 @@ placing a tenant under a parent needs the tenant's and the parent's
 administrator (attaching widens the parent's `subtree` readers), detaching the
 tenant's alone (it only takes the old parent's view away); `subtree` needs every
 tenant below, `list` each listed one, `org` god. Administering a parent does not
-administer its children — the data belong to the subordinate. Contract and
+administer its children — the data belong to the subordinate. The parent's own
+administrator creates children through `/api/tenants/current/children`, within
+the `child_limit` the installation's administrator sets, and gets nothing in them
+(ADR 0110). Contract and
 error codes: [API reference § The tree](../engine/api-reference.md#the-tree-parent_id-read_scope-scope_list);
 `zveltio tenant create|list` in the [CLI](../engine/cli.md).
 

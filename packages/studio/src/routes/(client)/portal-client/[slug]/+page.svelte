@@ -53,7 +53,7 @@ $effect(() => {
   </div>
 
 {:else if error}
-  <div class="alert alert-error max-w-md mx-auto mt-10">
+  <div role="alert" class="alert alert-error max-w-md mx-auto mt-10">
     <span>{error}</span>
   </div>
 

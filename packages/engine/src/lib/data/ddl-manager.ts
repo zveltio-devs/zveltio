@@ -27,6 +27,7 @@ import { sqlState } from '../../db/bun-sql-quirks.js';
 import { toJsonb } from '../jsonb.js';
 import { invalidateRulesCache } from '../validation-engine.js';
 import { withSavepoint } from '../savepoint.js';
+import { TOO_COSTLY, underCeiling } from '../statement-ceiling.js';
 import { dimensionsRefusal } from './vector-near.js';
 import { hasWrittenBy, writtenByNeedsOwner } from './written-by.js';
 
@@ -94,6 +95,35 @@ export class ReachRefusal extends Error {
   }
 }
 
+/** A unique key a change of reach would make instance-wide, and what stands in its way. */
+export interface ReachKey {
+  fields: string[];
+  /** Values held more than once across units; null: too many rows to count here. */
+  repeated: number | null;
+  /** Some of the records that hold them, those with one value together. */
+  records: Array<{ id: string; tenant_id: string; tenant_name: string | null }>;
+}
+
+/** How many records of one key `reachKeys` names. */
+const REACH_KEY_RECORDS = 20;
+
+/** The unique keys of a table, with their columns in order. */
+async function uniqueKeysOf(
+  db: Database,
+  tableName: string,
+): Promise<Array<{ name: string; cols: string }>> {
+  const { rows } = await sql<{ name: string; cols: string }>`
+    SELECT k.conname AS name,
+           (SELECT string_agg(a.attname, ',' ORDER BY u.o)
+              FROM unnest(k.conkey) WITH ORDINALITY AS u(n, o)
+              JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = u.n) AS cols
+      FROM pg_constraint k
+     WHERE k.conrelid = to_regclass(quote_ident(${tableName})) AND k.contype = 'u'
+     ORDER BY 1
+  `.execute(db);
+  return rows;
+}
+
 /**
  * ADR 0074 §6: builds, CONCURRENTLY, the counterpart of every unique key of
  * `tableName` for the other reach — `(tenant_id, …cols)` → `(…cols)` toward
@@ -106,15 +136,7 @@ async function rebuildUniqueKeys(
   tableName: string,
   toTree: boolean,
 ): Promise<Array<{ from: string; to: string }>> {
-  const { rows } = await sql<{ name: string; cols: string }>`
-    SELECT k.conname AS name,
-           (SELECT string_agg(a.attname, ',' ORDER BY u.o)
-              FROM unnest(k.conkey) WITH ORDINALITY AS u(n, o)
-              JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = u.n) AS cols
-      FROM pg_constraint k
-     WHERE k.conrelid = to_regclass(quote_ident(${tableName})) AND k.contype = 'u'
-     ORDER BY 1
-  `.execute(db);
+  const rows = await uniqueKeysOf(db, tableName);
   const swaps: Array<{ from: string; to: string }> = [];
   try {
     for (const r of rows) {
@@ -1503,13 +1525,29 @@ export class DDLManager {
     }
   }
 
-  /** `dropCollection` on a transaction the caller owns; returns the Casbin rules it deleted. */
+  /**
+   * `dropCollection` on a transaction the caller owns; returns the Casbin rules
+   * it deleted. The tables go last: the key from `created_by` makes the DROP lock
+   * `"user"`, which every session lookup reads, until the transaction ends. A
+   * caller with more to do after it uses `forgetInTransaction`.
+   */
   static async dropInTransaction(
+    db: Database,
+    name: string,
+    opts: { force?: boolean; gone?: boolean },
+  ): Promise<string[][]> {
+    const { rules, drop } = await DDLManager.forgetInTransaction(db, name, opts);
+    await drop();
+    return rules;
+  }
+
+  /** The first half of `dropInTransaction`: all but the tables, which `drop` takes. */
+  static async forgetInTransaction(
     db: Database,
     name: string,
     /** `gone`: the table was already dropped (an extension's DOWN SQL); clear the rest. */
     opts: { force?: boolean; gone?: boolean },
-  ): Promise<string[][]> {
+  ): Promise<{ rules: string[][]; drop: () => Promise<void> }> {
     const tableName = this.getTableName(name);
 
     if (!opts.gone && !(await this.tableExists(db, name))) {
@@ -1557,42 +1595,17 @@ export class DDLManager {
     //
     // A drop that cannot enumerate what it is dropping must not proceed.
 
-    for (const rel of m2mRelations) {
-      // Use stored junction_table name if available; fall back to legacy naming
-      const junctionName: string =
-        rel.junction_table || `zvd_jnc_${rel.source_collection}_${rel.target_collection}`;
-      // Only a table the engine made for the m2m (`zvd_jnc_`). A relation that
-      // joins through a collection of its own (crm's contact_organizations)
-      // names that collection's `zvd_` table, and dropping the far side
-      // dropped it, rows and all, under a collection still registered.
-      if (DDLManager.isEngineJunction(junctionName)) {
-        await withLockTimeout(db, async (trx) => {
-          // raw-ident-ok: isEngineJunction admits only ^zvd_jnc_[a-z][a-z0-9_]*$
-          await sql.raw(`DROP TABLE IF EXISTS "${junctionName}" CASCADE`).execute(trx);
-        }).catch((err: Error) => {
-          // Rethrown, not warned past. Continuing here left the junction table
-          // in place and then deleted the relation rows that named it, which is
-          // the same orphan by a different route.
-          throw new Error(
-            `Cannot drop collection "${name}": its junction table ${junctionName} could not be ` +
-              `dropped (${err.message}). Nothing has been deleted.`,
-          );
-        });
-      }
-    }
-
-    const { dropMaskView } = await import('./sealed-columns.js');
-    await withLockTimeout(db, async (trx) => {
-      // The view first, as a reader takes it: CASCADE would take it after the table.
-      await dropMaskView(trx, tableName);
-      // An imported collection is a view over a source table that is not ours:
-      // the view goes, the source stays.
-      const kind = await sql<{ relkind: string }>`
-        SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'public' AND c.relname = ${tableName}`.execute(trx);
-      const what = kind.rows[0]?.relkind === 'v' ? 'VIEW' : 'TABLE';
-      await sql.raw(`DROP ${what} IF EXISTS ${tableName} CASCADE`).execute(trx);
-    });
+    // Use stored junction_table name if available; fall back to legacy naming.
+    // Only a table the engine made for the m2m (`zvd_jnc_`). A relation that
+    // joins through a collection of its own (crm's contact_organizations)
+    // names that collection's `zvd_` table, and dropping the far side
+    // dropped it, rows and all, under a collection still registered.
+    const junctions = m2mRelations
+      .map(
+        (rel): string =>
+          rel.junction_table || `zvd_jnc_${rel.source_collection}_${rel.target_collection}`,
+      )
+      .filter((j) => DDLManager.isEngineJunction(j));
 
     // The field another collection holds for a relation to this one with no
     // column behind it — its m2m, its o2m alias — named a junction or a table
@@ -1620,9 +1633,9 @@ export class DDLManager {
         .execute();
     }
 
-    // Clean up relation metadata for both sides — the FK constraint is
-    // already gone (DROP TABLE CASCADE handled it), but the zvd_relations
-    // rows persist and would re-emerge as ghost relations in the schema view.
+    // Clean up relation metadata for both sides — the FK constraint goes with
+    // the table (DROP TABLE CASCADE), but the zvd_relations rows would persist
+    // and re-emerge as ghost relations in the schema view.
     await db
       .deleteFrom('zvd_relations')
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -1660,9 +1673,40 @@ export class DDLManager {
     await db.deleteFrom('zv_field_permits').where('collection_name', '=', name).execute();
 
     DDLManager.invalidateCache(name);
-    return deleted.map((r) =>
+    const rules = deleted.map((r) =>
       [r.v0, r.v1, r.v2, r.v3, r.v4, r.v5].filter((v): v is string => v !== null),
     );
+    return { rules, drop: () => DDLManager.dropTables(db, name, junctions) };
+  }
+
+  /** The junctions, the masking view and the table of a collection whose metadata went. */
+  private static async dropTables(db: Database, name: string, junctions: string[]): Promise<void> {
+    const tableName = this.getTableName(name);
+    for (const junction of junctions) {
+      await withLockTimeout(db, async (trx) => {
+        // raw-ident-ok: isEngineJunction admits only ^zvd_jnc_[a-z][a-z0-9_]*$
+        await sql.raw(`DROP TABLE IF EXISTS "${junction}" CASCADE`).execute(trx);
+      }).catch((err: Error) => {
+        // Rethrown, not warned past: the relation rows that named it are gone in
+        // this transaction, and committing them would orphan the table.
+        throw new Error(
+          `Cannot drop collection "${name}": its junction table ${junction} could not be ` +
+            `dropped (${err.message}). Nothing has been deleted.`,
+        );
+      });
+    }
+    const { dropMaskView } = await import('./sealed-columns.js');
+    await withLockTimeout(db, async (trx) => {
+      // The view first, as a reader takes it: CASCADE would take it after the table.
+      await dropMaskView(trx, tableName);
+      // An imported collection is a view over a source table that is not ours:
+      // the view goes, the source stays.
+      const kind = await sql<{ relkind: string }>`
+        SELECT c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname = ${tableName}`.execute(trx);
+      const what = kind.rows[0]?.relkind === 'v' ? 'VIEW' : 'TABLE';
+      await sql.raw(`DROP ${what} IF EXISTS ${tableName} CASCADE`).execute(trx);
+    });
   }
 
   /**
@@ -2009,6 +2053,57 @@ export class DDLManager {
   }
 
   /**
+   * ADR 0074: the unique keys `readReach: "tree"` would make instance-wide, each
+   * with the records that hold one value in several units: what the 409 of
+   * `setReach` is about, before it is asked. Read as the table's owner, past the
+   * row rules, which the key does not know either. Ids and units, never values.
+   */
+  static async reachKeys(db: Database, name: string): Promise<ReachKey[]> {
+    const tableName = this.getTableName(name);
+    const { publishEveryTenant } = await import('../tenancy/index.js');
+    return db.transaction().execute(async (trx) => {
+      await publishEveryTenant(trx);
+      const out: ReachKey[] = [];
+      for (const { cols } of await uniqueKeysOf(trx, tableName)) {
+        const [first, ...fields] = cols.split(',');
+        if (first !== 'tenant_id' || fields.length === 0) continue;
+        const key = sql.join(fields.map((f) => sql.id('t', f)));
+        const found = await underCeiling(trx, () =>
+          sql<{ repeated: number; id: string; tenant_id: string; tenant_name: string | null }>`
+            WITH held AS (
+              SELECT t.id, t.tenant_id,
+                     count(*) OVER (PARTITION BY ${key}) AS n,
+                     dense_rank() OVER (ORDER BY ${key}) AS value
+                FROM ${sql.table(tableName)} t
+               WHERE ${sql.join(
+                 fields.map((f) => sql`${sql.id('t', f)} IS NOT NULL`),
+                 sql` AND `,
+               )}
+            ), repeated AS (SELECT * FROM held WHERE n > 1)
+            SELECT (SELECT count(DISTINCT value)::int FROM repeated) AS repeated,
+                   r.id::text AS id, r.tenant_id::text AS tenant_id, u.name AS tenant_name
+              FROM repeated r LEFT JOIN zv_tenants u ON u.id = r.tenant_id
+             ORDER BY r.value, u.name, r.id
+             LIMIT ${REACH_KEY_RECORDS}`.execute(trx),
+        );
+        if (found === TOO_COSTLY) out.push({ fields, repeated: null, records: [] });
+        else {
+          out.push({
+            fields,
+            repeated: found.rows[0]?.repeated ?? 0,
+            records: found.rows.map(({ id, tenant_id, tenant_name }) => ({
+              id,
+              tenant_id,
+              tenant_name,
+            })),
+          });
+        }
+      }
+      return out;
+    });
+  }
+
+  /**
    * ADR 0074: change a collection's `readReach` / `writeReach`. A value left
    * out keeps the stored one; `writeReach: "tree"` without `readReach: "tree"`
    * is refused (422).
@@ -2292,6 +2387,10 @@ export class DDLManager {
           .set({ fields: toJsonb(list), updated_at: new Date() })
           .where('name', '=', collectionName)
           .execute();
+        // With the metadata, not after it: a rebuild that read the fields before
+        // this one was among them has taken the seal off its column, and from
+        // the commit on the column may hold values.
+        if (colDDL) await sealColumns(trx, collectionName, list);
         return list;
       };
       fields = (db as unknown as { isTransaction?: boolean }).isTransaction

@@ -259,7 +259,9 @@ judge against nothing. Transition rules sit outside rule groups.
   - a dependency scan;
   - a capability diff against the previous version.
 
-  An extension that passes is published at level 2.
+  An extension that passes is published at level 2, unless a person has something
+  new to judge: a first version, a key that is not enrolled, a new sensitive
+  capability or host, another price, description or category (ADR 0111).
 - **Certification:** a human review of code and capabilities, per version, which
   promotes it to level 1. That is feasible while publishers are few.
 

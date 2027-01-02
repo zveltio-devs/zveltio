@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto';
 import { sql } from 'kysely';
 import { type Database, getDb } from '../db/index.js';
-import { getCurrentTenantTrx, onAfterCommit, withTenantIsolation } from './tenancy/index.js';
+import {
+  getCurrentTenantTrx,
+  onAfterCommit,
+  publishEveryTenant,
+  withTenantIsolation,
+} from './tenancy/index.js';
 import { type AnchorReport, anchorHolds, chainsIn, verifyAnchor } from './audit-anchor.js';
 
 export type AuditEventType =
@@ -125,6 +130,7 @@ export type AuditEventType =
   // not read every permission event ever written looking for the ones that were
   // about membership.
   | 'tenant.created'
+  | 'tenant.child_created'
   | 'tenant.updated'
   | 'tenant.member_added'
   | 'tenant.member_removed'
@@ -201,7 +207,21 @@ export async function trackAuditWrite<T>(write: Promise<T>): Promise<T> {
 }
 
 export function auditLog(db: Database, event: AuditEvent): Promise<void> {
-  return trackAuditWrite(writeAuditRow(db, event));
+  return trackAuditWrite(
+    writeAuditRow(event, db.isTransaction, (id) => putAuditRow(db, event, { id })),
+  );
+}
+
+/**
+ * `auditLog` for `tenantId` in a transaction of its own, whatever transaction the
+ * caller is in: the row stays when the caller's work is refused and undone.
+ */
+export function auditLogApart(
+  tenantId: string,
+  event: Omit<AuditEvent, 'tenantId'>,
+): Promise<void> {
+  const row = { ...event, tenantId };
+  return trackAuditWrite(writeAuditRow(row, false, (id) => putTenantRow(tenantId, row, { id })));
 }
 
 const CURRENT_TENANT = sql`NULLIF(current_setting('zveltio.current_tenant', true), '')`;
@@ -212,7 +232,7 @@ const CURRENT_TENANT = sql`NULLIF(current_setting('zveltio.current_tenant', true
  * outside every tenant's. A refused INSERT would abort the caller's transaction
  * (25P02) on a plain-role install; no row is a decision the caller can act on.
  */
-async function insertRow(db: Database, event: AuditEvent, id?: string): Promise<boolean> {
+async function insertRow(db: Database, event: AuditEvent, id: string): Promise<boolean> {
   const { tenantId } = event;
   // An API key is not a `"user"` row, and `user_id` names users only (it had a
   // foreign key until migration 128; writing `apikey:<id>` there lost the row).
@@ -247,7 +267,7 @@ async function insertRow(db: Database, event: AuditEvent, id?: string): Promise<
       id, event_type, user_id, resource_id, resource_type, metadata, ip, created_at, tenant_id
     )
     SELECT
-      ${id ? sql`${id}::uuid` : sql`gen_random_uuid()`},
+      ${id}::uuid,
       ${event.type},
       ${userId},
       ${event.resourceId ?? null},
@@ -261,41 +281,79 @@ async function insertRow(db: Database, event: AuditEvent, id?: string): Promise<
   return Number(r.numAffectedRows ?? 0) > 0;
 }
 
-/**
- * Write the row, or throw. With `id` the write may be a repeated one: a row that
- * is there already is left as it is.
- */
-export async function putAuditRow(db: Database, event: AuditEvent, id?: string): Promise<void> {
-  if (!id && ((await insertRow(db, event)) || event.tenantId === undefined)) return;
+async function written(db: Database, id: string): Promise<boolean> {
+  const there = await sql`SELECT 1 FROM zv_audit_log WHERE id = ${id}::uuid`.execute(db);
+  return there.rows.length > 0;
+}
+
+/** The row's id; `again` when an earlier try may have written it, and then it is left as it is. */
+type RowId = { id: string; again?: boolean };
+
+async function putTenantRow(tenantId: string, event: AuditEvent, row: RowId): Promise<void> {
+  await withTenantIsolation(tenantId, async (trx) => {
+    if (row.again && (await written(trx, row.id))) return;
+    if (!(await insertRow(trx, event, row.id))) throw new Error(`not written for ${tenantId}`);
+  });
+}
+
+/** Write the row, or throw. */
+export async function putAuditRow(db: Database, event: AuditEvent, row: RowId): Promise<void> {
+  if (row.again) {
+    if (event.tenantId) return putTenantRow(event.tenantId, event, row);
+    if (!(await written(db, row.id))) await insertRow(db, event, row.id);
+    return;
+  }
+  if ((await insertRow(db, event, row.id)) || event.tenantId === undefined) return;
   // Not this transaction's row to write. Inside a tenant transaction, after it
   // ends: a second connection taken while this one is held is how the engine
   // deadlocks at `c = DB_POOL_MAX`. A rollback drops it with the act it records.
   if (getCurrentTenantTrx()) {
     onAfterCommit(() => auditLog(getDb(), event));
   } else if (event.tenantId) {
-    const tenantId = event.tenantId;
-    await withTenantIsolation(tenantId, async (trx) => {
-      if (id) {
-        const there = await sql`SELECT 1 FROM zv_audit_log WHERE id = ${id}::uuid`.execute(trx);
-        if (there.rows.length > 0) return;
-      }
-      if (!(await insertRow(trx, event, id))) throw new Error(`not written for ${tenantId}`);
-    });
+    await putTenantRow(event.tenantId, event, row);
   } else {
     throw new Error('an instance-level row cannot be written inside a tenant transaction');
   }
 }
 
-async function writeAuditRow(db: Database, event: AuditEvent): Promise<void> {
+type LateAuditWriter = (event: AuditEvent, id: string) => Promise<void>;
+let writeLater: LateAuditWriter | null = null;
+
+/** What takes a row that could not be written now: the job queue (`audit-retry.ts`). */
+export function setLateAuditWriter(writer: LateAuditWriter): void {
+  writeLater = writer;
+}
+
+/** An audit failure never breaks the flow it records, and the row is still owed. */
+async function writeAuditRow(
+  event: AuditEvent,
+  inTheAct: boolean,
+  write: (id: string) => Promise<void>,
+): Promise<void> {
+  const id = crypto.randomUUID();
   try {
-    await putAuditRow(db, event);
+    await write(id);
   } catch (err) {
-    // Audit log failure must never break the main request flow
-    console.error(
-      '[Audit] Failed to write audit event:',
-      event.type,
-      (err as Error)?.message ?? err,
-    );
+    const said = (e: unknown) => (e as Error)?.message ?? String(e);
+    // The failed statement aborted the act's own transaction, and the act with it.
+    if (inTheAct) {
+      console.error('[Audit] Failed to write audit event:', event.type, said(err));
+      return;
+    }
+    // The row is dated when it is written (the database allows no other date).
+    const metadata = { ...event.metadata, occurred_at: new Date().toISOString() };
+    const late = { ...event, metadata };
+    try {
+      if (!writeLater) throw new Error('the job queue is not running');
+      await writeLater(late, id);
+      console.warn(`[Audit] ${event.type} not written (${said(err)}); job ${id} writes it later`);
+    } catch (queueErr) {
+      // Neither took it: the log is the last place that can keep it.
+      console.error(
+        `[Audit] Failed to write or queue an audit event (${said(err)}; ${said(queueErr)}):`,
+        JSON.stringify(late),
+      );
+    }
   }
 }
 
@@ -387,16 +445,23 @@ export function walkAuditChain(
 
 const VERIFY_BATCH = 1000;
 
-/** Let this transaction read the audit rows of every chain, a purged tenant's included. */
-async function seeEveryChain(trx: Database): Promise<void> {
+/**
+ * `fn` in a transaction of the table owner that reads the whole trail: every
+ * tenant's rows, a purged tenant's and the instance's own (migration 176).
+ */
+export function withWholeTrail<T>(db: Database, fn: (trx: Database) => Promise<T>): Promise<T> {
+  return db.transaction().execute(async (trx) => {
+    await seeWholeTrail(trx);
+    return fn(trx);
+  });
+}
+
+async function seeWholeTrail(trx: Database): Promise<void> {
+  // A pool that does not connect as the owner still sees every live tenant's.
+  await publishEveryTenant(trx);
   await sql`
     SELECT set_config('zveltio.current_tenant', '', true),
-           set_config('zveltio.visible_tenants', coalesce((
-             SELECT string_agg(t, ',') FROM (
-               SELECT tenant_id AS t FROM (${chainsIn('zv_audit_chain')}) c
-                WHERE tenant_id IS NOT NULL
-                UNION SELECT id::text FROM zv_tenants) s), ''), true)
-  `.execute(trx);
+           set_config('zveltio.audit_whole_trail', 'on', true)`.execute(trx);
 }
 
 /** A chain whose oldest entry names a row that is gone: nothing of it is purged any more. */
@@ -413,8 +478,7 @@ export interface StoppedChain {
  * engine deletes a row that way: somebody did, past the append-only trigger.
  */
 export async function stoppedChains(db: Database): Promise<StoppedChain[]> {
-  return db.transaction().execute(async (trx) => {
-    await seeEveryChain(trx);
+  return withWholeTrail(db, async (trx) => {
     const { rows } = await sql<StoppedChain>`
       SELECT t.tenant_id, e.seq::float8 AS seq, e.audit_id::text AS audit_id
         FROM (${chainsIn('zv_audit_chain')}) t
@@ -436,9 +500,8 @@ export async function stoppedChains(db: Database): Promise<StoppedChain[]> {
  * entry, and that no row is outside the chain (`unchained`, a row written with
  * the chain trigger switched off). The first break of each chain is reported.
  *
- * As the table owner, publishing every tenant the chain names besides the live
- * ones: a purged tenant's rows stay until retention takes them, and the
- * published reach of `withEveryTenant` holds live tenants only.
+ * As the table owner, over the whole trail: a purged tenant's rows stay until
+ * retention takes them, and a row may name a tenant that never was.
  */
 export async function verifyAuditChains(db: Database): Promise<{
   ok: boolean;
@@ -452,7 +515,7 @@ export async function verifyAuditChains(db: Database): Promise<{
   // between two batches) left a hole the walk reported as a `gap`.
   const snapshot = db.transaction().setIsolationLevel('repeatable read');
   const walked = await snapshot.execute(async (trx) => {
-    await seeEveryChain(trx);
+    await seeWholeTrail(trx);
     // A chain cut to its last entry is listed by its genesis.
     const tenants = await sql<{ tenant_id: string | null }>`
       SELECT tenant_id FROM (${chainsIn('zv_audit_chain')}) c

@@ -464,6 +464,7 @@ const SECTIONS: Section[] = [
     match: [
       `${E}routes/tenants.ts`,
       `${E}routes/unit-members.ts`,
+      `${E}routes/unit-children.ts`,
       `${E}lib/unit-members.ts`,
       `${E}routes/admin.ts`,
       `${E}routes/admin/`,
@@ -478,6 +479,7 @@ const SECTIONS: Section[] = [
       `${E}lib/audit.ts`,
       `${E}lib/audit-anchor.ts`,
       `${E}lib/audit-retry.ts`,
+      `${E}lib/audit-window.ts`,
       `${E}routes/settings.ts`,
       `${E}lib/tuning.ts`,
       // The theme validator behind the public settings and the tenant theme route.
@@ -580,9 +582,6 @@ const SECTIONS: Section[] = [
       `${E}lib/extensions/extension-utils.ts`,
       `${E}lib/extensions/extension-errors.ts`,
       `${E}lib/extensions/migration-runner.ts`,
-      `${E}lib/extensions/extension-deps.ts`,
-      `${E}lib/extensions/npm-install.ts`,
-      `${E}lib/peer-deps-allowlist.ts`,
     ],
   },
   {

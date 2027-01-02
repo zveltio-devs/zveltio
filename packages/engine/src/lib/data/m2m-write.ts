@@ -124,9 +124,10 @@ export interface LinkRow {
  * updated — after their own statement passed, which proved the caller may write
  * each row (collection permission, row rules, entity access, its unit).
  *
- * Per field, at most three statements for the whole batch: the delete of what a
- * set or a `remove` drops, the insert of what is new (`ON CONFLICT DO NOTHING`),
- * and, for a required field a `remove` may have emptied, the check.
+ * Per field, at most four statements for the whole batch: on an update, the read
+ * of the links held already; the delete of what a set or a `remove` drops; the
+ * insert of what is new (`ON CONFLICT DO NOTHING`); and, for a required field a
+ * `remove` may have emptied, the check.
  *
  * - In the row's unit window (`inRowUnit`, ADR 0075 d3/d9) when it is not the
  *   request's: a link lives in its row's unit (d4).
@@ -139,9 +140,10 @@ export interface LinkRow {
  *   create; that grant covers only these rows' ids, never the junction at large.
  *
  * A new link needs a target its writer can read (ADR 0102): asked of `targets`
- * once the statements above are done, outside their windows, and only for the
- * links the insert made. An unreadable target is refused as a missing one is, a
- * 422 at its pointer (`/tags/1`). Where nobody is asked, a missing one is found
+ * before anything is written, outside the windows above, and only for links that
+ * are not there. An unreadable target and a missing one are refused at the same
+ * point, as the same 422 at its pointer (`/tags/1`), so neither the answer nor
+ * its time tells them apart. Where nobody is asked, a missing one is found
  * by probing each id after the insert failed: the database names no key under
  * RLS. Every refusal is thrown, so the row written before it rolls back.
  */
@@ -196,18 +198,28 @@ export async function writeLinks(
     for (const [name, f] of served) {
       const these = group.filter((r) => r.links[name] !== undefined);
       if (these.length === 0) continue;
-      const written = await inWindow(() => writeField(db, f, these, name, opts.created));
       const self = f.targetCollection === opts.collection;
-      const refused = await refusedLinks(
-        opts.targets,
-        f,
-        these,
-        name,
-        written.fresh,
-        ([row, target]) => self && (made.has(target) || recordId(row) === target),
-      );
-      if (refused.size > 0) refuseTargets(f, these, name, refused);
-      if (written.failed) await inWindow(() => refuseMissingTargets(db, f, these, name));
+      const ask = async (fresh: ReadonlySet<string>): Promise<void> => {
+        const refused = await refusedLinks(
+          opts.targets,
+          f,
+          these,
+          name,
+          fresh,
+          ([row, target]) => self && (made.has(target) || recordId(row) === target),
+        );
+        if (refused.size > 0) refuseTargets(f, these, name, refused);
+      };
+      const fresh = new Set(pairsOf(these, name).map(pairKey));
+      if (!opts.created && fresh.size > 0) {
+        for (const held of await inWindow(() => heldLinks(db, f, these, name))) fresh.delete(held);
+      }
+      await ask(fresh);
+      const inserted = await inWindow(() => writeField(db, f, these, name, opts.created));
+      if (!inserted) await inWindow(() => refuseMissingTargets(db, f, these, name));
+      // A link held when it was read, and dropped by another request before the
+      // insert, is a new one after all.
+      else if (inserted.some((k) => !fresh.has(k))) await ask(new Set(inserted));
       if (opts.created || !required.has(name)) continue;
       // A `remove` may have taken the field's last link.
       const cut = these.filter((r) => (r.links[name] as { remove?: string[] }).remove?.length);
@@ -237,9 +249,25 @@ const insertLinks = (f: M2mField, p: Pair[]) => {
       RETURNING ${src}::text AS s, ${tgt}::text AS t`;
 };
 
+/** Which of the links `rows` name are there already, as `pairKey`s. */
+async function heldLinks(
+  db: Database,
+  f: M2mField,
+  rows: LinkRow[],
+  name: string,
+): Promise<string[]> {
+  const src = sql.id(f.sourceColumn);
+  const tgt = sql.id(f.targetColumn);
+  const held = await sql<{ s: string; t: string }>`
+    SELECT ${src}::text AS s, ${tgt}::text AS t FROM ${sql.table(f.junction)}
+     WHERE ${src} = ANY(${rows.map((r) => r.id)}::uuid[])
+       AND ${tgt} = ANY(${pairsOf(rows, name).map((p) => p[1])}::uuid[])`.execute(db);
+  return held.rows.map((r) => pairKey([r.s, r.t]));
+}
+
 /**
- * One field's deletes and its insert. `fresh`: the links that were not there.
- * `failed`: some target does not exist, so none was inserted.
+ * One field's deletes and its insert: the links it made, as `pairKey`s. `null`:
+ * some target does not exist, so none was inserted.
  */
 async function writeField(
   db: Database,
@@ -247,7 +275,7 @@ async function writeField(
   rows: LinkRow[],
   name: string,
   created: boolean,
-): Promise<{ fresh: Set<string>; failed: boolean }> {
+): Promise<string[] | null> {
   const j = sql.table(f.junction);
   const src = sql.id(f.sourceColumn);
   const tgt = sql.id(f.targetColumn);
@@ -278,24 +306,16 @@ async function writeField(
   }
 
   const pairs = pairsOf(rows, name);
-  if (pairs.length === 0) return { fresh: new Set(), failed: false };
-  const inserted = await withSavepoint(
+  if (pairs.length === 0) return [];
+  return withSavepoint(
     db,
     'zv_links_insert',
-    async () => (await insertLinks(f, pairs).execute(db)).rows,
+    async () => (await insertLinks(f, pairs).execute(db)).rows.map((r) => pairKey([r.s, r.t])),
     (err) => {
       if (sqlState(err) !== '23503') throw err;
       return null;
     },
   );
-  if (inserted) return { fresh: new Set(inserted.map((r) => pairKey([r.s, r.t]))), failed: false };
-  const held = await sql<{ s: string; t: string }>`
-    SELECT ${src}::text AS s, ${tgt}::text AS t FROM ${j}
-     WHERE ${src} = ANY(${rows.map((r) => r.id)}::uuid[])
-       AND ${tgt} = ANY(${pairs.map((p) => p[1])}::uuid[])`.execute(db);
-  const fresh = new Set(pairs.map(pairKey));
-  for (const r of held.rows) fresh.delete(pairKey([r.s, r.t]));
-  return { fresh, failed: true };
 }
 
 /** The links of `rows` whose target the writer may not link to, as `pairKey`s. */
@@ -304,7 +324,7 @@ async function refusedLinks(
   f: M2mField,
   rows: LinkRow[],
   name: string,
-  fresh: Set<string>,
+  fresh: ReadonlySet<string>,
   isOwn: (p: Pair) => boolean,
 ): Promise<Set<string>> {
   const asked: Pair[] = [];

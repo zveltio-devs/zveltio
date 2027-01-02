@@ -280,7 +280,9 @@ What the specification holds:
 - **A form's write-only fields.** A `secret` or `password` field is served to no
   one, so `GET /api/data` names it apart, in the collection's `write_only_fields`,
   and only to who may write the collection. A form that names one draws an empty
-  password input; on a stored record an empty one is kept, never cleared. A list
+  password input; on a stored record an empty one is kept, and "Clear" beside a
+  field that is not required removes what is stored. The App's generic screens
+  ask for it the same way. A list
   or a detail has nothing to show for it.
 - **A form's `submit`** on a collection: an action button saves the record
   first and runs on it as saved (`$record`), so a draft is sent as written.
@@ -334,7 +336,9 @@ A page in any other format is an error in the first two, and is not served by th
 
 What every renderer does the same way is plain TypeScript in
 `@zveltio/sdk/view` (`runtime.ts`), so a React or Vue front end draws a view
-and only draws it:
+and only draws it. `@zveltio/sdk/view/reader` is the rest that is not drawing: `loadView` reads what a view
+shows, and `ViewPage` is a page open in a browser, which reads again after a selection or an action.
+`@zveltio/react` and `@zveltio/vue` are built on both, and so can a front end of yours be.
 
 | Function | Does |
 |---|---|
@@ -353,7 +357,11 @@ Studio's form of a new record starts from), rows and records from the data API, 
 `GET /api/actions` does not list for the caller is not drawn. The engine's rules
 decide each call; the renderer only asks.
 
-### In React (`@zveltio/react`)
+### In React (`@zveltio/react`) and Vue (`@zveltio/vue`)
+
+The two packages export the same names and draw the same elements, attributes and text, so one
+stylesheet fits both. In Vue, `onNavigate` is the event `navigate`, and the client is the one given
+to `ZveltioPlugin`.
 
 `extensionPages(client)` lists the active extensions' `view/2` pages
 (`GET /api/extensions`), each checked against the specification.
@@ -375,8 +383,8 @@ form's `lines`); a button's `confirm` and `files.prompt`
 use the browser's own dialogs, and its `prompt` is a small form: each input is called by its `title` (else by its name in words) and typed as the action's input declares it, and one with a `pick` is a list of the first 100 records of the collection (a `form`'s `m2o`, `reference` and `pick` inputs are the same list, not a search); a list's `facets` are drawn as buttons. It carries no class names but `zv-*` hooks and a
 `data-kind` on each view, so styling is the front end's. A `chart` is plain SVG with its
 table: each mark carries `data-slot` (its place among eight colours) and takes `--zv-chart-1` to `--zv-chart-8`. CI draws every
-`view/2` page of the extensions catalogue with it on the server
-(`bun run proof:views` in `packages/sdk-react`).
+`view/2` page of the extensions catalogue with both on the server, and refuses a page they draw
+differently (`bun run proof:views` in `packages/sdk-react`).
 
 ### In Studio and in the App
 
@@ -422,9 +430,10 @@ of how many and offer "Load more", which reads the next page and appends it;
 nothing reads further on its own. A re-read after a write keeps the pages
 already read.
 
-Not drawn yet, each with a notice where it appears: `lines` (records of another
-collection) and `autosave` on an action form, a `stat` other than `count`
-without a `field`.
+Not drawn, with a notice where it appears: a `stat` other than `count` without a
+`field`, and `lines` or `autosave` on an action form. Those two have no meaning
+there, and `extension validate` and `pack` warn of them: an action's lines come
+from its input schema, and it runs when it is submitted.
 
 **Untrusted rich text in Studio** (`untrusted-html.ts`). A `richtext` value is
 sanitised by a DOMPurify instance of its own, with a closed list of tags and
@@ -445,8 +454,8 @@ and a `default-src 'none'` Content-Security-Policy of its own (with `img-src dat
 https:` only once images are shown). Links open in a
 new tab with no opener. In a list cell the value is its text.
 
-While a button's `busyWhen` holds, Studio and `@zveltio/react`'s
-`ExtensionView` read the page's records again every three seconds (one timer
+While a button's `busyWhen` holds, Studio and the `ExtensionView` of
+`@zveltio/react` and `@zveltio/vue` read the page's records again every three seconds (one timer
 per page, for at most ten minutes); the button shows busy until it no longer
 holds.
 
@@ -459,8 +468,8 @@ that `id`; the page path's `:name` segments are filled from the parameters and
 the rest go in the query, and `$param` reads both. `open` passes the row as
 `id`. A view names its target by view id only, never by path: the target is
 always that extension and that view id, and each front end resolves the route
-itself (Studio from the extension's pages, `@zveltio/react` through
-`onNavigate`). A `{ "view": "<id>" }` result names a view of the extension
+itself (Studio from the extension's pages, `@zveltio/react` and `@zveltio/vue`
+through `onNavigate`). A `{ "view": "<id>" }` result names a view of the extension
 whose action returned it. No view names another extension's view (ADR 0047
 decision 5).
 
@@ -563,7 +572,7 @@ adopted:
 | Schema format | `view/2` only, validated by the engine and the CLI (`@zveltio/sdk/view`) | the same |
 | Code pages (`studio/pages/+page.svelte`, "Tier-3") | synced into Studio at release (ai, storage/cloud); the page builder is a Studio front-end package over the `pages.builder` view | views; screens that need code are front-end packages |
 | Slot widgets (`studio/src/contribute.ts`) | Svelte components | data only |
-| Renderers | Studio and `@zveltio/react` (the shared runtime is in `@zveltio/sdk/view`) | Studio, `sdk-react`, `sdk-vue` |
+| Renderers | Studio, `@zveltio/react` and `@zveltio/vue` (the shared runtime is in `@zveltio/sdk/view`) | Studio, `sdk-react`, `sdk-vue` |
 
 Do not add new code pages: a screen you
 cannot express is a request for a view kind or a field type.

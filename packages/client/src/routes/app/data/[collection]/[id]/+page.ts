@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { m } from '#lib/i18n.svelte.js';
 import { problemText } from '#lib/engine-fetch.js';
+import { read } from '#lib/offline-writes.svelte.js';
 import { workspaceFetch } from '#lib/tenant.js';
 import { recordLabel } from '@zveltio/sdk/view';
 import type { RelationOption } from '@zveltio/ui/collection';
@@ -28,11 +29,13 @@ export const load: PageLoad = async ({ fetch: send, params, parent }) => {
     collection.fields.map(async (f) => {
       const target = f.readonly ? null : relatedCollection(f);
       if (!target) return;
-      const res = await fetch(`${engineUrl}/api/data/${encodeURIComponent(target)}?limit=200`, {
-        credentials: 'include',
-      });
-      if (!res.ok) return;
-      const { records } = (await res.json()) as { records: Array<{ id: string }> };
+      const path = `/api/data/${encodeURIComponent(target)}?limit=200`;
+      // One with no kept answer and no connection takes the id as typed, too.
+      const { records } = await read<{ records?: Array<{ id: string }> }>(path, async () => {
+        const res = await fetch(`${engineUrl}${path}`, { credentials: 'include' });
+        return res.ok ? res.json() : {};
+      }).catch(() => ({ records: undefined }));
+      if (!records) return;
       relations[f.name] = records.map((r) => ({ id: r.id, label: recordLabel(r) }));
     }),
   );
@@ -41,11 +44,11 @@ export const load: PageLoad = async ({ fetch: send, params, parent }) => {
   // The records an `m2a` field links to are named by what `expand` brings.
   const linked = collection.fields.filter((f) => f.type === 'm2a').map((f) => f.name);
   const expand = linked.length > 0 ? `?expand=${encodeURIComponent(linked.join(','))}` : '';
-  const res = await fetch(
-    `${engineUrl}/api/data/${encodeURIComponent(collection.name)}/${encodeURIComponent(params.id)}${expand}`,
-    { credentials: 'include' },
-  );
-  if (!res.ok) error(res.status, (await problemText(res)) ?? m['data.load_failed']());
-  const record = (await res.json()) as Record<string, unknown> & { id: string };
+  const path = `/api/data/${encodeURIComponent(collection.name)}/${encodeURIComponent(params.id)}${expand}`;
+  const record = await read(path, async () => {
+    const res = await fetch(`${engineUrl}${path}`, { credentials: 'include' });
+    if (!res.ok) error(res.status, (await problemText(res)) ?? m['data.load_failed']());
+    return (await res.json()) as Record<string, unknown> & { id: string };
+  });
   return { collection, record, relations };
 };

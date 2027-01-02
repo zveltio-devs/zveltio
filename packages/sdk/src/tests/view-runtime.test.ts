@@ -375,6 +375,14 @@ describe('recordLabel', () => {
     expect(recordLabel({ ...system, status: 'draft', code: 'F1' })).toBe('F1');
   });
 
+  it('puts the code before the name, where there are both', () => {
+    expect(recordLabel({ ...system, code: '401', name: 'Suppliers' })).toBe('401 · Suppliers');
+    expect(recordLabel({ ...system, code: 401, title: 'Suppliers' })).toBe('401 · Suppliers');
+    expect(recordLabel({ ...system, code: 'EUR', name: 'EUR' })).toBe('EUR');
+    expect(recordLabel({ ...system, code: null, name: 'Suppliers' })).toBe('Suppliers');
+    expect(recordLabel({ ...system, code: 'X1', email: 'a@example.test' })).toBe('a@example.test');
+  });
+
   it('is a person by first and last name, not by e-mail', () => {
     const ana = { ...system, email: 'ana@example.test', first_name: 'Ana', last_name: 'Pop' };
     expect(recordLabel(ana)).toBe('Ana Pop');

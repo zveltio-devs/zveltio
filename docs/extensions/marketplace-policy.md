@@ -1,24 +1,24 @@
 # Zveltio Marketplace Policy
 
-> Status: **v1.0 (effective at 1.0.0-beta.1)** — the review queue,
-> enforcement, and tooling described here are all live in code.
-> What's NOT live yet is the human review team / SLA / takedown
-> committee — those are operational decisions documented separately.
-> Until the team is staffed, community submissions land in `pending`
-> and stay there; nothing auto-publishes.
+> Who publishes a version: the registry's checks, or a person. A person decides
+> a first version and every version that gives them something new to judge
+> ([below](#what-a-person-decides)). The review team, its response times and who
+> handles an appeal are operational decisions, kept elsewhere.
 
-## 0. Mechanics — what runs in code (alpha.129 → beta.2)
+## 0. Mechanics — what runs in code
 
 | Mechanic | Where |
 | --- | --- |
-| New submissions land `status = 'pending'` | `zveltio-registry/src/routes/publish.ts` |
+| One listing per name; each submission is a version of it, `pending` until decided | `zveltio-registry/src/lib/submission.ts` |
+| What the engine would refuse is refused at publish, with every reason | `zveltio-registry/src/lib/version-checks.ts` |
+| Builder: builds the bundle again, validates, tests, scans the dependencies | `zveltio-registry/scripts/build-check.ts` |
 | Public catalog filters `status = 'published'` only | `zveltio-registry/src/routes/store.ts` |
 | Download refuses non-published with HTTP 403 | same |
 | Engine surfaces "pending review" message on 403 download | `zveltio/packages/engine/src/lib/extension-loader.ts` |
-| Admin endpoints (approve / reject / takedown / pending / publishers) | `zveltio-registry/src/routes/admin.ts` |
+| Admin endpoints (approve / certify / reject / takedown / pending / publishers) | `zveltio-registry/src/routes/admin.ts` |
 | CLI admin commands: `zveltio admin marketplace ...` | `zveltio/packages/cli/src/commands/admin-marketplace.ts` |
 | Publisher status command: `zveltio extension status <name>` | `zveltio/packages/cli/src/commands/extension-status.ts` |
-| **Publisher tier stored per extension** (`publisher_tier`, captured from the signing key at publish) | migration `010_publisher_tier_on_extensions.sql` |
+| **Publisher tier and maturity stored per version**, and shown for the published one | migration `017_version_review.sql` |
 | **Publisher tiers**; the registry neither requires nor reads where an extension runs | `zveltio-registry/src/lib/policy.ts` |
 | **Catalog exposes `publisher_tier`** (what the marketplace shows; it confers nothing) | `store.ts` (beta.2) |
 | **Publisher tier signed with each archive**, for its name, version and bytes | `registry-signer.ts` |
@@ -26,7 +26,7 @@
 | **`pack` and `validate` refuse a manifest with `engine.isolation`**, as the engine does | `extension-pack.ts` / `extension-validate.ts` |
 | Engine takes the tier from that signature at every load and every start, never from the catalogue ([signatures](signatures.md#where-the-tier-comes-from)) | `extension-download.ts`, `load-phases.ts` |
 | Trust chain: archive SHA-256 verified end-to-end (publisher → R2 → engine) | alpha.123 / .124 |
-| Audit trail (`reviewed_by` / `reviewed_at` / `reviewed_note` / `taken_down_*`) | migration `008_review_queue.sql` |
+| Audit trail of each version: who reviewed and certified it, when, the note | migration `017_version_review.sql` |
 
 ## 1. Submission ground rules
 
@@ -40,8 +40,8 @@ Every submitted extension MUST:
 
 2. **Be signed.** `.zvext` archives are accompanied by a `.zvext.sig`
    envelope produced by `zveltio extension publish`. The publisher's
-   key must be enrolled in the registry's allowed-publishers table.
-   Unsigned submissions are rejected at upload.
+   key is enrolled in the registry's allowed-publishers table. A version
+   without such a signature always waits for a person.
 
 3. **Declare its data; create none.** Collections are declared in
    `schema/collections/` and listed in the manifest's `collections`;
@@ -54,9 +54,26 @@ Every submitted extension MUST:
    command checks manifest schema, peer-dep allow-list, bundle
    presence + hash, migration paths, and bundle size budgets.
 
-5. **Ship a CI workflow** (the `extension create` scaffold writes one
-   for you) that runs validate + pack + hash verify on every PR.
-   Submissions whose CI is red are rejected.
+5. **Ship its sources and its tests in the archive.** The registry's builder
+   makes the bundle again from those sources, byte for byte the same, and runs
+   the tests. `zveltio extension pack` and the `extension create` scaffold do
+   what this needs.
+
+### What a person decides
+
+Every version goes through the builder. One that passes is published by its
+checks, except when there is something new to judge (ADR 0111):
+
+- it is the extension's first version;
+- it is not signed with an enrolled key;
+- it asks for a [sensitive capability](#3-permissions) or a host that the
+  published version did not have;
+- its price, description or category changed;
+- its publisher is enrolled as `verified`: each version of theirs is read.
+
+A version that fails a check waits for a person, who sees what failed. What
+people install does not change until a version is published, and a refused
+version changes nothing.
 
 ## 2. Isolation requirements
 
@@ -85,16 +102,12 @@ operator reads the label as a review that never happened. If reading the code
 is not practical for a submission, the answer is `community`, not a lowered
 bar.
 
-Verification is **per version**, which the mechanism already enforces:
-every publish inserts at `status: 'pending'` regardless of the publisher's
-tier, so a verified publisher's next release cannot reach an operator until
-it is approved. Approval means the reading happened. Approving without
-reading puts the label on code nobody has seen, and the system has
-no way to detect that — this document is the only control on it.
-
-The tier lives on `allowed_publishers.tier` and is copied onto each
-extension at publish (`extensions.publisher_tier`). Verified status is granted
-manually by an admin via `enroll-publisher --tier verified`.
+Verification is **per version**. A reviewer who read the source says so with
+`--certify`, when they approve the version or later; the registry then signs
+that archive as `verified`. The next version starts as `community`, and a
+publisher's key never brings the label by itself. Certifying without reading
+puts the label on code nobody has seen, and the system has no way to
+detect that: this document is the only control on it.
 
 **The tier never changes where an extension runs** (ADR 0062): `verified` and
 first-party run on the runner, as `community` does.
@@ -144,15 +157,17 @@ reached under the tenant's grants, row rules and column permissions, which
 the engine applies. Outbound network is what a job's `egress` declares and
 the operator consents to (ADR 0022); routes and actions have none.
 
-Submissions requesting `data:system`, `mail:send`, `files:expire`,
-`auth:session` or `identity:provision`, or a job's `egress`, get extra review.
+A version that newly requests `data:system`, `mail:send`, `files:expire`,
+`auth:session` or `identity:provision`, or another host in a job's
+`egress`, waits for a person.
 
 ## 4. Review checklist (reviewer side)
 
 A reviewer assesses a submission against:
 
-- [ ] CI green: validate + pack + hash verify all pass on PR
+- [ ] The builder's report: same bundle, valid, tests, dependencies
 - [ ] Signature valid; publisher key enrolled
+- [ ] What the version may do that the published one could not (`pending` lists it)
 - [ ] Manifest declares `engine.bundled: true` and no `engine.isolation`
 - [ ] Data is declared collections only: no migrations, no SQL, no
       table names (a legacy v1 submission: migrations idempotent and no
@@ -191,8 +206,9 @@ A reviewer assesses a submission against:
   (`uninstall?purgeData=true`) drops them.
 - **Uninstall:** Manual — operator removes the `EXTENSIONS_DIR/<name>/`
   folder. Marketplace removes the catalog entry.
-- **Republish:** New version uploaded with same name + higher
-  `manifest.version`. Engine notifies on next catalog refresh.
+- **Republish:** the same name with a higher `manifest.version`. It is
+  published by its checks or by a person ([above](#what-a-person-decides)).
+  Engine notifies on next catalog refresh.
 
 ## 6. Takedown criteria
 
@@ -231,7 +247,7 @@ This document will evolve as the marketplace matures. Feedback to
 # 1. Sign in to https://registry.zveltio.com as admin, copy session cookie.
 export ZVELTIO_ADMIN_COOKIE='better-auth.session_token=...'
 
-# 2. List pending submissions
+# 2. List what waits, why, what changed in what it may do, and the builder's report
 zveltio admin marketplace pending
 
 # 3. Inspect the submission
@@ -241,6 +257,9 @@ zveltio admin marketplace pending
 
 # 4. Decision
 zveltio admin marketplace approve <name-or-id> --note "Reviewed by alice; signed off OK"
+# or, when you read the source of this version: published as `verified`
+zveltio admin marketplace approve <name-or-id> --certify
+zveltio admin marketplace certify <version-id>     # one that is already published
 # or
 zveltio admin marketplace reject <name-or-id> --reason "engine/index.ts contains hardcoded API key (line 42)"
 ```

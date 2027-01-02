@@ -403,13 +403,13 @@ export const ManifestSchema = strict({
    */
   quotas: strict({
     bundleSizeKbMax: z.number().int().positive().default(50_000),
+    /** Accepted, as extension-api v2 has it, and read by nothing: no package is installed. */
     nodeModulesSizeMbMax: z.number().int().positive().default(200),
   }).optional(),
   /**
    * v2 engine block. When present with `bundled: true`, the loader
-   * imports `engine.entry` (a pre-built `.js` artifact) directly
-   * without checking for the CORE_NPM_PACKAGES on disk — the bundle
-   * has them inlined.
+   * takes `engine.entry` (a pre-built `.js` artifact), which has every
+   * package it uses inlined: nothing is installed on the server.
    */
   engine: strict({
     entry: z.string(),
