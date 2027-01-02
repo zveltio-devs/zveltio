@@ -4,6 +4,14 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+## [3.0.0-beta.159] - 2027-01-02
+
+### Breaking
+
+- **`POST /api/admin/api-keys` no longer answers `key_hash`.** No client could use it: the key itself is in `key`, shown once, as before.
+- **`POST /api/data` answers `records`, and no `record`, for an operation that sends `records`** (ADR 0086). Every operation a client could send before is answered as before; a generated type now has `results[].record` as optional.
+- **No extension code is built into Studio any more** (ADR 0109). Code pages (`studio/pages/*.svelte`) and slot widgets (`studio/src/contribute.ts`) are not copied into it: a page is a view. `@zveltio/sdk/studio` keeps `FormSchema` and `FormField`; the types of slots, form alters, routes and field types are gone with what they described. An extension at a version before its move to views loses its code page in Studio, and nothing else.
+
 ### Added
 
 **The Advisor says when Studio shares the App's address.** In production, without `ZVELTIO_CONSOLE_HOST`, a script that gets into a page of the App could act as an administrator who is signed in. Whether there is a newer release (`GET /api/health/update-check`) is now answered to administrators of the instance only.
@@ -33,17 +41,16 @@ All notable changes to Zveltio will be documented in this file.
 **One request can write lists of records in several collections** (ADR 0086). In `POST /api/data`, a `create` takes `records`, a list, in place of `data`, and a later operation names one of them by its place: `{ "$ref": "rows", "index": 3 }`. A `uuid` field takes a `$ref` too. All the lists of a request hold at most 1000 records.
 
 **A file upload can go on in another run** (`uploadInParts` of `@zveltio/sdk/upload`): `onOpened` gives the upload's id before the first byte, `resume` takes it back. What is sent may be anything with a size and a `slice`.
+
 **Supplier invoices go into stock, and returns know reverse charge at 11%.** The lines of a supplier invoice name products and can be received into a warehouse, orders are linked to their invoices, and a lot is proposed from an invoice by earliest expiry (`finance/purchases` 1.1.0, `operations/inventory` 5.2.0, `compliance/ro/procurement` 5.1.0, `operations/traceability` 4.1.0). Accounting 4.11.0 books reverse charge at 11% for a whole purchase, a part of it or a supplier, and SAF-T 3.7.0 files it with ANAF's codes, with tariff codes of products and five more charts of accounts. Fixed assets, Helpdesk and e-Transport pick partners and products from Partners and products, which they now need.
 
 **An extension shows files and chats as views** (`view/2`, ADR 0109). `files` is the engine's stored files by folder: upload, open, share, delete and the space used, with the extension's own actions on a file and a star. `chat` draws a collection's records as messages with a box for the next one, sent by an action. Studio, the App, `@zveltio/react` and `@zveltio/vue` draw both. Set `zveltioMinVersion` to this version in an extension that uses them.
 
 **Studio's home and command palette show what extensions bring.** A page marked `"home": true` is drawn on Studio's home as on the App's, and the palette offers to send what was typed to a chat the person can write in.
 
-### Breaking
+**An AI agent can propose a schema change, and a person applies it.** `zveltio mcp --schema <dir>` adds two tools: `read_schema` answers the schema files, and `propose_schema` checks a change, writes its files in `<dir>` and answers the steps. Nothing changes in the instance until somebody runs `zveltio schema apply --dir <dir>`.
 
-- **`POST /api/admin/api-keys` no longer answers `key_hash`.** No client could use it: the key itself is in `key`, shown once, as before.
-- **`POST /api/data` answers `records`, and no `record`, for an operation that sends `records`** (ADR 0086). Every operation a client could send before is answered as before; a generated type now has `results[].record` as optional.
-- **No extension code is built into Studio any more** (ADR 0109). Code pages (`studio/pages/*.svelte`) and slot widgets (`studio/src/contribute.ts`) are not copied into it: a page is a view. `@zveltio/sdk/studio` keeps `FormSchema` and `FormField`; the types of slots, form alters, routes and field types are gone with what they described. An extension at a version before its move to views loses its code page in Studio, and nothing else.
+**Extension screens in Vue.** `@zveltio/vue` draws the views extensions declare (`ExtensionView`, `ViewRenderer`, `loadView`, `extensionPages`), the same HTML as `@zveltio/react`. What both share is in `@zveltio/sdk/view/reader`, for any other front end.
 
 ### Fixed
 
@@ -60,8 +67,6 @@ All notable changes to Zveltio will be documented in this file.
 **With Valkey, two changes of one session at the same moment are both kept.** The later one used to put back what it had read, so a second factor just proved could be forgotten, a session just ended could come back, and a sign-in could be missing from the sessions that "sign out everywhere" ends.
 
 **A factor or an API key added by a session that ends in that moment is taken back.** A request to add a passkey, an authenticator or a key, let in just before a password reset and finished just after it, left that factor or key on the account. It now answers 401 and adds nothing.
-
-**An AI agent can propose a schema change, and a person applies it.** `zveltio mcp --schema <dir>` adds two tools: `read_schema` answers the schema files, and `propose_schema` checks a change, writes its files in `<dir>` and answers the steps. Nothing changes in the instance until somebody runs `zveltio schema apply --dir <dir>`.
 
 **`zveltio adopt users` keeps one person one account, and changes nobody's role.** A single sign-on user and a password user with the same confirmed address are one account; they were refused as two people. A user the source bars, whose address is an active account's already, gets no membership with `--tenant`. Someone who became a member while the command ran keeps their role: `POST /api/tenants/:id/members` takes `if_absent`.
 
@@ -95,8 +100,6 @@ All notable changes to Zveltio will be documented in this file.
 
 **`zveltio extension validate` and `pack` warn of `lines` and `autosave` on an action form.** No front end draws them there: an action's lines come from its input schema.
 
-**`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
-
 **`zveltio schema validate` and `extension validate` check a rule's expression with no engine.** A `custom`, `transition` or `nlp` rule whose CEL expression does not compile was a warning, and the refusal came at apply or at the extension's load; it is an error now, in the engine's words.
 
 **The generated TypeScript types say more.** An `m2a` field takes only the collections it names, and a field's description is its comment (`zveltio generate-types`, `GET /api/admin/types`).
@@ -104,8 +107,6 @@ All notable changes to Zveltio will be documented in this file.
 **A virtual collection no longer overwrites a change it has not seen.** Where a rule was checked on a record, and the record then changed at its source, the write answers `409 record_changed` and nothing is written.
 
 **An error of a virtual collection's source no longer carries the source's own text**, which could repeat the credential in a form the masking missed. The answer has the source's status and the code `virtual_source_failed`.
-
-**Extension screens in Vue.** `@zveltio/vue` draws the views extensions declare (`ExtensionView`, `ViewRenderer`, `loadView`, `extensionPages`), the same HTML as `@zveltio/react`. What both share is in `@zveltio/sdk/view/reader`, for any other front end.
 
 **`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
 
