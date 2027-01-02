@@ -169,6 +169,11 @@ ends a membership, through `/api/tenants/current/members` and
 They act in the unit the request runs in and nowhere else, not in the units below it,
 and give roles up to their own. An invitation gives no access beyond the unit.
 
+They also create units directly below it, as many as the installation's administrator
+allows (`child_limit`, 0 unless set), and invite the first administrator of each
+([api-reference.md](api-reference.md#units-below-a-unit-apitenantscurrentchildren)). That
+gives them nothing in the child, and no say in it once someone joined.
+
 Accounts belong to the installation: `/api/users` and `/api/tenants/:id/members` stay
 with its administrator. An invitation makes a new account also where self-registration
 is off. To approve each account yourself, give nobody the administrator's role in a unit.

@@ -831,6 +831,8 @@ export interface ZvTenantsTable {
   parent_id: string | null;
   closed_at: Date | null;
   merged_into: string | null;
+  child_limit: Generated<number>;
+  awaiting_first_admin: Generated<boolean>;
 }
 
 export interface ZvUploadsTable {

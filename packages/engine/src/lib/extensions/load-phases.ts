@@ -30,7 +30,6 @@ import {
   type ManifestMeta,
   embedPageSchemas,
 } from './manifest-schema.js';
-import { installExtensionNpmDependencies } from './npm-install.js';
 import { extensionTransport } from '../worker-extension-transport.js';
 import { DIR_SIGNATURE_FILE } from '../security/index.js';
 
@@ -211,45 +210,6 @@ export async function resolveManifest(
         }
       } catch {
         // pg_extension query is non-fatal — continue and let the migration surface the real error.
-      }
-    }
-
-    // npm peerDependencies — auto-install before loading. Failure is fatal
-    // (an extension that needs `imapflow` but couldn't install it will crash
-    // when imported). Cache the error for the marketplace HTTP response.
-    if (manifest.peerDependencies && Object.keys(manifest.peerDependencies).length > 0) {
-      try {
-        await installExtensionNpmDependencies(extName, manifest.peerDependencies);
-      } catch (err) {
-        const msg = (err as Error).message;
-        return {
-          ok: false,
-          logLevel: 'warn',
-          logArgs: [`⚠️  ${msg}`],
-          lastLoadError: msg,
-        };
-      }
-
-      // Resource quota: total node_modules size in the shared workspace.
-      // This is a coarse guard against accidentally pulling in multi-GB
-      // packages. Note: it counts ALL extensions' deps, not just this one's,
-      // so the limit needs headroom for the ecosystem total.
-      const nodeModulesDir = join(resolveExtensionsBase(), 'node_modules');
-      const nmBytes = await directorySizeBytes(nodeModulesDir);
-      const nmMb = Math.ceil(nmBytes / (1024 * 1024));
-      if (nmMb > quotas.nodeModulesSizeMbMax) {
-        const err = new QuotaExceededError(
-          'nodeModulesSizeMb',
-          nmMb,
-          quotas.nodeModulesSizeMbMax,
-          extName,
-        );
-        return {
-          ok: false,
-          logLevel: 'warn',
-          logArgs: [`⚠️  ${err.message}`],
-          lastLoadError: err.message,
-        };
       }
     }
 

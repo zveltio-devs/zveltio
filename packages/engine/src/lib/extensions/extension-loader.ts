@@ -8,7 +8,7 @@ import type { FieldTypeRegistry } from '../data/index.js';
 // Bun deliberately exposes node:fs as the native install-time API — there
 // is no synchronous Bun.file equivalent for mkdir/symlink/writeFile. The
 // explicit `node:` prefix makes that intent visible.
-import { existsSync, mkdirSync, symlinkSync, unlinkSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EventBus } from '../runtime/index.js';
 import { auth } from '../auth.js';
@@ -38,7 +38,6 @@ import {
   invalidateFilesPresent,
 } from './extension-paths.js';
 import { runScheduledJobNow } from './jobs.js';
-import { ensureExtensionCoreDeps } from './extension-deps.js';
 import { REGISTRY_URL, downloadExtension, sweepUpdateLeftovers } from './extension-download.js';
 import { registerMarketplaceRoutes } from './extension-marketplace-routes.js';
 import { DEFAULT_QUOTAS, QuotaExceededError, DownMissingError } from './extension-errors.js';
@@ -190,11 +189,6 @@ async function triggerReload(reason: string): Promise<void> {
 // `aiProviderManager`, etc.) via the `ctx.*` object passed into `register()`.
 // They never import these directly — the SDK type `ExtensionContext` is the
 // authoritative public surface. See `EXTENSION-AUTHORING.md`.
-//
-// Core npm packages (`hono`, `zod`, `kysely`, `@hono/zod-validator`) are
-// installed into `<EXTENSIONS_DIR>/node_modules/` by `ensureExtensionCoreDeps()`
-// at first startup.  A CWD-level symlink (maybeSymlinkNodeModules) makes them
-// visible to the compiled binary's module resolver, which walks from CWD upward.
 
 export type { EventBus };
 
@@ -371,8 +365,8 @@ export class ExtensionLoader {
   }
 
   async loadAll(app: Hono, ctx: ExtensionContext): Promise<void> {
-    // ctx must be set FIRST — ensureExtensionCoreDeps may throw and loadAll() is
-    // called inside Promise.all() with a .catch(); if ctx is set late it stays null.
+    // First: loadAll() is called inside Promise.all() with a .catch(), and a throw
+    // before this left ctx null.
     this.ctx = ctx;
 
     const extBase = resolveExtensionsBase();
@@ -381,9 +375,6 @@ export class ExtensionLoader {
     // is read from every row, a disabled or soft-uninstalled extension's too.
     await syncManifestsFromDisk(ctx.db, extBase).catch((err: Error) => {
       console.warn('[extensions] manifests not recorded before load:', err.message);
-    });
-    await ensureExtensionCoreDeps(extBase).catch((err: Error) => {
-      console.warn('[extensions] Core dep install failed (non-fatal):', err.message);
     });
 
     // ZVELTIO_EXTENSIONS, the registry's enabled rows and ZVELTIO_EXTENSIONS_PATH

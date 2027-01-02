@@ -6,6 +6,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Added
 
+**A unit's administrator creates organizations below it** (ADR 0110). The installation's administrator sets how many on the Tenants screen; it is 0 until then, so nothing changes by itself. Each new one gets its first administrator by e-mail, and the person who created it has no access to its data. Studio: **Members**, "Organizations below this one". API: `/api/tenants/current/children`. Migration 174.
+
 **`extension-api v2` is frozen, as published in 3.0.0-beta.158** (ADR 0108). An extension written for it keeps working on later versions: the API only grows, and a breaking change needs a v3. What it covers is in `docs/extensions/authoring.md`, "What stays stable". Signing a person in from an extension (`signIn`, `signInRefused`, `signInProviders`, the permission `auth:session`) stays experimental, outside the promise.
 
 **A virtual collection's records have a history.** Each write made through Zveltio keeps a revision, listed with the others, and a record can be taken back to one. Changes made directly at the source are not in it, so `?as_of=` on a virtual collection answers 400.
@@ -34,6 +36,14 @@ All notable changes to Zveltio will be documented in this file.
 - **`POST /api/data` answers `records`, and no `record`, for an operation that sends `records`** (ADR 0086). Every operation a client could send before is answered as before; a generated type now has `results[].record` as optional.
 
 ### Fixed
+
+**The engine downloads nothing from npm.** At its first start it installed `hono`, `zod`, `kysely` and `@hono/zod-validator` beside the extensions, and a manifest's `peerDependencies` at each load, by running `bun` or `npm`. Nothing imported them: an extension's bundle holds all it uses. A server without access to npm logged a failure and could refuse an extension over it.
+
+**An extension or an edge function can no longer fill the server's disk.** Its memory, CPU and processes were limited and its temporary folder was not: `/tmp` is the server's disk on most systems, and a full one stops the database. Their processes write no files now. Jobs never could.
+
+**An update brings Valkey's security fixes too, where the installer built it.** On a system without a Valkey package (Debian 12) an install kept the Valkey of the day it was made. `update.sh` now builds the version of its release while Zveltio still runs, and keeps the data. The source is checked against a known checksum, also at install.
+
+**An extension of your own can be published, and updated.** The registry refused every archive `zveltio extension publish` sends, and could not hold a second version of an extension. It now checks each version: it builds the bundle again from your sources, runs your tests and scans the dependencies. An update that asks for nothing new is published when the checks pass; the first version waits for a person. `zveltio admin marketplace approve --certify` and `certify` mark a version whose source was read. See `docs/extensions/marketplace-policy.md`.
 
 **A trusted device gives the code again after the authenticator is replaced.** A device trusted for 30 days went on skipping the code when an authenticator was removed, or reset by an administrator, and another was set up. Setting one up now ends every trusted device of the account, with the links and codes already mailed for it.
 
@@ -114,6 +124,8 @@ All notable changes to Zveltio will be documented in this file.
 **`zveltio extension validate` refuses what the engine refuses in a collection file:** a row rule other than the owner-only one, `fieldPermits`, `readReach`, `writeReach`, and a relation that adds a column to a collection the extension does not declare. It let them pass, and the extension then did not load.
 
 **A list from the cache is never older than the access or the write that came after it.** With Valkey, a list answered for up to ten seconds (`query_cache_ttl_seconds`) what the reader could no longer see when the grant that showed it was a role's or a grant to read every row or column. It also answered the old rows when a write finished while the list was being read, and a page in another unit kept the id of a deleted record. None of the three is possible now.
+
+**`testHost` answers a number as the data API does**: a `number`, `integer`, `decimal`, `money` or `float` field given as text (`'12.50'`) comes back as the number 12.5, and as text only where a JSON number would lose a digit. Before, it came back as the test had written it. The engine's own test now compares every value `testHost` answers with the data API's, not the titles alone.
 
 **A built-in backup is written again when a database role appeared while it ran.** Its first lines create the engine's roles and were read just before the dump, so a role made in between was missing and the restore stopped.
 

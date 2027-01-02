@@ -273,6 +273,11 @@ export interface ZvTenantsTable {
   /** A unit is never deleted; dissolution is a date, so historical rows keep a live referent. */
   closed_at: Date | null;
   merged_into: string | null;
+  // Migration 174 — a unit's administrator creates units below it (ADR 0110).
+  /** How many direct children its administrators may have; the installation's administrator sets it. */
+  child_limit: Generated<number>;
+  /** Made by the parent's administrator and without any membership yet. */
+  awaiting_first_admin: Generated<boolean>;
 }
 
 export interface ZvTenantUsersTable {

@@ -383,6 +383,41 @@ refuses it. A second invitation to an address replaces the first. A unit sends a
 `tenant.invitations_full`). A member who accepts gets the invited role only when it is
 higher than theirs; a membership that had ended starts again at the invited role.
 
+### Units below a unit: `/api/tenants/current/children`
+
+A unit's owner or administrator creates units directly below the one the request runs in
+and invites the first administrator of each (ADR 0110). A session only, with the step-up
+for changes. It gives them no membership, role or reach in the child.
+
+| Route | What |
+|---|---|
+| `GET /api/tenants/current/children` | `children` that are not archived: `id`, `name`, `slug`, `status`, `created_at`, `awaiting_first_admin`; and `child_limit` |
+| `POST /api/tenants/current/children` | `{ "name", "slug", "admin_email", "admin_name"?, "language"? }`; 201 `{ "child", "invited" }` |
+| `POST /api/tenants/current/children/:id/invitation` | `{ "email", "name"?, "language"? }`: invites the first administrator again, also another address; the invitation before it stops working |
+
+How many is the unit's `child_limit`, which the installation's administrator sets with
+`PATCH /api/tenants/:id` (0 to 1000). **It is 0 unless set**, for a created child too, and
+counts every direct child that is not archived. The child's slug is the parent's, a
+hyphen and the one given, at most 63 characters together.
+
+The invited person becomes the child's owner when they accept, as with any invitation of a
+unit: the answer does not say whether the address has an account, and the link is only in
+the mail. `invited: false` means that the unit was made and the mail server refused the
+message. The invitation is worth what its author is worth in the parent when it is
+accepted. From the child's first membership on, `awaiting_first_admin` is false for good
+and the parent no longer says who administers it.
+
+| Status | `code` | When |
+|---|---|---|
+| 403 | `forbidden` | not an administrator of this unit |
+| 404 | `tenant.child_not_found` | `:id` is not a unit directly below this one |
+| 409 | `tenant.child_limit` | the unit has as many as it may have |
+| 409 | `tenant.slug_taken` | that slug exists |
+| 409 | `tenant.child_has_members` | someone joined the child |
+| 409 | `email_not_configured` | no mail server is set; nothing is created |
+| 409 | `tenant.hierarchy_refused` | the tree would be deeper than 64 |
+| 422 | `tenant.slug_too_long`, `tenant.parent_inactive` | |
+
 ### POST /api/users/import
 
 Creates accounts brought from another system, each keeping the password hash that
@@ -2328,10 +2363,10 @@ The routes below are the instance administrator's (god, or `admin` in the root t
 
 | Route | Body / query | Answer |
 |---|---|---|
-| `GET /api/tenants` | `?slug=` (optional, exact) | `{ tenants: [{ id, slug, name, status, parent_id, closed_at, merged_into, settings, created_at, updated_at }] }`, `[]` when no slug matches |
+| `GET /api/tenants` | `?slug=` (optional, exact) | `{ tenants: [{ id, slug, name, status, parent_id, closed_at, merged_into, settings, child_limit, awaiting_first_admin, created_at, updated_at }] }`, `[]` when no slug matches |
 | `GET /api/tenants/me` | | `{ tenants, current }`: the tenants the caller may work in (every one, for an instance administrator), and the slug of the one this request is answered from |
 | `POST /api/tenants` | `{ slug, name, admin_user_email, parent_id? }` (`parent_id`: uuid or null) | 201 `{ tenant, environments, email_verified }` (of `admin_user_email`) |
-| `PATCH /api/tenants/:id` | `{ name?, status?, settings?, parent_id? }` (`null` detaches) | 200 `{ tenant }` |
+| `PATCH /api/tenants/:id` | `{ name?, status?, settings?, parent_id?, child_limit? }` (`parent_id: null` detaches; `child_limit`: [units below a unit](#units-below-a-unit-apitenantscurrentchildren)) | 200 `{ tenant }` |
 | `GET /api/tenants/:id/members` | | `{ members: [{ user_id, email, name, role, joined_at, read_scope, scope_list, write_scope }] }` |
 | `POST /api/tenants/:id/members` | `{ user_email, role?, read_scope?, scope_list?, write_scope?, if_absent? }` | 201 `{ success, user_id, email_verified, role, read_scope, scope_list, write_scope }` |
 | `GET /api/tenants/:id/shares` | | `{ shares: [{ id, owner_tenant_id, grantee_tenant_id, collection, access, expires_at, created_by, created_at, owner_tenant_name, grantee_tenant_name }] }`: what unit `:id` shares out; the two names are the units' names (the POST answer has none) |

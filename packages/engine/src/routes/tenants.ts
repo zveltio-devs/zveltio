@@ -59,6 +59,7 @@ import {
 } from '../middleware/rate-limit.js';
 import { requireCollections } from '../lib/data/index.js';
 import { inUnit } from '../lib/unit-members.js';
+import { registerUnitChildRoutes } from './unit-children.js';
 import { registerUnitMemberRoutes } from './unit-members.js';
 import { registerVirtualSourceRoutes } from './virtual-collections.js';
 import { deleteTenantlessUsers, type TenantlessUsers } from '../lib/users.js';
@@ -136,6 +137,8 @@ const MemberSchema = z
   });
 
 const ParentIdSchema = TenantIdSchema.nullable();
+/** How many units its administrators may create below it (ADR 0110). */
+const ChildLimitSchema = z.number().int().min(0).max(1000);
 
 const CreateTenantSchema = z.object({
   slug: z
@@ -219,6 +222,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
   });
 
   registerUnitMemberRoutes(router, db);
+  registerUnitChildRoutes(router, db);
 
   // GET /api/tenants — list all tenants (super-admin only)
   router.get('/', async (c) => {
@@ -430,6 +434,12 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       if (body[key] !== undefined) updateData[key] = body[key];
     }
 
+    if (body.child_limit !== undefined) {
+      const limit = ChildLimitSchema.safeParse(body.child_limit);
+      if (!limit.success) return c.json({ error: 'child_limit must be 0 to 1000' }, 400);
+      updateData.child_limit = limit.data;
+    }
+
     // Moving a unit: its administrator and the new parent's (attaching widens the
     // parent's subtree reach). Detaching needs the unit's alone — it only takes
     // the old parent's view away. The trigger refuses self-parenting and cycles.
@@ -509,6 +519,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
         fields: Object.keys(updateData).filter((k) => k !== 'updated_at'),
         ...(body.status !== undefined ? { status: body.status } : {}),
         ...('parent_id' in updateData ? { parent_id: updateData.parent_id } : {}),
+        ...('child_limit' in updateData ? { child_limit: updateData.child_limit } : {}),
       },
     });
     for (const sh of prunedShares) {

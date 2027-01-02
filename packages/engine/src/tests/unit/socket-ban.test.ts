@@ -5,7 +5,7 @@
 // do. Each check also runs without the filter: the control that this host
 // opens what the filter has to refuse.
 import { describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +14,7 @@ import {
   checkSocketBan,
   jailed,
   LANDLOCK_KNOWN_ABI,
+  landlockAbi,
   landlockAttr,
   probeLandlock,
   socketBanFilter,
@@ -207,7 +208,7 @@ describe('socket ban filter, by architecture', () => {
     }
     // The loader carries exactly that table, indexed by min(abi, known).
     const loader = jailed(['true'], {}, 1).argv[2]!;
-    expect(loader).toContain(`const known = Math.min(abi, ${LANDLOCK_KNOWN_ABI});`);
+    expect(loader).toContain(`const known = Math.min(Math.max(abi, 0), ${LANDLOCK_KNOWN_ABI});`);
     expect(loader).toContain('[0, 8191, 16383, 32767, 32767, 65535, 65535, 65535, 65535][known]');
     expect(loader).not.toContain('??');
   });
@@ -336,18 +337,13 @@ console.log(JSON.stringify({
       expect(checkSocketBan(runnerWrap(null))).toBeNull();
     });
 
-    // ADR 0062 d6: a child of an extension's worker outlived the worker's kill
-    // and, in containers, the release of its uid to the next extension. The
-    // worker is started the way the runner starts one, on a real connection.
-    it('starts an extension worker that cannot start a process', async () => {
-      const spawnProbe = `let r;
-try { r = Bun.spawnSync(['true']).success ? 'spawned' : 'failed'; } catch (e) { r = String(e.code ?? e.message); }
-console.log(r);`;
+    // What a worker prints, started the way the runner starts one.
+    async function asWorker(probe: string): Promise<string> {
       const dir = mkdtempSync(join(tmpdir(), 'zv-confined-'));
       const sock = join(dir, 's');
       const server = createServer((conn) =>
         routeConnection(conn, {
-          workerArgv: [process.execPath, '-e', spawnProbe],
+          workerArgv: [process.execPath, '-e', probe],
           childEnv: { BUN_BE_BUN: '1', PATH: process.env.PATH ?? '/usr/bin:/bin' },
           wrap: runnerWrap(null),
           serveEdge: (c) => c.destroy(),
@@ -355,16 +351,48 @@ console.log(r);`;
       );
       try {
         await new Promise<void>((resolve) => server.listen(sock, resolve));
-        const out = await new Promise<string>((resolve, reject) => {
+        return await new Promise<string>((resolve, reject) => {
           let got = '';
           const c = connect(sock, () => c.write(Buffer.from([0])));
           c.on('data', (d) => (got += d.toString()));
           c.on('close', () => resolve(got.trim()));
           c.on('error', reject);
         });
-        expect(out).toBe('EACCES');
       } finally {
         server.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    // ADR 0062 d6: a child of an extension's worker outlived the worker's kill
+    // and, in containers, the release of its uid to the next extension. The
+    // worker is started the way the runner starts one, on a real connection.
+    it('starts an extension worker that cannot start a process', async () => {
+      const out = await asWorker(`let r;
+try { r = Bun.spawnSync(['true']).success ? 'spawned' : 'failed'; } catch (e) { r = String(e.code ?? e.message); }
+console.log(r);`);
+      expect(out).toBe('EACCES');
+    });
+
+    // `/tmp` is the server's disk, which no cgroup bounds: an extension could
+    // fill it and stop the database.
+    it('starts an extension worker that writes nothing to disk', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'zv-disk-'));
+      writeFileSync(join(dir, 'kept'), 'kept');
+      try {
+        const out = await asWorker(`const fs = require('node:fs'); const d = ${JSON.stringify(dir)};
+process.on('SIGXFSZ', () => {});
+const t = (f) => { try { f(); return 'done'; } catch (e) { return e.code; } };
+console.log(JSON.stringify([
+  t(() => fs.writeFileSync(d + '/new', 'x')), t(() => fs.appendFileSync(d + '/kept', 'x')),
+  t(() => fs.truncateSync(d + '/kept')), t(() => fs.mkdirSync(d + '/dir')), t(() => fs.unlinkSync(d + '/kept')),
+  t(() => fs.writeFileSync('/dev/null', 'x')), fs.readFileSync(d + '/kept', 'utf8'),
+]));`);
+        const refused = Array(5).fill('EACCES');
+        // Without Landlock the size limit still refuses every byte; names can change.
+        if (landlockAbi() >= 3) expect(JSON.parse(out)).toEqual([...refused, 'done', 'kept']);
+        expect(existsSync(join(dir, 'new')) && readFileSync(join(dir, 'new'), 'utf8')).toBeFalsy();
+      } finally {
         rmSync(dir, { recursive: true, force: true });
       }
     });
