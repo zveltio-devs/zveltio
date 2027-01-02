@@ -729,6 +729,7 @@
   "compliance.gdpr.col.severity": "Gravedad",
   "compliance.gdpr.col.withdrawn": "Retirado",
   "compliance.gdpr.confirm.withdraw": "¿Retirar este consentimiento? No se podrá volver a dar en este registro.",
+  "compliance.gdpr.confirm.withdrawRequest": "¿Retirar esta solicitud? Para volver a pedirlo, envíe una nueva.",
   "compliance.gdpr.in.source": "Dónde se dio (web, papel, teléfono)",
   "compliance.gdpr.tab.breaches": "Brechas",
   "compliance.gdpr.tab.consents": "Consentimientos",

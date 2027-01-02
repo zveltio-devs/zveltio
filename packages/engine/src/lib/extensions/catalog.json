@@ -97,7 +97,7 @@
       "displayName": "GDPR Compliance",
       "description": "GDPR register: consents, data-subject requests, processing activities, breaches",
       "category": "compliance",
-      "version": "4.1.5",
+      "version": "4.2.0",
       "author": "Zveltio",
       "tags": ["compliance", "gdpr", "privacy"],
       "permissions": ["data:write"]

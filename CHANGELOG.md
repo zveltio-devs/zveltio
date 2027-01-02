@@ -131,6 +131,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **An audit row is not lost when the database does not take it at once:** a job writes it later, with the time of the act (`metadata.occurred_at`). This holds for every audited act whose row is written after the act was saved, among them the shares a moved unit loses and what a public extension route read.
 
+**Somebody who asked for their data, or for its deletion, can take the request back (`compliance/gdpr` 4.2.0)** while it is open, with **Withdraw**; before, only the person who decides requests could record it. A data protection officer who is also a plain member of the tenant is told which grade to ask for, instead of `row_level_security_violation`.
+
 **The hourly and nightly work on the audit trail no longer reads the whole trail** to find whose records it holds.
 
 **`zveltio extension validate` refuses what the engine refuses in a collection file:** a row rule other than the owner-only one, `fieldPermits`, `readReach`, `writeReach`, and a relation that adds a column to a collection the extension does not declare. It let them pass, and the extension then did not load.
