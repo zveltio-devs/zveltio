@@ -4,6 +4,10 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+### Breaking
+
+- **The six tables of `insights` are dropped** (migration 177, ADR 0051): `zv_dashboards`, `zv_panels`, `zvd_panel_cache`, `zvd_dashboard_shares`, `zvd_dashboard_subscriptions` and `zvd_insight_saved_queries`. The route and the page left earlier and nothing read them since. **If you still want what is in them, export it before this update:** `pg_dump --data-only -t zv_dashboards -t zv_panels -t zvd_insight_saved_queries <database>`. Saved queries (`zv_saved_queries`) stay.
+
 ### Added
 
 **The drive, the AI chat and overdue invoices open in the App too, as views** (ADR 0109; `storage/cloud` 4.2.0, `ai` 2.2.0, `finance/invoicing` 4.2.0, which need 3.0.0-beta.159). In Cloud Storage a version keeps its own file, and a version past the limit takes that file with it.
@@ -11,6 +15,8 @@ All notable changes to Zveltio will be documented in this file.
 ### Fixed
 
 **Signing in with an authenticator app no longer opens the configuration window.** Since beta.159, the code given at a sign-in let that session change configuration for five minutes without being asked for a factor again. Only the code that turns the authenticator on opens it now, as for a passkey.
+
+**The database refuses a many-to-many relation that does not record `CASCADE`.** Every way to write one already did; now the table checks it. The role `zveltio_coll_exempt`, which nothing used since migration 125, is dropped.
 
 ## [3.0.0-beta.159] - 2027-01-02
 

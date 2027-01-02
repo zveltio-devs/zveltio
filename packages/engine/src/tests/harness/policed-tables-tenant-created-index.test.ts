@@ -27,7 +27,6 @@ const TABLES = [
   'zv_media_tags',
   'zv_revisions',
   'zv_import_logs',
-  'zv_dashboards',
   'zv_flows',
   'zvd_webhooks',
   'zvd_webhook_deliveries',

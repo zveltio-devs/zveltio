@@ -241,26 +241,6 @@ table zv_backups
   fk  zv_backups_schedule_id_fkey FOREIGN KEY (schedule_id) REFERENCES zv_backup_schedules(id) ON DELETE SET NULL NOT VALID
   ck  zv_backups_status_check CHECK ((status = ANY (ARRAY['in_progress'::text, 'completed'::text, 'failed'::text])))
 
-table zv_dashboards
-  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
-  col created_by                     text
-  col description                    text
-  col icon                           text NOT NULL DEFAULT 'BarChart'::text
-  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
-  col is_default                     boolean NOT NULL DEFAULT false
-  col is_public                      boolean NOT NULL DEFAULT false
-  col last_viewed_at                 timestamp with time zone
-  col layout                         jsonb NOT NULL DEFAULT '[]'::jsonb
-  col name                           text NOT NULL
-  col tags                           ARRAY NOT NULL DEFAULT '{}'::text[]
-  col tenant_id                      uuid DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
-  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
-  col view_count                     integer NOT NULL DEFAULT 0
-  fk  zv_dashboards_created_by_fkey FOREIGN KEY (created_by) REFERENCES "user"(id) ON DELETE SET NULL
-  pk  zv_dashboards_pkey PRIMARY KEY (id)
-  rls enabled forced
-  pol tenant_isolation_zv_dashboards FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
-
 table zv_default_grant_revocations
   col action                         text NOT NULL
   col resource                       text NOT NULL
@@ -702,28 +682,6 @@ table zv_notifications
   pk  zv_notifications_pkey PRIMARY KEY (id)
   ck  zv_notifications_type_check CHECK ((type = ANY (ARRAY['info'::text, 'success'::text, 'warning'::text, 'error'::text])))
   fk  zv_notifications_user_id_fkey FOREIGN KEY (user_id) REFERENCES "user"(id) ON DELETE CASCADE
-
-table zv_panels
-  col avg_execution_ms               integer
-  col config                         jsonb NOT NULL DEFAULT '{}'::jsonb
-  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
-  col dashboard_id                   uuid NOT NULL
-  col error_count                    integer NOT NULL DEFAULT 0
-  col height                         integer NOT NULL DEFAULT 4
-  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
-  col last_executed_at               timestamp with time zone
-  col name                           text
-  col position                       jsonb NOT NULL DEFAULT '{}'::jsonb
-  col position_x                     integer NOT NULL DEFAULT 0
-  col position_y                     integer NOT NULL DEFAULT 0
-  col query                          text NOT NULL DEFAULT ''::text
-  col refresh_interval               integer
-  col title                          text
-  col type                           text NOT NULL DEFAULT 'table'::text
-  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
-  col width                          integer NOT NULL DEFAULT 6
-  fk  zv_panels_dashboard_id_fkey FOREIGN KEY (dashboard_id) REFERENCES zv_dashboards(id) ON DELETE CASCADE
-  pk  zv_panels_pkey PRIMARY KEY (id)
 
 table zv_pitr_config
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -5370,36 +5328,6 @@ table zvd_dashboard_layouts
   pol zv_row_rules_insert RESTRICTIVE FOR a USING - CHECK ((( SELECT (lower(COALESCE(NULLIF(current_setting('zveltio.rls_bypass'::text, true), ''::text), 'off'::text)) = ANY (ARRAY['on'::text, 'true'::text, '1'::text]))) AND ( SELECT (current_setting('zveltio.actor'::text, true) IS DISTINCT FROM 'on'::text))) OR ((( SELECT (current_setting('zveltio.actor'::text, true) IS DISTINCT FROM 'on'::text)) OR (created_by = ( SELECT NULLIF(current_setting('zveltio.row_user_id'::text, true), ''::text) AS "nullif"))) AND ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = ''::text) OR ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = ANY (ARRAY['on'::text, 'write'::text])) AND (created_by = ( SELECT NULLIF(current_setting('zveltio.issuer_user_id'::text, true), ''::text) AS "nullif"))))))
   pol zv_row_rules_update RESTRICTIVE FOR w USING ((( SELECT (lower(COALESCE(NULLIF(current_setting('zveltio.rls_bypass'::text, true), ''::text), 'off'::text)) = ANY (ARRAY['on'::text, 'true'::text, '1'::text]))) AND ( SELECT (current_setting('zveltio.actor'::text, true) IS DISTINCT FROM 'on'::text))) OR ((( SELECT (current_setting('zveltio.actor'::text, true) IS DISTINCT FROM 'on'::text)) OR (created_by = ( SELECT NULLIF(current_setting('zveltio.row_user_id'::text, true), ''::text) AS "nullif"))) AND ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = ''::text) OR ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = ANY (ARRAY['on'::text, 'write'::text])) AND (created_by = ( SELECT NULLIF(current_setting('zveltio.issuer_user_id'::text, true), ''::text) AS "nullif")))))) CHECK ((( SELECT (lower(COALESCE(NULLIF(current_setting('zveltio.rls_bypass'::text, true), ''::text), 'off'::text)) = ANY (ARRAY['on'::text, 'true'::text, '1'::text]))) AND ( SELECT (current_setting('zveltio.actor'::text, true) IS DISTINCT FROM 'on'::text))) OR ((( SELECT (current_setting('zveltio.actor'::text, true) IS DISTINCT FROM 'on'::text)) OR (created_by = ( SELECT NULLIF(current_setting('zveltio.row_user_id'::text, true), ''::text) AS "nullif"))) AND ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = ''::text) OR ((( SELECT COALESCE(current_setting('zveltio.issuer_rows'::text, true), ''::text) AS "coalesce") = ANY (ARRAY['on'::text, 'write'::text])) AND (created_by = ( SELECT NULLIF(current_setting('zveltio.issuer_user_id'::text, true), ''::text) AS "nullif"))))))
 
-table zvd_dashboard_shares
-  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
-  col created_by                     text NOT NULL
-  col dashboard_id                   uuid NOT NULL
-  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
-  col permission                     text NOT NULL DEFAULT 'view'::text
-  col shared_with_role               text
-  col shared_with_user_id            text
-  fk  zvd_dashboard_shares_dashboard_id_fkey FOREIGN KEY (dashboard_id) REFERENCES zv_dashboards(id) ON DELETE CASCADE
-  uq  zvd_dashboard_shares_dashboard_id_shared_with_role_key UNIQUE (dashboard_id, shared_with_role)
-  uq  zvd_dashboard_shares_dashboard_id_shared_with_user_id_key UNIQUE (dashboard_id, shared_with_user_id)
-  ck  zvd_dashboard_shares_permission_check CHECK ((permission = ANY (ARRAY['view'::text, 'edit'::text])))
-  pk  zvd_dashboard_shares_pkey PRIMARY KEY (id)
-
-table zvd_dashboard_subscriptions
-  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
-  col dashboard_id                   uuid NOT NULL
-  col day_of_week                    integer
-  col email                          text NOT NULL
-  col frequency                      text NOT NULL DEFAULT 'weekly'::text
-  col hour_of_day                    integer NOT NULL DEFAULT 8
-  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
-  col is_active                      boolean NOT NULL DEFAULT true
-  col last_sent_at                   timestamp with time zone
-  col user_id                        text NOT NULL
-  fk  zvd_dashboard_subscriptions_dashboard_id_fkey FOREIGN KEY (dashboard_id) REFERENCES zv_dashboards(id) ON DELETE CASCADE
-  uq  zvd_dashboard_subscriptions_dashboard_id_user_id_key UNIQUE (dashboard_id, user_id)
-  ck  zvd_dashboard_subscriptions_frequency_check CHECK ((frequency = ANY (ARRAY['daily'::text, 'weekly'::text, 'monthly'::text])))
-  pk  zvd_dashboard_subscriptions_pkey PRIMARY KEY (id)
-
 table zvd_data_export_templates
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col created_by                     text
@@ -7736,22 +7664,6 @@ table zvd_i18n_translations
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('i18n_translations'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('i18n_translations'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('i18n_translations'::text, 'update'::text) AS zveltio_collection_allows)
 
-table zvd_insight_saved_queries
-  col created_at                     timestamp with time zone NOT NULL DEFAULT now()
-  col created_by                     text NOT NULL
-  col description                    text
-  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
-  col is_public                      boolean NOT NULL DEFAULT false
-  col name                           text NOT NULL
-  col query                          text NOT NULL
-  col tags                           ARRAY NOT NULL DEFAULT '{}'::text[]
-  col tenant_id                      uuid NOT NULL DEFAULT COALESCE((NULLIF(current_setting('zveltio.current_tenant'::text, true), ''::text))::uuid, '00000000-0000-0000-0000-000000000001'::uuid)
-  col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
-  col use_count                      integer NOT NULL DEFAULT 0
-  pk  zvd_insight_saved_queries_pkey PRIMARY KEY (id)
-  rls enabled forced
-  pol tenant_isolation_zvd_insight_saved_queries FOR * USING (tenant_id = ANY (( SELECT zveltio_visible_tenants() AS zveltio_visible_tenants)::uuid[])) CHECK zveltio_tenant_write_ok(tenant_id)
-
 table zvd_inv_customers
   col billing_address                text
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
@@ -9292,18 +9204,6 @@ table zvd_pages
   pol zv_coll_delete RESTRICTIVE FOR d USING ( SELECT zveltio_collection_allows('pages'::text, 'delete'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_read RESTRICTIVE FOR r USING ( SELECT zveltio_collection_allows('pages'::text, 'read'::text) AS zveltio_collection_allows) CHECK -
   pol zv_coll_update RESTRICTIVE FOR w USING ( SELECT zveltio_collection_allows('pages'::text, 'update'::text) AS zveltio_collection_allows) CHECK ( SELECT zveltio_collection_allows('pages'::text, 'update'::text) AS zveltio_collection_allows)
-
-table zvd_panel_cache
-  col executed_at                    timestamp with time zone NOT NULL DEFAULT now()
-  col execution_ms                   integer NOT NULL DEFAULT 0
-  col expires_at                     timestamp with time zone NOT NULL DEFAULT (now() + '00:05:00'::interval)
-  col id                             uuid NOT NULL DEFAULT gen_random_uuid()
-  col panel_id                       uuid NOT NULL
-  col result                         jsonb NOT NULL DEFAULT '[]'::jsonb
-  col row_count                      integer NOT NULL DEFAULT 0
-  fk  zvd_panel_cache_panel_id_fkey FOREIGN KEY (panel_id) REFERENCES zv_panels(id) ON DELETE CASCADE
-  uq  zvd_panel_cache_panel_id_key UNIQUE (panel_id)
-  pk  zvd_panel_cache_pkey PRIMARY KEY (id)
 
 table zvd_partners
   col address                        text
@@ -11514,6 +11414,7 @@ table zvd_relations
   col target_field                   text
   col type                           text NOT NULL
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  ck  zvd_relations_m2m_cascade CHECK (((type <> 'm2m'::text) OR (NOT (on_delete IS DISTINCT FROM 'CASCADE'::text))))
   ck  zvd_relations_no_m2a CHECK ((type <> 'm2a'::text)) NOT VALID
   ck  zvd_relations_on_delete_check CHECK ((on_delete = ANY (ARRAY['CASCADE'::text, 'SET NULL'::text, 'RESTRICT'::text, 'NO ACTION'::text])))
   ck  zvd_relations_on_update_check CHECK ((on_update = ANY (ARRAY['CASCADE'::text, 'SET NULL'::text, 'RESTRICT'::text, 'NO ACTION'::text])))

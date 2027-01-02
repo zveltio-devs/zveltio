@@ -27,14 +27,12 @@ import type { DumpTarget } from './run-scheduled-backup.js';
 
 /**
  * The roles the engine creates by a fixed name: the two migration 121's
- * marker watches (tenant-manager.ts) and `zveltio_coll_exempt` (migration 058).
- * (`zveltio_ext` / `zveltio_ext_bypass` were here until migration 152 retired
- * them; a leftover that still holds a grant is carried below.) Carried whenever
- * the source cluster has them, even where no grant in this database names one:
- * a function reads `zveltio_coll_exempt` by name, and nothing recreates it
- * (inert since migration 125, which a rollback undoes).
+ * marker watches (tenant-manager.ts). Carried whenever the source cluster has
+ * them, even where no grant in this database names one. (`zveltio_ext` was here
+ * until migration 152 retired it and `zveltio_coll_exempt` until 177; a leftover
+ * that still holds a grant is carried below.)
  */
-const FIXED_ENGINE_ROLES = ['zveltio_rls', 'zveltio_audit_purge', 'zveltio_coll_exempt'];
+const FIXED_ENGINE_ROLES = ['zveltio_rls', 'zveltio_audit_purge'];
 
 /**
  * The SQL that creates every engine role this database depends on, or '' when

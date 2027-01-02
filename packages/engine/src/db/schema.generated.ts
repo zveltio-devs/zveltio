@@ -190,23 +190,6 @@ export interface ZvBackupsTable {
   schedule_id: string | null;
 }
 
-export interface ZvDashboardsTable {
-  id: Generated<string>;
-  name: string;
-  description: string | null;
-  icon: Generated<string>;
-  is_default: Generated<boolean>;
-  created_by: string | null;
-  created_at: Generated<Date>;
-  updated_at: Generated<Date>;
-  layout: Generated<unknown>;
-  is_public: Generated<boolean>;
-  tags: Generated<string[]>;
-  last_viewed_at: Date | null;
-  view_count: Generated<number>;
-  tenant_id: Generated<string | null>;
-}
-
 export interface ZvDefaultGrantRevocationsTable {
   role: string;
   resource: string;
@@ -570,27 +553,6 @@ export interface ZvNotificationsTable {
   created_at: Generated<Date>;
 }
 
-export interface ZvPanelsTable {
-  id: Generated<string>;
-  dashboard_id: string;
-  name: string | null;
-  type: Generated<string>;
-  query: Generated<string>;
-  config: Generated<unknown>;
-  position_x: Generated<number>;
-  position_y: Generated<number>;
-  width: Generated<number>;
-  height: Generated<number>;
-  created_at: Generated<Date>;
-  updated_at: Generated<Date>;
-  title: string;
-  position: Generated<unknown>;
-  refresh_interval: number | null;
-  last_executed_at: Date | null;
-  avg_execution_ms: number | null;
-  error_count: Generated<number>;
-}
-
 export interface ZvPitrConfigTable {
   id: Generated<string>;
   is_enabled: Generated<boolean>;
@@ -936,53 +898,6 @@ export interface ZvdColumnPermissionsTable {
   owner_extension: string | null;
 }
 
-export interface ZvdDashboardSharesTable {
-  id: Generated<string>;
-  dashboard_id: string;
-  shared_with_user_id: string | null;
-  shared_with_role: string | null;
-  permission: Generated<'view' | 'edit'>;
-  created_by: string;
-  created_at: Generated<Date>;
-}
-
-export interface ZvdDashboardSubscriptionsTable {
-  id: Generated<string>;
-  dashboard_id: string;
-  user_id: string;
-  email: string;
-  frequency: Generated<'daily' | 'weekly' | 'monthly'>;
-  day_of_week: number | null;
-  hour_of_day: Generated<number>;
-  last_sent_at: Date | null;
-  is_active: Generated<boolean>;
-  created_at: Generated<Date>;
-}
-
-export interface ZvdInsightSavedQueriesTable {
-  id: Generated<string>;
-  name: string;
-  description: string | null;
-  query: string;
-  tags: Generated<string[]>;
-  is_public: Generated<boolean>;
-  use_count: Generated<number>;
-  created_by: string;
-  created_at: Generated<Date>;
-  updated_at: Generated<Date>;
-  tenant_id: Generated<string>;
-}
-
-export interface ZvdPanelCacheTable {
-  id: Generated<string>;
-  panel_id: string;
-  result: Generated<unknown>;
-  row_count: Generated<number>;
-  executed_at: Generated<Date>;
-  expires_at: Generated<Date>;
-  execution_ms: Generated<number>;
-}
-
 export interface ZvdPermissionsTable {
   id: Generated<string>;
   ptype: string;
@@ -1199,7 +1114,6 @@ export interface DbSchema {
   zv_backup_schedules: ZvBackupSchedulesTable;
   zv_backup_uploads: ZvBackupUploadsTable;
   zv_backups: ZvBackupsTable;
-  zv_dashboards: ZvDashboardsTable;
   zv_default_grant_revocations: ZvDefaultGrantRevocationsTable;
   zv_default_grant_revocations_pruned_116: ZvDefaultGrantRevocationsPruned116Table;
   zv_doc_templates: ZvDocTemplatesTable;
@@ -1228,7 +1142,6 @@ export interface DbSchema {
   zv_media_versions: ZvMediaVersionsTable;
   zv_migrations: ZvMigrationsTable;
   zv_notifications: ZvNotificationsTable;
-  zv_panels: ZvPanelsTable;
   zv_pitr_config: ZvPitrConfigTable;
   zv_pitr_restore_points: ZvPitrRestorePointsTable;
   zv_push_subscriptions: ZvPushSubscriptionsTable;
@@ -1256,10 +1169,6 @@ export interface DbSchema {
   zvd_branch_review_requests: ZvdBranchReviewRequestsTable;
   zvd_collections: ZvdCollectionsTable;
   zvd_column_permissions: ZvdColumnPermissionsTable;
-  zvd_dashboard_shares: ZvdDashboardSharesTable;
-  zvd_dashboard_subscriptions: ZvdDashboardSubscriptionsTable;
-  zvd_insight_saved_queries: ZvdInsightSavedQueriesTable;
-  zvd_panel_cache: ZvdPanelCacheTable;
   zvd_permissions: ZvdPermissionsTable;
   zvd_permissions_pruned_012: ZvdPermissionsPruned012Table;
   zvd_permissions_pruned_033: ZvdPermissionsPruned033Table;

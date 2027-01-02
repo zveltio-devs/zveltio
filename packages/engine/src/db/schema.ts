@@ -1115,52 +1115,6 @@ export interface ZvValidationRulesTable {
   updated_at: Generated<Date>;
 }
 
-export interface ZvDashboardsTable {
-  // Schema reconciled across 026/067/069 migrations — both sets of columns
-  // physically exist on the table. Routes use the 067+ columns (layout,
-  // is_public, tags); 026 columns (icon, is_default) are legacy.
-  id: Generated<string>;
-  name: string;
-  description: string | null;
-  icon: Generated<string | null>; // legacy from 026, default 'BarChart'
-  is_default: Generated<boolean>; // legacy from 026
-  layout: Generated<unknown>; // JSONB, from 067
-  is_public: Generated<boolean>; // from 067
-  tags: Generated<unknown>; // TEXT[] from 069
-  last_viewed_at: Date | null; // from 068
-  view_count: Generated<number>; // from 068
-  created_by: string | null;
-  created_at: Generated<Date>;
-  updated_at: Generated<Date>;
-  tenant_id: Generated<string>; // 013_dashboards_tenant_isolation
-}
-
-export interface ZvPanelsTable {
-  // Same 026/067 split: 026 has (name, position_x/y, width, height),
-  // 067 has (title, position JSONB, refresh_interval). 069+002 reconcile
-  // adds the missing pieces. Routes use the 067 column names (title,
-  // position). `name` is kept as a legacy nullable column for instances
-  // upgraded from the pre-067 schema.
-  id: Generated<string>;
-  dashboard_id: string;
-  name: string | null; // legacy from 026, no longer NOT NULL after 002
-  title: string | null; // from 067 + 002 backfill
-  type: Generated<string>; // DEFAULT 'table'
-  query: string; // TEXT, not JSONB
-  config: Generated<unknown>; // JSONB DEFAULT '{}'
-  position: Generated<unknown>; // JSONB DEFAULT '{}', from 067
-  position_x: Generated<number>; // legacy from 026, DEFAULT 0
-  position_y: Generated<number>; // legacy from 026, DEFAULT 0
-  width: Generated<number>; // legacy from 026, DEFAULT 6
-  height: Generated<number>; // legacy from 026, DEFAULT 4
-  refresh_interval: number | null; // from 067
-  last_executed_at: Date | null; // from 068
-  avg_execution_ms: number | null; // from 068
-  error_count: Generated<number>; // from 068
-  created_at: Generated<Date>;
-  updated_at: Generated<Date>;
-}
-
 export interface ZvdDashboardSharesTable {
   id: Generated<string>;
   dashboard_id: string;
@@ -1494,8 +1448,6 @@ export interface DbSchema {
   zv_pitr_restore_points: ZvPitrRestorePointsTable;
   zv_saved_queries: ZvSavedQueriesTable;
   zv_validation_rules: ZvValidationRulesTable;
-  zv_dashboards: ZvDashboardsTable;
-  zv_panels: ZvPanelsTable;
   zv_doc_templates: ZvDocTemplatesTable;
   zv_schema_branches: ZvSchemaBranchesTable;
   zv_record_comments: ZvRecordCommentsTable;

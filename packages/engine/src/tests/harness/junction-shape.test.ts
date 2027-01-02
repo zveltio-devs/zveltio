@@ -164,6 +164,15 @@ d('m2m junction shape (ADR 0079 d8)', () => {
     expect(stored.on_delete).toBe('CASCADE');
   });
 
+  it('the table refuses an m2m row that does not record CASCADE (migration 177)', async () => {
+    for (const onDelete of ['SET NULL', null]) {
+      const row = sql`INSERT INTO zvd_relations
+          (name, type, source_collection, source_field, target_collection, on_delete)
+        VALUES ('m2m-check', 'm2m', 'a', 'b', 'c', ${onDelete})`.execute(db);
+      await expect(row).rejects.toThrow(/zvd_relations_m2m_cascade/);
+    }
+  });
+
   it('a collection created with an m2m field records CASCADE', async () => {
     await DDLManager.createCollection(db, {
       name: BORN,
@@ -201,6 +210,8 @@ d('migration 148: existing junctions get the source unit, one row per pair, the 
     let seen: { links: Link[]; again: Link[]; indexes: string[]; onDelete: unknown } | undefined;
 
     const run = db.transaction().execute(async (trx) => {
+      // 177's check refuses the row 148 repaired; gone with this transaction.
+      await sql`ALTER TABLE zvd_relations DROP CONSTRAINT zvd_relations_m2m_cascade`.execute(trx);
       const as = (t: string) =>
         sql`SELECT set_config('zveltio.current_tenant', ${t}, true)`.execute(trx);
       for (const t of [A, B]) {

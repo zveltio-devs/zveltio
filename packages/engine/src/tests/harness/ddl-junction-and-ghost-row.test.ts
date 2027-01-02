@@ -103,8 +103,8 @@ d('m2m junctions and failed-create rows', () => {
        WHERE source_collection = ${POSTS} AND source_field = 'tags'`.execute(db);
     const j = tags.rows[0]!.junction_table;
     await sql`INSERT INTO zvd_relations (name, type, source_collection, source_field,
-                target_collection, target_field, junction_table)
-              VALUES (${`${POSTS}_legacy`}, 'm2m', ${POSTS}, 'legacy', ${TAGS}, 'id', ${j})`.execute(
+                target_collection, target_field, junction_table, on_delete)
+              VALUES (${`${POSTS}_legacy`}, 'm2m', ${POSTS}, 'legacy', ${TAGS}, 'id', ${j}, 'CASCADE')`.execute(
       db,
     );
     await db.transaction().execute((trx) => DDLManager.dropJunctionTable(trx, j));
@@ -117,8 +117,8 @@ d('m2m junctions and failed-create rows', () => {
     await DDLManager.createCollection(db, { name: LINKS, fields: [{ name: 'n', type: 'text' }] });
     // An m2m that joins through a table of its own, as crm's contact_organizations does.
     await sql`INSERT INTO zvd_relations (name, type, source_collection, source_field,
-                target_collection, target_field, junction_table)
-              VALUES (${`${LINKS}_rel`}, 'm2m', ${LINKS}, 'sides', ${SIDE}, 'id', ${`zvd_${LINKS}`})`.execute(
+                target_collection, target_field, junction_table, on_delete)
+              VALUES (${`${LINKS}_rel`}, 'm2m', ${LINKS}, 'sides', ${SIDE}, 'id', ${`zvd_${LINKS}`}, 'CASCADE')`.execute(
       db,
     );
     await DDLManager.dropCollection(db, SIDE);
