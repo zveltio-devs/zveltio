@@ -1036,7 +1036,10 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
       file: File,
       folder?: string,
       options?: {
+        /** The unit the file lands in: one of those the person writes. */
         tenantId?: string;
+        /** The collection that `tenantId` shares with this unit to write: the file is for its rows. */
+        collection?: string;
         onProgress?: (sent: number, total: number) => void;
         signal?: AbortSignal;
       },
@@ -1060,6 +1063,7 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
       // lands in the root.
       if (folder) fd.append('folder_id', folder);
       if (options?.tenantId) fd.append('tenant_id', options.tenantId);
+      if (options?.collection) fd.append('collection', options.collection);
       return this.upload('/api/storage/upload', fd);
     },
     list: (folder?: string) =>
