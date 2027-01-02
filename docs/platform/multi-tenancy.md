@@ -751,7 +751,10 @@ placing a tenant under a parent needs the tenant's and the parent's
 administrator (attaching widens the parent's `subtree` readers), detaching the
 tenant's alone (it only takes the old parent's view away); `subtree` needs every
 tenant below, `list` each listed one, `org` god. Administering a parent does not
-administer its children — the data belong to the subordinate. Contract and
+administer its children — the data belong to the subordinate. The parent's own
+administrator creates children through `/api/tenants/current/children`, within
+the `child_limit` the installation's administrator sets, and gets nothing in them
+(ADR 0110). Contract and
 error codes: [API reference § The tree](../engine/api-reference.md#the-tree-parent_id-read_scope-scope_list);
 `zveltio tenant create|list` in the [CLI](../engine/cli.md).
 

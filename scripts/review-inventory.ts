@@ -464,6 +464,7 @@ const SECTIONS: Section[] = [
     match: [
       `${E}routes/tenants.ts`,
       `${E}routes/unit-members.ts`,
+      `${E}routes/unit-children.ts`,
       `${E}lib/unit-members.ts`,
       `${E}routes/admin.ts`,
       `${E}routes/admin/`,

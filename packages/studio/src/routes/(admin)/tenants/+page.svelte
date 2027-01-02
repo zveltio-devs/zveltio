@@ -283,6 +283,21 @@ function confirmRemoveMember(tenantId: string, member: { user_id: string; email:
   };
 }
 
+/** How many units its administrators may create below it (ADR 0110). */
+async function setChildLimit(
+  tenant: { id: string; child_limit?: number },
+  input: HTMLInputElement,
+) {
+  try {
+    await api.patch(`/api/tenants/${tenant.id}`, { child_limit: input.valueAsNumber });
+    tenant.child_limit = input.valueAsNumber;
+    toast.success(m['common.saved']());
+  } catch (e) {
+    input.value = String(tenant.child_limit ?? 0);
+    toast.error(e instanceof Error ? e.message : m['common.failed']());
+  }
+}
+
 async function removeMember(tenantId: string, userId: string) {
   try {
     await api.delete(`/api/tenants/${tenantId}/members/${userId}`);
@@ -527,6 +542,19 @@ async function createEnvironment() {
  </button>
  </div>
  {/if}
+
+ <label class="mt-3 flex flex-wrap items-center gap-2 text-sm">
+ {m['tenants.childLimit']()}
+ <input
+ type="number"
+ min="0"
+ max="1000"
+ step="1"
+ class="input input-bordered input-xs w-20"
+ value={tenant.child_limit ?? 0}
+ onchange={(e) => setChildLimit(tenant, e.currentTarget)}
+ />
+ </label>
 
  <!-- Collections shared between units (ADR 0080) -->
  <TenantShares unit={tenant} units={tenants} />

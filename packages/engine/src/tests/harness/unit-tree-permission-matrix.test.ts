@@ -9,11 +9,13 @@
  * data API as that person. `MATRIX` is the expectation; no code derives it.
  */
 
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, mock } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
+import { _internalForTests as emailInternals } from '../../lib/email.js';
+import { getEnforcer, invalidateUserPermCache } from '../../lib/tenancy/index.js';
 import { withTenantIsolation } from '../../lib/tenancy/index.js';
 import {
   asTenant,
@@ -24,6 +26,10 @@ import {
 } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
+// Making a unit needs a mail server for its first administrator's invitation.
+mock.module('nodemailer', () => ({
+  createTransport: () => ({ sendMail: async () => ({ messageId: 'm' }) }),
+}));
 const SFX = `${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 
 /**
@@ -246,23 +252,73 @@ d('the permission matrix of the unit tree', () => {
     }
   });
 
+  const cells = async (who: Member, reach: Reach): Promise<{ sql: Row; api: Row }> => {
+    const answers = async (ask: typeof inSql): Promise<Row> => {
+      const row = {} as Row;
+      for (const op of OPS) {
+        row[op] = '';
+        for (const where of UNITS)
+          row[op] += (await ask(who, reach, op, where)) ? LETTER[where] : '.';
+      }
+      return row;
+    };
+    return { sql: await answers(inSql), api: await answers(inApi) };
+  };
+
   for (const [scopes, byReach] of Object.entries(MATRIX)) {
     for (const reach of REACHES) {
       it(`read_scope/write_scope ${scopes} on readReach/writeReach ${reach}`, async () => {
-        const answers = async (ask: typeof inSql): Promise<Row> => {
-          const row = {} as Row;
-          for (const op of OPS) {
-            row[op] = '';
-            for (const where of UNITS) {
-              row[op] += (await ask(people[scopes]!, reach, op, where)) ? LETTER[where] : '.';
-            }
-          }
-          return row;
-        };
-        expect({ sql: await answers(inSql), api: await answers(inApi) }).toEqual(byReach[reach]);
+        expect(await cells(people[scopes]!, reach)).toEqual(byReach[reach]);
       });
     }
   }
+
+  // ADR 0110: whoever makes a unit reaches it as any child of their unit, no further.
+  it('a unit made by the administrator above it opens nothing in it to them', async () => {
+    const author = await createMemberSession(app, db, {
+      configWindow: true,
+      grants: REACHES.map((reach) => ({
+        collection: collectionOf(reach),
+        actions: ['read', 'create', 'update', 'delete'],
+      })),
+    });
+    await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role)
+              VALUES (${AT.own.id}::uuid, ${author.userId}, 'admin')`.execute(db);
+    await (await getEnforcer()).addRoleForUser(author.userId, 'tenant_admin', AT.own.id);
+    await invalidateUserPermCache(author.userId);
+    await sql`UPDATE zv_tenants SET child_limit = 5 WHERE id = ${AT.own.id}::uuid`.execute(db);
+
+    const savedHost = process.env.SMTP_HOST;
+    const seeded = AT.child;
+    process.env.SMTP_HOST = 'smtp.example.com';
+    emailInternals.resetSmtpCacheForTests();
+    try {
+      const res = await app.request('/api/tenants/current/children', {
+        method: 'POST',
+        headers: {
+          cookie: author.cookie,
+          'x-tenant-slug': AT.own.slug,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ name: 'Made', slug: 'made', admin_email: `t366-${SFX}@test.local` }),
+      });
+      expect(res.status).toBe(201);
+      AT.child = ((await res.json()) as { child: { id: string; slug: string } }).child;
+      for (const reach of REACHES) {
+        expect(await cells(author, reach)).toEqual(MATRIX['self/self']![reach]);
+      }
+    } finally {
+      if (savedHost === undefined) delete process.env.SMTP_HOST;
+      else process.env.SMTP_HOST = savedHost;
+      emailInternals.resetSmtpCacheForTests();
+      const made = AT.child;
+      AT.child = seeded;
+      if (made !== seeded) {
+        await sql`DELETE FROM zv_invitations WHERE tenant_id = ${made.id}::uuid`.execute(db);
+        await sql`DELETE FROM zv_tenants WHERE id = ${made.id}::uuid`.execute(db);
+      }
+    }
+  });
 
   it('the combinations left out cannot be stored', async () => {
     const { userId } = people['self/self']!;

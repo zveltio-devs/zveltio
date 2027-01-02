@@ -8,6 +8,7 @@ import { Building2, Trash2, UserPlus, X } from '@lucide/svelte';
 import { onMount } from 'svelte';
 import { api } from '#lib/api.js';
 import { auth } from '#lib/auth.svelte.js';
+import UnitChildren from '#lib/components/admin/UnitChildren.svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import EmptyState from '#lib/components/common/EmptyState.svelte';
 import Modal from '#lib/components/common/Modal.svelte';
@@ -255,6 +256,8 @@ const askWithdraw = (i: Invitation) => {
         </ul>
       </SectionCard>
     {/if}
+
+    <UnitChildren />
   {/if}
 </div>
 

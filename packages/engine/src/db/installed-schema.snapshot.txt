@@ -1006,6 +1006,8 @@ table zv_tenant_users
   pol zv_tenant_users_tenant_update FOR w USING (zveltio_tenant_write_ok(tenant_id) OR ( SELECT zveltio_engine_outside_tenant('zv_tenant_users'::regclass) AS zveltio_engine_outside_tenant)) CHECK (zveltio_tenant_write_ok(tenant_id) OR ( SELECT zveltio_engine_outside_tenant('zv_tenant_users'::regclass) AS zveltio_engine_outside_tenant))
 
 table zv_tenants
+  col awaiting_first_admin           boolean NOT NULL DEFAULT false
+  col child_limit                    integer NOT NULL DEFAULT 0
   col closed_at                      timestamp with time zone
   col created_at                     timestamp with time zone NOT NULL DEFAULT now()
   col id                             uuid NOT NULL DEFAULT gen_random_uuid()
@@ -1016,6 +1018,7 @@ table zv_tenants
   col slug                           text NOT NULL
   col status                         text NOT NULL DEFAULT 'active'::text
   col updated_at                     timestamp with time zone NOT NULL DEFAULT now()
+  ck  zv_tenants_child_limit_check CHECK (((child_limit >= 0) AND (child_limit <= 1000)))
   fk  zv_tenants_merged_into_fkey FOREIGN KEY (merged_into) REFERENCES zv_tenants(id)
   fk  zv_tenants_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES zv_tenants(id)
   pk  zv_tenants_pkey PRIMARY KEY (id)
