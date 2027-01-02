@@ -10536,9 +10536,6 @@
     "key": {
      "type": "string"
     },
-    "key_hash": {
-     "type": "string"
-    },
     "key_hash_version": {
      "type": [
       "number",
@@ -10623,7 +10620,6 @@
     "id",
     "is_active",
     "key",
-    "key_hash",
     "key_hash_version",
     "key_prefix",
     "last_ip",
@@ -15097,7 +15093,10 @@
            "type": "boolean"
           },
           "detail": {
-           "type": "object",
+           "type": [
+            "object",
+            "null"
+           ],
            "additionalProperties": true
           },
           "id": {
