@@ -3,7 +3,6 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
-import * as wsModule from '../../routes/ws.js';
 
 type MessageHandler = (channel: string, raw: string) => void;
 
@@ -30,6 +29,9 @@ class FakeRedis {
 
 mock.module('ioredis', () => ({ default: FakeRedis }));
 
+// After the mock: Bun 1.5 loads again the modules that import a package mocked late, so a
+// namespace taken before it would be another copy than the one the code under test uses.
+const wsModule = await import('../../routes/ws.js');
 const { ValkeyRealtimeBus, _ORIGIN_ID } = await import('../../lib/runtime/realtime-bus.js');
 
 beforeEach(() => {

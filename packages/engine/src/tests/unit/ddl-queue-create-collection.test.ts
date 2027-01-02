@@ -4,7 +4,6 @@
 
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 import type { Database } from '../../db/index.js';
-import * as dataModule from '../../lib/data/index.js';
 import { CannedDb } from './fixtures/canned-db.js';
 
 type WorkHandler = (jobs: Array<{ id: string; data: unknown }>) => Promise<void>;
@@ -31,6 +30,9 @@ class FakePgBoss {
 
 mock.module('pg-boss', () => ({ PgBoss: FakePgBoss }));
 
+// After the mock: Bun 1.5 loads again the modules that import a package mocked late, so a
+// namespace taken before it would be another copy than the one the code under test uses.
+const dataModule = await import('../../lib/data/index.js');
 const { initDDLQueue, stopDDLQueue } = await import('../../lib/data/ddl-queue.js');
 
 function asDb(db: CannedDb): Database {
