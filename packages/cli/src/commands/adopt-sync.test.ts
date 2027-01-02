@@ -8,6 +8,7 @@ import {
   deleteGone,
   type Col,
   hash64,
+  makeCall,
   mssqlSource,
   mssqlValExpr,
   mysqlSource,
@@ -20,6 +21,7 @@ import {
   sumHashes,
   xorHashes,
 } from './adopt-data.js';
+import { withOperations } from './adopt-fake.js';
 import {
   buildPlan,
   mysqlSession,
@@ -27,6 +29,7 @@ import {
   openMysql,
   readMssql,
   readMysql,
+  readPostgres,
   type SrcTable,
 } from './adopt.js';
 
@@ -81,11 +84,17 @@ function engine() {
       const q = new URLSearchParams(query);
       let recs = [...table.values()];
       for (const [k, v] of q) {
-        const m = /^(\w+)\[(eq|is_null)\]$/.exec(k);
-        if (m) recs = recs.filter((r) => (m[2] === 'eq' ? r[m[1]] === v : r[m[1]] == null));
+        const m = /^(\w+)\[(eq|is_null|in)\]$/.exec(k);
+        if (m)
+          recs = recs.filter((r) =>
+            m[2] === 'eq'
+              ? r[m[1]] === v
+              : m[2] === 'in'
+                ? v.split(',').includes(`${r[m[1]]}`)
+                : r[m[1]] == null,
+          );
       }
-      // one page; the next is empty
-      return reply(200, { records: q.get('page') === '1' || !q.get('page') ? recs : [] });
+      return reply(200, { records: recs });
     }
     if (method === 'POST') {
       const made = (rec: Record<string, unknown>) => {
@@ -118,7 +127,7 @@ function engine() {
   };
   const writes = () => calls.filter((c) => c.method !== 'GET');
   return {
-    call,
+    call: withOperations(call),
     calls,
     data,
     coll,
@@ -248,6 +257,42 @@ describe('adopt sync: SQLite source', () => {
     expect(rep.changedBuckets).toBe(before);
   });
 
+  it('finishes the deferred references of a run that stopped before them', async () => {
+    for (const first of [false, true]) {
+      const db = new Database(':memory:', { safeIntegers: true });
+      db.run('CREATE TABLE p (id INTEGER PRIMARY KEY, boss INTEGER)');
+      db.run('INSERT INTO p VALUES (1, 2), (2, NULL)');
+      const e = engine();
+      const boss = { ...col('boss', 'm2o', 'INTEGER'), ref: { target: 'p', refCol: 'id' } };
+      const go = (sync: boolean, call = e.call) =>
+        runAdoptData({
+          sync,
+          call,
+          src: sqliteSource(db),
+          jobs: [{ table: intTable('p', 'INTEGER'), cols: [boss] }],
+          batch: 10,
+          log: () => {},
+        });
+      const stops: Call = async (m, p, b, t) => {
+        if (m === 'PATCH' && p === '/api/data/p/bulk') throw new Error('connection lost');
+        return e.call(m, p, b, t);
+      };
+      await expect(go(first, stops)).rejects.toThrow('connection lost');
+      const people = () => [...e.coll('p').values()];
+      expect(people().map((r) => r.boss)).toEqual([null, null]);
+
+      // Both ways on: the copy again, and a sync. Neither copies a row twice.
+      await go(first);
+      expect(people().length).toBe(2);
+      expect(people().filter((r) => r.boss !== null).length).toBe(1);
+      expect((await go(true))[0]).toMatchObject({ copied: 0, deleted: 0 });
+      const i = e.mark();
+      expect((await go(true))[0]).toMatchObject({ changedBuckets: 0 });
+      expect(e.since(i).every((c) => c.method === 'GET')).toBe(true);
+      db.close();
+    }
+  });
+
   it('places key map rows written before sync existed (no bucket) and deletes the gone ones', async () => {
     const db = new Database(':memory:', { safeIntegers: true });
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)');
@@ -350,6 +395,30 @@ describe.skipIf(!PG)('adopt sync: PostgreSQL source', () => {
     i = e.mark();
     expect((await go(true))[0].changedBuckets).toBe(0);
     expect(e.since(i).filter((c) => c.method !== 'GET')).toEqual([]);
+  });
+
+  it('reads a column of a domain, nested too, as the type under it', async () => {
+    await sql.unsafe(`CREATE DOMAIN ${schema}.price AS money;
+      CREATE DOMAIN ${schema}.seen AS timestamp;
+      CREATE DOMAIN ${schema}.seen_past AS ${schema}.seen CHECK (VALUE < now());
+      CREATE TABLE ${schema}.sale (id bigint PRIMARY KEY, paid ${schema}.price, at ${schema}.seen_past);
+      INSERT INTO ${schema}.sale VALUES (1, 1234.5, '2020-01-02 03:04:05')`);
+    const intro = await readPostgres(PG as string, schema);
+    const sale = intro.tables.find((t) => t.name === 'sale')!;
+    expect(sale.columns.map((c) => c.baseType ?? null)).toEqual([
+      null,
+      'money',
+      'timestamp without time zone',
+    ]);
+    const only = { ...intro, tables: [sale] };
+    const { files } = buildPlan(only, schema);
+    const file = JSON.parse(Object.values(files)[0]!);
+    const { jobs } = buildJobs(only, new Map([['sale', file]]));
+    const e = engine();
+    await withSrc((src) => runAdoptData({ call: e.call, src, jobs, batch: 2, log: () => {} }));
+    expect([...e.coll('sale').values()]).toMatchObject([
+      { paid: '1234.50', at: '2020-01-02 03:04:05+00' },
+    ]);
   });
 
   it('agrees with itself: the bucket hash is the XOR of the row hashes, for integer and text keys', async () => {
@@ -1469,3 +1538,25 @@ describe.skipIf(!MS)('adopt sync and data: SQL Server source', () => {
   });
 });
 const seen_lower = (xs: string[]) => xs.every((x) => x === x.toLowerCase());
+
+describe('adopt: the rate limit', () => {
+  it('waits out a 429 instead of failing the write', async () => {
+    let asked = 0;
+    const server = Bun.serve({
+      port: 0,
+      fetch: () =>
+        ++asked === 1 ? new Response('{}', { status: 429 }) : Response.json({ id: 'x' }),
+    });
+    try {
+      const r = await makeCall(
+        `http://localhost:${server.port}`,
+        'K',
+        undefined,
+        1,
+      )('POST', '/x', {});
+      expect([r.status, r.json, asked]).toEqual([200, { id: 'x' } as never, 2]);
+    } finally {
+      server.stop(true);
+    }
+  });
+});

@@ -4,10 +4,10 @@
  * in the workspace layout; the SDK client asks it through `onStepUpRequired`.
  */
 import { createStepUp } from '@zveltio/ui/step-up';
-import { i18n, m } from '#lib/i18n.svelte.js';
+import { m } from '#lib/i18n.svelte.js';
 import { workspaceFetch } from '#lib/tenant.js';
 
-const ENGINE_URL: string =
+export const ENGINE_URL: string =
   import.meta.env.PUBLIC_ENGINE_URL ||
   (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000');
 
@@ -24,11 +24,7 @@ export const stepUp = createStepUp({
       : String(body.detail ?? body.message ?? body.error ?? `HTTP ${status}`),
 });
 
-/** A message that re-renders on a locale switch: reading `i18n.locale` is the dependency. */
-const t = (key: string): string => {
-  void i18n.locale;
-  return m[key]();
-};
+const t = (key: string): string => m[key]?.() ?? key;
 
 /** The words the dialog shows, as getters so they follow the locale. */
 export const stepUpLabels = {

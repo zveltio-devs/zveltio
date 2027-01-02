@@ -2,14 +2,26 @@
 import { Command } from 'commander';
 import { initCommand } from './commands/init.js';
 import { devCommand } from './commands/dev.js';
+import {
+  functionsDeployCommand,
+  functionsDevCommand,
+  functionsDiffCommand,
+  functionsInvokeCommand,
+  functionsPullCommand,
+} from './commands/functions.js';
+import {
+  localCodeCommand,
+  localResetCommand,
+  localStartCommand,
+  localStopCommand,
+} from './commands/local.js';
 import { startCommand } from './commands/start.js';
 import { deployCommand } from './commands/deploy.js';
 import { migrateCommand } from './commands/migrate.js';
 import { extensionCommand } from './commands/extension.js';
-import { extensionTypesCommand } from './commands/extension-types.js';
 import { extensionValidateCommand } from './commands/extension-validate.js';
 import { extensionPublishCommand } from './commands/extension-publish.js';
-import { extensionDevCommand } from './commands/extension-dev.js';
+import { extensionDevCommand, extensionRunJobCommand } from './commands/extension-dev.js';
 import { keysGenerateCommand, keysListCommand, keysExportCommand } from './commands/keys.js';
 import { generateTypesCommand } from './commands/generate-types.js';
 import { adoptPlanCommand, adoptSchemaCommand } from './commands/adopt.js';
@@ -37,6 +49,7 @@ import { tenantCreateCommand, tenantListCommand } from './commands/tenant.js';
 // Inlined by `bun build` at publish time — always matches package.json,
 // so `zveltio --version` never drifts (was hardcoded to a stale '2.0.0').
 import pkg from '../package.json' with { type: 'json' };
+import { translateCommand } from './commands/translate.js';
 
 const program = new Command();
 
@@ -56,10 +69,45 @@ program
   .option('--release <version>', 'Zveltio release to run', pkg.version)
   .action(initCommand);
 
+// ── zveltio local ─────────────────────────────────────────────────────────────
+const local = program
+  .command('local')
+  .description('An instance on this machine, in Docker, with your schema and seed');
+
+const localOptions = (c: Command) =>
+  c
+    .option('-p, --port <port>', 'Port on this machine (default 3000, then the one it has)')
+    .option('--release <version>', "Zveltio release to run (default: the CLI's own)")
+    .option('--image <image>', 'Engine image to run instead of a release')
+    .option('--schema <dir>', 'Schema files to apply (zveltio schema pull)', './schema')
+    .option('--extensions <dir>', 'Your own extensions to run', './extensions')
+    .option(
+      '--functions <dir>',
+      'Edge functions to deploy, with the values of <dir>/.env',
+      './functions',
+    )
+    .option('--seed <dir>', 'Records to add: <collection>.json, or 10-<collection>.json', './seed');
+
+localOptions(
+  local
+    .command('start', { isDefault: true })
+    .description(
+      'Start it, or bring it to what ./schema, ./extensions, ./functions and ./seed say now',
+    ),
+).action(localStartCommand);
+local.command('stop').description('Stop it; its data stays').action(localStopCommand);
+localOptions(local.command('reset').description('Delete its data and start over'))
+  .option('--yes', 'Do not ask')
+  .action(localResetCommand);
+local
+  .command('code')
+  .description("The administrator's current authenticator code")
+  .action(localCodeCommand);
+
 // ── zveltio dev ───────────────────────────────────────────────────────────────
 program
   .command('dev')
-  .description('Start Zveltio in development mode (with hot reload)')
+  .description('Run the engine from its source, reloading on every edit')
   .option('-p, --port <port>', 'Port to listen on (env: PORT; default 3000)')
   .action(devCommand);
 
@@ -108,6 +156,10 @@ program
   .command('mcp')
   .description('Serve the engine to an AI agent over MCP (stdio), as the owner of ZVELTIO_API_KEY')
   .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
+  .option(
+    '--schema <dir>',
+    'Also let it read the schema and propose changes in <dir>, as the user of `zveltio login`',
+  )
   .action(mcpCommand);
 
 // ── zveltio version ───────────────────────────────────────────────────────────
@@ -188,6 +240,61 @@ schema
   .description('Check ./schema offline (no engine): exits 1 on what plan/apply would refuse')
   .option('--dir <path>', 'Schema directory', './schema')
   .action(schemaValidateCommand);
+
+// ── zveltio translate ─────────────────────────────────────────────────────────
+program
+  .command('translate <dir>')
+  .description(
+    'Draft the texts a language does not have yet; a text that is there is never touched',
+  )
+  .option('--locale <list>', 'Languages, such as ro,fr. Default: those <dir> has a file for')
+  .option('--with <command>', 'Command that reads a request on its input and answers in JSON')
+  .option('--json', 'Print the requests instead, for a person or a program to answer')
+  .option('--from <file>', 'Answers to --json: { "ro": { "key": "text" } }')
+  .option('--glossary <dir>', "Your own terms per language, over Zveltio's")
+  .option('--read', 'You read the drafts of --locale: list them no more')
+  .action(translateCommand);
+
+// ── zveltio functions ─────────────────────────────────────────────────────────
+const functions = program
+  .command('functions')
+  .description('Edge functions as files: ./functions/<name>.ts and its <name>.json');
+
+const functionsOptions = (c: Command) =>
+  c
+    .option('--dir <path>', 'Directory of the functions', './functions')
+    .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)');
+const TOTP = ['--totp <code>', 'Authenticator code for the step-up (else asked)'] as const;
+const ENV_FILE = ['--env-file <path>', 'Values of the variables their .json names'] as const;
+
+functionsOptions(functions.command('pull [names...]'))
+  .description("Write the engine's functions to files")
+  .option('--force', 'Write what was built over the file it was built from')
+  .action(functionsPullCommand);
+
+functionsOptions(functions.command('diff [names...]'))
+  .description('Print what deploy would change; exits 1 when there is something')
+  .action(functionsDiffCommand);
+
+functionsOptions(functions.command('deploy [names...]'))
+  .description('Make the engine run what the files say; shows the changes and asks first')
+  .option(...ENV_FILE)
+  .option('--prune', 'Delete the functions that have no file')
+  .option('--yes', 'Deploy without asking')
+  .option(...TOTP)
+  .action(functionsDeployCommand);
+
+functionsOptions(functions.command('dev'))
+  .description('Deploy each file as it is saved, to an engine on this machine')
+  .option(ENV_FILE[0], `${ENV_FILE[1]} (default: <dir>/.env)`)
+  .option(...TOTP)
+  .action(functionsDevCommand);
+
+functionsOptions(functions.command('invoke <name>'))
+  .description('Run a deployed function once; prints what it logged and answered')
+  .option('--data <json>', 'The request body, or @file')
+  .option(...TOTP)
+  .action(functionsInvokeCommand);
 
 // ── zveltio adopt ─────────────────────────────────────────────────────────────
 const adopt = program
@@ -284,7 +391,7 @@ adopt
 adopt
   .command('files')
   .description(
-    "Copy Supabase storage.objects / Directus directus_files through POST /api/storage/upload, each as its owner's (re-runnable; PostgreSQL only; ZVELTIO_API_KEY of an instance administrator with rls_bypass; a file with no source owner is stored as the key's issuer; run `adopt users` first; needs `zveltio login` to list the tenants, and developer/byod 2.1.0 for the key map)",
+    "Copy Supabase storage.objects / Directus directus_files, each as its owner's, in its folder, and public when its bucket was (re-runnable; PostgreSQL only; ZVELTIO_API_KEY of an instance administrator with rls_bypass; a file with no source owner is stored as the key's issuer; run `adopt users` first; needs `zveltio login` to list the tenants, and developer/byod 2.2.0 for the key map)",
   )
   .option('--source <dsn>', 'postgres://… (env: ZVELTIO_ADOPT_SOURCE)')
   .option('--schema <name>', 'PostgreSQL schema to read (Directus files live there)', 'public')
@@ -296,6 +403,11 @@ adopt
   .option(
     '--tenant <slug>',
     'Store the files in this tenant, and read the users key map there (pass the same --tenant to adopt users and adopt data)',
+  )
+  .option(
+    '--visibility <who>',
+    'Who sees a file in the library: personal (its owner) or tenant (everyone in the tenant)',
+    'personal',
   )
   .action(adoptFilesCommand);
 
@@ -310,7 +422,10 @@ program
     '--approve-forward-credentials',
     "Approve the caller-credential forwarding the extension's manifest declares",
   )
-  .option('--totp <code>', 'Authenticator code for the first confirmation (asked for otherwise)')
+  .option(
+    '--totp <code>',
+    'Authenticator codes, one for each confirmation: 123456,654321 (asked for otherwise)',
+  )
   .action((name, opts) => installCommand(name, opts));
 
 // ── zveltio extensions ────────────────────────────────────────────────────────
@@ -334,7 +449,10 @@ extensions
     '--approve-forward-credentials',
     "Approve the caller-credential forwarding the extension's manifest declares",
   )
-  .option('--totp <code>', 'Authenticator code for the first confirmation (asked for otherwise)')
+  .option(
+    '--totp <code>',
+    'Authenticator codes, one for each confirmation: 123456,654321 (asked for otherwise)',
+  )
   .action((name, opts) => installCommand(name, opts));
 
 for (const [verb, description] of [
@@ -346,7 +464,10 @@ for (const [verb, description] of [
     .command(`${verb} <name>`)
     .description(description)
     .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
-    .option('--totp <code>', 'Authenticator code for the first confirmation (asked for otherwise)')
+    .option(
+      '--totp <code>',
+      'Authenticator codes, one for each confirmation: 123456,654321 (asked for otherwise)',
+    )
     .action((name: string, opts: { url?: string; totp?: string }) =>
       extensionMutationCommand(verb, name, opts),
     );
@@ -383,7 +504,10 @@ tenant
     "The administrator's write reach on data: self or subtree (with --read-scope subtree or org)",
   )
   .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
-  .option('--totp <code>', 'Authenticator code for the first confirmation (asked for otherwise)')
+  .option(
+    '--totp <code>',
+    'Authenticator codes, one for each confirmation: 123456,654321 (asked for otherwise)',
+  )
   .action((opts) => tenantCreateCommand(opts));
 
 // ── zveltio login / logout ────────────────────────────────────────────────────
@@ -475,6 +599,14 @@ ext
   .action((opts) => extensionDevCommand(opts));
 
 ext
+  .command('run-job <job>')
+  .description('Run a scheduled job now, as its clock would (a development engine only)')
+  .option('--dir <dir>', 'Extension root directory (defaults to cwd)')
+  .option('--url <url>', 'Engine URL (env: ENGINE_URL, or ZVELTIO_URL)')
+  .option('--name <name>', 'Extension name (default: read from manifest.json)')
+  .action((job, opts) => extensionRunJobCommand(job, opts));
+
+ext
   .command('pack')
   .description(
     'Bundle engine/index.ts → engine/index.js (target=bun, ESM) and write engine + integrity blocks into manifest.json. Required before publish on v2 channels.',
@@ -527,18 +659,9 @@ ext
   });
 
 ext
-  .command('types')
-  .description(
-    "Generate a .d.ts from the extension's SQL migrations (S4-01). Writes <extension>/.zveltio/db.d.ts.",
-  )
-  .option('--dir <dir>', 'Extension root directory (defaults to cwd)')
-  .option('--output <path>', 'Output file path (default: <dir>/.zveltio/db.d.ts)')
-  .action((opts) => extensionTypesCommand(opts));
-
-ext
   .command('validate')
   .description(
-    'Pre-publish checks: manifest schema, peerDeps allow-list, migrations parse, destructive DDL has DOWN, bundle quota (S4-04)',
+    'Pre-publish checks: manifest schema, peerDeps allow-list, collections and views, bundle quota (S4-04)',
   )
   .option('--dir <dir>', 'Extension root directory (defaults to cwd)')
   .option('--first-party', 'Ignored; kept so existing scripts keep working')
@@ -587,13 +710,25 @@ adminMarketplace
 
 adminMarketplace
   .command('approve <nameOrId>')
-  .description('Approve a pending submission (status → published)')
+  .description('Publish a waiting version')
   .option('--registry-url <url>', 'Registry base URL')
   .option('--cookie <cookie>', 'Admin session cookie')
+  .option('--certify', 'You read the source of this version: it is published as `verified`')
   .option('--note <note>', 'Optional internal note for the audit trail')
   .action(async (nameOrId: string, opts) => {
     const { adminMarketplaceApprove } = await import('./commands/admin-marketplace.js');
     await adminMarketplaceApprove(nameOrId, opts);
+  });
+
+adminMarketplace
+  .command('certify <versionId>')
+  .description('Mark a published version as `verified`: you read its source')
+  .option('--registry-url <url>', 'Registry base URL')
+  .option('--cookie <cookie>', 'Admin session cookie')
+  .option('--note <note>', 'Optional internal note for the audit trail')
+  .action(async (versionId: string, opts) => {
+    const { adminMarketplaceCertify } = await import('./commands/admin-marketplace.js');
+    await adminMarketplaceCertify(versionId, opts);
   });
 
 adminMarketplace

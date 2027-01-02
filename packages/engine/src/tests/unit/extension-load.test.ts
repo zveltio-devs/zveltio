@@ -89,10 +89,26 @@ describe('loadExtensionFromDir', () => {
     const loader = fakeLoader();
     await loadExtensionFromDir(loader, 'bad-compat', app, loader.ctx, base);
     expect(loader.loaded.has('bad-compat')).toBe(false);
+    expect(loader.lastLoadError.get('bad-compat')).toContain('999.0.0');
+  });
+
+  it('refuses an engine-incompatible extension without engine code too', async () => {
+    const base = tmpExt({
+      'ui-compat/manifest.json': JSON.stringify({
+        name: 'ui-compat',
+        version: '1.0.0',
+        zveltioMinVersion: '999.0.0',
+        contributes: { engine: false },
+      }),
+    });
+    const loader = fakeLoader();
+    await loadExtensionFromDir(loader, 'ui-compat', app, loader.ctx, base);
+    expect(loader.loaded.has('ui-compat')).toBe(false);
+    expect(loader.lastLoadError.get('ui-compat')).toContain('999.0.0');
   });
 
   it('refuses a wasm runtime manifest, even worker-isolated and bundled (DR-13)', async () => {
-    // `isolation: "worker"` + `bundled: true` is what lets the publisher-tier
+    // `bundled: true` is what lets the publisher-tier
     // gate pass a community extension, because the runner is meant to be the
     // boundary. A `runtime: "wasm"` manifest with that block passed the gate and
     // then took the WASM branch, instantiating the module in the engine
@@ -103,7 +119,7 @@ describe('loadExtensionFromDir', () => {
         name: 'wasm-x',
         version: '1.0.0',
         runtime: 'wasm',
-        engine: { isolation: 'worker', bundled: true, entry: 'engine/index.js' },
+        engine: { bundled: true, entry: 'engine/index.js' },
       }),
       'wasm-x/engine/index.js': 'export default { name: "wasm-x", async register() {} };',
     });
@@ -113,6 +129,36 @@ describe('loadExtensionFromDir', () => {
     expect(loader.loaded.has('wasm-x')).toBe(false);
     expect(loader.modules.has('wasm-x')).toBe(false);
     expect(loader.lastLoadError.get('wasm-x')).toMatch(/invalid manifest\.json.*runtime/s);
+  });
+
+  it('refuses a removed key or permission by name, and loads the next extension (ADR 0108)', async () => {
+    const ui = { version: '1.0.0', contributes: { engine: false } };
+    const base = tmpExt({
+      'old-api/manifest.json': JSON.stringify({
+        name: 'old-api',
+        version: '1.0.0',
+        publicRoutes: ['/hook'],
+        permissions: ['data:write', 'net:api.stripe.com'],
+        engine: { bundled: true, entry: 'engine/index.js' },
+      }),
+      'old-api/engine/index.js': 'export default {};',
+      // No engine code: refused on the same terms.
+      'old-ui/manifest.json': JSON.stringify({ ...ui, name: 'old-ui', capabilityContract: 16 }),
+      'new-ui/manifest.json': JSON.stringify({ ...ui, name: 'new-ui' }),
+    });
+    const loader = fakeLoader();
+    for (const name of ['old-api', 'old-ui', 'new-ui']) {
+      await loadExtensionFromDir(loader, name, app, loader.ctx, base);
+    }
+    expect([...loader.loaded.keys()]).toEqual(['new-ui']);
+    const said = loader.lastLoadError.get('old-api');
+    expect(said).toStartWith('Extension "old-api": invalid manifest.json — ');
+    expect(said).toContain('"publicRoutes" was removed: take it out');
+    expect(said).toContain('permission "net:api.stripe.com" was removed: ');
+    expect(loader.lastLoadError.get('old-ui')).toBe(
+      'Extension "old-ui": invalid manifest.json — "capabilityContract" was ' +
+        'removed: take it out; "zveltioMinVersion" says which engine the extension needs',
+    );
   });
 
   it('warns when the module has no register() function', async () => {

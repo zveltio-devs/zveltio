@@ -52,6 +52,24 @@ describe('planSchema', () => {
     expect(plan(files([minimal]))).toEqual([]);
   });
 
+  it('a role that may do everything and is not named stays; named without grants, it loses them', () => {
+    const all = [{ resource: '*', actions: ['*'] }];
+    const now = files(
+      [posts()],
+      ['admin', 'editor', 'manager'].map((name) => ({ name, permissions: all })),
+    );
+    const steps = (roles: Obj[]) =>
+      planSchema(now, files([posts()], roles)).map((s) => `${s.change} ${s.target} ${s.action}`);
+    expect(steps([{ name: 'editor', permissions: all }])).toEqual(['- role manager revoke * *']);
+    expect(
+      steps([
+        { name: 'admin', permissions: [] },
+        { name: 'editor', permissions: all },
+        { name: 'manager', permissions: all },
+      ]),
+    ).toEqual(['- role admin revoke * *']);
+  });
+
   it('ignores an upstream credential a file pulled before the export dropped it', () => {
     const virt = (virtualConfig: unknown): Obj => ({
       ...posts(),
@@ -156,10 +174,10 @@ describe('planSchema', () => {
   it('never creates or removes a role the engine seeds', () => {
     const roles = [
       { name: 'editor', permissions: [] },
-      { name: 'tenant_owner', permissions: [{ resource: 'posts', actions: ['delete'] }] },
+      { name: 'tenant_manager', permissions: [{ resource: 'posts', actions: ['delete'] }] },
     ];
     // On one side only: the grant moves, the role stays the engine's.
-    expect(plan(files([posts()], roles))).toEqual(['+ role tenant_owner grant posts delete']);
+    expect(plan(files([posts()], roles))).toEqual(['+ role tenant_manager grant posts delete']);
     expect(planSchema(files([posts()], roles), files([posts()])).map((s) => s.action)).toEqual([
       'revoke posts delete',
     ]);

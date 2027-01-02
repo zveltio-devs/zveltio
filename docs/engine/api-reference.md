@@ -8,7 +8,9 @@ Which of these routes are a stable contract, and what may change between release
 
 Every non-2xx answer under `/api` and `/ext` is `application/problem+json`
 (RFC 9457): `type`, `title`, `status`, `detail`, `instance`, plus `code` (a
-stable string to branch on) and `traceId`. `detail` is for people.
+stable string to branch on) and `traceId`. `detail` is for people. `traceId` is
+also the `X-Request-Id` header of every answer: it finds the request in the log
+([monitoring.md](../platform/monitoring.md#from-an-error-to-its-trace)).
 
 A request the engine refuses for something in it lists each failure in
 `errors`, one entry per failure (ADR 0072):
@@ -37,6 +39,10 @@ A request the engine refuses for something in it lists each failure in
   unique_violation`, `422 foreign_key_violation`) and, when the database names
   the field, one entry pointing at it:
   `{ "pointer": "/code", "detail": "A record with the same code already exists.", "code": "unique_violation" }`.
+- `foreign_key_violation` at an `m2o`, `reference`, `m2m` or `m2a` field means that the record does not exist or that you may not
+  read it; the answer does not say which ([why](./authorization.md#a-link-needs-a-target-its-writer-can-read)). In a
+  bulk write it is an entry at `/records/<i>/<field>` of the `422 bulk_refused`, beside those of the other rows;
+  `m2m` links are written after every row, so theirs (`/records/<i>/tags/<j>`) come alone, in a `422 foreign_key_violation`.
 - A write refused for what it sets points at that field: `409
   written_by_actions` (a field only an extension's actions write) and `403
   file_not_claimable` (a file an `ownsFile` field may not take) carry one entry
@@ -70,14 +76,14 @@ Register a new user with email and password.
 | Field      | Type   | Description                       |
 | ---------- | ------ | --------------------------------- |
 | `email`    | string | User email address _(required)_   |
-| `password` | string | Minimum 8 characters _(required)_ |
+| `password` | string | 12 to 128 characters _(required)_  |
 | `name`     | string | Display name _(optional)_         |
 
 ```json
 // Request
 {
   "email": "user@example.com",
-  "password": "securepassword123",
+  "password": "plum-4821-orchard",
   "name": "John Doe"
 }
 
@@ -91,6 +97,11 @@ Register a new user with email and password.
 }
 ```
 
+Every route that sets a password (sign-up, reset, change, an invitation) refuses a weak one
+with 400 and one of the codes `PASSWORD_TOO_SHORT`, `password_too_common`,
+`password_too_personal` or `password_breached`
+([authentication](authentication.md#which-passwords-are-accepted)).
+
 ### POST /api/auth/sign-in/email
 
 Sign in with email and password. Sets a session cookie.
@@ -99,9 +110,27 @@ Sign in with email and password. Sets a session cookie.
 // Request
 {
   "email": "user@example.com",
-  "password": "securepassword123"
+  "password": "plum-4821-orchard"
 }
 ```
+
+After five wrong passwords for one address, the next try waits: 429 with the code
+`too_many_attempts` and `Retry-After` in seconds
+([authentication](authentication.md#wrong-passwords-and-codes)).
+
+### POST /api/auth/email-otp/send-verification-otp, POST /api/auth/sign-in/email-otp
+
+Sign in with a code sent by mail: `{ email, type: "sign-in" }`, then `{ email, otp }`. Off
+until `email_code_sign_in` is on (403 `email_code_disabled`)
+([authentication](authentication.md#sign-in-with-an-e-mailed-code)).
+
+### GET /api/auth/verify-email, POST /api/auth/reset-password
+
+The two ends of a mailed link. The verification link confirms the address only where its account is
+signed in, by cookie or bearer token; anywhere else 403 `sign_in_to_verify`, or a page for a browser. A password reset
+confirms the address, ends every session and API key, and on an account not confirmed before also deletes its
+second factors and linked providers
+([authentication](authentication.md#an-address-somebody-else-registered-first)).
 
 ### POST /api/auth/sign-out
 
@@ -133,10 +162,11 @@ The client names the action, confirms it, and sends the token it gets back as
   app only when TOTP is enrolled). Passkey sign-in is unchanged.
 - A refused mutation answers 403 with `code`: `step_up_required` (missing, spent,
   expired or for another action/session) or `step_up_enrollment_required` (no
-  passkey and no TOTP on the account; add one first). From `options`, that refusal
+  passkey and no TOTP on the account; add one first). That refusal
   carries `errors.first_factor`: `password`, `recent_sign_in` (no password, and an
-  OAuth, magic-link or SSO sign-in created this session under 5 minutes ago: nothing to ask) or
-  `sign_in_again`. A `step_up_required` refusal names the action to confirm in
+  OAuth, magic-link or SSO sign-in created this session under 5 minutes ago: nothing to ask),
+  `sign_in_again` or `confirm_address` (the first factor waits for a
+  [confirmed address](authentication.md#the-first-factor-waits-for-a-confirmed-address)). A `step_up_required` refusal names the action to confirm in
   `errors.action`.
 
 **Configuration window.** Every configuration mutation — any non-GET request under
@@ -145,14 +175,16 @@ The client names the action, confirms it, and sends the token it gets back as
 (except `/bootstrap`), `/api/relations`, `/api/settings`, `/api/tenants`,
 `/api/users`, `/api/validation`, `/api/webhooks`, and the function registry under `/api/rpc` (calling `POST
 /api/rpc/:fn` is not) — also needs the session's step-up window: any successful
-`verify` opens it for 5 minutes from then (not extended by use). Without it the answer
+`verify` opens it for 5 minutes from then (not extended by use), and so does adding a passkey
+or an authenticator app. Without it the answer
 is 403 `step_up_required` with `errors.action: "config"` (step up for that action and
 resend) or `step_up_enrollment_required`. An API key never makes a configuration
 change (403; it has no session to step up). Data, files, `/api/me`, notifications and
 the like are not configuration and never ask. The per-action tokens above are still
 required where they are listed.
 
-Sign-in factors are guarded the same way: the first one (passkey or TOTP) needs the
+Sign-in factors are guarded the same way: the first one (passkey or TOTP) needs, where a
+mail server is set, a confirmed address (403 `address_not_confirmed`), then the
 password (`password` in the `verify-registration` body for a passkey; 403
 `password_required`). Check it first with `POST /api/auth/step-up/check-password`
 `{ password }` — 204 when it matches, 403 `password_required` when not, 409
@@ -210,6 +242,7 @@ the instance owner (`god`): transfer or demote the role first.
 
 Deletes a user's passkeys and TOTP, for a user who lost them, and ends every session
 the user has (as deactivation does: a reset usually follows a lost or stolen device).
+Push notifications stop on every browser and phone of the user, until they turn them on again there.
 The user then enrolls again under the first-factor rule above: the password, or a
 fresh OAuth, magic-link or SSO sign-in.
 
@@ -219,15 +252,15 @@ fresh OAuth, magic-link or SSO sign-in.
 - The caller sends a step-up token for `user.factors.reset:<id>` as
   `X-Zveltio-Step-Up` (403 `step_up_required`, or `step_up_enrollment_required` when
   the caller has no factor of its own).
-- Answers `{ success: true, passkeys, totp }`, the counts deleted; 404 for an unknown
+- Answers `{ success: true, passkeys, totp, push_devices }`, the counts deleted; 404 for an unknown
   id. Audited as `auth.factor_changed` (`change: "admin.reset"`, the caller as actor,
   the user as resource, the counts) and, with SMTP configured, mailed to the user.
 
 ### POST /api/users/:id/ban
 
 Bars a user from signing in by any method (ADR 0066), for good or until a date, and
-ends at commit every session the user has and every API key the user issued; lifting
-the ban brings neither back.
+ends at commit every session the user has and every API key the user issued, and stops
+push notifications on every browser and phone of the user; lifting the ban brings none back.
 
 ```json
 { "until": "2027-01-01T00:00:00Z", "reason": "laptop reported stolen" }
@@ -258,11 +291,36 @@ caller rules as ban, with a step-up for `user.unban:<id>`. Answers
 with the lifted ban's `ban_source` and `banned_until`; a lifted ban is mailed to the
 user.
 
+### POST /api/users/:id/confirm-address
+
+Marks the address of an account as confirmed, for a person no mail reaches. No body. The rest
+of `/api/users` applies: an instance administrator's session, never an API key, and a step-up
+token for `user.confirm_address:<id>` as `X-Zveltio-Step-Up`. Any account, your own and the instance owner's too.
+
+```json
+{
+  "success": true,
+  "email_verified": true,
+  "holds": { "password": true, "passkeys": 1, "totp": false, "api_keys": 1, "external_accounts": ["github"] }
+}
+```
+
+`holds` is what signs in to the account: from now on a password reset by mail leaves its passkeys, its
+authenticator app and its linked providers there. `api_keys` counts the working keys: a password reset ends
+them on any account, a sign-in link only on one not confirmed.
+`GET /api/users/:id` has it as `user.holds`, beside `emailVerified`; look at it first, and call the person.
+When somebody else may have made the account, use `factors/reset` before, and have the person
+reset the password after.
+
+Answers the same for an address already confirmed. 404 for an unknown id. The change is audited once, as
+`user.address_confirmed`: the caller as actor, the user as resource, with `confirmed_by`
+and `holds`.
+
 ### POST /api/users/invite
 
-Invites a person into the request's tenant: `email`, and optionally `name` and
-`role` (`admin`, `manager` or `member`, the default). Instance administrators
-only. Answers 201:
+Invites a person into the request's tenant: `email`, and optionally `name`,
+`role` (`admin`, `manager` or `member`, the default) and `language`, the language of
+the mail and then of the account. Instance administrators only. Answers 201:
 
 ```json
 {
@@ -274,14 +332,91 @@ only. Answers 201:
 ```
 
 The link is valid for 48 hours and once. Without a mail server `email_sent` is
-`false`: hand the link over yourself, as it is not shown again. An address that
+`false`: hand the link over yourself, as it is not shown again. The mail carries another
+link: accepting through that one confirms the address, through `invite_url` it does not. An address that
 already has an account is a 409.
 
 `GET /api/invitations/:token` answers whom an invitation is for (`email`, `name`,
-`role`, `expires_at`), and `POST /api/invitations/accept` with `token`, `password`
-(8 characters or more) and optionally `name` creates the account and its
-membership (201). Neither asks for a session. 404 for an unknown token, 410 for a
-used or expired one, 409 `email_taken` when the address got an account meanwhile.
+`role`, `expires_at`), the name of the `unit` it opens, and `has_account`: whether
+the address already has an account. `POST /api/invitations/accept` (201) then does
+one of two things:
+
+- without an account, `token`, `password` (12 characters or more) and optionally
+  `name` create the account and its membership. No session is asked for or made;
+- with one, `token` alone, sent by the person signed in to that account, adds the
+  membership.
+
+404 for an unknown token, 410 for a used, replaced, withdrawn or expired one, 400
+`password_required`, 409 `email_taken` when the address has an account and nobody
+is signed in, 409 `wrong_account` when somebody else is.
+
+An invitation is worth what its author is worth when it is accepted: it answers 410
+as well when its author was removed or banned, or could no longer give that role,
+and when the unit is suspended or closed. This holds for both ways of inviting.
+
+### Members and invitations of a unit: `/api/tenants/current/…`
+
+A unit's owner or administrator manages the people of the unit the request runs in
+(ADR 0105). A session only, never an API key; changes ask for the step-up, as every
+change of configuration does. Administering the parent of a unit gives nothing in it.
+
+| Route | What |
+|---|---|
+| `GET /api/tenants/current/members` | `members`: `user_id`, `name`, `email`, `role`, `joined_at` |
+| `PATCH /api/tenants/current/members/:userId` | `{ "role": … }` |
+| `DELETE /api/tenants/current/members/:userId` | ends the membership and every role in the unit; the account stays |
+| `GET /api/tenants/current/invitations` | `invitations` that wait: `id`, `email`, `name`, `role`, `invited_by`, `invited_by_name`, `created_at`, `expires_at` |
+| `POST /api/tenants/current/invitations` | `{ "email", "role", "name"?, "language"? }` |
+| `DELETE /api/tenants/current/invitations/:id` | withdraws one |
+
+`role` is `owner`, `admin`, `manager`, `member` or `viewer`. An owner gives any; an
+administrator any but `owner`, and touches no owner's membership or invitation (403
+`tenant.owner_required`). The unit's last administrator can be neither lowered nor
+removed (409 `tenant.last_administrator`). A member whose access goes beyond the unit
+keeps their role here (409 `tenant.reach_beyond_unit`); ending the membership is allowed.
+
+`POST` answers `{ "success": true }` (201) for every address, with an account or
+without: it does not say which, and the link is only in the mail. So it needs a mail
+server: 409 `email_not_configured` without one, 502 `email_not_sent` when the server
+refuses it. A second invitation to an address replaces the first. A unit sends at most
+20 an hour (429 `tenant.invitations_too_many`) and has at most 100 waiting (409
+`tenant.invitations_full`). A member who accepts gets the invited role only when it is
+higher than theirs; a membership that had ended starts again at the invited role.
+
+### Units below a unit: `/api/tenants/current/children`
+
+A unit's owner or administrator creates units directly below the one the request runs in
+and invites the first administrator of each (ADR 0110). A session only, with the step-up
+for changes. It gives them no membership, role or reach in the child.
+
+| Route | What |
+|---|---|
+| `GET /api/tenants/current/children` | `children` that are not archived: `id`, `name`, `slug`, `status`, `created_at`, `awaiting_first_admin`; and `child_limit` |
+| `POST /api/tenants/current/children` | `{ "name", "slug", "admin_email", "admin_name"?, "language"? }`; 201 `{ "child", "invited" }` |
+| `POST /api/tenants/current/children/:id/invitation` | `{ "email", "name"?, "language"? }`: invites the first administrator again, also another address; the invitation before it stops working |
+
+How many is the unit's `child_limit`, which the installation's administrator sets with
+`PATCH /api/tenants/:id` (0 to 1000). **It is 0 unless set**, for a created child too, and
+counts every direct child that is not archived. The child's slug is the parent's, a
+hyphen and the one given, at most 63 characters together.
+
+The invited person becomes the child's owner when they accept, as with any invitation of a
+unit: the answer does not say whether the address has an account, and the link is only in
+the mail. `invited: false` means that the unit was made and the mail server refused the
+message. The invitation is worth what its author is worth in the parent when it is
+accepted. From the child's first membership on, `awaiting_first_admin` is false for good
+and the parent no longer says who administers it.
+
+| Status | `code` | When |
+|---|---|---|
+| 403 | `forbidden` | not an administrator of this unit |
+| 404 | `tenant.child_not_found` | `:id` is not a unit directly below this one |
+| 409 | `tenant.child_limit` | the unit has as many as it may have |
+| 409 | `tenant.slug_taken` | that slug exists |
+| 409 | `tenant.child_has_members` | someone joined the child |
+| 409 | `email_not_configured` | no mail server is set; nothing is created |
+| 409 | `tenant.hierarchy_refused` | the tree would be deeper than 64 |
+| 422 | `tenant.slug_too_long`, `tenant.parent_inactive` | |
 
 ### POST /api/users/import
 
@@ -305,6 +440,10 @@ as on every `/api/users` route).
   password reset). Plaintext, crypt, pbkdf2 or any other format is refused (400): the
   engine could not verify it. A bcrypt hash of a password longer than 72 bytes never
   verifies (the engine's bcrypt does not truncate).
+- `email_verified` is `false` when left out. Such an account cannot sign in through SAML, OpenID Connect or a
+  social provider until its address is confirmed, a password reset by mail deletes its second factors, and
+  where a mail server is set it adds no first factor before it confirms the address.
+  Send `true` when the old system had confirmed the address.
 - No role and no tenant: every account is created at the default role, never god,
   in no tenant; add memberships with `POST /api/tenants/:id/members`. Any other field
   is refused (400), not ignored. At most 100 accounts per request.
@@ -352,6 +491,12 @@ List all collections.
 ### POST /api/collections
 
 Create a new collection. Returns `202 Accepted` with a `job_id` — table creation is async.
+Until the job has made the table, `/api/data/<name>` answers `503 collection_not_ready`
+with `Retry-After: 1`. `GET /api/collections/jobs/:jobId` says whether the job is done
+or has failed.
+
+Any request may answer `503 query_canceled` with `Retry-After`: the database stopped its statement while it ran
+(`statement_timeout` set by the operator, `pg_cancel_backend`). Nothing was written; send it again.
 
 | Field    | Type   | Description                                  |
 | -------- | ------ | -------------------------------------------- |
@@ -398,6 +543,14 @@ across units (the key becomes instance-wide on `tree`, per unit on `member`).
 Open realtime subscriptions re-resolve their reach. See
 [multi-tenancy § A collection that reads the whole tree](../platform/multi-tenancy.md#a-collection-that-reads-the-whole-tree-adr-0074).
 
+### GET /api/collections/:name/reach-keys
+
+What a change to `readReach: "tree"` does to the unique keys, before it is asked.
+`{ "keys": [{ "fields": ["cui"], "repeated": 1, "records": [{ "id", "tenant_id", "tenant_name" }] }] }`:
+each key that becomes instance-wide, how many of its values more than one unit holds
+(`null` when the collection is too large to count within 5 s), and up to 20 of the records
+that hold them. Ids and units, never the values. For the instance administrator.
+
 ### DELETE /api/collections/:name
 
 Delete a collection and its data. 404 when there is none of that name; 400,
@@ -410,7 +563,7 @@ references with it.
 
 Every route takes a session or an API key. The read routes
 (`GET /api/data`, `GET /api/data/:collection`, `GET /api/data/:collection/aggregate`,
-`GET /api/data/:collection/:id`)
+`GET /api/data/:collection/:id`, `GET /api/data/:collection/:id/files/:field`)
 also answer a request with neither, as the tenant's `public` role: its grants,
 row rules and column permissions decide, as for any role, and it holds none
 until an operator grants it `read` on a collection (403 until then). Writes
@@ -443,7 +596,7 @@ List records with filtering and pagination.
 | `search`  | string | Full-text search. Uses PostgreSQL `websearch_to_tsquery` on the `search_vector` tsvector column. For collections created after pg_trgm is enabled, also performs fuzzy `ILIKE` matching — useful for short terms, prefixes, and non-English content. Accents do not count: `stefan` finds `Ștefan`, and the other way round. A record written by an engine before this is found without its accents once it is saved again. |
 | `cursor`  | string | Base64url cursor for keyset pagination (see below)        |
 | `as_of`   | string | ISO 8601 timestamp for Time Travel queries                |
-| `expand`  | string | Comma-separated relation fields; each adds `<field>_expanded` |
+| `expand`  | string | Comma-separated relations; each adds `<name>_expanded` (see [below](#expanding-relations)) |
 | `fields`  | string | Comma-separated fields to answer (see [below](#choosing-the-fields)) |
 | `count`   | string | `exact` (default) answers `pagination.total` and `pages`. `none` leaves both out and skips the count, which on a large collection takes longer than the page itself |
 
@@ -459,6 +612,32 @@ List records with filtering and pagination.
 
 **Cache headers:** All GET responses include `ETag`, `Cache-Control: private, max-age=0, must-revalidate`, and `Vary: Cookie, X-API-Key, Authorization`. Send `If-None-Match: <etag>` to get a `304 Not Modified` response when data hasn't changed.
 
+#### Expanding relations
+
+```
+GET /api/data/invoices?expand=customer
+GET /api/data/invoices?expand=customer.region
+GET /api/data/customers?expand=invoices
+GET /api/data/customers?expand=invoices.lines&fields=name,invoices.number,invoices.lines.total
+```
+
+`expand` works on the list and on `GET /api/data/:collection/:id`. A name is one of:
+
+- **a relation field** of the collection. An `m2o` or `reference` adds one record, an `m2m` or `m2a` a list.
+- **an `o2m` field**, or simply **the name of a collection that points here**. It adds the records that point at this one,
+  newest first, at most 100 for each record. When there are others, `<name>_more` is `true`; list them with a filter,
+  `GET /api/data/invoices?customer[eq]=<id>`. When that collection points here through several fields, the answer is `400`
+  `expand_ambiguous`: add an `o2m` field for the one you mean, and expand that.
+
+A dot goes one level further, through a relation of the expanded record; a third level answers `400` `expand_too_deep`.
+
+Each level is a read of its own, under that collection's rules. A record the caller may not read is left out, and so is a
+hidden column. A collection the caller may not read, or a hidden relation field, adds nothing. A name that is no relation is
+passed over.
+
+One answer brings at most 5000 records backwards and at the second level together, or answers `422` `expand_too_large`; and
+such an expansion may take 5 seconds, or answers `422` `expand_too_costly`. Ask for a smaller `limit`.
+
 #### Choosing the fields
 
 ```
@@ -469,10 +648,11 @@ GET /api/data/invoices?fields=number,customer_id.name&expand=customer_id
 `fields` works on the list and on `GET /api/data/:collection/:id`, with
 `as_of` too. `id` is always answered. A relation named in `expand` brings its
 `<field>_expanded` whether or not the field itself is named;
-`<field>.<column>` narrows that row to the columns named, beside its `id` and
+`<field>.<column>` (`<field>.<next>.<column>` at the second level) narrows that row to the columns named, beside its `id` and
 `_label`, what the row is called: its `name`, `full_name` or `display_name`, a
 person's `first_name` and `last_name`, its `title`, `label` or `email`, or the
-start of its id. Without `fields`, the answer carries every field the caller may read.
+start of its id. A record that has a `code` beside its name is called by both,
+as in `401 · Suppliers`. Without `fields`, the answer carries every field the caller may read.
 
 It only narrows: column permissions apply first. A field that does not exist and
 one the caller may not read both answer `400` `Unknown field: '<name>'`. Filters
@@ -619,6 +799,19 @@ take it. The comparison is exact, with no index: about 60 ms over 5 000 records
 of 1536 dimensions. A query over 5 seconds answers `422` `near_too_costly`:
 narrow it with a filter.
 
+With `search`, `near` keeps the records that have the words and orders them by likeness. `"blend": true` ranks by both
+instead: a record that either finds is in the list, and one that both find comes first. A name or a code that an embedding
+misses is found by its words, and a question that shares no word with the answer by its meaning (ADR 0098):
+
+```
+GET /api/data/articles?search=late invoice&filter={"embedding":{"near":{"vector":"<base64url float32s>","blend":true}}}
+```
+
+Words and meaning each put forward their first 200 records; `_score` is the sum of `1 / (60 + place)` over the two, and
+`pagination.total` counts the records put forward. `_distance` is `null` for a record without a vector. `max` holds for the
+records found by meaning. It costs what `near` alone costs. The engine does not make the vector of the question: make it
+with the model that made the records'.
+
 ### GET /api/data/:collection/aggregate
 
 Count, sum, average, minimum and maximum over the rows the caller may list,
@@ -700,6 +893,11 @@ Create a new record.
 
 A caller who may create but not read gets only `{ "id": "rec_xyz789" }`.
 
+**An id of your own.** `?id=<uuid>` gives the new record that id, so a request whose answer was lost can be sent again
+without making a second record. The second time it answers 409 `record_exists`. An id held by a record you
+did not create is refused with 403, which does not say that the record exists. An `id` in the body is ignored, as before. A
+virtual collection ignores the parameter: its source names its records.
+
 **The row's unit.** A row lands in the unit the request signed in to. A person
 with `write_scope: "subtree"` there (ADR 0075 decision 9) names another unit of
 their subtree in the body's `tenant_id`; the row is written in that unit, held
@@ -718,14 +916,38 @@ row's unit.
 target ids replaces the set, `{ "add": [...], "remove": [...] }` changes it,
 `null` or `[]` clears it, and a key left out leaves it (`PUT`, `PATCH` and the
 bulk routes alike). A link change stamps the row and records one revision and
-one event; a missing target is 422 `foreign_key_violation` at `/<field>/<i>`.
+one event; a new link to a record that does not exist, or that you may not read,
+is 422 `foreign_key_violation` at `/<field>/<i>` or `/<field>/add/<i>`.
 See [collections](./collections.md#relationships) for the rules.
 
 ### GET /api/data/:collection/:id
 
 Get a single record by ID. Supports `?as_of=<ISO8601>` for historical data.
 `?as_of=` (here and on the list) answers 403 when an extension's query alter
-restricts which rows of the collection you can read.
+restricts which rows of the collection you can read, and 400 on a virtual
+collection, whose source may change a record without the engine.
+A state written before 3.0.0-beta.146 kept no many-to-many links, so such a field is absent from it, not empty.
+
+### GET /api/data/:collection/:id/files/:field
+
+The file a record holds in `field`, for whoever may read the record, once an administrator has opened that field
+([how](collections.md#files-a-record-opens)): a 302 to a link that works for 15 minutes. Without a
+credential it asks the `public` role, as every read here does, so this is the address to put on a public page. It stays the same
+when the file is replaced, and answers 404 once a row rule no longer admits the record to its reader. A link already given works
+until its 15 minutes are over.
+
+`?file=<id>` names one of several files; without it, the first. 404 for:
+
+- a record or a field the caller may not read, or a file the record does not hold;
+- a field no administrator opened. It is off by default, whoever asks, and can be on only where the field is declared
+  `ownsFile` ([authoring](../extensions/authoring.md));
+- a private file (`visibility: "personal"`) of someone else. An upload starts private: share it with
+  `PATCH /api/storage/:id`, or from an extension's action with `host.files.share(id)`.
+
+An API key also needs `read` on `$storage`, as on `/api/storage`: 403 without it.
+
+A file uploaded with `public=true` also has an address of its own, which keeps working while the file exists, whatever becomes
+of the record. Leave `public` out for a document that may be withdrawn.
 
 ### PATCH /api/data/:collection/:id
 
@@ -761,7 +983,7 @@ only.
 |---|---|
 | `GET /api/revisions` | List, newest first. `collection`, `record_id`, `user_id`, `action` (`create`, `update`, `delete`), `page`, `limit` (50, at most 200) |
 | `GET /api/revisions/:id` | `{ revision }` |
-| `POST /api/revisions/:id/revert` | Writes the revision's values back, through the data API's own update: a rule or a validation can refuse it. A `delete` revision is a 400: there is no record to write to |
+| `POST /api/revisions/:id/revert` | Writes the revision's values back, through the data API's own update: a rule or a validation can refuse it. A linked record that was deleted since cannot be linked again: it is left out, the rest is written, and the answer's `skipped` names it (`[{ field, ids }]`). A `delete` revision is a 400: there is no record to write to |
 
 ### Record comments
 
@@ -852,6 +1074,85 @@ Delete multiple records by ID.
 { "deleted": 3, "ids": ["uuid-1", "uuid-2", "uuid-3"] }
 ```
 
+### Create or update by a unique key: `?on=`
+
+`POST /api/data/customers?on=code` creates the record, or updates the one with
+the same `code`: `201` or `200`, with the record. An import that runs every night
+needs no lookup, and sending it twice is safe.
+
+```json
+// POST /api/data/customers?on=code
+{ "code": "C-17", "city": "Cluj" }
+
+// POST /api/data/customers/bulk?on=code, at most 500 records
+{ "records": [ { "code": "C-17", "city": "Cluj" }, { "code": "C-18", "name": "Ana" } ] }
+
+// Response 200, the records in the order sent
+{ "created": 1, "updated": 1, "records": [ ... ], "errors": [] }
+```
+
+- `on` names a `unique` field, or all the fields of a composite unique index:
+  `?on=order,line`. Anything else, an encrypted field included, is
+  `400 not_a_unique_key`. The body sets each of them to a value, or it is
+  `400 key_value_missing`.
+- It is the create or the update you could have sent: the same rules, hooks and
+  revision. An update changes only the fields sent; a create needs the required
+  ones.
+- It needs `read`, `create` and `update` on the collection, and `read` on the
+  fields of `on`, whether the record exists or not; otherwise `403`.
+- The record is looked for in the unit the row is written to: your own, or the
+  one named in `tenant_id`.
+- A record with that key which you may not read is left alone, and the answer is
+  the one a create gets: `409 unique_violation`.
+- Of two requests that create one key at the same moment, the second updates what
+  the first created.
+- In bulk, a refused record refuses all of them, as in the other bulk writes. The
+  same key twice in one request is `400 key_repeated`.
+
+### POST /api/data: several collections in one transaction
+
+At most 100 operations, run in order; all of them are kept, or none is.
+
+```json
+// Request
+{
+  "operations": [
+    { "op": "create", "collection": "orders", "data": { "number": "A-17" }, "as": "order" },
+    { "op": "create", "collection": "order_lines", "data": { "order": { "$ref": "order" }, "qty": 2 } },
+    { "op": "update", "collection": "carts", "id": "uuid-1", "data": { "status": "ordered" } },
+    { "op": "delete", "collection": "drafts", "id": "uuid-2" }
+  ]
+}
+
+// Response 200: what each would answer on its own, in the same order
+{ "results": [{ "status": 201, "record": { "id": "...", "number": "A-17" } }, ...] }
+```
+
+- Each operation is the single `POST`, `PATCH` or `DELETE` it names, with the
+  same permissions, rules, hooks, revisions and events. `upsert` is the
+  `POST ?on=` above: `{ "op": "upsert", "collection": "customers", "on": ["code"], "data": { ... } }`.
+- `as` names the record a `create`, `update` or `upsert` writes, and `{ "$ref": "<as>" }`
+  in a later operation stands for its id: as the operation's `id`, as the whole
+  value of an m2o, `reference` or `uuid` field, or as an entry of an m2m list.
+  Anywhere else, in a `json` field for example, `$ref` is ordinary data.
+- A `create` takes `records`, a list, in place of `data`: the bulk insert, with its
+  rules. Its result holds `records` in the order sent, and a later operation names
+  one of them by its place: `{ "$ref": "<as>", "index": 3 }`, from 0. All the lists
+  of a request hold at most 1000 records, and each of them at most 500.
+- The first refused operation ends the request and nothing is written. The
+  answer is that operation's own status and `code`, with its `errors` placed
+  under it: `/operations/3/data/qty`. Later operations are not checked, since
+  they may depend on it.
+- A request that is not a valid list of operations is `400 invalid_batch` before
+  anything runs. A name no earlier operation gave is one of its `errors`, with
+  the code `unknown_ref`; a virtual collection is refused too.
+- Two requests that write the same records in opposite order can block each
+  other. One of them gets `409 write_conflict`; it wrote nothing and can be sent
+  again. Any write may get this answer.
+- It counts once for the rate limit. A client that never got the answer and
+  sends again creates the records twice, as with a single `POST`; with `upsert`
+  in place of `create`, sending again is safe.
+
 ---
 
 ## Saved Queries
@@ -911,8 +1212,8 @@ does not sync: `pull` and `held` answer `400`, and `push` an `error` for each of
 
 Up to 500 writes (`create`, `update`, `delete`) made offline, each under the write
 rules of `/api/data`. A create keeps its `recordId`. `results` holds one entry per
-write, matched by `recordId`, not by order: `ok`, `conflict` (a create's id is taken,
-or the row of an update or delete is not there for the caller) or `error` with the
+write, matched by `recordId`, not by order: `ok`, `conflict` (a create's id is taken
+by a row the caller may read, or the row of an update or delete is not there for the caller) or `error` with the
 reason and, for a field, `errors`. One refused write does not stop the others.
 
 ### POST /api/sync/pull
@@ -1047,8 +1348,8 @@ unknown field in either body is a 400.
 
 ## Edge functions
 
-A tenant administrator writes edge functions in Studio or through
-`/api/edge-functions`. `/api/fn/:name` runs one:
+A tenant administrator writes edge functions in Studio, as files with
+[`zveltio functions`](cli.md#zveltio-functions), or through `/api/edge-functions`. `/api/fn/:name` runs one:
 
 ```js
 async function handler(request, env) {
@@ -1080,6 +1381,24 @@ sandbox allow-scripts …`): its scripts run, but cannot use the session of whoe
 opens it, nor read cookies or `localStorage`. `Set-Cookie`, `Clear-Site-Data` and
 `Service-Worker-Allowed` are dropped from the answer.
 
+`fetch` reaches the hosts in the function's `egress` list: `host`, or `host:port`
+for a port other than the scheme's own. Every address is checked against internal
+networks first.
+
+**A function can work in development and be refused in production.** With
+`NODE_ENV=development` or `test` it runs as a child of the engine, and the engine's
+log says so once:
+
+| | Development | Production |
+|---|---|---|
+| `fetch` with no `egress` list | reaches any public host | refused: "declares no egress" |
+| `fetch` with an `egress` list | the listed hosts | the listed hosts |
+| Runs under | the engine's own user | another user, which cannot read the engine's files, environment or processes |
+
+So list the hosts before you deploy. A flow's `run_script` step follows the same
+rule, with the list in its `egress` setting. To develop as in production, set
+`ZVELTIO_EDGE_TRANSPORT=runner` on a machine that has the extension runner.
+
 ---
 
 ## Storage
@@ -1102,6 +1421,13 @@ in that unit, its bytes count against the uploader's quota there, and a row of
 that unit may then own it (an `ownsFile` field). Any other unit, whoever asks:
 403 `unit_not_writable`, nothing stored. `owner` cannot be combined with a
 target unit: 400 `owner_with_target_unit` (pointer `/owner`), nothing stored.
+
+`collection`, beside `tenant_id`, is for a file of a shared row: it also opens the unit
+that shares that collection with the signed-in one to read and write (ADR 0080). The
+collection needs a field that owns its file, and the caller the right to create or change
+its records; otherwise the answer is the same 403. `GET`, `PATCH` and `DELETE` of that
+file, and every step of an upload in parts, take `?tenant_id=` and `?collection=` too; the
+`Location` of an upload in parts carries them.
 
 `owner` (a user id) records the file as that user's: theirs to see and delete,
 counted against their quota, and not the key's own upload. For an import that keeps
@@ -1137,7 +1463,7 @@ method, is the storing of a file: a key needs `$storage` `create`.
 
 `Upload-Length` is the file's size in bytes, above 0. `Upload-Metadata` takes
 what `/upload` takes in its form, base64 as tus has it: `filename` (required),
-`filetype`, `folder_id`, `public` (`true`), `tenant_id`, `owner`. Answers 201 with
+`filetype`, `folder_id`, `public` (`true`), `tenant_id`, `collection`, `owner`. Answers 201 with
 the upload's address in `Location` and the time it lapses in `Upload-Expires`.
 What can be refused is refused here: 413 above `max_upload_size_mb` (with
 `Tus-Max-Size`) or over the quota, 415 for a type `allowed_file_types` leaves out, 404 for the folder, 403 `unit_not_writable`.
@@ -1316,9 +1642,11 @@ curl -X POST /api/permissions/bootstrap \
 
 Add `"clear_factors": true` to also delete that account's passkeys and TOTP — for a
 god who lost every device and so can no longer step up. The god then enrolls again
-(the first factor behind the password). It also ends every existing session of that
-account — the lost device may still be signed in — so the god signs in again. Audited as
-`auth.factor_changed` (`sessions_revoked: true`). Without `clear_factors`, sessions are
+(the first factor behind the password). The account's address is confirmed by the
+promotion, so no mail is needed. `clear_factors` also ends every existing session of that
+account — the lost device may still be signed in — so the god signs in again, and stops push
+notifications on every device of the account. Audited as `auth.factor_changed`
+(`sessions_revoked: true`, and the counts deleted). Without `clear_factors`, sessions are
 left alone.
 
 ---
@@ -1364,8 +1692,8 @@ Server-Sent Events (SSE) stream for real-time data updates.
 browser `EventSource` cannot send either header — a key is for server-side clients). A key streams
 exactly what the WebSocket gives it: a collection its scopes grant `read` on (the rest are listed in
 `denied`), rows filtered by row rules unless the key has `rls_bypass`, hidden columns stripped. It
-cannot open the wildcard stream (no `collection`) or a non-data `channel` — those are tenant-admin
-only, and presence and broadcast stay with signed-in users. 401: no credentials, or a key that is
+cannot open the wildcard stream (no `collection`) or a non-data `channel`: those are tenant-admin
+only, and presence is for signed-in users. 401: no credentials, or a key that is
 unknown, revoked, expired or of another tenant; 403: it may read none of the collections asked for
 (the problem body lists them in `errors.denied`).
 A stream ends when its session or key stops authenticating (sign-out, revoke, expiry, the issuer
@@ -1385,7 +1713,7 @@ timer if records can leave a reader's rules while it stays connected.
 | Parameter | Description |
 |-----------|-------------|
 | `collection` | Comma-separated collection names to subscribe to; `orders:insert` takes one kind of event only. Omit for all collections. |
-| `channel` | Comma-separated custom channels: `broadcast:name`, `presence:name`. |
+| `channel` | Comma-separated: `record:<collection>:<id>` (who has the record open), `broadcast:name` (tenant administrators). |
 | `record_id` | Subscribe only to events for this specific record UUID. |
 | `filter` | JSON filter object: only events whose record matches are forwarded. Operators `eq`, `neq`, `in`; no `_or`, `_and` or related record. |
 
@@ -1404,8 +1732,8 @@ GET /api/realtime/stream?collection=orders&filter={"status":"processing"}
 # Subscribe to a custom broadcast channel
 GET /api/realtime/stream?channel=broadcast:chat-room-1
 
-# Subscribe to data changes + presence events simultaneously
-GET /api/realtime/stream?collection=documents&channel=presence:documents
+# The changes of a record, and who has it open
+GET /api/realtime/stream?collection=orders&record_id=uuid-123&channel=record:orders:uuid-123
 ```
 
 **Filter operators in subscriptions:** `eq`, `neq`, `in`.
@@ -1442,30 +1770,38 @@ es.addEventListener('data', (e) => {
 });
 ```
 
-### Presence Channels
+### Presence: who has a record open
 
-Track which users are currently active in a channel. Backed by Valkey sorted sets with 60-second TTL; falls back to in-memory when a configured Valkey is temporarily unreachable. That fallback is per-process — presence is then local to one replica — and it is an outage path, not a supported configuration: `VALKEY_URL` is required in production.
+Subscribe to `record:<collection>:<id>` and hear who else has that record open. Being subscribed
+is being present: there is nothing to send, no heartbeat, and closing the connection leaves.
 
 ```bash
-# Join a presence channel (or send heartbeat — repeat every ~30s)
-POST /api/realtime/presence/:channel
-Content-Type: application/json
-{}
-
-# List current members
-GET /api/realtime/presence/:channel
-# Response: { "channel": "documents", "members": [{ "userId": "...", "lastSeen": 1714000000000 }] }
-
-# Leave a presence channel
-DELETE /api/realtime/presence/:channel
+# SSE, on its own or beside a collection
+GET /api/realtime/stream?collection=orders&channel=record:orders:7f1c...
+# event: presence
+# data: { "channel": "record:orders:7f1c...", "users": [{ "id": "...", "name": "Ana" }] }
 ```
 
-Any signed-in user can join, leave and list. Listing a channel that names a collection
-(`zvd_orders`, `record:zvd_orders:<id>`) needs `read` on that collection: 403 otherwise.
+```json
+// WebSocket (/api/ws)
+{ "type": "subscribe", "channel": "record:orders:7f1c..." }
+{ "type": "presence", "channel": "record:orders:7f1c...", "users": [{ "id": "...", "name": "Ana" }] }
+{ "type": "unsubscribe", "channel": "record:orders:7f1c..." }
+```
 
-A tenant administrator subscribed to the SSE stream with `?channel=presence:documents` receives
-`presence.join` and `presence.leave` events in real time; for anyone else the channel comes
-back in `denied`, so they poll the list.
+- Each `presence` message is the whole list, you included, and replaces the one before. A person
+  with the record open in two tabs is in it once.
+- Whoever would hear the record's changes may subscribe: `read` on the collection, and row rules
+  that let them read this record. Otherwise the channel comes back in `denied` (SSE) or as an
+  `error` (WebSocket), the same for a record that does not exist.
+- Access is asked again when a rule changes and when the record does. Someone who may no longer
+  read it gets `unsubscribed` with `"reason": "forbidden"`, and leaves the others' lists.
+- The list holds the people of your own tenant only, also where a collection shares its records
+  with other units.
+- Signed-in users only: an API key has no presence. Not available on a virtual collection, or
+  where an extension narrows what you read of the collection.
+- At most 20 records per connection. With several engine instances, people on an instance that
+  stopped without a goodbye leave the list within about 105 seconds.
 
 ### Broadcast Channels
 
@@ -1494,8 +1830,6 @@ The SSE event has the name in `event`, so listen for that name. Its data:
   "timestamp": "2026-04-21T12:00:00.000Z"
 }
 ```
-
-`presence.join` and `presence.leave` have the same form, with `channel` and `userId` in `data`.
 
 `POST /api/realtime/publish` sends to a channel of any other name, `{ "channel": "news",
 "event": "headline", "payload": … }`, read with `?channel=news`. `event` is `message` when left
@@ -1600,7 +1934,7 @@ audits the run.
 // Request (input fields are top level, next to $files)
 {
   "collection": "orders",
-  "format": "csv",            // json | csv | ndjson (default json)
+  "format": "csv",            // json | csv | xlsx | ndjson (default json)
   "fields": "id,total",       // optional projection
   "filter": "{\"status\":{\"eq\":\"paid\"}}",  // optional, data API filter
   "limit": 1000,              // 1..50000
@@ -1612,10 +1946,36 @@ audits the run.
 ```
 
 A JSON export carries `truncated: true` when rows remain past `limit`. CSV
-cells that would start a spreadsheet formula get a leading `'`. Gate:
+cells that would start a spreadsheet formula get a leading `'`. An `xlsx` export
+(3.1.0) writes numbers, dates and times as cells of their kind, by the type of
+each field, with times on the clock of the tenant's time zone; a text longer
+than the 32,767 characters of a cell is refused with 422 `text_too_long`. Gate:
 `execute` on `data_export_templates`; installing asks consent to read any
 collection (`"*"` in `reads`) and to write files. The old
 `GET /ext/data/export/:collection` route is gone.
+
+### POST /ext/data/import/actions/importRows
+
+Creates rows in the collection the request names, each through the data API as
+the caller, all of them or none. Send exactly one of `rows`, `text` or `file`
+(a stored file, named in `$files.read` too).
+
+```json
+{
+  "collection": "customers",
+  "file": "<file id>",
+  "format": "xlsx",           // csv | xlsx | json | ndjson; a workbook is recognized without it
+  "mapping": { "Client": "name" },  // optional, column title to field
+  "$files": { "read": ["<file id>"] }
+}
+// Response
+{ "job": { … }, "imported_rows": 12 }
+```
+
+`xlsx` (3.1.0) is read from a file only: the first sheet that is not hidden, its
+titles in the first row that is not blank, a formula as its last value, and a
+time on the clock of the tenant's time zone. At most 10,000 rows. Invalid rows
+are answered together, 422 `invalid_rows`.
 
 ---
 
@@ -1885,6 +2245,37 @@ At runtime, `GET /api/data/:collection` and `GET /api/data/:collection/:id` stri
 
 ---
 
+## Field Permits
+
+A write that links a record needs a target its writer can read
+([why](./authorization.md#a-link-needs-a-target-its-writer-can-read)). A field permit lets one field link records
+its writer cannot read: only that the record exists is asked. Another lets records
+[open the file they own](./collections.md#files-a-record-opens).
+
+> All `/api/admin/field-permits` endpoints require an instance administrator.
+
+```bash
+# List all permits (optionally of one collection)
+GET /api/admin/field-permits?collection=orders
+
+# Permit a field. One that is permitted already stays as it is.
+POST /api/admin/field-permits
+{
+  "collection_name": "orders",
+  "field_name": "customer_id",
+  "permit": "link_unreadable"   # or "open_file", on a file field with ownsFile
+}
+
+# Take it back. The links already made stay.
+DELETE /api/admin/field-permits/:id
+```
+
+`POST` answers `422 validation_failed` at `/field_name` for a field that does not exist or that the permit does not apply to:
+`link_unreadable` is for a field that makes links, `open_file` for a `file` field with `ownsFile`.
+Giving a permit and taking it back are in the audit log (`permission.granted`, `permission.revoked`).
+
+---
+
 ## In-App Notifications
 
 ```bash
@@ -1922,6 +2313,8 @@ A push, mobile or browser, goes out once the request that raised the notificatio
 
 A device token identifies a device, so it has one owner: registering a token that another account holds moves it to the caller rather than creating a second row.
 
+A password reset by mail, a reset of the account's factors, a ban or deactivation, and signing out everywhere (`POST /api/auth/revoke-sessions`) delete every token and browser subscription of the account. Register the token after each sign-in, not only when it changes: the device's token stays the same, and the engine no longer has it.
+
 ---
 
 ## Web Push (browser notifications)
@@ -1949,6 +2342,10 @@ POST /api/notifications/push/subscribe
 # 201 on success; 409 if that endpoint already belongs to another account;
 # 400 if the endpoint is not a public URL or the keys are the wrong size.
 
+# List own subscriptions
+GET /api/notifications/push/subscriptions
+# Response: { "subscriptions": [{ "endpoint": "...", "user_agent": "...", "created_at": "..." }] }
+
 # Unsubscribe this browser
 DELETE /api/notifications/push/subscribe
 { "endpoint": "https://push.example.org/..." }
@@ -1956,7 +2353,9 @@ DELETE /api/notifications/push/subscribe
 
 Web Push is delivered alongside in-app notifications by the same `sendNotification()` call as FCM/APNS, and is gated on its own keys alone — you can run it without any mobile push configuration, or both together. The notification's `action_url` travels as `data.url`, which is where a click takes the user.
 
-A subscription is removed automatically only when the push service reports it gone (`404`/`410`). Transient failures never unsubscribe a browser.
+A subscription is removed automatically when the push service reports it gone (`404`/`410`), and when the account's password or factors are reset, when it is banned or deactivated, or signs out everywhere. Transient failures never unsubscribe a browser.
+
+After any of these the browser still has its half: `pushManager.getSubscription()` answers it although nothing is sent any more. So show notifications as on only when the list above has that endpoint, and to turn them on, send the subscription the browser has again. On `409` it is another account's, who used this browser before: `unsubscribe()` it and subscribe anew.
 
 The Studio ships the service worker (`/push-sw.js`) and a toggle on the notifications page, so an end user turns this on for themselves and nothing else has to be built.
 
@@ -1974,18 +2373,18 @@ The routes below are the instance administrator's (god, or `admin` in the root t
 
 | Route | Body / query | Answer |
 |---|---|---|
-| `GET /api/tenants` | `?slug=` (optional, exact) | `{ tenants: [{ id, slug, name, status, parent_id, closed_at, merged_into, settings, created_at, updated_at }] }`, `[]` when no slug matches |
+| `GET /api/tenants` | `?slug=` (optional, exact) | `{ tenants: [{ id, slug, name, status, parent_id, closed_at, merged_into, settings, child_limit, awaiting_first_admin, created_at, updated_at }] }`, `[]` when no slug matches |
 | `GET /api/tenants/me` | | `{ tenants, current }`: the tenants the caller may work in (every one, for an instance administrator), and the slug of the one this request is answered from |
-| `POST /api/tenants` | `{ slug, name, admin_user_email, parent_id? }` (`parent_id`: uuid or null) | 201 `{ tenant, environments }` |
-| `PATCH /api/tenants/:id` | `{ name?, status?, settings?, parent_id? }` (`null` detaches) | 200 `{ tenant }` |
+| `POST /api/tenants` | `{ slug, name, admin_user_email, parent_id? }` (`parent_id`: uuid or null) | 201 `{ tenant, environments, email_verified }` (of `admin_user_email`) |
+| `PATCH /api/tenants/:id` | `{ name?, status?, settings?, parent_id?, child_limit? }` (`parent_id: null` detaches; `child_limit`: [units below a unit](#units-below-a-unit-apitenantscurrentchildren)) | 200 `{ tenant }` |
 | `GET /api/tenants/:id/members` | | `{ members: [{ user_id, email, name, role, joined_at, read_scope, scope_list, write_scope }] }` |
-| `POST /api/tenants/:id/members` | `{ user_email, role?, read_scope?, scope_list?, write_scope? }` | 201 `{ success, user_id, role, read_scope, scope_list, write_scope }` |
+| `POST /api/tenants/:id/members` | `{ user_email, role?, read_scope?, scope_list?, write_scope?, if_absent? }` | 201 `{ success, user_id, email_verified, role, read_scope, scope_list, write_scope }` |
 | `GET /api/tenants/:id/shares` | | `{ shares: [{ id, owner_tenant_id, grantee_tenant_id, collection, access, expires_at, created_by, created_at, owner_tenant_name, grantee_tenant_name }] }`: what unit `:id` shares out; the two names are the units' names (the POST answer has none) |
 | `GET /api/tenants/:id/shared-with-me` | | the same shape, names included: what other units share with unit `:id`; `created_by` is `null` unless the caller administers `:id` |
 | `POST /api/tenants/:id/shares` | `{ grantee_tenant_id, collection, access: "read" \| "read_write", expires_at? }` | 201 `{ share }`, 200 when it changed an existing share (upsert on grantee + collection + owner) |
 | `DELETE /api/tenants/:id/shares/:shareId` | | `{ success: true }` |
 
-`POST …/members` adds or updates (upsert). Without `read_scope` a new member reads `self` and an existing one keeps its reach; with it, the reach is replaced. `scope_list` (uuid[], 1–1000) is required with `read_scope: "list"` and refused with any other. `write_scope` (`self` | `subtree`, ADR 0075 decision 9) comes only with a `read_scope`, since the reach is replaced whole (omitted, it is `self`); `subtree` only beside `read_scope` `subtree` or `org`, and it covers the same tenants, so it needs no further administration check. Every change to the tree or a reach re-resolves open realtime subscriptions at once (DR-33).
+`POST …/members` adds or updates (upsert). With `if_absent: true` a membership that is there, an ended one too, stays as it is, and the answer is 200 with its role and reach. `email_verified: false` in the answer: nobody has shown that this account belongs to the owner of the address, so make sure of it, or have them confirm it, before you trust it with data. Without `read_scope` a new member reads `self` and an existing one keeps its reach; with it, the reach is replaced. `scope_list` (uuid[], 1–1000) is required with `read_scope: "list"` and refused with any other. `write_scope` (`self` | `subtree`, ADR 0075 decision 9) comes only with a `read_scope`, since the reach is replaced whole (omitted, it is `self`); `subtree` only beside `read_scope` `subtree` or `org`, and it covers the same tenants, so it needs no further administration check. Every change to the tree or a reach re-resolves open realtime subscriptions at once (DR-33).
 
 **Shares (ADR 0080, slice a).** A share says: unit `:id` (the owner) lets another unit of its tree (the grantee) read, or read and write, one collection. The routes need an instance administrator who administers `:id`; the grantee need not consent. `shared-with-me` is read-only and open to any member of `:id` (a membership in force there, as `tenant.membership_required` asks it, or an administrator of `:id`): a member of its parent, even one reading the subtree, of a child or of a sibling is not a member of `:id` and gets 403 `tenant.membership_required`; an API key gets 401/403 as on every `/api/tenants` route (session only). Refused with 422: the unit itself (`tenant.share_self`), a unit of another tree (`tenant.share_cross_tree`), a grantee that is an ancestor of the owner (`tenant.share_upward`; sideways and downward are allowed), an unknown unit or collection (`tenant.share_grantee_not_found`, `tenant.share_collection_not_found`); 403 `tenant.share_not_administered` for a unit the caller does not administer; a past `expires_at` is 400. A move (`PATCH …/:id` with `parent_id`) that makes a share cross-tree or upward deletes it in the same transaction. Every create, change and delete writes `tenant.share_added` / `tenant.share_changed` / `tenant.share_removed` to the audit trail (a move's deletions carry `reason: "moved"`). Dropping a unit or a collection removes its shares. This release stores and administers shares only: a share does not yet change what any request reads or writes.
 
@@ -2079,6 +2478,34 @@ Until a tenant has a source, `/api/data/:collection` answers it 409 `virtual_sou
 ### GET /api/admin/status
 
 Full system status including DB, cache, memory, and uptime.
+
+### GET /api/admin/advisor
+
+What this instance leaves open, lacks or lets fail ([operations.md](../platform/operations.md#the-advisor)). The answer is at
+most an hour old; `?fresh=1` examines now.
+
+```json
+{
+  "ranAt": "2026-12-27T00:03:00.000Z",
+  "findings": [
+    {
+      "check": "public_change",
+      "level": "critical",
+      "open": 1,
+      "total": 1,
+      "items": [{ "id": "*:orders", "label": "orders", "detail": { "actions": ["delete"] }, "tenant": null, "accepted": false }]
+    }
+  ],
+  "failed": []
+}
+```
+
+`items` holds at most 100 of `total`; `open` counts those not accepted. `failed` names a check that could not run.
+
+### PUT /api/admin/advisor/accepted
+
+`{ "check": "public_change", "item": "*:orders", "accepted": true }` says that one item is meant; `false` takes it back. Answers a
+new examination. A change of configuration: it needs a [step-up](#step-up-post-apiauthstep-upoptions-post-apiauthstep-upverify) and is in the audit trail.
 
 ### GET /api/admin/slow-queries
 

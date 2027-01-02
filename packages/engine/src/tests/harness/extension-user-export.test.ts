@@ -1,5 +1,5 @@
 /**
- * `ctx.internals.exportUserData` — a data-subject access request (GDPR art. 15)
+ * `exportUserData` (`GET /api/me/export`) — a data-subject access request (GDPR art. 15)
  * answered from the engine's own tables.
  *
  * compliance/gdpr read `"user"`, `zv_audit_log`, `zv_notifications`,
@@ -12,9 +12,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { CapabilityDeniedError, gateInternals } from '../../lib/extensions/capabilities.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
+import { exportUserData } from '../../lib/users.js';
 import { asAuditOwner, asTenant, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -23,10 +22,8 @@ const T = `00000000-0000-0000-0e18-${TAG}`;
 const USER = `export-${TAG}`;
 const OTHER = `export-other-${TAG}`;
 
-d('ctx.internals.exportUserData', () => {
+d('exportUserData', () => {
   let db: Database;
-  const gdpr = gateInternals('compliance/gdpr', buildExtensionInternals(), ['auth:users']);
-  const bare = gateInternals('compliance/gdpr', buildExtensionInternals(), []);
 
   beforeAll(async () => {
     ({ db } = await getTestApp());
@@ -73,7 +70,7 @@ d('ctx.internals.exportUserData', () => {
   });
 
   it("returns the user's own rows from every tenant and the instance, and nobody else's", async () => {
-    const out = await gdpr.exportUserData(USER);
+    const out = await exportUserData(db, USER);
     expect(out?.profile).toMatchObject({ id: USER, email: `${USER}@test.local` });
     expect(out!.audit_log.map((r) => r.action).sort()).toEqual([
       'export.default',
@@ -87,10 +84,6 @@ d('ctx.internals.exportUserData', () => {
   });
 
   it('answers null for no such user', async () => {
-    expect(await gdpr.exportUserData(`nobody-${TAG}`)).toBeNull();
-  });
-
-  it('is gated auth:users', () => {
-    expect(() => bare.exportUserData(USER)).toThrow(CapabilityDeniedError);
+    expect(await exportUserData(db, `nobody-${TAG}`)).toBeNull();
   });
 });

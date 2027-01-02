@@ -26,7 +26,6 @@ import { verifyExtensionDir } from '../security/index.js';
 import { verifyRegistrySignedDir } from './extension-download.js';
 import { installedExtensionNames } from './ext-db-role.js';
 import { ownedPrefixFor } from './extension-utils.js';
-import { embedPageSchemas, type ManifestMeta, ManifestSchema } from './manifest-schema.js';
 import { enforcePublisherTier, enforceRunnerInProduction, resolveManifest } from './load-phases.js';
 import { checkRevoked, revocationCheckRequired, revocationMessage } from './revocations.js';
 import type { ExtensionContext } from './internals.js';
@@ -72,6 +71,20 @@ export async function loadExtensionFromDir(
     loader.lastLoadError.set(extName, msg);
     return;
   }
+  // `/ext/a/b/…` is a route of `a` and the whole of `a/b`: the gate takes the
+  // longer name, the router the one mounted first, so one's permissions would
+  // guard the other's code.
+  const nested = [...loader.loaded.keys()].find(
+    (other) => other.startsWith(`${extName}/`) || extName.startsWith(`${other}/`),
+  );
+  if (nested) {
+    const msg = `its routes and those of the loaded extension "${nested}" share the path /ext/${
+      extName.length > nested.length ? extName : nested
+    }. Uninstall one of them, or rename one`;
+    console.error(`❌ Extension "${extName}" not loaded: ${msg}`);
+    loader.lastLoadError.set(extName, msg);
+    return;
+  }
   try {
     // Resolve extension directory.
     // Priority: explicit basePath > resolveExtensionsBase() (EXTENSIONS_DIR, CWD, dev sibling).
@@ -107,18 +120,12 @@ export async function loadExtensionFromDir(
     const enginePath = join(extDir, 'engine/index.js');
 
     const earlyManifestPath = join(extDir, 'manifest.json');
-    // Raw manifest JSON, read once for the two decisions that must happen
-    // before the engine bundle is imported: revocation and the Studio-only
-    // short-circuit. `resolveManifest` below does the real validation.
+    // Raw manifest JSON, read once for the two decisions that come before it is
+    // validated (`resolveManifest`, below): revocation, and whether there is
+    // engine code to look for.
     let early: {
       version?: unknown;
-      displayName?: string;
-      description?: string;
-      category?: string;
       contributes?: { engine?: boolean };
-      i18nPrefixes?: string[];
-      studio?: ManifestMeta['studio'];
-      collections?: unknown;
     } | null = null;
     if (existsSync(earlyManifestPath)) {
       try {
@@ -139,10 +146,8 @@ export async function loadExtensionFromDir(
     // (boot `loadFromDB`, `loadDynamic`, marketplace install) reaches this
     // function, so one check here governs all of them.
     //
-    // It sits above the Studio-only short-circuit deliberately: that branch
-    // marks the extension active and wires its Studio components, so a gate
-    // below it would let a revoked client-only extension through. Revocation
-    // means "we no longer stand behind this", independent of runtime.
+    // It holds for an extension without engine code too: revocation means "we no
+    // longer stand behind this", independent of runtime.
     //
     // Fail-open vs fail-closed is decided inside the module, not here: a list
     // that was never fetched fails open, because air-gapped installs are
@@ -165,51 +170,8 @@ export async function loadExtensionFromDir(
       return;
     }
 
-    // Studio/client-only extensions (`contributes.engine: false`) ship no
-    // engine routes — there's nothing to load into the engine. Register
-    // them as active (their Studio components are wired by the Studio
-    // rebuild, separately) and skip the whole engine-load path below,
-    // which would otherwise hard-fail on the missing engine bundle.
-    if (early?.contributes?.engine === false) {
-      // ADR 0012: no engine code, but its declared collections are the engine's,
-      // applied and refused on the same terms as below.
-      const parsed = early.collections === undefined ? undefined : ManifestSchema.parse(early);
-      const collections = parsed?.collections ?? [];
-      if (collections.length > 0) {
-        await recordManifest(ctx.db, extName, extDir).catch((err: Error) => {
-          console.warn(`[extensions] "${extName}": manifest not recorded:`, err.message);
-        });
-        const { applyDeclaredCollections, readDeclaredCollections } = await import(
-          './declared-collections.js'
-        );
-        const files = await readDeclaredCollections(
-          extName,
-          extDir,
-          collections,
-          parsed?.integrity?.schemaSha256,
-        );
-        await applyDeclaredCollections(ctx.db, extName, files, migrate);
-      }
-      loader.loaded.set(extName, {
-        name: extName,
-        version: extVersion,
-        registeredRoutes: false,
-      });
-      loader.manifestMeta.set(extName, {
-        displayName: early.displayName,
-        description: early.description,
-        category: early.category,
-        contributes: early.contributes,
-        i18nPrefixes: early.i18nPrefixes,
-        collections,
-        studio: await embedPageSchemas(extDir, early.studio),
-      });
-      loader.lastLoadError.delete(extName);
-      console.log(`🔌 Extension loaded: ${extName} (Studio/client-only — no engine)`);
-      return;
-    }
-
-    if (!existsSync(enginePath)) {
+    const uiOnly = early?.contributes?.engine === false;
+    if (!uiOnly && !existsSync(enginePath)) {
       // Try TypeScript source (dev mode)
       const engineTsPath = join(extDir, 'engine/index.ts');
       if (!existsSync(engineTsPath)) {
@@ -237,8 +199,7 @@ export async function loadExtensionFromDir(
       }
       return;
     }
-    const { manifest, extCategory, manifestMeta, absentOptional, absentWarning } =
-      manifestPhase.value;
+    const { manifest, manifestMeta, absentOptional, absentWarning } = manifestPhase.value;
     if (absentWarning !== null) console.warn(absentWarning);
     // The manifest this code runs with is the claim on record (resource-grants.ts).
     await recordManifest(ctx.db, extName, extDir).catch((err: Error) => {
@@ -249,6 +210,30 @@ export async function loadExtensionFromDir(
     // stays here so the phase is loader-state-free.
     if (manifestMeta !== null) {
       loader.manifestMeta.set(extName, manifestMeta);
+    }
+
+    // An extension without engine code (`contributes.engine: false`) passed the same
+    // manifest phase as any other. Its declared collections are the engine's
+    // (ADR 0012), applied and refused on the same terms as below; there is no
+    // bundle to look for and no worker to start.
+    if (uiOnly) {
+      const { collections = [], integrity } = manifest ?? {};
+      if (collections.length > 0) {
+        const { applyDeclaredCollections, readDeclaredCollections } = await import(
+          './declared-collections.js'
+        );
+        const files = await readDeclaredCollections(
+          extName,
+          extDir,
+          collections,
+          integrity?.schemaSha256,
+        );
+        await applyDeclaredCollections(ctx.db, extName, files, migrate);
+      }
+      loader.loaded.set(extName, { name: extName, version: extVersion, registeredRoutes: false });
+      loader.lastLoadError.delete(extName);
+      console.log(`🔌 Extension loaded: ${extName} (no engine code)`);
+      return;
     }
 
     // marketplace-policy.md §2 publisher-tier gate, BEFORE the runtime is
@@ -310,15 +295,8 @@ export async function loadExtensionFromDir(
       return;
     }
 
-    const extension: ZveltioExtension = {
-      name: extName,
-      category: extCategory,
-      mountStrategy: 'global',
-      // Never called: registerExtensionRoutes takes the worker branch for
-      // this extension and hands routing to the host. Present because
-      // ZveltioExtension requires it.
-      async register() {},
-    };
+    // Its code runs in its worker; what the engine keeps is that it is loaded.
+    const extension: ZveltioExtension = {};
 
     // Cache module for re-registration during hot-reload (avoids re-importing)
     loader.modules.set(extName, extension);

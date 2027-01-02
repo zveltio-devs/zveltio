@@ -12,7 +12,7 @@ describe('enforcePublisherTier — signed and bundled, or refused', () => {
     const m = {
       name: 'worker-ext',
       version: '1.0.0',
-      engine: { isolation: 'worker', bundled: true },
+      engine: { bundled: true },
     } as never;
     for (const tier of ['community', 'verified', null]) {
       const r = enforcePublisherTier('worker-ext', m, null, { tier });
@@ -37,7 +37,7 @@ describe('enforcePublisherTier — signed and bundled, or refused', () => {
       {
         name: 'c-ext',
         version: '1.0.0',
-        engine: { isolation: 'worker', bundled: false },
+        engine: { bundled: false },
       } as never,
       null,
       { tier: 'community' },

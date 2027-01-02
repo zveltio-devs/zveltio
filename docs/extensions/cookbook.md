@@ -47,13 +47,13 @@ crm/
 ├── manifest.json                 # collections, actions, the page
 ├── schema/collections/
 │   ├── contacts.json             # the engine creates and owns each one
-│   ├── organizations.json
-│   └── transactions.json
+│   ├── deals.json
+│   └── crm_activities.json
 ├── engine/
 │   ├── index.ts                  # default-exports the extension
-│   └── actions.ts                # business logic
+│   └── actions.ts                # business logic (an extension with jobs adds jobs.ts)
 └── studio/
-    ├── schemas/crm.json          # the page: a zveltio.view/2 document
+    ├── schemas/crm.json          # the page, a zveltio.view/2 document; deal.json, contact.json
     └── messages/en.json          # the keys the page owns
 ```
 
@@ -63,11 +63,7 @@ import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import { crmActions } from './actions.js';
 
 const extension: ZveltioExtension = {
-  name: 'crm',              // must match the manifest name
-  category: 'business',
-  mountStrategy: 'subapp',
-  actions: crmActions,
-  async register() {},      // nothing to mount: the engine serves the collections
+  actions: crmActions, // the engine serves the collections
 };
 
 export default extension;
@@ -107,44 +103,87 @@ no route. Field types, relations, `unique`, `indexes`, `defaultGrants` and
 
 ## 4. Enforce a business rule: an action
 
-A rule a form could get around (only an open transaction can be paid) is an
-action, not a field edit. From
+A rule a form could get around (an activity is done once) is an action, not a
+field edit. From
 [`crm/engine/actions.ts`](https://github.com/zveltio-devs/zveltio-extensions/blob/master/crm/engine/actions.ts):
 
 ```json
 "actions": [{
-  "name": "markPaid",
-  "permission": { "resource": "transactions" },
+  "name": "completeActivity",
+  "permission": { "resource": "crm_activities" },
   "input": { "type": "object", "required": ["id"], "additionalProperties": false,
              "properties": { "id": { "type": "string", "format": "uuid" } } },
-  "reads": ["transactions"], "writes": ["transactions"]
+  "reads": ["crm_activities"], "writes": ["crm_activities"]
 }]
 ```
 
 ```ts
-import { ActionRefusal, type ExtensionAction, todayIn } from '@zveltio/sdk/extension';
+import { ActionRefusal, type ExtensionAction } from '@zveltio/sdk/extension';
 
-const markPaid: ExtensionAction = async (input, host) => {
+const completeActivity: ExtensionAction = async (input, host) => {
   const { id } = input as { id: string };
-  const tx = await host.collections.read('transactions', id);
-  if (!tx) throw new ActionRefusal(404, 'transaction_not_found', 'No such transaction.');
-  if (tx.status !== 'draft' && tx.status !== 'pending') {
-    throw new ActionRefusal(409, 'transaction_not_open', 'Already settled.');
-  }
-  // `expect` re-checks the status on the locked row: a concurrent call gets 409.
+  const a = await host.collections.read('crm_activities', id);
+  if (!a) throw new ActionRefusal(404, 'activity_not_found', 'No such activity.');
+  if (a.done_at) throw new ActionRefusal(409, 'already_done', 'This activity is already done.');
+  // `expect` re-checks it on the locked row: a concurrent call gets 409.
   return host.collections.update(
-    'transactions', id,
-    { status: 'completed', paid_date: todayIn(host.timezone) },
-    { expect: { status: ['draft', 'pending'] } },
+    'crm_activities', id,
+    { done_at: new Date().toISOString() },
+    { expect: { done_at: [null] } },
   );
 };
 ```
 
-`POST /ext/crm/actions/markPaid` runs it. The engine checks the caller holds
-`execute` on `transactions` and that the body matches `input`, then runs it
+`POST /ext/crm/actions/completeActivity` runs it. The engine checks the caller holds
+`execute` on `crm_activities` and that the body matches `input`, then runs it
 as the caller, in the request transaction. `ActionRefusal` answers that 4xx;
 any other throw answers 500; both roll back. To make the action the only way
 to write a field, flag it `"writtenBy": "actions"` in the collection file.
+
+### A rule over several rows
+
+"No two bookings of a room overlap" is about rows that `expect` cannot name: two
+requests at once both look, both find the hour free, and both insert. Give the
+parent row a counter and take a turn on it first. The update holds the parent until
+the transaction ends, so the next request waits, then fails its `expect` and looks
+again. The parent collection has `"turn"`, an `integer` field with
+`"defaultValue": 0` and `"writtenBy": "actions"`; the action lists it in `reads`
+and `writes`:
+
+```ts
+import { type ActionHost, ActionRefusal, type ExtensionAction } from '@zveltio/sdk/extension';
+
+type Room = { id: string; turn: number };
+
+async function takeTurn(host: ActionHost, id: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    const room = await host.collections.read<Room>('rooms', id);
+    if (!room) throw new ActionRefusal(404, 'room_not_found', 'No such room.');
+    try {
+      await host.collections.update('rooms', id, { turn: Number(room.turn) + 1 }, { expect: { turn: [room.turn] } });
+      return;
+    } catch (err) {
+      if ((err as { code?: string }).code !== 'precondition_failed' || attempt === 10) throw err;
+    }
+  }
+}
+
+const book: ExtensionAction = async (input, host) => {
+  const b = input as { room_id: string; starts_at: string; ends_at: string };
+  await takeTurn(host, b.room_id); // from here on this request is alone with the room
+  const { records } = await host.collections.list('bookings', {
+    filter: { room_id: b.room_id, starts_at: { lt: b.ends_at }, ends_at: { gt: b.starts_at } },
+    limit: 1,
+  });
+  if (records.length > 0) throw new ActionRefusal(409, 'taken', 'The room is already booked then.');
+  return host.collections.insert('bookings', b);
+};
+```
+
+Take the turn before you look, never after. The same shape keeps a total under a
+limit or hands out numbers. `operations/appointments` and `operations/pos` use it.
+`read<T>` and `list<T>` take the record's type, which nothing checks when the
+action runs; `zveltio generate types --from schema` writes one per collection.
 
 ---
 
@@ -154,31 +193,138 @@ An action runs inside the caller's transaction, so it does no network I/O.
 It enqueues a **job**, which runs after the transaction commits and retries:
 
 ```json
-"actions": [{ "name": "markPaid", "...": "...", "enqueues": ["sendReceipt"] }],
-"jobs": [{ "name": "sendReceipt", "input": { "type": "object" },
-           "reads": ["transactions"], "retry": { "limit": 3 } }]
+"actions": [{ "name": "completeActivity", "...": "...", "enqueues": ["sendSummary"] }],
+"jobs": [{ "name": "sendSummary", "input": { "type": "object" },
+           "reads": ["crm_activities"], "retry": { "limit": 3 } }]
 ```
 
 ```ts
-actions: {
-  async markPaid(input, host) {
-    // ... the write, as in recipe 4 ...
-    await host.enqueue('sendReceipt', { id });
-  },
-},
-jobs: {
-  async sendReceipt(input, host) {
-    const tx = await host.collections.read('transactions', (input as { id: string }).id);
-    // network I/O is fine here
-  },
+// engine/actions.ts
+async completeActivity(input, host) {
+  // ... the write, as in recipe 4 ...
+  await host.enqueue('sendSummary', { id });
 },
 ```
+
+```ts
+// engine/jobs.ts: the jobs, default-exported by name. Never in engine/index.ts.
+import type { ExtensionJob } from '@zveltio/sdk/extension';
+
+const sendSummary: ExtensionJob = async (input, host) => {
+  const a = await host.collections.read('crm_activities', (input as { id: string }).id);
+  // ...
+};
+
+export default { sendSummary };
+```
+
+`zveltio extension pack` builds `engine/jobs.js` from it. The engine runs each
+job in a process of its own, which opens no socket and reads no file: a job
+reaches what `host` gives it, and `host` gives it the network only when the
+manifest asks for it.
 
 The enqueue joins the action's transaction: a refused action leaves no job.
 A job needs `data:system` and acts as the extension, over the collections its
 `reads`/`writes` name. Modelled on
 [`communications/mail`](https://github.com/zveltio-devs/zveltio-extensions/blob/master/communications/mail)
 (the `send` job).
+
+### Call an external service
+
+List the hosts in the job's `egress`, as `host` or `host:port`, without a
+scheme, a path or a wildcard:
+
+```json
+"jobs": [{ "name": "pushOrder", "input": { "type": "object", "required": ["id"],
+             "properties": { "id": { "type": "string" } } },
+           "reads": ["orders"], "writes": ["orders"],
+           "egress": ["api.example.com"],
+           "retry": { "limit": 5 }, "timeoutSeconds": 120 }]
+```
+
+```ts
+// engine/jobs.ts
+import type { ExtensionJob } from '@zveltio/sdk/extension';
+
+const pushOrder: ExtensionJob = async (input, host) => {
+  const { id } = input as { id: string };
+  const order = await host.collections.read('orders', id);
+  if (!order || order.remote_id) return; // a retry finds it done
+  const res = await host.fetch!('https://api.example.com/orders', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'idempotency-key': id },
+    body: JSON.stringify({ total: order.total }),
+  });
+  if (!res.ok) throw new Error(`api.example.com answered ${res.status}`); // retried
+  const { id: remote } = (await res.json()) as { id: string };
+  await host.collections.update('orders', id, { remote_id: remote }, { expect: { remote_id: [null] } });
+};
+
+export default { pushOrder };
+```
+
+- `host.fetch` takes what `fetch` takes. A run makes at most 50 requests, six
+  at a time, each with at most 1 MiB up, 5 MiB down and 30 seconds. A redirect
+  may go only to a host that is allowed too, and a private address is refused.
+- What was sent cannot be rolled back, so such a job has **no transaction of its
+  own**: each `host.collections` call commits by itself. Write the job so that a
+  second run is harmless: read first, `expect` on the update, an idempotency
+  key toward the service.
+- An administrator approves each host, never the install. Until then the
+  request fails with `api.example.com waits for approval`. In Studio it is on the
+  extension's card in the Marketplace; by API, with the whole set you approve:
+
+```bash
+POST /api/marketplace/<name>/approve-capabilities
+{ "capabilities": ["data:system", "egress:api.example.com"] }
+```
+
+### Write under a lock, then send
+
+A job with `egress` or `mail` has no transaction, so it cannot write several
+records together. Split it: one job writes, and queues the one that sends
+(ADR 0107).
+
+```json
+"jobs": [
+  { "name": "closeDay", "input": { "type": "object" }, "schedule": "0 20 * * *",
+    "reads": ["shifts"], "writes": ["shifts", "reports"], "enqueues": ["mailReport"] },
+  { "name": "mailReport", "input": { "type": "object" }, "mail": true,
+    "reads": ["reports"], "writes": ["reports"] }
+]
+```
+
+```ts
+const closeDay: ExtensionJob = async (_input, host) => {
+  const report = await host.collections.insert('reports', { status: 'due' });
+  // ... close each shift ...
+  await host.enqueue('mailReport', { id: report.id });
+};
+```
+
+`closeDay` is one transaction: when it fails, its writes and the queued job are
+both gone. The other way round, a job with `egress` or `mail` queues at once,
+and a retry queues again.
+
+**When the operator chooses the host** (a bank, a mail provider, a server of
+their own), declare a slot instead of a host:
+
+```json
+"jobs": [{ "name": "pushOrder", "...": "...", "egressSlots": ["provider"] }]
+```
+
+```ts
+const [authority] = await host.egress!.slot('provider');
+if (!authority) return; // nobody bound it yet: the feature is off
+const res = await host.fetch!(`https://${authority}/orders`);
+```
+
+The operator approves the extension's capabilities first and then binds the
+slot, in Studio or with
+`POST /api/marketplace/<name>/bind-egress-slot`
+`{ "slot": "provider", "authorities": ["api.example.com"], "private": false }`.
+Both calls are the administrator's, confirmed with a second factor. In a test,
+`testHost({ fetch, slots: { provider: ["api.example.com"] } })` stands for the outside.
 
 ---
 
@@ -219,23 +365,19 @@ document, modelled on
 ```json
 {
   "spec": "zveltio.view/2",
-  "id": "crm.transactions",
-  "title": "crm.title",
+  "id": "crm.activities",
+  "title": "crm.tab.activities",
   "type": "list",
-  "collection": "transactions",
-  "fields": [
-    { "field": "number", "label": "crm.col.number" },
-    { "field": "status", "label": "crm.col.status" },
-    { "field": "created_at", "label": "common.added" }
-  ],
-  "sort": "-created_at",
+  "collection": "crm_activities",
+  "fields": ["subject", { "field": "kind", "display": "badge" }, "due_at", "deal_id"],
+  "sort": "due_at",
   "search": true,
   "create": true,
   "edit": true,
   "rowActions": [{
-    "action": "markPaid", "label": "crm.action.markPaid",
+    "action": "completeActivity", "label": "crm.btn.done",
     "input": { "id": { "$record": "id" } },
-    "when": [{ "field": "status", "op": "in", "value": ["draft", "pending"] }]
+    "when": [{ "field": "done_at", "op": "null" }]
   }]
 }
 ```
@@ -286,32 +428,36 @@ job; see [authoring.md](authoring.md#inbound-webhooks-a-public-route-enqueues-a-
 
 ## 9. Test an action
 
-An action is a function of `(input, host)`. Hand it a host whose
-`collections` you control:
+`testHost` keeps records in memory and reads your manifest and your collections, so the test meets what the engine would say. A numeric field is a number in what it answers, as in the data API's answers, and text only where a number would lose a digit (past about 15 of them); `t.rows(...)` shows it as your code wrote it:
 
 ```ts
 import { expect, it } from 'bun:test';
-import { ActionRefusal } from '@zveltio/sdk/extension';
-import { crmActions } from './actions.js';
+import { testHost } from '@zveltio/sdk/testing';
+import { invoicingActions } from './actions.js';
+import jobs from './jobs.ts'; // the source: './jobs.js' is the packed file
 
-const host = (row: Record<string, unknown> | null) => ({
-  timezone: 'UTC',
-  collections: {
-    read: async () => row,
-    update: async (_c: string, id: string, patch: object) => ({ id, ...patch }),
-  },
-}) as never;
+const invoicing = (rows = {}) =>
+  testHost({ dir: new URL('..', import.meta.url), actions: invoicingActions, jobs, rows });
 
-it('refuses a settled transaction', async () => {
-  const run = crmActions.markPaid({ id: 't1' }, host({ id: 't1', status: 'completed' }));
-  await expect(run).rejects.toBeInstanceOf(ActionRefusal);
+it('does not send an invoice twice', async () => {
+  const t = invoicing({ invoices: [{ id: 'i1', status: 'sent' }] });
+  await expect(t.action('sendInvoice', { id: 'i1' })).rejects.toMatchObject({ status: 409 });
+  expect(t.rows('invoices')[0]).toMatchObject({ status: 'sent' });
 });
 ```
 
-This tests your logic. The engine's part (the permission, the input schema,
-row rules, the `expect` lock) needs a real engine: first-party extensions run
-`testing/ext-harness.ts` in `zveltio-extensions` against the packed bundle and
-Postgres.
+- **Held to the manifest:** a collection it does not list in `reads` or `writes`, a job not in `enqueues`, an action not in `calls`
+  and an input its schema refuses all fail, as they would installed.
+- **Held to the collections:** defaults, `required`, `unique` and unknown fields. A list is 20 records, the newest first, unless you say
+  otherwise: `sort` without `order` is **descending**. Text sorts by character code, capitals first; a real database sorts it by
+  the locale it was created with.
+- **A throw undoes** what the action wrote and queued. `t.queued`, `t.runQueued()`, `t.mail` and `t.stored` are what it left behind.
+- `with: [{ dir, actions }]` adds the extensions it calls, on the same records; `beforeWrite` lets another request's write land
+  first, to try `expect`; `fetch` and `slots` stand for the outside of a job with `egress`.
+
+Its lists and writes are compared with the real data API in the engine's own tests. What it does not answer needs a real engine:
+who may do what, row rules, computed fields, the type of a value, `search`, `expand` and filters through a relation. First-party
+extensions run `testing/ext-harness.ts` in `zveltio-extensions` for that, against the packed bundle and Postgres.
 
 ---
 

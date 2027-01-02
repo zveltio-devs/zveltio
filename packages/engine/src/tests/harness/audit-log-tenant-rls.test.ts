@@ -21,10 +21,7 @@ import { BunSqlDialect } from '../../db/bun-sql-dialect.js';
 import { parseMigrationFile, splitSqlStatements } from '../../db/migrations/index.js';
 import type { DbSchema } from '../../db/schema.js';
 import { _settleAuditWrites, auditLog, type AuditEventType } from '../../lib/audit.js';
-import { gateInternals } from '../../lib/extensions/capabilities.js';
-import { readAuditActivity } from '../../lib/extensions/tenant-facts.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import type { ExtensionInternals } from '../../lib/extensions/internals.js';
+import { auditAs, readAuditActivity } from '../../lib/extensions/tenant-facts.js';
 import { runGarbageCollector } from '../../lib/runtime/garbage-collector.js';
 import {
   reconcileExtensionTenantRLS,
@@ -65,7 +62,6 @@ d('zv_audit_log under tenant RLS', () => {
   let plain: Database;
   let cookie: string;
   let godId: string;
-  let internals: ExtensionInternals;
 
   /** What this transaction may read of the rows this file wrote, as `resource_id`s. */
   const visible = async (trx: Database) =>
@@ -92,7 +88,6 @@ d('zv_audit_log under tenant RLS', () => {
     await withTenantIsolation(A, (trx) => auditLog(trx, { type: EV, resourceId: 'a' }));
     await withTenantIsolation(B, (trx) => auditLog(trx, { type: EV, resourceId: 'b' }));
     await auditLog(db, { type: EV, resourceId: 'instance' });
-    internals = gateInternals('audit-ext', buildExtensionInternals(), ['audit:read']);
   });
 
   afterAll(async () => {
@@ -150,7 +145,7 @@ d('zv_audit_log under tenant RLS', () => {
   it('the instance audit route shows every firm and the instance rows, on a plain-role pool', async () => {
     // As an install that connects as a plain role: no superuser to fall back on.
     const route = new Hono();
-    registerSystemRoutes(route, plain);
+    registerSystemRoutes(route, plain, { api: { getSession: async () => null } });
     const res = await route.request(`/audit?event_type=${EV}&limit=10`);
     expect(res.status).toBe(200);
     const { audit } = (await res.json()) as { audit: { resource_id: string }[] };
@@ -164,6 +159,20 @@ d('zv_audit_log under tenant RLS', () => {
     expect(res.status).toBe(200);
     const { audit } = (await res.json()) as { audit: { resource_id: string }[] };
     expect(audit.map((r) => r.resource_id).sort()).toEqual(['a', 'b', 'instance']);
+  });
+
+  it('a purged firm’s rows stay in the instance’s trail until retention takes them', async () => {
+    const GONE = `${TAG}.gone` as AuditEventType;
+    await asTenant(db, crypto.randomUUID(), (trx) =>
+      auditLog(trx, { type: GONE, resourceId: 'gone' }),
+    );
+    for (const path of ['audit', 'audit/export']) {
+      const res = await app.request(`/api/admin/${path}?event_type=${GONE}`, {
+        headers: { cookie },
+      });
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain('gone');
+    }
   });
 
   it('readAuditActivity returns the running tenant’s rows only, even where RLS shows more', async () => {
@@ -186,7 +195,7 @@ d('zv_audit_log under tenant RLS', () => {
 
   it("an extension's audit row is the running tenant's, and reads back through readAuditActivity", async () => {
     const EXT = `${TAG}.ext`;
-    await runWithDomain(B, () => internals.audit({ type: EXT, resourceId: 'from-ext' }));
+    await runWithDomain(B, () => auditAs('ext:audit-ext', { type: EXT, resourceId: 'from-ext' }));
     await _settleAuditWrites();
     const inB = await runWithDomain(B, () => readAuditActivity({ eventType: EXT }));
     expect(inB.map((r) => r.resource_id)).toEqual(['from-ext']);

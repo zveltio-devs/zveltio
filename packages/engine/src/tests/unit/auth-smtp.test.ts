@@ -1,9 +1,12 @@
 /**
- * SMTP transport + sendEmail path (lib/auth.ts) — mocked nodemailer.
+ * SMTP transport + sendEmail path (lib/email.ts) — mocked nodemailer.
  */
 
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
-import { _internalForTests } from '../../lib/auth.js';
+import { _internalForTests, sendEmail } from '../../lib/email.js';
+
+const send = (to: string, subject: string, html: string, text: string) =>
+  sendEmail({ to, subject, html, text });
 
 const sendMailMock = mock(async () => ({ messageId: 'msg-1' }));
 let createTransportCalls = 0;
@@ -56,12 +59,7 @@ afterEach(() => {
 
 describe('auth SMTP sendEmail', () => {
   it('sends mail through the cached nodemailer transport', async () => {
-    await _internalForTests.sendEmailForTests(
-      'user@example.com',
-      'Verify account',
-      '<p>Click here</p>',
-      'Click here',
-    );
+    await send('user@example.com', 'Verify account', '<p>Click here</p>', 'Click here');
     expect(sendMailMock).toHaveBeenCalledTimes(1);
     expect(sendMailMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -72,35 +70,35 @@ describe('auth SMTP sendEmail', () => {
     );
     expect(createTransportCalls).toBe(1);
 
-    await _internalForTests.sendEmailForTests('user@example.com', 'Again', '<p>x</p>', 'x');
+    await send('user@example.com', 'Again', '<p>x</p>', 'x');
     expect(createTransportCalls).toBe(1);
   });
 
   it('recreates the transport when SMTP env fingerprint changes', async () => {
-    await _internalForTests.sendEmailForTests('a@b.com', 'one', '<p>1</p>', '1');
+    await send('a@b.com', 'one', '<p>1</p>', '1');
     process.env.SMTP_PORT = '465';
     process.env.SMTP_SECURE = 'true';
-    await _internalForTests.sendEmailForTests('a@b.com', 'two', '<p>2</p>', '2');
+    await send('a@b.com', 'two', '<p>2</p>', '2');
     expect(createTransportCalls).toBe(2);
     // The replaced pool is closed, not left holding its connections.
     expect(closeCalls).toBe(1);
   });
 
   it('recreates the transport when only SMTP_PASS changes', async () => {
-    await _internalForTests.sendEmailForTests('a@b.com', 'one', '<p>1</p>', '1');
+    await send('a@b.com', 'one', '<p>1</p>', '1');
     process.env.SMTP_PASS = 'rotated';
-    await _internalForTests.sendEmailForTests('a@b.com', 'two', '<p>2</p>', '2');
+    await send('a@b.com', 'two', '<p>2</p>', '2');
     expect(createTransportCalls).toBe(2);
   });
 
   it('an unset SMTP_SECURE follows the port: 465 is implicit TLS, 587 is not', async () => {
-    await _internalForTests.sendEmailForTests('a@b.com', 'one', '<p>1</p>', '1');
+    await send('a@b.com', 'one', '<p>1</p>', '1');
     expect(lastOptions.secure).toBe(false);
     process.env.SMTP_PORT = '465';
-    await _internalForTests.sendEmailForTests('a@b.com', 'two', '<p>2</p>', '2');
+    await send('a@b.com', 'two', '<p>2</p>', '2');
     expect(lastOptions.secure).toBe(true);
     process.env.SMTP_SECURE = 'false';
-    await _internalForTests.sendEmailForTests('a@b.com', 'three', '<p>3</p>', '3');
+    await send('a@b.com', 'three', '<p>3</p>', '3');
     expect(lastOptions.secure).toBe(false);
   });
 
@@ -108,7 +106,7 @@ describe('auth SMTP sendEmail', () => {
     delete process.env.SMTP_FROM;
     process.env.SMTP_USER = 'mailer@example.com';
     _internalForTests.resetSmtpCacheForTests();
-    await _internalForTests.sendEmailForTests('u@x.com', 'Hi', '<p>x</p>', 'x');
+    await send('u@x.com', 'Hi', '<p>x</p>', 'x');
     expect(sendMailMock).toHaveBeenCalledWith(
       expect.objectContaining({ from: 'mailer@example.com' }),
     );
@@ -118,7 +116,7 @@ describe('auth SMTP sendEmail', () => {
     delete process.env.SMTP_FROM;
     delete process.env.SMTP_USER;
     _internalForTests.resetSmtpCacheForTests();
-    await _internalForTests.sendEmailForTests('u@x.com', 'Hi', '<p>x</p>', 'x');
+    await send('u@x.com', 'Hi', '<p>x</p>', 'x');
     expect(sendMailMock).toHaveBeenCalledWith(
       expect.objectContaining({ from: 'no-reply@zveltio.com' }),
     );

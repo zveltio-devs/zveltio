@@ -1,0 +1,234 @@
+{
+  "name": "every_field",
+  "fields": [
+    {
+      "name": "a_text",
+      "type": "text"
+    },
+    {
+      "name": "a_number",
+      "type": "number"
+    },
+    {
+      "name": "a_boolean",
+      "type": "boolean"
+    },
+    {
+      "name": "a_date",
+      "type": "date"
+    },
+    {
+      "name": "a_datetime",
+      "type": "datetime"
+    },
+    {
+      "name": "an_email",
+      "type": "email"
+    },
+    {
+      "name": "an_url",
+      "type": "url"
+    },
+    {
+      "name": "an_uuid",
+      "type": "uuid"
+    },
+    {
+      "name": "a_json",
+      "type": "json"
+    },
+    {
+      "name": "a_richtext",
+      "type": "richtext"
+    },
+    {
+      "name": "a_file",
+      "type": "file"
+    },
+    {
+      "name": "an_enum",
+      "type": "enum",
+      "options": {
+        "values": ["a", "b"]
+      }
+    },
+    {
+      "name": "a_location",
+      "type": "location"
+    },
+    {
+      "name": "a_computed",
+      "type": "computed",
+      "options": {
+        "expression": "a_number * 2",
+        "result": "number"
+      }
+    },
+    {
+      "name": "an_integer",
+      "type": "integer"
+    },
+    {
+      "name": "a_float",
+      "type": "float"
+    },
+    {
+      "name": "a_textarea",
+      "type": "textarea"
+    },
+    {
+      "name": "a_password",
+      "type": "password"
+    },
+    {
+      "name": "a_secret",
+      "type": "secret"
+    },
+    {
+      "name": "a_slug",
+      "type": "slug"
+    },
+    {
+      "name": "a_color",
+      "type": "color"
+    },
+    {
+      "name": "a_phone",
+      "type": "phone"
+    },
+    {
+      "name": "a_tags",
+      "type": "tags"
+    },
+    {
+      "name": "an_image",
+      "type": "image"
+    },
+    {
+      "name": "a_m2a",
+      "type": "m2a",
+      "options": {
+        "related_collections": ["devices", "repairs"]
+      }
+    },
+    {
+      "name": "a_smallint",
+      "type": "smallint"
+    },
+    {
+      "name": "a_real",
+      "type": "real"
+    },
+    {
+      "name": "a_decimal",
+      "type": "decimal"
+    },
+    {
+      "name": "a_money",
+      "type": "money"
+    },
+    {
+      "name": "a_varchar",
+      "type": "varchar"
+    },
+    {
+      "name": "a_char",
+      "type": "char"
+    },
+    {
+      "name": "a_time",
+      "type": "time"
+    },
+    {
+      "name": "a_timetz",
+      "type": "timetz"
+    },
+    {
+      "name": "an_interval",
+      "type": "interval"
+    },
+    {
+      "name": "a_bytea",
+      "type": "bytea"
+    },
+    {
+      "name": "a_tsvector",
+      "type": "tsvector"
+    },
+    {
+      "name": "an_inet",
+      "type": "inet"
+    },
+    {
+      "name": "a_cidr",
+      "type": "cidr"
+    },
+    {
+      "name": "a_macaddr",
+      "type": "macaddr"
+    },
+    {
+      "name": "a_xml",
+      "type": "xml"
+    },
+    {
+      "name": "a_bit",
+      "type": "bit"
+    },
+    {
+      "name": "a_varbit",
+      "type": "varbit"
+    },
+    {
+      "name": "an_int4range",
+      "type": "int4range"
+    },
+    {
+      "name": "an_int8range",
+      "type": "int8range"
+    },
+    {
+      "name": "a_numrange",
+      "type": "numrange"
+    },
+    {
+      "name": "a_daterange",
+      "type": "daterange"
+    },
+    {
+      "name": "a_tsrange",
+      "type": "tsrange"
+    },
+    {
+      "name": "a_tstzrange",
+      "type": "tstzrange"
+    },
+    {
+      "name": "a_vector",
+      "type": "vector",
+      "options": {
+        "dimensions": 3
+      }
+    },
+    {
+      "name": "a_geometry",
+      "type": "geometry"
+    },
+    {
+      "name": "a_url_checked",
+      "type": "text"
+    }
+  ],
+  "validation": [
+    {
+      "field": "a_url_checked",
+      "rule": "url",
+      "message": "Not an address"
+    },
+    {
+      "field": "an_email",
+      "rule": "email",
+      "message": "Not an e-mail address"
+    }
+  ]
+}

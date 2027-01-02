@@ -67,7 +67,7 @@ d('data virtual delete HTTP error message (in-process)', () => {
     DDLManager.invalidateCache(COLLECTION);
   });
 
-  it('returns 502 with the upstream error message when virtual DELETE fails', async () => {
+  it('returns 502 with the status of the source, never its text, when virtual DELETE fails', async () => {
     originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => ({
       ok: false,
@@ -83,6 +83,6 @@ d('data virtual delete HTTP error message (in-process)', () => {
     const body = (await res.json()) as { detail?: string; error?: string };
     const msg = body.detail ?? body.error ?? '';
     expect(msg).toContain('Virtual source returned 410');
-    expect(msg).toContain('gone upstream');
+    expect(msg).not.toContain('gone upstream');
   });
 });

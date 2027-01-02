@@ -37,7 +37,7 @@ beforeAll(() => {
     JSON.stringify({
       name: NAME,
       version: '1.0.0',
-      engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+      engine: { entry: 'engine/index.js', bundled: true },
     }),
   );
   writeFileSync(join(src, 'engine', 'index.js'), 'export default { async register() {} };\n');

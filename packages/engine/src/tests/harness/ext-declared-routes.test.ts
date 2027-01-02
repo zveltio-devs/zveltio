@@ -115,7 +115,7 @@ d('a declared route answered by a plain function (ADR 0039)', () => {
       workerEntry,
       {
         permissions: ['data:system'],
-        resources: [RES],
+        collections: [RES],
         routes: [
           ...routes,
           // Two segments, so `/actions/noop` has its shape: the action stays the engine's.

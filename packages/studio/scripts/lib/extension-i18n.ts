@@ -4,6 +4,9 @@ import { join } from 'path';
 export const LOCALES = ['en', 'ro', 'fr', 'de', 'es', 'it', 'pl', 'nl', 'hu'] as const;
 export type Locale = (typeof LOCALES)[number];
 
+/** A text, or one with a form for each kind of number (`messages/README.md`). */
+export type Message = string | { declarations?: string[]; match: Record<string, string> };
+
 export const CORE_PREFIXES = new Set([
   'common',
   'nav',
@@ -47,7 +50,7 @@ export function ownerForKey(key: string, extensions: string[]): 'core' | string 
   return best?.path ?? 'core';
 }
 
-export function sortKeys(obj: Record<string, string>): Record<string, string> {
+export function sortKeys(obj: Record<string, Message>): Record<string, Message> {
   return Object.fromEntries(
     Object.keys(obj)
       .sort()

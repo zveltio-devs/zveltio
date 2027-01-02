@@ -41,18 +41,34 @@ async function administersAny(): Promise<boolean> {
   return yes;
 }
 
-let known: { user: string; administers: boolean } | null = null;
+/**
+ * Whether the engine lets the caller administer the installation from where they
+ * stand: its schema, accounts and rules are not a unit administrator's. Any
+ * answer but a 403 counts as yes.
+ */
+async function administersInstance(): Promise<boolean> {
+  try {
+    return (await api.fetch('/api/users?limit=1')).status !== 403;
+  } catch {
+    return true;
+  }
+}
 
-/** Whether the signed-in person administers any unit; asked once per person. */
-export async function administers(): Promise<boolean> {
+let known: { user: string; administers: boolean; instance: boolean } | null = null;
+
+/**
+ * Whether the signed-in person administers any unit, and whether the whole
+ * installation; asked once per person (changing the unit reloads Studio).
+ */
+export async function administers(): Promise<{ administers: boolean; instance: boolean }> {
   const user = (auth.user as { id?: string } | null)?.id ?? '';
   if (known?.user !== user) {
     const yes = await administersAny();
     // The menu below is read off what this person may use, not the one before.
     if (!yes) await initExtensions();
-    known = { user, administers: yes };
+    known = { user, administers: yes, instance: yes && (await administersInstance()) };
   }
-  return known.administers;
+  return known;
 }
 
 /** Whether the person can use a page the App lacks, or has as a plain form where Studio ships a screen. */
@@ -71,8 +87,6 @@ function needsStudio(meta: ExtensionMeta): boolean {
 export function elsewhere(slug: string): string | null {
   const active = extensions.meta.filter((x) => extensions.isActive(x.name));
   if (FOR_EVERYONE.has(slug) || findPage(active, slug, '/admin/')) return null;
-  // A page that is code has no schema, so `findPage` passes over it.
-  if (active.some((x) => x.studio?.pages?.some((p) => p.path === `/admin/${slug}`))) return null;
   if (!active.some(needsStudio)) return '/app';
   const first = buildExtensionNav(extensions)[0] ?? buildNavModel(extensions, false)[0]?.items[0];
   return first?.href ?? '/app';

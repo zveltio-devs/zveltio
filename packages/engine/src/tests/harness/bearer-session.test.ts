@@ -15,7 +15,7 @@ import { createGodSession, getTestApp, harnessAvailable } from '../../testing/ap
 import { newSoftPasskey, passkeyStepUp, registerSoftPasskey } from '../../testing/step-up.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-const PASSWORD = 'HarnessGod123!';
+const PASSWORD = 'Plum-4821-orchard';
 
 d('bearer session tokens', () => {
   let app: Awaited<ReturnType<typeof getTestApp>>['app'];
@@ -94,7 +94,8 @@ d('bearer session tokens', () => {
     const pk = await newSoftPasskey();
     const reg = await registerSoftPasskey(bearer, '', pk, origin, { password: PASSWORD });
     expect(reg.status).toBe(200);
-    expect(((await (await invalidate()).json()) as { code: string }).code).toBe('step_up_required');
+    // The first factor, added with the password just proved, opens the window itself.
+    expect((await invalidate()).status).toBe(200);
 
     await passkeyStepUp(bearer, '', pk, 'config', origin);
     expect((await invalidate()).status).toBe(200);

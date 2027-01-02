@@ -93,9 +93,9 @@ d('a worker extension starts on use and stops when idle (ADR 0062 d3)', () => {
     const parsed = ManifestSchema.parse({
       name,
       version: '1.0.0',
-      resources: [RES],
+      collections: [RES],
       ...manifest,
-      engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+      engine: { entry: 'engine/index.js', bundled: true },
     });
     mkdirSync(join(base, name, 'engine'), { recursive: true });
     writeFileSync(join(base, name, 'engine', 'index.js'), code);
@@ -120,7 +120,7 @@ d('a worker extension starts on use and stops when idle (ADR 0062 d3)', () => {
     } as unknown as ExtensionLoader;
     await finalizeExtensionLoad(
       loader,
-      { name, category: 'custom', mountStrategy: 'global', async register() {} },
+      {},
       name,
       join(base, name),
       app,

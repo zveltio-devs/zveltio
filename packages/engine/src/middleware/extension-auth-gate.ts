@@ -8,29 +8,25 @@
  * SMS status webhooks, geofence writes) and were only found by audit.
  *
  * This gate inverts the default: a request under `/ext/<name>/*` must carry a
- * valid session UNLESS the owning extension's manifest declares that sub-path in
- * `publicRoutes`. So a forgotten guard now yields 401 (safe) instead of silent
- * exposure. Authorization stays the extension's job — this only enforces
- * AUTHENTICATION; `permissionGate(ctx, name)` still does per-resource RBAC.
+ * valid session UNLESS the owning extension's manifest declares that route in
+ * `routes` with `access: "public"`. So a forgotten guard now yields 401 (safe) instead of silent
+ * exposure. This only enforces AUTHENTICATION: an action's `permission` is
+ * checked by `mayRunAction`, and data by the data API's own rules.
  *
  * API keys: a route the manifest declares in `apiKeyRoutes` (`"POST /invoices"`)
  * also admits a key holding `$ext:<name>` for the method's action — GET read,
- * POST create, PUT/PATCH update, DELETE delete, as `permissionGate` derives it.
+ * POST create, PUT/PATCH update, DELETE delete.
  * A declared action (`POST /actions/<action>`) admits a key holding `$ext:<name>`
  * for the action's own permission action (`execute` by default) or naming the
  * action itself (`actionKeyActions`) — never `create`, which would open every
  * POST route the extension declares for keys.
  * The key principal is set as `user` and, for the rest of the request,
- * `admittedApiKey()` answers the extension's `ctx.checkPermission` from that
- * scope instead of Casbin (lib/extensions/register.ts). Every other route
+ * `admittedApiKey()` answers `keyAwareCheckPermission` from that scope instead
+ * of Casbin. Every other route
  * refuses a key exactly as before: 403 EXT_SESSION_REQUIRED.
  *
  * There is no switch to turn it off: a route meant to be anonymous is declared
- * in the manifest's `publicRoutes`, per route and visible in review.
- *
- * Not covered: routes an extension mounts on the GLOBAL app via
- * `ctx.registerPublicRoute` (they live outside `/ext/<name>`). Those are public
- * by construction; the extensions-repo CI guard flags any that shouldn't be.
+ * in the manifest, per route and visible in review.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -85,11 +81,10 @@ interface DeclaredRoute {
   public: boolean;
 }
 
-/** Registered extension → its compiled public-route and API-key-route matchers. */
+/** Registered extension → its compiled route and API-key-route matchers. */
 const registry = new Map<
   string,
   {
-    publicRoutes: { path: RegExp; pattern: string }[];
     apiKeyRoutes: KeyRoute[];
     routes: DeclaredRoute[];
   }
@@ -98,7 +93,7 @@ const registry = new Map<
 /** `POST /actions/<name>`: the engine's action route, mounted ahead of every declared route. */
 const ACTION_ROUTE = /^\/actions\/[^/]+$/;
 
-/** The action `permissionGate` derives from a method — the one a key's scope must carry. */
+/** The action a key's scope must carry for a method. */
 const METHOD_ACTION: Record<string, string> = {
   GET: 'read',
   POST: 'create',
@@ -117,8 +112,8 @@ function compileKeyRoute(entry: string): KeyRoute {
 }
 
 /**
- * The key principal the gate admitted for this request, if any. An extension's
- * `ctx.checkPermission` answers an `apikey:` id from this and never from Casbin,
+ * The key principal the gate admitted for this request, if any.
+ * `keyAwareCheckPermission` answers an `apikey:` id from this and never from Casbin,
  * which holds no policy for a key and would refuse it on every call.
  */
 const admitted = new AsyncLocalStorage<AdmittedKey>();
@@ -180,6 +175,17 @@ async function runAdmitted(
 }
 
 /**
+ * Run `fn` with `principal` as the one admitted for `c`: an action a flow runs as
+ * its role (ADR 0094), which came through no gate. Engine-only, never an identity
+ * an extension named.
+ */
+export const asGatePrincipal = <T>(
+  c: Context,
+  principal: GatePrincipal,
+  fn: () => Promise<T>,
+): Promise<T> => gated.run({ c, principal }, fn);
+
+/**
  * The principal the gate admitted for `c` — only while `c`'s own request is the
  * one running, so a context kept from another request, a forged object, a job
  * or a listener outside any request all get `undefined`.
@@ -204,7 +210,7 @@ export function servedContext(token: unknown): unknown {
 }
 
 /**
- * A request the gate let through as one of an extension's `publicRoutes`: who
+ * A request the gate let through as one of an extension's public routes: who
  * owns the route, the sub-path it matched, and the request's transaction and
  * tenant, copied before extension code runs (as `GatePrincipal`).
  * `ctx.internals.enqueue` acts only inside one (ADR 0018).
@@ -227,11 +233,11 @@ export function publicRouteRequest(c: unknown): PublicRouteRequest | undefined {
 }
 
 /**
- * An extension's `ctx.checkPermission`, answering an API key from its scope.
+ * The permission check of an extension's action (`mayRunAction`), answering an
+ * API key from its scope.
  *
  * Casbin holds no policy for `apikey:<uuid>`, so asking it refused every key
- * the gate had just admitted — `permissionGate` would 403 each `apiKeyRoutes`
- * route. A key is answered by `$ext:<extName>` for the asked action, and only
+ * the gate had just admitted. A key is answered by `$ext:<extName>` for the asked action, and only
  * while it is the key this gate admitted for this request (the scope is per
  * extension) — AND by `base` asking the key's issuer for the resource itself: a
  * key never exceeds the person it acts for, so a demoted issuer's key loses what
@@ -317,12 +323,12 @@ export async function fenceAdminGrant(granted: boolean): Promise<boolean> {
 }
 
 /**
- * Compile a manifest publicRoutes pattern into an anchored RegExp.
+ * Compile a manifest route or `apiKeyRoutes` pattern into an anchored RegExp.
  *
  * `*` becomes `.*` (matches across `/`); a `:param` segment (a declared route's,
  * ADR 0039) matches one segment; every literal chunk is regex-escaped.
  * A leading slash is optional in the declaration — normalized so both
- * `"/public/*"` and `"public/*"` work. Patterns are matched against the
+ * `"/invoices/*"` and `"invoices/*"` work. Patterns are matched against the
  * sub-path AFTER the `/ext/<name>` mount (which always starts with `/`).
  */
 export function compilePattern(pattern: string): RegExp {
@@ -341,16 +347,15 @@ export function compilePattern(pattern: string): RegExp {
 }
 
 /**
- * Record an extension's declared public and API-key routes. Called by the
- * loader on each (re)load. Idempotent — a reload replaces the previous set. An
- * empty/omitted list means "every route under this extension requires a session".
+ * Record an extension's declared routes and API-key routes. Called by the
+ * loader on each (re)load. Idempotent — a reload replaces the previous set. With
+ * no public route, every route under this extension requires a session.
  */
 export function registerExtensionPublicRoutes(
   extName: string,
-  publicRoutes: readonly string[],
+  routes: readonly { method: string; path: string; access: string }[] = [],
   apiKeyRoutes: readonly string[] = [],
   actions: Iterable<{ name: string; permission: { action: string } }> = [],
-  routes: readonly { method: string; path: string; access: string }[] = [],
 ): void {
   // Actions first: `keyRouteActions` takes the first match, and an `apiKeyRoutes`
   // `POST /actions/*` must not turn the action's gate back into `create`.
@@ -360,7 +365,6 @@ export function registerExtensionPublicRoutes(
     actions: actionKeyActions(a.name, a.permission.action),
   }));
   registry.set(extName, {
-    publicRoutes: publicRoutes.map((pattern) => ({ path: compilePattern(pattern), pattern })),
     apiKeyRoutes: [...actionRoutes, ...apiKeyRoutes.map(compileKeyRoute)],
     routes: routes.map((r) => ({
       method: r.method,
@@ -374,6 +378,15 @@ export function registerExtensionPublicRoutes(
 /** Drop an extension's entry (on unload). Safe to call for an unknown name. */
 export function unregisterExtensionPublicRoutes(extName: string): void {
   registry.delete(extName);
+}
+
+/** Every route served without a session, as `POST /ext/<name>/<path>`: what the Advisor lists. */
+export function publicExtensionRoutes(): string[] {
+  const open: string[] = [];
+  for (const [name, entry] of registry) {
+    for (const r of entry.routes) if (r.public) open.push(`${r.method} /ext/${name}${r.pattern}`);
+  }
+  return open.sort();
 }
 
 /** Test seam: wipe the registry between test files. */
@@ -402,26 +415,20 @@ function resolveOwner(rest: string): { name: string; sub: string } | null {
 }
 
 /**
- * True if `method sub` is served without a session. A declared route decides by
- * the route the request resolves to — the first that matches method and path,
- * in manifest order, as the routes are mounted — so a public pattern opens no
- * other method of its path and no `caller` route of its shape. The action route
- * is mounted before them and is never a declared route's. Otherwise the
- * deprecated `publicRoutes`, by path.
+ * The declared pattern that makes `method sub` public, or null when none does.
+ * The route the request resolves to decides — the first that matches method and
+ * path, in manifest order, as the routes are mounted — so a public pattern opens
+ * no other method of its path and no `caller` route of its shape. The action
+ * route is mounted before them and is never a declared route's.
  */
-/** The declared pattern that makes `method sub` public, or null when none does. */
 function declaredPublicPattern(extName: string, method: string, sub: string): string | null {
   const entry = registry.get(extName);
   if (!entry) return null;
   // Hono answers HEAD with the GET route.
   const m = method === 'HEAD' ? 'GET' : method;
-  if (!(m === 'POST' && ACTION_ROUTE.test(sub))) {
-    const route = entry.routes.find((r) => r.method === m && r.path.test(sub));
-    if (route) return route.public ? route.pattern : null;
-  }
-  // The narrowest entry it matched: `/webhooks/in` names the route, `/webhooks/*` a family.
-  const hits = entry.publicRoutes.filter((r) => r.path.test(sub));
-  return (hits.find((r) => !r.pattern.includes('*')) ?? hits[0])?.pattern ?? null;
+  if (m === 'POST' && ACTION_ROUTE.test(sub)) return null;
+  const route = entry.routes.find((r) => r.method === m && r.path.test(sub));
+  return route?.public ? route.pattern : null;
 }
 
 /** The actions any one of which a key needs for `method sub`, or null when the route is not declared for keys. */
@@ -512,7 +519,7 @@ export function extensionAuthGate(auth: SessionResolver, db: Database): Middlewa
           code: 'EXT_AUTH_REQUIRED',
           detail:
             'This extension route requires an authenticated session. If it is meant ' +
-            'to be public, declare it in the extension manifest `publicRoutes`.',
+            'to be public, declare it in the manifest\'s "routes" with "access": "public".',
         },
         401,
       );

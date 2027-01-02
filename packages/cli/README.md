@@ -173,7 +173,7 @@ for that person. Tools: `list_collections`, `list_records`, `get_record`,
 tool per extension action the key may run (`GET /api/actions`), named
 `<extension>__<action>` with `/` written `_` (`finance_invoicing__issue`) and the
 action's input schema. Against an engine without `GET /api/actions` only the
-fixed tools are offered. There is no schema, DDL or SQL tool.
+fixed tools are offered. There is no DDL or SQL tool.
 
 ```json
 {
@@ -189,6 +189,13 @@ fixed tools are offered. There is no schema, DDL or SQL tool.
 
 Create the key under your account (`/api/me/api-keys`) with only the scopes the
 agent needs.
+
+With `--schema <dir>` the agent can also read the schema (`read_schema`) and
+propose a change to it (`propose_schema`). A proposal is written in `<dir>` as
+schema files and answered with the steps it would take. It changes nothing: you
+apply it with `zveltio schema apply --dir <dir>`, which shows the steps and asks.
+These two tools ask the engine as the user of `zveltio login`, who must be an
+administrator of the instance, and not as the owner of the key.
 
 ### `zveltio version`
 

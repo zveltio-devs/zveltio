@@ -6,6 +6,7 @@ import { withReasons } from '@zveltio/ui/view/reasons';
 import { toast } from '@zveltio/ui/toast';
 import { extensions } from '#lib/extensions.svelte.js';
 import { i18n, m } from '#lib/i18n.svelte.js';
+import { read, write } from '#lib/offline-writes.svelte.js';
 import { mapTiles } from '#lib/map-tiles.js';
 import { StepUpCancelled } from '#lib/step-up.svelte.js';
 import { namedTenant } from '#lib/tenant.js';
@@ -26,8 +27,7 @@ export const reader = $state<{
 export function labelText(text?: string): string {
   if (!text) return '';
   if (Object.hasOwn(extensions.messages, text)) return extensions.messages[text];
-  void i18n.locale;
-  return Object.hasOwn(m, text) ? m[text]() : text;
+  return m[text]?.() ?? text;
 }
 
 /** A refusal in words to show: the engine's text with each field's reason. */
@@ -41,10 +41,10 @@ async function worded<T>(call: Promise<T>): Promise<T> {
   }
 }
 const api: ViewApi = {
-  get: (path) => worded(client.get(path)),
-  post: (path, body) => worded(client.post(path, body)),
-  patch: (path, body) => worded(client.patch(path, body)),
-  delete: (path, body) => worded(client.delete(path, body)),
+  get: (path) => worded(read(path, () => client.get(path))),
+  post: (path, body) => worded(write('POST', path, body, (to) => client.post(to, body))),
+  patch: (path, body) => worded(write('PATCH', path, body, (to) => client.patch(to, body))),
+  delete: (path, body) => worded(write('DELETE', path, body, (to) => client.delete(to, body))),
 };
 
 /** One socket, opened by the first view that follows a collection and closed by the last. */
@@ -73,7 +73,9 @@ setViewHost({
   label: labelText,
   api,
   data: dataApiOf(api),
-  upload: async (file) => (await worded(client.storage.upload(file))).file as unknown as StoredFile,
+  upload: async (file, { folderId, onProgress } = {}) =>
+    (await worded(client.storage.upload(file, folderId, { onProgress })))
+      .file as unknown as StoredFile,
   notify: {
     success: (text) => void toast.show(text, 'success'),
     error: (text) => void toast.show(text, 'error'),

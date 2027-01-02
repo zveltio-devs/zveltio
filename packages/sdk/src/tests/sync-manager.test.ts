@@ -397,3 +397,99 @@ describe('SyncManager — the rows to hold of a collection', () => {
     ]);
   });
 });
+
+describe('SyncManager — writes kept for an application that reads from the server', () => {
+  type Op = { recordId: string; operation: string; payload: Record<string, unknown> };
+  /** An engine that answers each push with `answer`, or not at all. */
+  async function started(answer: (op: Op) => { status: string; error?: string } | null) {
+    const pushed: Op[] = [];
+    const client = {
+      post: async (_path: string, body: { operations: Op[] }) => {
+        pushed.push(...body.operations);
+        return {
+          results: body.operations.map((op) => {
+            const res = answer(op);
+            if (!res) throw new TypeError('Failed to fetch');
+            return { recordId: op.recordId, ...res };
+          }),
+        };
+      },
+    } as unknown as ZveltioClient;
+    sync = new SyncManager(client, { syncInterval: 60_000, maxRetries: 1 });
+    await sync.start();
+    await sync.clearLocalData();
+    return { sync, pushed };
+  }
+
+  it('says what waits, one entry for a record, and sends it once there is an answer', async () => {
+    let online = false;
+    const { sync, pushed } = await started(() => (online ? { status: 'ok' } : null));
+    await sync.keep({ collection: 'tasks', id: 'a', operation: 'create', data: { title: '1' } });
+    await sync.keep({ collection: 'tasks', id: 'a', operation: 'update', data: { note: 'n' } });
+    await sync.keep({ collection: 'tasks', id: 'b', operation: 'delete' });
+    expect(await sync.waiting()).toEqual([
+      {
+        collection: 'tasks',
+        id: 'a',
+        operation: 'create',
+        data: { title: '1', note: 'n' },
+        stopped: false,
+      },
+      { collection: 'tasks', id: 'b', operation: 'delete', data: {}, stopped: false },
+    ]);
+    online = true;
+    pushed.length = 0;
+    await sync.syncNow();
+    while ((await sync.waiting()).length > 0) await Bun.sleep(5);
+    expect(pushed.map((o) => [o.recordId, o.operation])).toEqual([
+      ['a', 'create'],
+      ['b', 'delete'],
+    ]);
+  });
+
+  it('sends a field put back to what it was when this device last wrote it', async () => {
+    const { sync, pushed } = await started(() => ({ status: 'ok' }));
+    const set = async (title: string) => {
+      await sync.keep({ collection: 'tasks', id: 'a', operation: 'update', data: { title } });
+      while ((await sync.waiting()).length > 0) await Bun.sleep(5);
+    };
+    await set('B');
+    // Changed to C elsewhere since.
+    await set('B');
+    expect(pushed.map((o) => o.payload)).toEqual([{ title: 'B' }, { title: 'B' }]);
+  });
+
+  it('a create that may have landed is no conflict with itself', async () => {
+    const { sync, pushed } = await started((op) => ({
+      status: op.operation === 'create' ? 'conflict' : 'ok',
+    }));
+    await sync.keep({
+      collection: 'tasks',
+      id: 'a',
+      operation: 'create',
+      data: { title: '1' },
+      mayHaveLanded: true,
+    });
+    while ((await sync.waiting()).length > 0) await Bun.sleep(5);
+    expect(pushed.map((o) => o.operation)).toEqual(['create', 'update']);
+  });
+
+  it('keeps a refused write with its reason, until it is sent again or given up', async () => {
+    let refuse = true;
+    const { sync } = await started(() =>
+      refuse ? { status: 'error', error: 'title is required' } : { status: 'ok' },
+    );
+    for (const id of ['a', 'b'])
+      await sync.keep({ collection: 'tasks', id, operation: 'update', data: { title: '' } });
+    while (!(await sync.waiting()).every((w) => w.stopped)) await Bun.sleep(5);
+    expect((await sync.waiting()).map((w) => w.error)).toEqual([
+      'title is required',
+      'title is required',
+    ]);
+    await sync.discard('tasks', 'b');
+    expect((await sync.waiting()).map((w) => w.id)).toEqual(['a']);
+    refuse = false;
+    await sync.retry('tasks', 'a');
+    while ((await sync.waiting()).length > 0) await Bun.sleep(5);
+  });
+});

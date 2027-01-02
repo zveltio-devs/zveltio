@@ -24,7 +24,7 @@ import {
 } from '../../testing/step-up.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-const PASSWORD = 'HarnessGod123!';
+const PASSWORD = 'Plum-4821-orchard';
 
 d('removing a factor or changing the password closes step-up', () => {
   let app: Hono;
@@ -165,7 +165,7 @@ d('removing a factor or changing the password closes step-up', () => {
     expect(await stepUpRows(userId)).toBeGreaterThan(0);
     const res = await post('/api/auth/change-password', old, {
       currentPassword: PASSWORD,
-      newPassword: 'HarnessGod456!',
+      newPassword: 'Pear-4821-orchard',
     });
     expect(res.status).toBe(200);
     expect(await stepUpRows(userId)).toBe(0);

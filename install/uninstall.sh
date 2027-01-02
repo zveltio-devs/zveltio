@@ -61,6 +61,10 @@ systemctl stop 'zveltio-ext-runner@*' 2>/dev/null || true
 rm -f '/etc/systemd/system/zveltio-ext-runner@.service' /etc/polkit-1/rules.d/50-zveltio-ext-runner.rules
 rm -rf /etc/systemd/system/zveltio.service.d/ext-runner.conf
 
+systemctl disable --now zveltio-offsite.timer 2>/dev/null || true
+rm -f /etc/systemd/system/zveltio-offsite.timer /etc/systemd/system/zveltio-offsite.service \
+  '/etc/systemd/system/zveltio-offsite-alert@.service'
+
 for svc in zveltio seaweedfs valkey; do
   if systemctl is-active --quiet "$svc" 2>/dev/null; then
     systemctl stop "$svc"

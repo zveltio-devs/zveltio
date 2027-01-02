@@ -1,7 +1,7 @@
 /**
  * `zveltio rotate-keys` over what an extension sealed itself (ADR 0059 step 3).
  *
- * `ctx.internals.encryptSecret` seals with the field keyring (`enc:v1:`) or the
+ * An extension's `ctx.internals.encryptSecret` (gone, ADR 0108) sealed with the field keyring (`enc:v1:`) or the
  * mail keyring (`aes256gcm:`) and names no row, so its reader,
  * `decryptSecret`, opens only those unbound envelopes. Stored in a column that
  * is not `encrypted` or `secret`, such a value was neither rewritten nor
@@ -22,9 +22,14 @@ import { createCipheriv } from 'node:crypto';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager, decryptField } from '../../lib/data/index.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 import { rotateKeys } from '../../lib/rotate-keys.js';
-import { fieldKeyId, mailKeyId, openUnboundValue } from '../../lib/security/index.js';
+import {
+  decryptWithKeyring,
+  encryptWithKeyring,
+  fieldKeyId,
+  mailKeyId,
+  openUnboundValue,
+} from '../../lib/security/index.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import {
   asDefaultTenant,
@@ -67,7 +72,6 @@ const ORPHAN_ROW = id();
 
 d('rotate-keys: extension-sealed values (ADR 0059 step 3)', () => {
   let db: Database;
-  const internals = buildExtensionInternals();
   const savedMail = process.env.MAIL_ENCRYPTION_KEY;
   const read = async () => {
     const rows = await asDefaultTenant(
@@ -108,11 +112,11 @@ d('rotate-keys: extension-sealed values (ADR 0059 step 3)', () => {
       await Bun.sleep(100);
     }
 
-    const field = await internals.encryptSecret('ext-field');
-    const mail = await internals.encryptSecret('ext-mail', { keyring: 'mail' });
-    const nested = await internals.encryptSecret('ext-nested');
+    const field = await encryptWithKeyring('ext-field', 'field');
+    const mail = await encryptWithKeyring('ext-mail', 'mail');
+    const nested = await encryptWithKeyring('ext-nested', 'field');
     process.env.MAIL_ENCRYPTION_KEY = M9;
-    const lost = await internals.encryptSecret('lost', { keyring: 'mail' });
+    const lost = await encryptWithKeyring('lost', 'mail');
     process.env.MAIL_ENCRYPTION_KEY = M0;
     expect(field.startsWith('enc:v1:') && mail.startsWith('aes256gcm:')).toBe(true);
 
@@ -193,7 +197,7 @@ d('rotate-keys: extension-sealed values (ADR 0059 step 3)', () => {
     // enc1: drains: as enc:v1 in a plain field, bound in an encrypted one.
     const legacy = now.get(R.legacy)!.label!;
     expect(legacy.startsWith('enc:v1:')).toBe(true);
-    expect(await internals.decryptSecret(legacy)).toBe('ext-legacy');
+    expect(await decryptWithKeyring(legacy, 'field')).toBe('ext-legacy');
     const legacySealed = now.get(R.legacySealed)!.sealed!;
     expect(legacySealed.startsWith(`enc:v2:${fieldKeyId(K1)}:`)).toBe(true);
     const at = {
@@ -264,10 +268,8 @@ d('rotate-keys: extension-sealed values (ADR 0059 step 3)', () => {
     process.env.MAIL_ENCRYPTION_KEY = M1;
     try {
       const now = await read();
-      expect(await internals.decryptSecret(now.get(R.field)!.label!)).toBe('ext-field');
-      expect(await internals.decryptSecret(now.get(R.mail)!.label!, { keyring: 'mail' })).toBe(
-        'ext-mail',
-      );
+      expect(await decryptWithKeyring(now.get(R.field)!.label!, 'field')).toBe('ext-field');
+      expect(await decryptWithKeyring(now.get(R.mail)!.label!, 'mail')).toBe('ext-mail');
     } finally {
       process.env.FIELD_ENCRYPTION_KEYS = `${K1},${K0}`;
       process.env.FIELD_ENCRYPTION_KEY = K0;

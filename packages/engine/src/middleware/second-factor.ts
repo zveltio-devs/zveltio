@@ -1,9 +1,12 @@
 /**
- * The second factor an instance can demand (`two_factor_enabled`, ADR 0087):
- * while on, a session that never proved one (lib/second-factor.ts) is refused on
+ * The second factor an instance can demand (`two_factor_enabled`, ADR 0087), and
+ * the account's own after a sign-in by mail: a session that never proved one
+ * where either asks for it (lib/second-factor.ts `lacksSecondFactor`) is refused on
  * `/api/*`, `/ext/*` and `/files/*` with 403, naming what its owner lacks:
  * `second_factor_required` (confirm the factor you have) or
- * `second_factor_enrollment_required` (add one).
+ * `second_factor_enrollment_required` (add one). The second carries
+ * `errors.first_factor: "confirm_address"` for an account that must confirm its
+ * address before it can.
  *
  * A list of what stays open, not of what is closed: a door nobody listed is
  * shut. Open is what such a person needs to sign in again, sign out, add a
@@ -17,8 +20,8 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { offersSignIn } from '../lib/extensions/index.js';
 import { problem } from '../lib/problem.js';
-import { secondFactorRequired } from '../lib/service-settings.js';
-import { hasStepUpFactor } from '../lib/step-up.js';
+import { lacksSecondFactor } from '../lib/second-factor.js';
+import { addressFirst, CONFIRM_ADDRESS, hasStepUpFactor } from '../lib/step-up.js';
 import { isPublicKey } from '../lib/storage/index.js';
 import { publicRouteRequest } from './extension-auth-gate.js';
 import { requestSession } from './session-prefetch.js';
@@ -30,6 +33,8 @@ const OPEN = new Set([
   // Signing in, again or another way.
   '/api/auth/sign-in/email',
   '/api/auth/sign-in/magic-link',
+  '/api/auth/email-otp/send-verification-otp',
+  '/api/auth/sign-in/email-otp',
   '/api/auth/sign-in/social',
   '/api/auth/sign-in/sso',
   '/api/auth/magic-link/verify',
@@ -39,6 +44,8 @@ const OPEN = new Set([
   '/api/auth/two-factor/verify-backup-code',
   '/api/auth/request-password-reset',
   '/api/auth/reset-password',
+  // Better Auth sends it to the signed-in account's own address and refuses any other.
+  '/api/auth/send-verification-email',
   '/api/auth/verify-email',
   '/api/auth/error',
   '/api/sign-in/providers',
@@ -75,28 +82,36 @@ function publicFile(path: string): boolean {
 
 /** The 403 for `userId`'s session without the proof. */
 export async function secondFactorRefusal(userId: string): Promise<Error> {
-  return (await hasStepUpFactor(userId))
+  if (await hasStepUpFactor(userId)) {
+    return problem(
+      'second_factor_required',
+      403,
+      'Confirm it is you with your passkey or authenticator app.',
+    );
+  }
+  const needs = 'This instance asks for two-factor authentication.';
+  return (await addressFirst(userId))
     ? problem(
-        'second_factor_required',
+        'second_factor_enrollment_required',
         403,
-        'This instance asks for two-factor authentication. Confirm it is you with your passkey or authenticator app.',
+        `${needs} Confirm your e-mail address, then add a passkey or an authenticator app to your account.`,
+        { first_factor: CONFIRM_ADDRESS },
       )
     : problem(
         'second_factor_enrollment_required',
         403,
-        'This instance asks for two-factor authentication. Add a passkey or an authenticator app to your account.',
+        `${needs} Add a passkey or an authenticator app to your account.`,
       );
 }
 
 export function secondFactorGate(auth: Parameters<typeof requestSession>[1]): MiddlewareHandler {
   return async (c: Context, next) => {
-    if (!secondFactorRequired()) return next();
     const { path } = c.req;
     if (OPEN.has(path) || OPEN_BY_NAME.test(path) || publicFile(path)) return next();
     const step = publicRouteRequest(c);
     if (step && offersSignIn(step.extName)) return next();
     const session = await requestSession(c, auth);
-    if (!session || session.session.secondFactor === true) return next();
+    if (!session || !lacksSecondFactor(session.session)) return next();
     throw await secondFactorRefusal(session.user.id);
   };
 }

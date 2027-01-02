@@ -14,7 +14,7 @@
  */
 
 import { asEngineRole } from '../role-window.js';
-import { withSavepoint } from '../savepoint.js';
+import { jsonText } from '../jsonb.js';
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { sql } from 'kysely';
@@ -35,14 +35,15 @@ import {
   isEncryptedValue,
   maybeEncrypt,
 } from './field-crypto.js';
-import { type ChangeEvent, enqueueChangeEvent } from '../webhooks.js';
+import { type ChangeEvent, enqueueChangeEvent, withSubscriberLookup } from '../webhooks.js';
 import { broadcastEvent } from '../../routes/ws.js';
 import { realtimeBus } from '../runtime/index.js';
 import { broadcastDataEvent } from '../../routes/realtime.js';
 import { engineEvents } from '../runtime/index.js';
 import { invalidateQueryCache } from './query-cache.js';
 import { DEFAULT_TENANT_ID } from '../route-db.js';
-import { missingLinks, parseAnyLinks } from './m2a.js';
+import { linkFields } from './link-targets.js';
+import { parseAnyLinks } from './m2a.js';
 import { engineLinks, linkErrors, parseLinks, requiredRefusal } from './m2m-write.js';
 import { normalizeFields, servedValues, withBytesAsBase64, withheldColumns } from './shape.js';
 import type { CollectionDef } from './types.js';
@@ -68,7 +69,13 @@ import {
   withCollectionRead,
   writesOtherUnits,
 } from '../tenancy/index.js';
-import { isVirtualId, type VirtualConfig, virtualAuthAad } from '../virtual-collection-adapter.js';
+import {
+  isVirtualId,
+  type VirtualConfig,
+  VirtualRecordChanged,
+  VirtualSourceError,
+  virtualAuthAad,
+} from '../virtual-collection-adapter.js';
 
 /** Returns the tenant-isolated transaction DB when in multi-tenant mode, else
  * the pool. */
@@ -235,6 +242,22 @@ export async function isRecordId(db: Database, collection: string, id: string): 
   return meta?.source_type === 'virtual' && isVirtualId(id);
 }
 
+/** The answer of a virtual collection whose source failed, or changed the record meanwhile. */
+export function virtualFailure(c: Context, err: unknown): Response {
+  if (err instanceof VirtualRecordChanged) {
+    const error = 'The record changed at its source meanwhile. Nothing was written; read it again.';
+    return c.json({ error, code: 'record_changed' }, 409);
+  }
+  if (err instanceof VirtualSourceError) {
+    return c.json({ error: err.message, code: err.code }, 502);
+  }
+  throw err;
+}
+
+/** A virtual collection's past is what was written through the engine, not what its source held. */
+export const AS_OF_VIRTUAL =
+  'as_of is not available on a virtual collection: its source may change a record without the engine';
+
 /**
  * A bulk write goes to a table, and a virtual collection has none: it reached a
  * missing relation. Its records are written one at a time.
@@ -315,11 +338,13 @@ export async function processInput(
    */
   writer?: string,
   /**
-   * The caller asks `claimRefusal` of the write's final values itself (the data
-   * API handlers). Any other path refuses a value for an `ownsFile` field: it
-   * would hand the row a file nobody checked was the writer's (ADR 0061).
+   * What the caller asks of the write's final values itself: `'links'`, that
+   * the writer may read each new target (`linkTargets`, ADR 0102); `true` (the
+   * data API handlers), also `claimRefusal`. Any other path refuses a value for
+   * such a field: it would link a record, or hand the row a file (ADR 0061),
+   * that nobody checked was the writer's to use.
    */
-  claimsChecked = false,
+  asks: boolean | 'links' = false,
   /**
    * The row an `encrypted` or `secret` value is sealed to. Without it such a
    * value is refused: a path that names no record cannot bind one.
@@ -391,10 +416,22 @@ export async function processInput(
     Object.keys(data ?? {}).filter((k) => data[k] !== undefined),
   );
   if (refused) return { errors: refused.errors, processed, writtenBy: refused.error };
-  if (!claimsChecked) {
+  if (asks !== true) {
     for (const f of ownedFileFields(collectionDef)) {
       if (data?.[f] !== undefined) {
         errors.push(fieldError([f], 'owns its file, so it is written only through the data API'));
+      }
+    }
+    if (asks !== 'links') {
+      const many = normalizeFields(collectionDef).filter(
+        (f) => f.type === 'm2m' || f.type === 'm2a',
+      );
+      for (const { name } of [...linkFields(collectionDef), ...many]) {
+        if (data?.[name] != null) {
+          errors.push(
+            fieldError([name], 'links a record, so it is written only through the data API'),
+          );
+        }
       }
     }
     if (errors.length > 0) return { errors, processed };
@@ -491,7 +528,8 @@ export async function processInput(
     }
     if (typeDef.db.virtual) continue;
 
-    // An m2a field's links have no foreign key: each is checked here (ADR 0090).
+    // An m2a field's links (ADR 0090): their shape here, their targets by
+    // `linkTargets`, on the values the hooks leave.
     if (field.type === 'm2a') {
       const value = data[field.name];
       if (value === undefined) {
@@ -504,25 +542,6 @@ export async function processInput(
       if ('errors' in parsed) {
         errors.push(...parsed.errors);
         continue;
-      }
-      if (parsed.links) {
-        const row = seal && seal !== 'unbound' ? seal : undefined;
-        const trx = row?.db ?? getCurrentTenantTrx();
-        const missing = trx
-          ? await missingLinks(
-              trx,
-              value as unknown[],
-              field.name,
-              parsed.links,
-              row && previous !== null && collectionDef?.name
-                ? { collection: collectionDef.name, id: row.record }
-                : null,
-            )
-          : [fieldError([field.name], 'cannot be checked: the write has no transaction')];
-        if (missing.length > 0) {
-          errors.push(...missing);
-          continue;
-        }
       }
       plain[field.name] = parsed.links;
       processed[field.name] = parsed.links;
@@ -708,11 +727,11 @@ export async function processInput(
 /**
  * A database refusal as the envelope's members (ADR 0072): the stable slug in
  * `code`, the sentence in `detail`, and the field it names, when it names one,
- * in `errors`. `sqlstate` never reaches an HTTP client (the envelope keeps
- * only its own members): it is the `code` a refusal thrown through
- * `host.collections` keeps under extension-api v1 (v2-candidates entry 17).
+ * in `errors`. `sqlstate` reaches neither an HTTP client (the envelope keeps
+ * only its own members) nor an extension: a job reads it, to tell a write the
+ * database refused, and aborted, from one the rules did (`extensions/jobs.ts`).
  */
-function dbRefusal(
+export function dbRefusal(
   code: string,
   detail: string,
   field: string | null | undefined,
@@ -722,10 +741,23 @@ function dbRefusal(
   return field ? { ...body, errors: [fieldError([field], detail, code)] } : body;
 }
 
+/**
+ * A link whose target does not exist, or is one its writer may not read (ADR
+ * 0102): one text for both.
+ */
+export const missingTarget = (field: string): FieldError =>
+  fieldError(
+    [field],
+    `Field "${field}" references a record that does not exist.`,
+    'foreign_key_violation',
+  );
+
 /** The fields the caller's role may not write, one `FieldError` per field. */
 export function readOnlyBody(fields: string[]) {
   return {
     error: `Fields are read-only for your role: ${fields.join(', ')}`,
+    // The code the write guard's refusal has too: one fact, one code.
+    code: 'column_write_denied',
     errors: fields.map((f) => fieldError([f], 'read-only for your role', 'column_write_denied')),
   };
 }
@@ -807,6 +839,18 @@ export function mapPgError(
       },
     };
   }
+  // 40P01 — deadlock_detected: two requests wrote the same records in opposite
+  // order and PostgreSQL ended this one. Nothing was written: safe to repeat.
+  if (code === '40P01') {
+    return {
+      status: 409,
+      body: {
+        code: 'write_conflict',
+        detail: 'Another request was writing the same records. Nothing was written; try again.',
+        sqlstate: code,
+      },
+    };
+  }
   // 23503 — foreign_key_violation
   if (code === '23503' || /foreign key constraint/i.test(message)) {
     const field = referencedBy ? null : matchKey?.[1] || column || constraintField('_fkey');
@@ -823,7 +867,7 @@ export function mapPgError(
           : matchKey
             ? `Field "${matchKey[1]}" references "${(matchKey[3] ?? '').replace(/^zvd_/, '') || 'another collection'}" but no record with id "${matchKey[2]}" exists.`
             : field
-              ? `Field "${field}" references a record that does not exist.`
+              ? missingTarget(field).detail
               : 'Referenced record does not exist.',
         field,
         code || '23503',
@@ -1008,6 +1052,10 @@ export async function handlePgErrors<T>(
   }
 }
 
+/** A write's name in its change event: what a webhook and a flow trigger subscribe to. */
+const changeEventName = (action: 'create' | 'update' | 'delete') =>
+  action === 'create' ? 'insert' : action;
+
 /** Post-write side-effects: revision log, webhook, realtime broadcast, embeddings, events. */
 export async function afterWrite(
   db: Database,
@@ -1090,51 +1138,34 @@ export async function afterWrite(
     return copy;
   };
   // As the row's unit (the unit window): the table's WITH CHECK is the own node.
-  await inRowUnit(db, requestUnit, tenantId, () =>
-    withSavepoint(
-      db,
-      'zv_revision_log',
-      () =>
-        db
-          .insertInto('zv_revisions')
-          .values({
-            collection,
-            record_id: recordId,
-            action,
-            // The object, NOT `JSON.stringify(it)`. The column is `jsonb`, and a
-            // string parameter is stored as a jsonb STRING containing JSON text —
-            // `jsonb_typeof` says `string`, `data->>'field'` returns NULL, and
-            // `data ? 'field'` is false. Measured, all three.
-            //
-            // `sql`${JSON.stringify(data)}::jsonb`` is the obvious repair and is
-            // equally wrong, for the same reason: the parameter is already a JSON
-            // string, so the cast produces a jsonb string. Also measured. Passing the
-            // object is the only form that yields `jsonb_typeof = object`.
-            //
-            // Two readers had grown compensations for this — `list.ts` normalises with
-            // `CASE WHEN jsonb_typeof(data) = 'string' …` on the `?as_of=` path,
-            // `revisions.ts` with `typeof x === 'string' ? JSON.parse(x)`. Both keep
-            // working against the fixed shape. The admin audit route
-            // (`system-routes.ts`) has no compensation and was handing the
-            // double-encoded string straight to the caller.
-            data: withoutUnserved(data),
-            ...(changed ? { delta: withoutUnserved(changed) } : {}),
-            user_id: author,
-            // Tag history with the row's unit so the audit trail + time-travel
-            // (?as_of=) can't be read across tenants. `zv_revisions` is under the
-            // tenant policy (migration 024), whose WITH CHECK refuses any unit but
-            // the one the transaction writes as — hence the window above; the
-            // savepoint would otherwise swallow that refusal, dropping the revision.
-            tenant_id: tenantId ?? DEFAULT_TENANT_ID,
-            ...(crossUnit ? { actor_tenant_id: requestUnit } : {}),
-          })
-          .execute(),
-      (err) => {
-        console.error('[afterWrite] revision log failed:', err);
-        return [];
-      },
-    ),
-  );
+  //
+  // One statement: `zveltio_log_revision` (migration 167) is the savepoint and the
+  // INSERT, and answers what failed. The JSON goes as text and becomes `jsonb` in it:
+  // a string bound to a `jsonb` parameter is stored as a jsonb STRING holding the
+  // text (`data->>'field'` is NULL). Measured.
+  //
+  // The row's unit, so the audit trail and time travel (`?as_of=`) are not read across
+  // tenants; the table's WITH CHECK takes no other, hence the window.
+  const revision = sql<string | null>`zveltio_log_revision(
+        ${collection}::text, ${recordId}::text, ${action}::text,
+        ${jsonText(withoutUnserved(data))}::text,
+        ${changed ? jsonText(withoutUnserved(changed)) : null}::text,
+        ${author}::text,
+        ${tenantId ?? DEFAULT_TENANT_ID}::uuid,
+        ${crossUnit ? requestUnit : null}::uuid
+      )`;
+  // A write that announces itself below finds its subscribers in the same trip. Not
+  // a bulk write's row (one lookup serves the batch), nor one of another unit, whose
+  // lookup has a window of its own.
+  const failed =
+    db.isTransaction && !events && !crossUnit
+      ? await withSubscriberLookup(db, requestUnit, changeEventName(action), collection, revision)
+      : await inRowUnit(db, requestUnit, tenantId, async () => {
+          const { rows } = await sql<{ failed: string | null }>`
+            SELECT ${revision} AS failed`.execute(db);
+          return rows[0]?.failed;
+        });
+  if (failed) console.error('[afterWrite] revision log failed:', failed);
 
   await announceWrite(db, {
     collection,
@@ -1152,8 +1183,6 @@ export async function afterWrite(
 /**
  * Tells the rest of the engine that a record was written: webhooks and flows
  * (jobs on this transaction), realtime, the bus, the query cache and `record.*`.
- * Apart from `afterWrite` because a virtual collection's record announces itself
- * too and keeps no revision.
  */
 export async function announceWrite(
   db: Database,
@@ -1178,7 +1207,7 @@ export async function announceWrite(
   const crossUnit = rowUnit !== null;
   const tenantId = rowUnit ?? requestUnit;
   const { unserved, sealed } = withheldColumns(def);
-  const eventName = action === 'create' ? 'insert' : action === 'update' ? 'update' : 'delete';
+  const eventName = changeEventName(action);
 
   // Everything below leaves the write path — a webhook (POSTed and kept in
   // `zvd_webhook_deliveries`), WS/SSE, the cross-instance bus, data flows (a
@@ -1229,7 +1258,8 @@ export async function announceWrite(
   //
   // After the commit: pg_notify runs on the pool, and from inside the request
   // transaction that was a second connection on every write (and a remote
-  // event for a write a later rollback undid).
+  // event for a write a later rollback undid). Nor on that transaction: Postgres
+  // commits those that notify one at a time (41 % fewer writes with ten writers).
   const busEvent = {
     event: `record.${action === 'create' ? 'created' : action === 'update' ? 'updated' : 'deleted'}`,
     collection,
@@ -1238,11 +1268,14 @@ export async function announceWrite(
     timestamp: new Date().toISOString(),
     tenantId: tenantId ?? null,
   };
-  onAfterCommit(() =>
+  //
+  // Not awaited: the answer does not wait for the other instances to be told. The
+  // bus sends in the order it is called.
+  onAfterCommit(() => {
     realtimeBus()
       .publish(busEvent)
-      .catch((err) => console.error('[afterWrite] realtime publish failed:', err)),
-  );
+      .catch((err) => console.error('[afterWrite] realtime publish failed:', err));
+  });
 
   // Embedding triggered via engineEvents.emit('record.created' | 'record.updated')
   // below — the `ai` extension subscribes to those events. No core call needed.
@@ -1258,8 +1291,8 @@ export async function announceWrite(
   //
   // The row's unit, and the writer's too when they differ: the writer's cached
   // list of a tree collection holds the row as well.
-  // ponytail: a third unit that reads the row stays stale until TTL; ADR 0075
-  // slice 6 stops caching a response that spans units.
+  // A response that spans units is not cached (ADR 0075 decision 6), so no third
+  // unit holds it.
   for (const unit of crossUnit ? [tenantId, requestUnit] : [tenantId]) {
     onAfterCommit(() =>
       invalidateQueryCache(collection, unit ?? null).catch((err) => {

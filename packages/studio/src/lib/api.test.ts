@@ -16,11 +16,14 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, uploadFile } from './api';
+// Every text of the Studio: loaded here, so the test that needs one does not pay for it.
+import './i18n.svelte.js';
 
 const token = vi.fn(async (_action: string) => 'tok-1');
 vi.mock('./step-up.svelte.js', () => ({
   STEP_UP_HEADER: 'X-Zveltio-Step-Up',
   stepUp: { token: (action: string) => token(action) },
+  refusalText: (body: { message?: string }) => body.message,
 }));
 const leave = vi.fn(() => false);
 vi.mock('./second-factor.js', () => ({ leaveForSecondFactor: () => leave() }));
@@ -375,6 +378,31 @@ describe('api — a configuration change without a step-up', () => {
     expect(calls[1]!.headers).toMatchObject({ 'X-Zveltio-Step-Up': 'tok-1' });
   });
 
+  it('an account with no second factor adds one, then the change goes on', async () => {
+    const { enroll } = await import('./enroll.svelte.js');
+    const refusal = () => new Response('{"code":"step_up_enrollment_required"}', { status: 403 });
+    const answers = [refusal(), new Response('{"ok":true}', { status: 200 })];
+    globalThis.fetch = vi.fn(async () => answers.shift()!) as unknown as typeof fetch;
+    const unmount = enroll.mount();
+    const sent = api.post('/api/collections', { name: 'x' });
+    await vi.waitFor(() => expect(enroll.open).toBe(true));
+    enroll.answer(true);
+    expect(await sent).toEqual({ ok: true });
+
+    // Closed instead: nothing is sent again, and the words are the reader's.
+    answers.push(refusal());
+    const refused = api.post('/api/collections', { name: 'x' });
+    await vi.waitFor(() => expect(enroll.open).toBe(true));
+    enroll.answer(false);
+    await expect(refused).rejects.toThrow('Nothing was changed: the change was not confirmed.');
+
+    // The routes that add a factor answer their own form.
+    answers.push(refusal());
+    expect((await api.fetch('/api/auth/step-up/options', { method: 'POST' })).status).toBe(403);
+    expect(enroll.open).toBe(false);
+    unmount();
+  });
+
   it('never resends a streamed body, which the first send consumed', async () => {
     token.mockClear();
     respond(403, { code: 'step_up_required', errors: { action: 'config' } });
@@ -465,7 +493,7 @@ describe('the collections of who does not administer the instance', () => {
       });
     }) as unknown as typeof fetch;
   };
-  const refused: [number, unknown] = [403, { error: 'Admin access required' }];
+  const refused: [number, unknown] = [403, { detail: 'Admin access required' }];
 
   it('are the ones the data API lets them read, and their schema is read-only', async () => {
     const { collectionsApi, clearApiCache } = await import('./api.js');
@@ -480,7 +508,7 @@ describe('the collections of who does not administer the instance', () => {
   it('are not read from the data API for any other failure', async () => {
     const { collectionsApi, clearApiCache } = await import('./api.js');
     clearApiCache();
-    engine((path) => (path === '/api/data' ? [200, { collections: [] }] : [500, { error: 'no' }]));
+    engine((path) => (path === '/api/data' ? [200, { collections: [] }] : [500, { detail: 'no' }]));
     await expect(collectionsApi.list()).rejects.toThrow('no');
   });
 });

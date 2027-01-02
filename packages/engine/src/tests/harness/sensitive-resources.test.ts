@@ -49,7 +49,6 @@ import {
   listSensitiveResources,
   materializeDefaultGrants,
   reconcilePolicies,
-  registerSensitiveResources,
 } from '../../lib/tenancy/index.js';
 import { runWithDomain } from '../../lib/tenancy/tenant-context.js';
 
@@ -218,20 +217,16 @@ d('sensitive resources', () => {
   });
 
   it('default grants open ordinary resources and withhold sensitive ones', async () => {
-    // What the sensitive registry decides now that the matcher no longer
-    // consults it: not whether a grant matches, but whether one is written.
+    // What withholding decides now that the matcher does not consult it: not whether a grant matches, but whether one is written.
     const { db } = await getTestApp();
     const user = await makeUser(db, 'materialize');
     await grantRole(db, user, 'tenant_member');
 
-    // Padded the way a hand-written manifest gets padded: the name is trimmed
-    // before it is withheld, or the withholding matches nothing and the grant
-    // below goes out to every member.
-    registerSensitiveResources('sensitive-resources-test', [' medical_records ', '  ']);
-    expect(listSensitiveResources()).toContain('medical_records');
-    expect(listSensitiveResources()).not.toContain('');
-
+    // Its extension's file says `defaultGrants: false`.
+    await sql`UPDATE zvd_collections SET default_grants = false
+               WHERE name = 'medical_records'`.execute(db);
     await materializeDefaultGrants(db, ['lab_results', 'medical_records']);
+    expect(listSensitiveResources()).toContain('medical_records');
     await reconcilePolicies();
     await invalidateUserPermCache(user);
 

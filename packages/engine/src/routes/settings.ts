@@ -27,7 +27,8 @@ import {
   type TuningKey,
 } from '../lib/tuning.js';
 import { encryptField } from '../lib/data/index.js';
-import { emailSource, sendEmail } from '../lib/email.js';
+import { ACCOUNT_MAIL_KEY, accountMailCatalogue, accountMailProblem } from '../lib/account-mail.js';
+import { emailSource, isEmailConfigured, sendEmail } from '../lib/email.js';
 import {
   isMailKey,
   mailSettingProblem,
@@ -36,6 +37,7 @@ import {
   SMTP_PASS_KEY,
 } from '../lib/mail-settings.js';
 import {
+  emailCodeSignIn,
   inMaintenance,
   isServiceKey,
   refreshServiceSettings,
@@ -119,6 +121,7 @@ function valueRefusal(key: string, value: unknown): string | null {
     return 'Setting "timezone" must be an IANA time zone, such as "Europe/Bucharest".';
   }
   if (isServiceKey(key)) return serviceSettingProblem(key, value);
+  if (key === ACCOUNT_MAIL_KEY) return accountMailProblem(value);
   if ((key === 'site_url' || key === 'logo_url') && value !== '' && value !== null) {
     if (typeof value === 'string' && isHttpUrl(value)) return null;
     // A logo may be a file this instance serves.
@@ -161,8 +164,11 @@ const WRITABLE_SETTINGS_KEYS = new Set([
   'smtp_secure',
   'smtp_user',
   'smtp_pass',
+  ACCOUNT_MAIL_KEY,
   // Security
   'two_factor_enabled',
+  'breached_password_check',
+  'email_code_sign_in',
   'member_api_keys',
 ]);
 
@@ -269,6 +275,8 @@ export function settingsRoutes(db: Database, auth: any): Hono {
     result.registration_enabled = await isRegistrationEnabled(db);
     // Whatever its flag: a page shows the notice from it, before anyone signs in.
     result.maintenance_mode = inMaintenance();
+    // Offered only where the code can be sent.
+    result.email_code_sign_in = emailCodeSignIn() && isEmailConfigured();
     // The tenant's own zone, where it set one (`PUT /api/tenants/current/timezone`),
     // over the instance's: the firm's dates are shown — and "today" taken — there.
     const domain = getCurrentDomainOrNull();
@@ -340,6 +348,11 @@ export function settingsRoutes(db: Database, auth: any): Hono {
       })),
     }),
   );
+
+  // GET /account-mails — each mail about an account (lib/account-mail.ts): its own
+  // words in every language and what may be put in it. What an administrator wrote
+  // in their place is the `account_mail_texts` setting.
+  app.get('/account-mails', (c) => c.json({ mails: accountMailCatalogue() }));
 
   // GET /email — whose mail server is in force. The `smtp_*` rows say only what
   // was saved: the environment's SMTP_HOST wins over them.

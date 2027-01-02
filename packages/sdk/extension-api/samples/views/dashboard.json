@@ -1,0 +1,211 @@
+{
+  "spec": "zveltio.view/2",
+  "type": "tabs",
+  "id": "services.dashboard",
+  "title": "Overview",
+  "actions": [
+    {
+      "action": "summary"
+    }
+  ],
+  "fallback": {
+    "type": "list",
+    "collection": "repairs"
+  },
+  "items": [
+    {
+      "type": "split",
+      "id": "work",
+      "title": "Work",
+      "actions": [
+        {
+          "action": "summary"
+        }
+      ],
+      "fallback": {
+        "type": "list",
+        "collection": "repairs"
+      },
+      "panes": [
+        {
+          "type": "list",
+          "id": "people",
+          "collection": "technicians"
+        },
+        {
+          "type": "list",
+          "collection": "repairs",
+          "filter": [
+            {
+              "field": "technician",
+              "op": "eq",
+              "value": {
+                "$selected": "people"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "id": "open",
+      "title": "Open",
+      "source": {
+        "collection": "repairs",
+        "aggregate": "count",
+        "filter": [
+          {
+            "field": "status",
+            "op": "eq",
+            "value": "open"
+          }
+        ]
+      },
+      "format": "number",
+      "tone": "info",
+      "actions": [
+        {
+          "action": "summary"
+        }
+      ],
+      "fallback": {
+        "type": "list",
+        "collection": "repairs"
+      }
+    },
+    {
+      "type": "stat",
+      "source": {
+        "collection": "repairs",
+        "aggregate": "sum",
+        "field": "total"
+      },
+      "format": "money"
+    },
+    {
+      "type": "stat",
+      "source": {
+        "collection": "repairs",
+        "aggregate": "avg",
+        "field": "total"
+      },
+      "format": "progress"
+    },
+    {
+      "type": "stat",
+      "source": {
+        "collection": "repairs",
+        "aggregate": "min",
+        "field": "total"
+      }
+    },
+    {
+      "type": "stat",
+      "source": {
+        "collection": "repairs",
+        "aggregate": "max",
+        "field": "total"
+      },
+      "format": "elapsed"
+    },
+    {
+      "type": "stat",
+      "source": {
+        "action": "summary",
+        "input": {
+          "month": "2026-12"
+        }
+      }
+    },
+    {
+      "type": "chart",
+      "collection": "repairs",
+      "id": "money",
+      "title": "Money",
+      "present": "bar",
+      "groupBy": "received_on",
+      "bucket": "month",
+      "values": [
+        {
+          "aggregate": "sum",
+          "field": "total",
+          "label": "Total"
+        },
+        {
+          "aggregate": "count"
+        }
+      ],
+      "filter": [
+        {
+          "field": "total",
+          "op": "not_null"
+        }
+      ],
+      "format": "money",
+      "actions": [
+        {
+          "action": "summary"
+        }
+      ],
+      "fallback": {
+        "type": "list",
+        "collection": "repairs"
+      }
+    },
+    {
+      "type": "chart",
+      "collection": "repairs",
+      "present": "line",
+      "groupBy": "received_on",
+      "bucket": "day",
+      "values": [
+        {
+          "aggregate": "avg",
+          "field": "total"
+        }
+      ],
+      "format": "number"
+    },
+    {
+      "type": "chart",
+      "collection": "repairs",
+      "present": "area",
+      "groupBy": "received_on",
+      "bucket": "week",
+      "values": [
+        {
+          "aggregate": "min",
+          "field": "total"
+        },
+        {
+          "aggregate": "max",
+          "field": "total"
+        }
+      ]
+    },
+    {
+      "type": "chart",
+      "collection": "repairs",
+      "present": "line",
+      "groupBy": "received_on",
+      "bucket": "year",
+      "values": [
+        {
+          "aggregate": "count"
+        }
+      ]
+    },
+    {
+      "type": "chart",
+      "collection": "repairs",
+      "present": "pie",
+      "groupBy": "status",
+      "values": [
+        {
+          "aggregate": "count"
+        }
+      ]
+    }
+  ]
+}

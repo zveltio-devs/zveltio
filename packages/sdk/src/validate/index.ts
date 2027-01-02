@@ -11,23 +11,35 @@
  *   - manifest.json shape (required fields, semver, sane category)
  *   - name matches the folder path it lives in
  *   - peerDependencies appear on the platform allow-list
- *   - migration SQL files parse + table coverage looks sane
- *   - destructive DDL in migrations has a `-- DOWN` section
+ *   - no SQL migrations: an extension declares its collections
  *   - bundle size stays within quota
  *
  * Out of scope (deferred):
  *   - Loading the extension module to inspect its default export. Requires
  *     a Bun runtime + sandbox. CLI's `validate` cannot guarantee correctness
- *     for runtime contracts; that's what `extension types` (S4-01) + `tsc`
- *     gives you locally.
+ *     for runtime contracts; that's what `tsc` gives
+ *     you locally.
  *   - Building the Studio bundle. Too slow; pair with `zveltio extension build`
  *     which can call validate as a sub-step.
  */
 
-import type { ManifestDependency } from '../extension/index.js';
 import { z } from 'zod';
-import { parseMigrationSql } from './migration-parse.js';
+import { keyProblem, permissionProblem } from '../manifest/index.js';
+import { MANIFEST_KEYS } from './manifest-keys.js';
 
+export {
+  bracketed,
+  type Catalogues,
+  type CountedText,
+  countedBy,
+  type Glossary,
+  type MessageText,
+  pluralForms,
+  pluralProblems,
+  textsOf,
+  wordProblems,
+} from './messages.js';
+export { PERMISSIONS, permissionProblem, REMOVED_KEYS } from '../manifest/index.js';
 export { SHARED_MESSAGE_KEYS } from './shared-message-keys.js';
 export {
   SCHEMA_FILE_RULES,
@@ -55,8 +67,7 @@ export interface ValidationResult {
   errors: ValidationError[];
   /** Counts surfaced for human-readable summaries. */
   stats: {
-    tables: number;
-    migrations: number;
+    collections: number;
     peerDeps: number;
   };
 }
@@ -179,7 +190,7 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
       );
       continue;
     }
-    for (const d of list as Array<Partial<Record<keyof ManifestDependency, unknown>>>) {
+    for (const d of list as Array<Partial<Record<'name' | 'minVersion', unknown>>>) {
       const depName = d && typeof d === 'object' ? d.name : undefined;
       const min = d && typeof d === 'object' ? d.minVersion : undefined;
       if (typeof depName !== 'string' || depName.trim() === '') {
@@ -267,9 +278,6 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
   declaredRoutes.forEach((r, i) => {
     const ok =
       isObject(r) &&
-      Object.keys(r).every((k) =>
-        ['method', 'path', 'access', 'handler', 'forwardCredentials'].includes(k),
-      ) &&
       ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method as string) &&
       typeof r.path === 'string' &&
       ROUTE_PATH.test(r.path) &&
@@ -322,7 +330,6 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
     const method = isObject(p) && p.kind === 'credentials' ? 'POST' : 'GET';
     const ok =
       isObject(p) &&
-      Object.keys(p).every((k) => ['id', 'label', 'kind', 'route'].includes(k)) &&
       typeof p.id === 'string' &&
       /^[a-z][a-z0-9-]{0,63}$/.test(p.id) &&
       typeof p.label === 'string' &&
@@ -351,11 +358,10 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
     }
     if (isObject(p) && typeof p.id === 'string') providerIds.add(p.id);
   });
-  // `publicRoutes` (deprecated) and the declared public routes: what a job may name.
-  const publicPaths = [
-    ...(Array.isArray(obj.publicRoutes) ? obj.publicRoutes : []),
-    ...declaredRoutes.filter((r) => isObject(r) && r.access === 'public').map((r) => r.path),
-  ];
+  // The declared public routes: what a job may name.
+  const publicPaths = declaredRoutes
+    .filter((r) => isObject(r) && r.access === 'public')
+    .map((r) => r.path);
   // Declared collections (ADR 0012): names; the CLI checks each one's schema file.
   if (obj.collections !== undefined) {
     const names = Array.isArray(obj.collections) ? obj.collections : [];
@@ -384,26 +390,15 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
       }
     }
   }
-  const resources = Array.isArray(obj.resources) ? obj.resources : [];
   const actions = entries('actions', 'MANIFEST_BAD_ACTION');
-  // A collection the actions or jobs read or write may gate an action too (extension
-  // model v3); `"*"` names none.
-  const collections = [...actions, ...jobs]
-    .flatMap((e) =>
-      ['reads', 'writes'].flatMap((k) => (Array.isArray(e[k]) ? (e[k] as unknown[]) : [])),
-    )
-    .filter((c) => c !== '*');
+  const collections = Array.isArray(obj.collections) ? obj.collections : [];
   for (const a of actions) {
     const p = a.permission;
-    if (
-      !isObject(p) ||
-      typeof p.resource !== 'string' ||
-      !(resources.includes(p.resource) || collections.includes(p.resource))
-    ) {
+    if (!isObject(p) || typeof p.resource !== 'string' || !collections.includes(p.resource)) {
       out.push(
         err(
           'MANIFEST_BAD_ACTION',
-          `action "${a.name}": "permission.resource" must be in resources or a collection the actions or jobs read or write`,
+          `action "${a.name}": "permission.resource" must be one of the extension's "collections"`,
         ),
       );
     } else if (p.action !== undefined && (typeof p.action !== 'string' || !p.action)) {
@@ -458,7 +453,7 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
         out.push(
           err(
             'MANIFEST_BAD_JOB',
-            `job "${j.name}" names "${route}" in fromPublicRoutes, which is not a publicRoutes entry`,
+            `job "${j.name}" names "${route}" in fromPublicRoutes, which is not a declared public route`,
           ),
         );
       }
@@ -501,9 +496,8 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
       if (typeof s === 'string') return s;
       if (s === null || typeof s !== 'object' || Array.isArray(s)) return null;
       const o = s as Record<string, unknown>;
-      const keysOk = Object.keys(o).every((k) => k === 'name' || k === 'kind');
       const kindOk = o.kind === undefined || o.kind === 'http' || o.kind === 'tcp';
-      return keysOk && kindOk && typeof o.name === 'string' ? o.name : null;
+      return kindOk && typeof o.name === 'string' ? o.name : null;
     };
     const names = Array.isArray(slots) ? slots.map(slotName) : [];
     const slotsOk =
@@ -572,6 +566,19 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
               : null;
       if (why) out.push(err('MANIFEST_BAD_JOB', `job "${j.name}": scheduleFor ${why}`));
     }
+    // ADR 0107: the jobs it may queue, never in a circle.
+    for (const job of Array.isArray(j.enqueues) ? j.enqueues : []) {
+      if (!jobs.some((x) => x.name === job)) {
+        out.push(
+          err('MANIFEST_BAD_JOB', `job "${j.name}" enqueues "${job}", which is not in jobs`),
+        );
+      }
+    }
+    if (enqueuesItself(jobs, String(j.name))) {
+      out.push(
+        err('MANIFEST_BAD_JOB', `job "${j.name}" enqueues itself, directly or through another job`),
+      );
+    }
     // ADR 0092: it sends mail through the engine, behind its own capability.
     if (j.mail !== undefined && typeof j.mail !== 'boolean') {
       out.push(err('MANIFEST_BAD_JOB', `job "${j.name}": "mail" is true or false`));
@@ -600,14 +607,91 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
     }
   }
 
-  // v2 entry 7: keyed by a path, an approved header reached every method on it.
-  if (obj.forwardCredentials !== undefined) {
-    out.push(
-      err(
-        'MANIFEST_BAD_FORWARD_CREDENTIALS',
-        '"forwardCredentials" moved onto the declared route: routes[].forwardCredentials',
-      ),
-    );
+  // The pages, as the engine's manifest schema takes them (ADR 0006, ADR 0042).
+  const studio = obj.studio;
+  const pages = isObject(studio) ? studio.pages : undefined;
+  if (
+    (studio !== undefined && !isObject(studio)) ||
+    (pages !== undefined && !Array.isArray(pages)) ||
+    (isObject(studio) && !['string', 'undefined'].includes(typeof studio.navGroup))
+  ) {
+    out.push(err('MANIFEST_BAD_PAGE', '"studio" is { navGroup?: string, pages?: array }'));
+  }
+  (Array.isArray(pages) ? pages : []).forEach((p, i) => {
+    const text = (v: unknown) => v === undefined || typeof v === 'string';
+    if (
+      !isObject(p) ||
+      typeof p.path !== 'string' ||
+      typeof p.label !== 'string' ||
+      !text(p.icon) ||
+      !text(p.schema)
+    ) {
+      out.push(
+        err(
+          'MANIFEST_BAD_PAGE',
+          `studio.pages[${i}] needs a path and a label; icon and schema are strings`,
+        ),
+      );
+      return;
+    }
+    if (
+      p.home !== undefined &&
+      p.home !== false &&
+      !(p.home === true && p.schema && !p.path.includes(':'))
+    ) {
+      out.push(
+        err(
+          'MANIFEST_BAD_PAGE',
+          `studio.pages[${i}]: "home" is true on a page with a "schema" and no ":name" in its path`,
+        ),
+      );
+    }
+    const inside =
+      p.surface === 'app'
+        ? p.path === `/app/${name}` || p.path.startsWith(`/app/${name}/`)
+        : p.surface === undefined || (p.surface === 'console' && p.path.startsWith('/admin/'));
+    if (!inside) {
+      out.push(
+        err(
+          'MANIFEST_BAD_PAGE',
+          `studio.pages[${i}]: "surface" is "console", with a path under /admin/, or "app", with one under /app/${name}`,
+        ),
+      );
+    }
+  });
+
+  // ADR 0108: a key that was removed, or that never was one, is refused, not ignored.
+  const checkKeys = (value: unknown, path: (string | number)[]) => {
+    if (Array.isArray(value)) {
+      value.forEach((v, i) => {
+        checkKeys(v, [...path, i]);
+      });
+      return;
+    }
+    const known = MANIFEST_KEYS[path.filter((s) => typeof s === 'string').join('.')];
+    if (!known || !isObject(value)) return;
+    for (const [key, inner] of Object.entries(value)) {
+      if (known.includes(key)) {
+        checkKeys(inner, [...path, key]);
+        continue;
+      }
+      const message = keyProblem(path, key);
+      out.push(
+        err(
+          message.startsWith('unknown') ? 'MANIFEST_UNKNOWN_KEY' : 'MANIFEST_REMOVED_KEY',
+          message,
+        ),
+      );
+    }
+  };
+  checkKeys(obj, []);
+  if (obj.permissions !== undefined && !Array.isArray(obj.permissions)) {
+    out.push(err('MANIFEST_BAD_PERMISSION', '"permissions" must be an array of names'));
+  }
+  for (const p of Array.isArray(obj.permissions) ? obj.permissions : []) {
+    const problem =
+      typeof p === 'string' ? permissionProblem(p) : '"permissions" must be an array of names';
+    if (problem) out.push(err('MANIFEST_BAD_PERMISSION', problem));
   }
 
   if (typeof obj.category === 'string' && !KNOWN_CATEGORIES.has(obj.category)) {
@@ -630,7 +714,7 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
 export interface PeerDepsValidationInput {
   /** From manifest.json: `{ "lodash": "^4.0.0", ... }` (or undefined). */
   peerDependencies: Record<string, string> | undefined;
-  /** The platform allow-list (caller supplies it — see peer-deps-allowlist.ts). */
+  /** The platform allow-list (the caller supplies it). */
   allowedPackages: ReadonlySet<string>;
 }
 
@@ -669,7 +753,7 @@ export function validatePeerDependencies(input: PeerDepsValidationInput): Valida
       out.push(
         err(
           'PEERDEP_NOT_ALLOWED',
-          `peerDependency "${pkg}" is not on the platform allow-list — open a PR to peer-deps-allowlist.ts to request inclusion`,
+          `peerDependency "${pkg}" is not on the platform allow-list — open a PR to the CLI's extension-validate.ts to request inclusion`,
         ),
       );
     }
@@ -679,378 +763,19 @@ export function validatePeerDependencies(input: PeerDepsValidationInput): Valida
 
 // ─── Migrations ────────────────────────────────────────────────────────────
 
-export interface MigrationsValidationInput {
-  /** Pairs of (filename, sql contents). Filename is just for diagnostics. */
-  files: Array<{ filename: string; sql: string }>;
-  /** When `true`, every migration with destructive DDL must have a -- DOWN section. */
-  requireDownForDestructive?: boolean;
-}
-
 /**
- * Detect "destructive" DDL statements in an UP section. Heuristic — we want
- * to catch the easy cases (DROP TABLE, DROP COLUMN, ALTER COLUMN ... DROP)
- * without false positives on benign DROP IF EXISTS in DOWN sections (which
- * we don't scan).
+ * An extension has no SQL (ADR 0062 d4): the engine refuses to load one with a
+ * file under `engine/migrations/`.
  */
-function hasDestructiveDdl(upSql: string): boolean {
-  // Strip strings and comments-light: this is a heuristic; full SQL parsing
-  // is overkill for a pre-publish lint. Only DATA-destructive ops count —
-  // DROP TABLE / DROP COLUMN lose rows. `ALTER COLUMN ... DROP NOT NULL` and
-  // `DROP DEFAULT` only relax a constraint / remove a default and lose no data,
-  // so they do NOT require a -- DOWN (they were false positives on legit
-  // forward migrations that make a column nullable).
-  const s = upSql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
-  if (/\bDROP\s+TABLE\b/i.test(s)) return true;
-  if (/\bDROP\s+COLUMN\b/i.test(s)) return true;
-  return false;
-}
-
-/**
- * Columns that record WHO did something, declared as uuid.
- *
- * `"user".id` is a 32-character nanoid, not a uuid. A column named `created_by`
- * or `checked_by` reads like a foreign key to a table whose primary key happens
- * to be one, so eleven of them were declared UUID across this codebase and
- * Postgres answered 22P02 to every write. Creating a document, creating a
- * purchase order, ticking an item off a checklist — none of them ever worked on
- * any installation.
- *
- * Caught here rather than explained in a guide because an extension author has
- * no way to know this. It is a property of the host's user table, it fails only
- * at runtime, and the error names the type rather than the cause.
- */
-function userRefUuidColumns(upSql: string): string[] {
-  const s = upSql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
-  const found = new Set<string>();
-
-  // `foo_by  UUID` in a CREATE TABLE body, or an ADD COLUMN of the same shape.
-  for (const m of s.matchAll(/(\b[a-z_][a-z0-9_]*_by)\s+UUID\b/gi)) {
-    found.add(m[1].toLowerCase());
-  }
-  // `ALTER COLUMN foo_by TYPE UUID` — the same mistake, made later.
-  for (const m of s.matchAll(/ALTER\s+COLUMN\s+(\b[a-z_][a-z0-9_]*_by)\s+TYPE\s+UUID\b/gi)) {
-    found.add(m[1].toLowerCase());
-  }
-  return [...found];
-}
-
-/** `ALTER COLUMN foo_by TYPE TEXT` — a later migration putting one right. */
-function userRefFixedColumns(upSql: string): string[] {
-  const s = upSql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
-  return [
-    ...new Set(
-      [...s.matchAll(/ALTER\s+COLUMN\s+(\b[a-z_][a-z0-9_]*_by)\s+TYPE\s+TEXT\b/gi)].map((m) =>
-        m[1].toLowerCase(),
-      ),
+export function validateMigrations(files: string[]): ValidationError[] {
+  return files.map((file) =>
+    err(
+      'SQL_MIGRATION',
+      'an extension runs no SQL: the engine refuses to load it. Declare the collections in ' +
+        'schema/collections/ and list them in the manifest.',
+      file,
     ),
-  ];
-}
-
-/**
- * Unique keys over a natural column that leave out `tenant_id`.
- *
- * Sixty of these predated multi-tenancy here. The effect is that the SECOND
- * company on a shared instance is refused a value the first one took — its own
- * invoice number, its own product code, its own fiscal year — and because
- * row-level security hides the conflicting row, it is shown a database error
- * about something it cannot see and cannot resolve.
- *
- * Only flags keys made of plain names. Deliberately silent about:
- *   - `id` alone, since a uuid is unique everywhere already;
- *   - anything with `token`, `hash` or `secret` in it, which MUST collide across
- *     the whole instance — that is the point of them;
- *   - keys made of `*_id` columns, because a uuid parent already belongs to one
- *     company, so the child cannot straddle two.
- */
-/** Top-level items of every `CREATE TABLE ... ( … )` body in `sql`. */
-function createTableColumnDefs(sql: string): string[] {
-  const out: string[] = [];
-  const re = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[^(]*\(/gi;
-  let m: RegExpExecArray | null;
-  // biome-ignore lint/suspicious/noAssignInExpressions: standard regex loop
-  while ((m = re.exec(sql)) !== null) {
-    let depth = 1;
-    let item = '';
-    let i = m.index + m[0].length;
-    for (; i < sql.length && depth > 0; i++) {
-      const ch = sql[i];
-      if (ch === '(') depth++;
-      else if (ch === ')') {
-        depth--;
-        if (depth === 0) break;
-      }
-      if (depth === 1 && ch === ',') {
-        out.push(item);
-        item = '';
-        continue;
-      }
-      item += ch;
-    }
-    out.push(item);
-    re.lastIndex = i;
-  }
-  return out;
-}
-
-/** Column names carrying an inline `UNIQUE` constraint. */
-function columnLevelUniqueColumns(sql: string): string[] {
-  const out: string[] = [];
-  for (const def of createTableColumnDefs(sql)) {
-    const t = def.trim();
-    // Strip string literals first: `CHECK (rule_type IN ('unique', …))` is a
-    // column whose ALLOWED VALUES include the word, not a unique constraint.
-    const bare = t.replace(/'(?:[^']|'')*'/g, "''");
-    if (!/\bUNIQUE\b(?!\s*\()/i.test(bare)) continue;
-    const name = /^([a-z_][a-z0-9_]*)\s+\S/i.exec(t)?.[1];
-    if (!name) continue;
-    if (/^(?:primary|unique|constraint|foreign|check|exclude|like)$/i.test(name)) continue;
-    out.push(name);
-  }
-  return out;
-}
-
-/**
- * The SQL that runs: comments become a space and every string literal `''`, in
- * one left-to-right pass. Chained regexes get the order wrong (`'--'` opens a
- * "comment", a quote inside a block comment a "string") and miss `E'\''`, so a quoted `DROP COLUMN tenant_id` read as a real one.
- * Quoted identifiers stay; a `$$…$$` body is scanned on its own (`DO $$ … $$` runs).
- */
-// PostgreSQL's dolq_start / dolq_cont: ASCII letters, `_`, digits after the
-// first, and any non-ASCII character.
-const DOLLAR_TAG = /^\$(?:[A-Za-z_\u0080-\u{10FFFF}][A-Za-z0-9_\u0080-\u{10FFFF}]*)?\$/u;
-
-function sqlCode(sql: string): string {
-  let out = '';
-  let i = 0;
-  while (i < sql.length) {
-    const c = sql[i];
-    const dollar = c === '$' && !/[\w$]/.test(sql[i - 1] ?? '') && DOLLAR_TAG.exec(sql.slice(i));
-    if (dollar) {
-      // A `$$…$$` body may run (`DO $$ … $$`), so it is scanned on its own: a
-      // quote or `--` inside it must not swallow the SQL around it.
-      const tag = dollar[0];
-      const end = sql.indexOf(tag, i + tag.length);
-      const stop = end < 0 ? sql.length : end;
-      out += ` ${sqlCode(sql.slice(i + tag.length, stop))} `;
-      i = end < 0 ? sql.length : end + tag.length;
-    } else if (sql.startsWith('--', i)) {
-      const end = sql.indexOf('\n', i);
-      i = end < 0 ? sql.length : end;
-      out += ' ';
-    } else if (sql.startsWith('/*', i)) {
-      let depth = 1;
-      i += 2;
-      while (i < sql.length && depth > 0) {
-        if (sql.startsWith('/*', i)) {
-          depth++;
-          i += 2;
-        } else if (sql.startsWith('*/', i)) {
-          depth--;
-          i += 2;
-        } else i++;
-      }
-      out += ' ';
-    } else if (
-      c === "'" ||
-      ((c === 'E' || c === 'e') && sql[i + 1] === "'" && !/\w/.test(sql[i - 1] ?? ''))
-    ) {
-      const escapes = c !== "'";
-      i += escapes ? 2 : 1;
-      while (i < sql.length) {
-        if (escapes && sql[i] === '\\') i += 2;
-        else if (sql[i] === "'" && sql[i + 1] === "'") i += 2;
-        else if (sql[i] === "'") break;
-        else i++;
-      }
-      i++;
-      out += "''";
-    } else if (c === '"') {
-      const end = sql.indexOf('"', i + 1);
-      const stop = end < 0 ? sql.length : end + 1;
-      out += sql.slice(i, stop);
-      i = stop;
-    } else {
-      out += c;
-      i++;
-    }
-  }
-  return out;
-}
-
-/** A key's columns, and its table where the statement names it (`CREATE UNIQUE INDEX … ON t`). */
-type KeyColumns = string[] & { table?: string };
-
-function keyColumnSets(upSql: string): KeyColumns[] {
-  const s = sqlCode(upSql);
-  const sets: KeyColumns[] = [];
-  const add = (cols: string, table?: string) => {
-    const key: KeyColumns = cols
-      .split(',')
-      .map((c) => c.trim().replace(/["`]/g, '').toLowerCase())
-      .filter(Boolean);
-    if (table) key.table = bareTable(table);
-    sets.push(key);
-  };
-  for (const m of s.matchAll(/\bUNIQUE\s*\(([^)]+)\)/gi)) add(m[1]);
-  for (const m of s.matchAll(/\bPRIMARY\s+KEY\s*\(([^)]+)\)/gi)) add(m[1]);
-  for (const m of s.matchAll(
-    /CREATE\s+UNIQUE\s+INDEX[^(]*?\bON\s+(?:ONLY\s+)?([\w."]+)[^(]*\(([^)]+)\)/gi,
-  ))
-    add(m[2], m[1]);
-  // Column-level `sku TEXT NOT NULL UNIQUE` — the same constraint, written
-  // inline. Fifty-eight of these are in the shipped extensions and every one was
-  // invisible here, because the three patterns above all require a parenthesised
-  // column list. A `UNIQUE` with no `(` after it is a column constraint, and the
-  // column is the name the definition opens with.
-  for (const col of columnLevelUniqueColumns(s)) add(col);
-  for (const m of s.matchAll(
-    /\bADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)[^,;\n]*?\bUNIQUE\b(?!\s*\()/gi,
-  ))
-    add(m[1]);
-  return sets;
-}
-
-const bareTable = (t: string) => t.replace(/"/g, '').split('.').pop()!.toLowerCase();
-
-/**
- * `tenant_id` added to or dropped from a table, in statement order. A table
- * whose last word is a drop has left tenancy on purpose (`developer/validation`
- * 004): a key on it is instance-wide and needs no tenant column.
- */
-function tenantColumnChanges(upSql: string): Array<[table: string, dropped: boolean]> {
-  // A drop that is commented out or quoted (`COMMENT ON TABLE … IS '… DROP
-  // COLUMN tenant_id'`) takes nothing out of tenancy.
-  const s = sqlCode(upSql);
-  const out: Array<[string, boolean]> = [];
-  for (const m of s.matchAll(
-    /ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?([\w."]+)\s[^;]*?\b(ADD|DROP)\s+COLUMN\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?"?tenant_id"?\b/gi,
-  ))
-    out.push([bareTable(m[1]), m[2].toUpperCase() === 'DROP']);
-  return out;
-}
-
-/** Narrow: a key over plain names with no `tenant_id`. Returns the joined columns. */
-function narrowKey(parts: string[]): string | null {
-  if (parts.length === 0) return null;
-  if (parts.includes('tenant_id')) return null;
-  if (parts.length === 1 && parts[0] === 'id') return null;
-  if (parts.some((p) => /token|hash|secret/.test(p))) return null;
-  // ANY `*_id` in the key is enough. It references a row that already belongs to
-  // one company, so the key cannot straddle two — `(fiscal_year_id, account_id,
-  // month)` and `(product_id, warehouse_id, batch_number)` are correctly scoped
-  // without naming the tenant. Requiring EVERY part to be an id was too strict
-  // and flagged sixteen keys that a hand review had already accepted.
-  if (parts.some((p) => /_id$/.test(p))) return null;
-  // Sorted, so a later migration that re-adds the key with its columns in a
-  // different order still counts as the fix for this one.
-  return [...parts].sort().join(', ');
-}
-
-/** Wide: the same key WITH `tenant_id`, which is a later migration fixing it. */
-function widenedKey(parts: string[]): string | null {
-  if (!parts.includes('tenant_id')) return null;
-  const rest = parts.filter((p) => p !== 'tenant_id').sort();
-  return rest.length > 0 ? rest.join(', ') : null;
-}
-
-export function validateMigrations(input: MigrationsValidationInput): ValidationError[] {
-  const out: ValidationError[] = [];
-
-  // Accumulated across every file, because a migration set is a sequence and the
-  // only thing that matters is where it ends up.
-  const narrowKeys: Array<{ cols: string; table?: string; filename: string }> = [];
-  const untenanted = new Set<string>();
-  const widened = new Set<string>();
-  const uuidRefs: Array<{ column: string; filename: string }> = [];
-  const fixedRefs = new Set<string>();
-
-  for (const file of input.files) {
-    if (file.sql.trim() === '') {
-      out.push(err('MIGRATION_EMPTY', 'migration file is empty', file.filename));
-      continue;
-    }
-    let parsed: ReturnType<typeof parseMigrationSql>;
-    try {
-      parsed = parseMigrationSql(file.sql);
-    } catch (e) {
-      out.push(
-        err('MIGRATION_PARSE', `could not parse migration: ${(e as Error).message}`, file.filename),
-      );
-      continue;
-    }
-    if (parsed.up.trim() === '') {
-      out.push(
-        err(
-          'MIGRATION_NO_UP',
-          'migration has no UP section (everything before -- DOWN)',
-          file.filename,
-        ),
-      );
-      continue;
-    }
-    if (input.requireDownForDestructive && hasDestructiveDdl(parsed.up) && !parsed.down) {
-      out.push(
-        err(
-          'MIGRATION_DESTRUCTIVE_NO_DOWN',
-          'migration contains destructive DDL (DROP TABLE/COLUMN or ALTER ... DROP) but has no "-- DOWN" section. Add one so uninstall --purgeData can roll back.',
-          file.filename,
-        ),
-      );
-    }
-
-    // Schema shape is judged on the END STATE, below, not file by file: an
-    // extension that declared a column wrong in 001 and put it right in 006 is
-    // correct, and complaining about 001 would only teach people to edit
-    // history.
-    for (const key of keyColumnSets(parsed.up)) {
-      const cols = narrowKey(key);
-      if (cols !== null) narrowKeys.push({ cols, table: key.table, filename: file.filename });
-    }
-    for (const [table, dropped] of tenantColumnChanges(parsed.up)) {
-      if (dropped) untenanted.add(table);
-      else untenanted.delete(table);
-    }
-    for (const parts of keyColumnSets(parsed.up)) {
-      const wide = widenedKey(parts);
-      if (wide) widened.add(wide);
-    }
-    uuidRefs.push(
-      ...userRefUuidColumns(parsed.up).map((column) => ({ column, filename: file.filename })),
-    );
-    for (const column of userRefFixedColumns(parsed.up)) fixedRefs.add(column);
-  }
-
-  for (const { column, filename } of uuidRefs) {
-    if (fixedRefs.has(column)) continue;
-    out.push(
-      err(
-        'SCHEMA_USER_REF_UUID',
-        `"${column}" is declared UUID and its name says it records a user. ` +
-          '`"user".id` is a 32-character nanoid, so Postgres rejects every write with ' +
-          '22P02 "invalid input syntax for type uuid" — the route then fails for ' +
-          'everybody, always, with an error naming the type rather than the cause. ' +
-          'Declare it TEXT.',
-        filename,
-      ),
-    );
-  }
-
-  for (const { cols, table, filename } of narrowKeys) {
-    if (widened.has(cols) || (table && untenanted.has(table))) continue;
-    out.push(
-      err(
-        'SCHEMA_UNIQUE_WITHOUT_TENANT',
-        `UNIQUE (${cols}) leaves out tenant_id. Several companies share one ` +
-          'instance, so the second one to use a value is refused it — its own invoice ' +
-          'number, its own product code, its own fiscal year — and row-level security ' +
-          'hides the conflicting row, so it is shown a database error about something ' +
-          `it cannot see and cannot resolve. Use UNIQUE (tenant_id, ${cols}) unless ` +
-          'the value must be unique across the whole instance, as a token or a hash is.',
-        filename,
-      ),
-    );
-  }
-  return out;
+  );
 }
 
 // ─── File presence ─────────────────────────────────────────────────────────
@@ -1097,370 +822,17 @@ export function validateBundleSize(input: BundleSizeInput): ValidationError[] {
   return [];
 }
 
-// ─── SDUI declarative pages: endpoint contract ─────────────────────────────
-//
-// Catches the class of bug that shipped silently in beta.11: a declarative
-// schema whose `dataSource`/`endpoint` points at a route the extension does NOT
-// serve (wrong path → empty table / 404), or at a foreign endpoint outside the
-// extension's own `/ext/<name>/` namespace (security). The response-key check
-// (`dataPath`) needs the live response, so nothing here does it.
-
-/** Read-only core endpoints a schema is legitimately allowed to call (relation
- * pickers etc.). Keep this list tiny and read-only. */
-export const SDUI_SHARED_READ_ALLOWLIST: ReadonlySet<string> = new Set([
-  '/api/collections',
-  '/api/views',
-]);
-
-/** `/api/data/<collection>` or `/api/data/<collection>/<id>`; the id a token, a
- * param or a plain key, never a dot segment. Group 1 is the collection. */
-const SDUI_DATA_ENDPOINT =
-  /^\/api\/data\/([a-z][a-z0-9_]*)(?:\/(?:\{[^{}/]+\}|:[A-Za-z_]\w*|[A-Za-z0-9_-]+))?$/;
-
-/** Collapse `{token}` and `:param` path segments so a schema endpoint
- * (`/periods/{id}/generate`) matches an engine route (`/periods/:id/generate`). */
-function normalizeRoute(p: string): string {
-  return (
-    p
-      .split('?')[0]
-      .replace(/\{[^}]+\}/g, '*')
-      .replace(/:[^/]+/g, '*')
-      .replace(/\/+$/, '') || '/'
-  );
-}
-
-/**
- * Schema keys whose value is user-visible text.
- *
- * The host renders these through `t()`, which looks the string up in the
- * message bundle and falls back to the literal. That fallback is why a typo is
- * invisible at runtime: the user simply sees `auth.saml.ui.begin_certificate`
- * rendered as a placeholder. Catching it here is the only place it is cheap.
- */
-export const SDUI_I18N_SLOTS: readonly string[] = [
-  'title',
-  'subtitle',
-  'label',
-  'placeholder',
-  'note',
-  'confirm',
-  'description',
-  'emptyText',
-  'emptyTitle',
-  'hint',
-];
-
-/** Tokens that read the same in every locale we ship. */
-const I18N_UNIVERSAL = new Set([
-  'API',
-  'JSON',
-  'NDJSON',
-  'CSV',
-  'SQL',
-  'URL',
-  'UUID',
-  'ID',
-  'HTTP',
-  'HTTPS',
-  'GET',
-  'POST',
-  'PUT',
-  'PATCH',
-  'DELETE',
-  'Zveltio',
-  'OK',
-  'UTC',
-  'AI',
-  'SDK',
-  'CLI',
-  'RLS',
-  'DB',
-  'PDF',
-  'XML',
-  'YAML',
-]);
-
-/**
- * Third-party product names an integration has to name literally.
- *
- * A validator cannot tell `Notion` from `Furniture` — both are one capitalised
- * word — so the judgement has to be written down. Translating a vendor's name
- * would be wrong in every locale, and warning about it teaches authors to
- * ignore the warning. Extend deliberately, one product at a time.
- */
-const I18N_PRODUCT_NAMES = new Set([
-  'HubSpot',
-  'Notion',
-  'Airtable',
-  'Okta',
-  'Entra ID',
-  'Slack',
-  'Stripe',
-  'Salesforce',
-  'ANAF',
-]);
-
-/** A string built only from product names and separators, e.g. "Entra ID / Okta". */
-function isProductNameList(s: string): boolean {
-  const parts = s
-    .split(/[/,·|]/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-  return parts.length > 0 && parts.every((p) => I18N_PRODUCT_NAMES.has(p));
-}
-
-/** Dotted lowercase identifier — the shape every message key in this project has. */
-function looksLikeMessageKey(s: string): boolean {
-  return /^[a-z][a-z0-9]*(\.[a-z0-9_]+)+$/i.test(s);
-}
-
-/**
- * Prose a user would read, as opposed to a token, an identifier or a code
- * sample. Deliberately the same judgement the Studio's own i18n gate makes —
- * flagging `CSV` or `status=active` would train authors to ignore the warning.
- */
-function looksTranslatable(s: string): boolean {
-  const t = s.trim();
-  if (t.length < 3) return false;
-  if (I18N_UNIVERSAL.has(t)) return false;
-  if (isProductNameList(t)) return false;
-  if (!/[a-z]{2}/.test(t)) return false;
-  if (/^[a-z0-9_.\-/]+$/.test(t)) return false; // identifier or path
-  if (/^[a-z0-9_]+=/.test(t)) return false; // filter/code sample, e.g. status=active
-  if (t.startsWith('http')) return false;
-  return /^[A-Z]/.test(t) || t.split(/\s+/).length > 1;
-}
-
-/** Recursively collect every user-visible string with the slot it came from. */
-function collectI18nStrings(node: unknown, acc: Array<{ slot: string; value: string }>): void {
-  if (Array.isArray(node)) {
-    for (const x of node) collectI18nStrings(x, acc);
-    return;
-  }
-  if (node && typeof node === 'object') {
-    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
-      if (SDUI_I18N_SLOTS.includes(k) && typeof v === 'string' && v)
-        acc.push({ slot: k, value: v });
-      else collectI18nStrings(v, acc);
-    }
-  }
-}
-
-/** Recursively collect every `dataSource` / `endpoint` / `saveEndpoint` string. */
-function collectEndpoints(node: unknown, acc: string[]): void {
-  if (Array.isArray(node)) {
-    for (const x of node) collectEndpoints(x, acc);
-    return;
-  }
-  if (node && typeof node === 'object') {
-    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
-      if (
-        (k === 'dataSource' ||
-          k === 'endpoint' ||
-          k === 'saveEndpoint' ||
-          k === 'catalogDataSource' ||
-          k === 'loadEndpoint') &&
-        typeof v === 'string'
-      )
-        acc.push(v);
-      else collectEndpoints(v, acc);
-    }
-  }
-}
-
-export interface SduiValidationInput {
-  /** Parsed schema JSON (a PageSchema or SettingsSchema). */
-  schema: unknown;
-  /** Owning extension name, e.g. `finance/invoicing`. */
-  extName: string;
-  /** Route paths the extension's engine actually serves, relative to its mount
-   * (e.g. `['/invoices', '/invoices/:id/pay']`). The CLI extracts these from
-   * `engine/**` source; pass `undefined` to skip the path-existence check
-   * (foreign-namespace check still runs). */
-  providedRoutes?: string[];
-  /** Extension names this one declares as dependencies (manifest.dependencies).
-   * A schema may read a dependency's `/ext/<dep>/` routes (relation pickers),
-   * which is otherwise treated as foreign. */
-  dependencies?: string[];
-  /** The collections this extension and its dependencies declare (manifest
-   * `collections`, ADR 0012): a schema may name `/api/data/<collection>` and
-   * `/api/data/<collection>/<id>` for these, and for no other collection. */
-  collections?: string[];
-  /** Message keys this schema may resolve against: the extension's own
-   * `studio/messages/en.json` keys, unioned with `SHARED_MESSAGE_KEYS`.
-   * Omit to skip the i18n checks (endpoint checks still run). */
-  messageKeys?: Iterable<string>;
-  /** For diagnostics. */
-  file?: string;
-}
-
-export function validateSduiSchema(input: SduiValidationInput): ValidationError[] {
-  const out: ValidationError[] = [];
-  const { schema, extName, file } = input;
-  if (schema === null || typeof schema !== 'object' || Array.isArray(schema)) {
-    out.push(err('SDUI_NOT_OBJECT', 'schema must be a JSON object', file));
-    return out;
-  }
-  const s = schema as Record<string, unknown>;
-
-  // Light structural guard (the host's validateSchema is the full one).
-  if (typeof s.title !== 'string' || !s.title)
-    out.push(err('SDUI_NO_TITLE', 'schema missing "title"', file));
-  if (s.kind === 'settings') {
-    if (typeof s.dataSource !== 'string' || typeof s.saveEndpoint !== 'string')
-      out.push(err('SDUI_SETTINGS_SHAPE', 'settings schema needs dataSource + saveEndpoint', file));
-  } else if (!Array.isArray(s.resources) || s.resources.length === 0) {
-    out.push(err('SDUI_NO_RESOURCES', 'page schema needs a non-empty "resources" array', file));
-  }
-
-  const mount = `/ext/${extName}`;
-  const depMounts = (input.dependencies ?? []).map((d) => `/ext/${d}`);
-  const provided = input.providedRoutes
-    ? new Set(input.providedRoutes.map(normalizeRoute))
-    : undefined;
-  const inMount = (bare: string, m: string) => bare === m || bare.startsWith(`${m}/`);
-
-  const endpoints: string[] = [];
-  collectEndpoints(schema, endpoints);
-  for (const raw of endpoints) {
-    const bare = raw.split('?')[0];
-    // A browser resolves `.` and `..` before it sends the request, so
-    // `/ext/dep/../../api/admin/users` is a call to `/api/admin/users`.
-    if (/(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i.test(raw.split(/[?#]/)[0])) {
-      out.push(
-        err(
-          'SDUI_ENDPOINT_DOT_SEGMENT',
-          `endpoint "${raw}" has a "." or ".." path segment, which a browser resolves to another path. Name the route itself.`,
-          file,
-        ),
-      );
-      continue;
-    }
-    if (SDUI_SHARED_READ_ALLOWLIST.has(bare)) continue;
-    // A dependency's namespace is allowed (relation pickers etc.).
-    if (depMounts.some((m) => inMount(bare, m))) continue;
-    // Its own and its dependencies' collections, through the data API, which authorizes the caller.
-    const data = SDUI_DATA_ENDPOINT.exec(bare);
-    if (data && (input.collections ?? []).includes(data[1])) continue;
-    if (!inMount(bare, mount)) {
-      out.push(
-        err(
-          'SDUI_ENDPOINT_FOREIGN',
-          `endpoint "${raw}" is outside this extension's namespace "${mount}/" (or a declared dependency, the data API of a collection it or a dependency declares, or the shared-read allowlist). Schemas may only call their own routes.`,
-          file,
-        ),
-      );
-      continue;
-    }
-    if (provided) {
-      const rel = normalizeRoute(bare.slice(mount.length) || '/');
-      if (!isProvidedRoute(provided, rel)) {
-        out.push(
-          err(
-            'SDUI_ENDPOINT_UNKNOWN',
-            `endpoint "${raw}" resolves to "${rel}", which the engine does not serve. Provided routes: ${[...provided].sort().join(', ') || '(none found)'}.`,
-            file,
-          ),
-        );
-      }
-    }
-  }
-
-  // ── i18n ─────────────────────────────────────────────────────────────────
-  // A schema is data, so every user-visible string sits in a named slot and can
-  // be checked exactly — no source parsing, no heuristics about what is prose.
-  // That is the property hand-written pages do not have.
-  if (input.messageKeys) {
-    const known = new Set(input.messageKeys);
-    const strings: Array<{ slot: string; value: string }> = [];
-    collectI18nStrings(schema, strings);
-    for (const { slot, value } of strings) {
-      if (known.has(value)) continue;
-      if (looksLikeMessageKey(value)) {
-        out.push(
-          err(
-            'SDUI_I18N_KEY_MISSING',
-            `${slot} "${value}" is not a known message key. The host renders an unknown key as literal text, so this reaches the user as-is. Add it to studio/messages/{locale}.json, or use a shared common.* key.`,
-            file,
-          ),
-        );
-      } else if (looksTranslatable(value)) {
-        out.push(
-          warn(
-            'SDUI_I18N_HARDCODED',
-            `${slot} "${value}" is hardcoded text, not a message key — it stays English in all nine locales. Move it to studio/messages/{locale}.json.`,
-            file,
-          ),
-        );
-      }
-    }
-  }
-  return out;
-}
-
-/** Join a Hono mount prefix with a child path (`/query` + `/history` → `/query/history`). */
-function joinRoutePath(prefix: string, child: string): string {
-  if (!child || child === '/') return prefix || '/';
-  const p = prefix.endsWith('/') ? prefix.slice(0, -1) : prefix;
-  return child.startsWith('/') ? `${p}${child}` : `${p}/${child}`;
-}
-
-/** True when `rel` is listed, or falls under a `.route('/prefix')` mount recorded as `/prefix/*`. */
-function isProvidedRoute(provided: Set<string>, rel: string): boolean {
-  if (provided.has(rel)) return true;
-  for (const p of provided) {
-    if (!p.endsWith('/*')) continue;
-    const base = p.slice(0, -2);
-    // Never treat a root `/*` as "matches everything" — only explicit mounts.
-    if (!base || base === '/') continue;
-    if (rel === base || rel.startsWith(`${base}/`)) return true;
-  }
-  return false;
-}
-
-/** Extract route paths an extension serves from its engine source text.
- *
- * Heuristic over `.get/post/put/patch/delete('…')` and `.route('/prefix', …)`
- * mounts. Nested Hono sub-apps (e.g. `app.route('/query', aiQueryRoutes)`) used
- * to be invisible here, so schemas pointing at the real `/query/history` path
- * failed `SDUI_ENDPOINT_UNKNOWN` while a wrong bare `/history` falsely passed.
- *
- * Mounts register `/prefix` and `/prefix/*`; matching allows any path under that
- * prefix (see `isProvidedRoute`). Parsing each factory body is intentionally
- * avoided — route handlers often contain regexes/`${…}` that defeat brace
- * matching. */
-export function extractEngineRoutes(engineSourceTexts: string[]): string[] {
-  const routes = new Set<string>();
-  const methodRe = /\.(?:get|post|put|patch|delete)\(\s*['"`]([^'"`]+)['"`]/g;
-  const mountRe = /\.route\(\s*['"`]([^'"`]+)['"`]/g;
-  for (const text of engineSourceTexts) {
-    let m: RegExpExecArray | null;
-    // biome-ignore lint/suspicious/noAssignInExpressions: standard regex loop
-    while ((m = methodRe.exec(text)) !== null) {
-      if (m[1].startsWith('/')) routes.add(m[1]);
-    }
-    // biome-ignore lint/suspicious/noAssignInExpressions: standard regex loop
-    while ((m = mountRe.exec(text)) !== null) {
-      const prefix = m[1];
-      if (!prefix.startsWith('/')) continue;
-      routes.add(prefix);
-      // Root mounts (`app.route('/', sub)`) do not get a blanket `/*`.
-      if (prefix !== '/') routes.add(joinRoutePath(prefix, '/*'));
-    }
-  }
-  return [...routes];
-}
-
 // ─── Composite ─────────────────────────────────────────────────────────────
 
 export interface ValidateExtensionInput {
   manifest: ManifestValidationInput;
   peerDeps: PeerDepsValidationInput;
-  migrations: MigrationsValidationInput;
+  /** The `.sql` files under `engine/migrations/`, by name. */
+  migrations: string[];
   filePresence: FilePresenceInput;
   bundleSize?: BundleSizeInput;
   /** Numbers used to fill the result's `stats` for human summaries. */
-  stats: { tables: number; migrations: number };
+  stats: { collections: number };
 }
 
 export function validateExtension(input: ValidateExtensionInput): ValidationResult {
@@ -1476,8 +848,7 @@ export function validateExtension(input: ValidateExtensionInput): ValidationResu
     ok: errors.every((e) => e.severity === 'warning'),
     errors,
     stats: {
-      tables: input.stats.tables,
-      migrations: input.stats.migrations,
+      collections: input.stats.collections,
       peerDeps: Object.keys(input.peerDeps.peerDependencies ?? {}).length,
     },
   };
@@ -1525,6 +896,27 @@ function cronField(raw: string, min: number, max: number): Set<number> | null {
     for (let v = lo; v <= hi; v += step) out.add(v);
   }
   return out;
+}
+
+/** Whether the job `name` can queue itself through the jobs' `enqueues` (ADR 0107), as the engine's manifest schema reads it. */
+function enqueuesItself(
+  jobs: readonly { name?: unknown; enqueues?: unknown }[],
+  name: string,
+): boolean {
+  const next = (of: unknown): unknown[] => {
+    const listed = jobs.find((j) => j.name === of)?.enqueues;
+    return Array.isArray(listed) ? listed : [];
+  };
+  const seen = new Set<unknown>();
+  const todo = [...next(name)];
+  for (let job = todo.pop(); job !== undefined; job = todo.pop()) {
+    if (job === name) return true;
+    if (!seen.has(job)) {
+      seen.add(job);
+      todo.push(...next(job));
+    }
+  }
+  return false;
 }
 
 /**

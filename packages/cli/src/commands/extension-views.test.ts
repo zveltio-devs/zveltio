@@ -45,7 +45,19 @@ describe('checkViews', () => {
     expect(checkViews(dir, m)).toEqual([]);
   });
 
-  it('skips a view/1 document and reports a view/2 one that names what it does not own', () => {
+  it('warns of `lines` and `autosave` on an action form, which view/2 takes and nobody draws', () => {
+    const extra = { lines: { collection: 'invoices', fk: 'a' }, autosave: true };
+    const form = (of: object) => ({ spec: 'zveltio.view/2', type: 'form', ...of, ...extra });
+    const dir = fixture({ a: form({ action: 'pay' }), c: form({ collection: 'invoices' }) });
+    const m = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+    const found = checkViews(dir, m).filter((e) => e.code === 'VIEW_NOT_DRAWN');
+    expect(found.map((e) => [e.severity, e.file, e.message.split(' ')[0]])).toEqual([
+      ['warning', 'studio/views/a.json', '/lines'],
+      ['warning', 'studio/views/a.json', '/autosave'],
+    ]);
+  });
+
+  it('reports a document in another format and a view that names what it does not own', () => {
     const dir = fixture({});
     writeFileSync(
       join(dir, 'studio/views/bad.json'),
@@ -56,20 +68,21 @@ describe('checkViews', () => {
       JSON.stringify(list({ collection: 'contacts' })),
     );
     writeFileSync(
-      join(dir, 'studio/views/v1.json'),
+      join(dir, 'studio/views/other.json'),
       JSON.stringify({ sduiSchema: 1, title: 't', resources: [] }),
     );
     const m = {
       ...manifest,
-      studio: { pages: ['bad', 'foreign', 'v1'].map((n) => ({ schema: `views/${n}.json` })) },
+      studio: { pages: ['bad', 'foreign', 'other'].map((n) => ({ schema: `views/${n}.json` })) },
     };
     expect(checkViews(dir, m).map((e) => [e.code, e.file, e.message])).toEqual([
       ['VIEW_INVALID', 'studio/views/bad.json', '/endpoint is not part of view/2'],
       [
         'VIEW_REFERENCE',
         'studio/views/foreign.json',
-        '/collection collection "contacts" is not declared by this extension',
+        '/collection collection "contacts" is declared neither by this extension nor by a required dependency',
       ],
+      ['VIEW_INVALID', 'studio/views/other.json', '/spec must be "zveltio.view/2"'],
     ]);
   });
 });
@@ -103,7 +116,7 @@ describe('extension pack', () => {
     writeFileSync(join(dir, 'studio/views/ok.json'), '{not json');
     await expect(extensionPackCommand({ dir })).rejects.toThrow('not valid JSON');
     rmSync(join(dir, 'studio/views/ok.json'));
-    await expect(extensionPackCommand({ dir })).rejects.toThrow('schema file not found');
+    await expect(extensionPackCommand({ dir })).rejects.toThrow('view file not found');
   });
 
   it('refuses to pack an extension whose view does not match view/2', async () => {
@@ -240,6 +253,49 @@ describe('checkViews — pick and facets (DR-45)', () => {
       [
         'VIEW_REFERENCE',
         '/rowActions/0/pick/payer collection "deals" is declared neither by this extension nor by a required dependency',
+      ],
+    ]);
+  });
+
+  it('shows a required dependency collection, by the fields it declares, and never writes it', () => {
+    const contacts = (extra: object) =>
+      list({ collection: 'contacts', fields: ['name'], ...extra });
+    const { dir, m } = withSchema({
+      shown: contacts({}),
+      wrong: contacts({ fields: ['ghost'] }),
+      written: contacts({ create: true, edit: true, delete: true }),
+      form: { spec: 'zveltio.view/2', type: 'form', collection: 'contacts' },
+      optional: list({ collection: 'deals', fields: ['name'] }),
+    });
+    const root = mkdtempSync(join(tmpdir(), 'zv-views-root-'));
+    dirs.push(root);
+    const ext = join(root, 'billing');
+    cpSync(dir, ext, { recursive: true });
+    for (const [name, collection] of [
+      ['crm', 'contacts'],
+      ['sales', 'deals'],
+    ] as const) {
+      mkdirSync(join(root, name, 'schema', 'collections'), { recursive: true });
+      writeFileSync(
+        join(root, name, 'manifest.json'),
+        JSON.stringify({ name, collections: [collection] }),
+      );
+      writeFileSync(
+        join(root, name, 'schema', 'collections', `${collection}.json`),
+        JSON.stringify({ name: collection, fields: [{ name: 'name', type: 'text' }] }),
+      );
+    }
+    const only = `"contacts" is a dependency's collection, which a view shows and does not change`;
+    const found = checkViews(ext, { ...m, optionalDependencies: [{ name: 'sales' }] });
+    expect(found.map((e) => [e.file, e.message])).toEqual([
+      ['studio/views/wrong.json', '/fields/0 field "ghost" is not a field of "contacts"'],
+      ['studio/views/written.json', `/create ${only}`],
+      ['studio/views/written.json', `/edit ${only}`],
+      ['studio/views/written.json', `/delete ${only}`],
+      ['studio/views/form.json', `/collection ${only}`],
+      [
+        'studio/views/optional.json',
+        '/collection collection "deals" is declared neither by this extension nor by a required dependency',
       ],
     ]);
   });

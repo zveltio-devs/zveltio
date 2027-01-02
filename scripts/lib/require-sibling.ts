@@ -15,7 +15,7 @@
  *   check-duplicate-table-creators OK — 73 tables against 384 with the sibling
  *   check-fabricated-success       OK — 0 sites, scanning nothing
  *   check-insert-schema-match      SKIP, honest and still green
- *   check-extension-sdui-schemas   skip, likewise
+ *   check-extension-views          skip, likewise
  *
  * An absent corpus is not a clean corpus. Calling this turns "I checked and
  * found nothing" back into "I could not check".

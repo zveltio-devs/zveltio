@@ -249,6 +249,28 @@ describe('relation input (picker)', () => {
       expect(post).toHaveBeenCalledWith('/ext/notes/actions/assign', { assignee: 'p1' }),
     );
   }, 60_000);
+
+  it('a picker stands where the view puts it, not after the other fields', async () => {
+    const { default: ViewPage } = await import('./ViewPage.svelte');
+    const { container } = render(ViewPage, {
+      props: {
+        ext: 'notes',
+        view: {
+          type: 'form',
+          action: 'assign',
+          pick: { assignee: 'people' },
+          fields: ['status', 'assignee', 'reason'],
+        },
+      },
+    });
+    await waitFor(() =>
+      expect(container.querySelector('[data-testid="view-picker"]')).toBeTruthy(),
+    );
+    const at = [...container.querySelectorAll('.form-control')].findIndex((f) =>
+      f.querySelector('[data-testid="view-picker"]'),
+    );
+    expect(at).toBe(1);
+  }, 60_000);
 });
 
 describe('a record added from a filtered list', () => {

@@ -1,10 +1,6 @@
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { FormSchema } from '@zveltio/sdk/extension';
-
-vi.mock('#lib/extension-api.svelte.js', () => ({
-  studioApi: { applyFormAlters: (_id: string, schema: FormSchema) => schema },
-}));
+import type { FormSchema } from '@zveltio/sdk/studio';
 
 import '#lib/view/host.js';
 import SchemaForm from '@zveltio/ui/view/SchemaForm.svelte';

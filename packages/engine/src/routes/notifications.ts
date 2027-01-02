@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { guardSession } from '../lib/admin-guard.js';
+import { guardSession, keepOnlyIfSignedIn } from '../lib/admin-guard.js';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { sql } from 'kysely';
@@ -190,6 +190,18 @@ export function notificationsRoutes(db: Database, auth: any): Hono {
     return c.json({ enabled: true, publicKey: config.publicKey });
   });
 
+  // GET /push/subscriptions — the caller's own browsers. A browser keeps its half
+  // of a subscription that a password or factor reset deleted here, so it has to ask.
+  app.get('/push/subscriptions', async (c) => {
+    const user = c.get('user') as { id: string };
+    const subscriptions = await reqDb(c, db)
+      .selectFrom('zv_push_subscriptions')
+      .select(['endpoint', 'user_agent', 'created_at'])
+      .where('user_id', '=', user.id)
+      .execute();
+    return c.json({ subscriptions });
+  });
+
   // POST /push/subscribe — Subscribe to web push
   app.post(
     '/push/subscribe',
@@ -247,6 +259,13 @@ export function notificationsRoutes(db: Database, auth: any): Hono {
       if (upserted.rows.length === 0) {
         return c.json({ error: 'Endpoint already registered' }, 409);
       }
+      await keepOnlyIfSignedIn(c, auth, db, () =>
+        db
+          .deleteFrom('zv_push_subscriptions')
+          .where('user_id', '=', user.id)
+          .where('endpoint', '=', endpoint)
+          .execute(),
+      );
 
       return c.json({ success: true }, 201);
     },
@@ -401,6 +420,13 @@ export function notificationsRoutes(db: Database, auth: any): Hono {
           }),
         )
         .execute();
+      await keepOnlyIfSignedIn(c, auth, db, () =>
+        db
+          .deleteFrom('zvd_push_tokens')
+          .where('user_id', '=', user.id)
+          .where('token', '=', token)
+          .execute(),
+      );
 
       return c.json({ success: true });
     },

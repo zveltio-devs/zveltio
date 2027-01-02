@@ -73,7 +73,7 @@ const entry = `
 const ACTION_REFUSAL = Symbol.for('zveltio.extension.action-refusal');
 class ActionRefusal extends Error {
   [ACTION_REFUSAL] = true;
-  constructor(status, code, message) { super(message); this.status = status; this.code = code; }
+  constructor(status, code, message, errors) { super(message); this.status = status; this.code = code; this.errors = errors; }
 }
 export default {
   name: '${EXT}',
@@ -91,7 +91,12 @@ export default {
       throw new Error('the action failed after writing');
     },
     refuseOddly: async (input) => {
-      throw new ActionRefusal(input.status, 'odd', 'odd');
+      throw new ActionRefusal(input.status, 'odd', 'odd', [
+        { pointer: '/rows/3/email', detail: 'not an address', code: 'invalid', other: 1 },
+        { pointer: '/rows/4', detail: 'refused', code: 'Not A Slug' },
+        { detail: 'nowhere' }, null,
+        ...Array.from({ length: 200 }, (_, i) => ({ pointer: '/more/' + i, detail: 'x' })),
+      ]);
     },
     // Writes what it may, then reaches a collection its manifest does not list.
     sneak: async (input, host) => {
@@ -162,7 +167,7 @@ d('a worker-isolated extension’s actions run in its worker, decided by the eng
       name,
       version: '1.0.0',
       ...manifest,
-      engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+      engine: { entry: 'engine/index.js', bundled: true },
     });
     mkdirSync(join(base, name, 'engine'), { recursive: true });
     writeFileSync(join(base, name, 'engine', 'index.js'), code);
@@ -189,7 +194,7 @@ d('a worker-isolated extension’s actions run in its worker, decided by the eng
     // The stub `load.ts` hands the loader for a worker: the module is never imported here.
     await finalizeExtensionLoad(
       loader,
-      { name, category: 'custom', mountStrategy: 'global', async register() {} },
+      {},
       name,
       join(base, name),
       app,
@@ -219,6 +224,8 @@ d('a worker-isolated extension’s actions run in its worker, decided by the eng
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
     await ruleObjects(db, RES);
+    // The extension's own, as an enable leaves it: members get `execute` on it.
+    await sql`UPDATE zvd_collections SET owner_extension = ${EXT} WHERE name = ${RES}`.execute(db);
     for (const name of [C, OTHER]) {
       await DDLManager.createCollection(db, {
         name,
@@ -262,14 +269,14 @@ d('a worker-isolated extension’s actions run in its worker, decided by the eng
       input,
       ...more,
     });
-    await load(DEP, depEntry, { resources: [RES], actions: [declare('echo')] });
+    await load(DEP, depEntry, { collections: [RES], actions: [declare('echo')] });
     mkdirSync(join(base, EXT, 'engine'), { recursive: true });
     writeFileSync(join(base, EXT, 'engine', 'jobs.js'), JOBS_JS);
     await load(EXT, entry, {
       integrity: { jobsSha256: createHash('sha256').update(JOBS_JS).digest('hex') },
       // `data:system`: a job acts beyond its caller (ADR 0047).
       permissions: ['data:write', 'data:system', 'files'],
-      resources: [RES],
+      collections: [RES],
       dependencies: [{ name: DEP }],
       jobs: [{ name: 'noop', input: { type: 'object' }, retry: { limit: 0 } }],
       actions: [
@@ -363,7 +370,16 @@ d('a worker-isolated extension’s actions run in its worker, decided by the eng
   });
 
   it('honours only the statuses an inline refusal may answer', async () => {
-    expect((await act('refuseOddly', { status: 422 }, member.cookie)).status).toBe(422);
+    const odd = await act('refuseOddly', { status: 422 }, member.cookie);
+    expect(odd.status).toBe(422);
+    // Each reason at its place in the input, as the data API names them.
+    const { errors } = (await odd.json()) as { errors: unknown[] };
+    expect(errors.slice(0, 3)).toEqual([
+      { pointer: '/rows/3/email', detail: 'not an address', code: 'invalid' },
+      { pointer: '/rows/4', detail: 'refused' },
+      { pointer: '/more/0', detail: 'x' },
+    ]);
+    expect(errors.length).toBeLessThanOrEqual(100);
     for (const status of [200, 401, 500]) {
       expect((await act('refuseOddly', { status }, member.cookie)).status).toBe(500);
     }
@@ -485,10 +501,10 @@ d('a worker-isolated extension’s actions run in its worker, decided by the eng
     const action = { name: 'go', permission: { resource: RES }, input: { type: 'object' } };
     const mod = (actions: string) =>
       `export default { name: '${BAD}', actions: { ${actions} }, async register() {} };`;
-    await expect(load(BAD, mod(''), { resources: [RES], actions: [action] })).rejects.toThrow(
+    await expect(load(BAD, mod(''), { collections: [RES], actions: [action] })).rejects.toThrow(
       'has no implementation',
     );
-    await expect(load(BAD, mod('go: async () => null'), { resources: [RES] })).rejects.toThrow(
+    await expect(load(BAD, mod('go: async () => null'), { collections: [RES] })).rejects.toThrow(
       'not declared',
     );
   });

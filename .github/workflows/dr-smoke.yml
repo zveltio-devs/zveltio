@@ -152,7 +152,7 @@ jobs:
         run: |
           curl -fsS -X POST http://localhost:3000/api/auth/sign-up/email \
             -H 'content-type: application/json' \
-            -d '{"email":"dr-smoke@zveltio.local","password":"DrSmoke12345!","name":"DR Smoke"}' \
+            -d '{"email":"dr-smoke@zveltio.local","password":"plum-4821-orchard","name":"DR Smoke"}' \
             >/dev/null
           psql -c "UPDATE \"user\" SET role='god' WHERE email='dr-smoke@zveltio.local';"
 
@@ -169,7 +169,7 @@ jobs:
           DRILL_DB_USER: postgres
           DRILL_BASE_URL: http://localhost:3000
           DRILL_ADMIN_EMAIL: dr-smoke@zveltio.local
-          DRILL_ADMIN_PASSWORD: 'DrSmoke12345!'
+          DRILL_ADMIN_PASSWORD: 'plum-4821-orchard'
           DRILL_NEW_CLUSTER: postgresql://postgres:postgres@localhost:5433/postgres
         run: bash scripts/dr-drill.sh
 

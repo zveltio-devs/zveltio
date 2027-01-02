@@ -3,8 +3,10 @@ import type { LayoutLoad } from './$types';
 import { requireUser } from '#lib/guards.js';
 import { m } from '#lib/i18n.svelte.js';
 import { loadLook } from '#lib/site-look.js';
-import { enterUnit, namedTenant, workspaceFetch } from '#lib/tenant.js';
-import { initZveltio } from '#lib/zveltio.js';
+import { knowCollections, readWaiting } from '#lib/offline-writes.svelte.js';
+import { enterUnit, heldUnit, namedTenant, workspaceFetch } from '#lib/tenant.js';
+import { ownWorkspace } from '#lib/workspace-owner.js';
+import { initZveltio, sync } from '#lib/zveltio.js';
 
 const ENGINE_URL: string =
   import.meta.env.PUBLIC_ENGINE_URL ||
@@ -17,6 +19,8 @@ export interface WorkspaceCollection {
   singular_name: string | null;
   icon: string | null;
   translations?: unknown;
+  /** Its records live in another system. */
+  source_type?: 'virtual';
   fields: Array<{
     name: string;
     type: string;
@@ -26,6 +30,15 @@ export interface WorkspaceCollection {
     options: Record<string, unknown> | null;
     translations?: unknown;
     readonly?: boolean;
+  }>;
+  /** What the caller may write but never read back. */
+  write_only_fields?: Array<{
+    name: string;
+    type: string;
+    label: string | null;
+    description: string | null;
+    required: boolean;
+    translations?: unknown;
   }>;
 }
 
@@ -48,7 +61,18 @@ export const load: LayoutLoad = async ({ fetch: send, url, untrack, parent }) =>
     untrack(() => new URL(url)),
   );
   if (!own) error(503, m['app.units_failed']());
-  initZveltio().catch(() => {});
+  // Before anything is drawn or synced. Asked again, so that the worker keeps
+  // these two for the person now here: without them the workspace does not open
+  // without a connection.
+  if (await ownWorkspace(user.id))
+    for (const path of ['/api/tenants/me', '/api/me'])
+      await fetch(`${ENGINE_URL}${path}`, { credentials: 'include' }).catch(() => {});
+  // What waits for a unit this person is no longer in goes to no other one.
+  const held = heldUnit();
+  if (held && held !== own.unit?.slug) await sync.clearLocalData().catch(() => {});
+  // Before the pages read: they show what waits to be sent over the engine's answer.
+  await initZveltio().catch(() => {});
+  await readWaiting();
   // A failed list is not an empty one: the shell still renders, but says the
   // list could not be loaded, and a collection URL answers 503, not 404.
   let collections: WorkspaceCollection[] = [];
@@ -61,6 +85,7 @@ export const load: LayoutLoad = async ({ fetch: send, url, untrack, parent }) =>
   } catch {
     collectionsFailed = true;
   }
+  knowCollections(collections);
   // The root layout has the address's look; a unit named here has its own.
   const { theme, tokens, dates } = await (namedTenant() ? loadLook(fetch) : parent());
   return {

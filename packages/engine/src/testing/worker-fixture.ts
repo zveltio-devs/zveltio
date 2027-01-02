@@ -143,7 +143,7 @@ export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
       VALUES (${name}, ${name}, NULL, true, ${enabled}, ${toJsonb(parsed)},
               ${granted === undefined ? null : toJsonb(granted)})
     `.execute(db);
-    const stub = { name, category: 'custom', mountStrategy: 'global', async register() {} };
+    const stub = {};
     loader.modules.set(name, stub as never);
     names.push(name);
     await finalizeExtensionLoad(
@@ -178,7 +178,7 @@ export function workerFixtures(db: Database, app: Hono): WorkerFixtures {
           ? { integrity: { jobsSha256: createHash('sha256').update(jobs).digest('hex') } }
           : {}),
         ...manifest,
-        engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+        engine: { entry: 'engine/index.js', bundled: true },
       });
       await register(name, parsed, { granted, enabled, registry });
     },

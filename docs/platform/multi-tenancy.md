@@ -378,7 +378,7 @@ owned files are released there, and its revision and change events go to the
 row's unit with `actor_tenant_id` naming the writer's. This holds for `PATCH`,
 `PUT` and `DELETE /api/data/:collection/:id`, `POST /api/data/:collection` and
 the bulk insert, update and delete, and for an extension route's
-`host.collections.update` and `.delete` as the caller, inline or from a worker
+`host.collections.update` and `.delete` as the caller
 (they reach the same handlers on the request's transaction). An insert names its unit in the body's
 `tenant_id`; a unit outside the set answers 403 `unit_not_writable` (in a bulk
 insert, the batch is refused). A row of another unit of the set owns only a
@@ -393,7 +393,8 @@ on `GET /api/storage`, `GET /api/storage/:id` (and its `/signed-url`,
 `/transform`) and `DELETE /api/storage/:id` (the writer's own
 uploads in that unit only; its media library stays the unit's). A file of the
 writer's own unit, or of any other unit, is refused (`file_not_claimable`): a
-claim never moves a file across units. Without write scope, naming any unit but the own one is
+claim never moves a file across units. For a row of a shared collection (a live
+`read_write` share), the same routes take `collection` beside `tenant_id`. Without write scope, naming any unit but the own one is
 refused the same way (before 2026-12-12 it was ignored and the row landed in
 the own unit, where its writer did not ask for it).
 A row of a unit outside the set (a sibling, or the rest of the org
@@ -408,8 +409,7 @@ outside the set refuses that operation with `unit_not_writable`, the rest of
 the push is written). A pushed update or delete of a row the person reads but
 may not write (a sibling, or any other unit for a `self` writer) is refused for
 that operation (`row_level_security_violation`), one it cannot read is a
-`conflict`; the row is unchanged. An extension has no SQL of its own (ADR 0062 d4);
-the retired `ctx.db` wrote the own unit only.
+`conflict`; the row is unchanged. An extension has no SQL of its own (ADR 0062 d4).
 
 The write half still carries the reach's verdict (migration 060): a member whose
 assignments have all lapsed reads nothing, and since 060 cannot INSERT either —
@@ -586,7 +586,7 @@ A person's reach is `zv_tenant_users.read_scope`, with four values:
 | `self` | Only their own tenant |
 | `list` | An explicit list of tenants |
 | `subtree` | Their own tenant and everything below it |
-| `org` | The whole organisation |
+| `org` | Every tenant of the instance, other trees too; only `god` grants it |
 
 These are **grants, not filters**: someone with both `self` and `subtree` has
 `subtree`. The ordering is in `zveltio_tenant_reach()` (migration 057). It is
@@ -700,11 +700,7 @@ What follows the setting:
   tree set); a reader who only reads it gets 403 — reading is not writing. Its
   author deletes a comment wherever it lives, a tenant administrator any
   comment of the own unit; anything else is refused with 403 (it used to answer
-  success and delete nothing). The retired `ctx.db` (ADR 0062 d4) update that names no row
-  on a tree collection, while a unit other than its own holds a validation rule
-  there, is held to the rules of every unit its WHERE matches and written only
-  in those units; a chain with more than `where` / `whereRef` clauses (a join,
-  a `limit`) cannot be replayed to find them and is refused. A validation rule written on one instance is dropped
+  success and delete nothing). A validation rule written on one instance is dropped
   from every instance's cache (`validation.rules` on the realtime bus).
   Migration 144 (decision 7) moved the satellites written before 143: a
   revision tagged with another unit than `data->>'tenant_id'` is re-tagged to
@@ -756,7 +752,10 @@ placing a tenant under a parent needs the tenant's and the parent's
 administrator (attaching widens the parent's `subtree` readers), detaching the
 tenant's alone (it only takes the old parent's view away); `subtree` needs every
 tenant below, `list` each listed one, `org` god. Administering a parent does not
-administer its children — the data belong to the subordinate. Contract and
+administer its children — the data belong to the subordinate. The parent's own
+administrator creates children through `/api/tenants/current/children`, within
+the `child_limit` the installation's administrator sets, and gets nothing in them
+(ADR 0110). Contract and
 error codes: [API reference § The tree](../engine/api-reference.md#the-tree-parent_id-read_scope-scope_list);
 `zveltio tenant create|list` in the [CLI](../engine/cli.md).
 
@@ -941,6 +940,16 @@ engine's own work (tenant purge) produces. `SELECT … FOR UPDATE` meets the
 `RESTRICTIVE` combines with AND over the permissive tenant policy — so it cannot
 widen anything, only narrow.
 
+### The index a rule reads by
+
+A rule that compares a field with the caller (`eq` with `user_id` or `user_email`) filters every read of its collection. The engine gives
+that field an index, `(<field>, tenant_id, created_at DESC, id DESC)`, or `lower(<field>)` first for an email. Without it a person's list walked
+everyone's records: on 320 000 records of 500 people, 24 ms for one of them and 73 ms for a newcomer with five records, and 5 ms for both
+with it. It is built by the DDL queue, `CONCURRENTLY`, when the rule is
+written, when a collection a `*` rule covers is made or changed, and at boot for rules that were there before. A field already marked
+`indexed` is not indexed twice. A rule on a role or a fixed value gets none: it matches too much of the table for an index to help. The
+index stays when the rule is deleted.
+
 ### The same rule is rendered in FOUR places
 
 ```
@@ -1044,11 +1053,8 @@ handler's `host.collections` calls carry the request's tenant.
 
 A declared extension (2.x, ADR 0002) runs no SQL: its collections are created
 by the engine and reached through the data API under the caller's grants, row
-rules and the tenant, like any other collection. No extension runs SQL (ADR 0062 d4). `ctx.db`, `ctx.adminDb` and `ctx.reqDb(c)`
-are retired: each throws on first use, and an extension reaches data through
-`host.collections`, under the caller's grants, row rules and the tenant. The
-extension SQL analyzer, the per-extension database roles and the role windows
-that switched into them are deleted.
+rules and the tenant, like any other collection. No extension runs SQL (ADR 0062 d4): it
+reaches data through `host.collections`.
 
 No SQL crosses from extension code running in a worker (RFC
 extension-model-v3 decision 2, phase D slice 4): the host refuses every
@@ -1069,7 +1075,7 @@ extension still strips its own roles and uninstalling drops them
 (`revokeExtensionDbRoles`, `lib/extensions/ext-db-role.ts`).
 
 Where the request role is `zveltio_rls`, it reads but cannot
-write the rule tables — `zvd_permissions`, `zvd_column_permissions`,
+write the rule tables — `zvd_permissions`, `zvd_column_permissions`, `zv_field_permits`,
 `zvd_rls_policies`, `zv_extension_registry`, `zv_extension_forward_approvals`,
 `zv_roles`, `zv_settings` — nor `"user"`, whose `role` column is god status; the
 engine writes those as their owner, on the pool or through the Casbin triggers

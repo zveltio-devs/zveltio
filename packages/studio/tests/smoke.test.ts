@@ -42,19 +42,3 @@ describe('Vitest harness', () => {
     await expect(mod.goto('/foo')).resolves.toBeUndefined();
   });
 });
-
-describe('SchemaForm pipeline reachable from Studio package', () => {
-  it('@zveltio/sdk/studio exports the form-alter pipeline', async () => {
-    const { applyFormAlterHooks, makeFormProxy } = await import('@zveltio/sdk/studio');
-    expect(typeof applyFormAlterHooks).toBe('function');
-    expect(typeof makeFormProxy).toBe('function');
-
-    // Trivial end-to-end: addField runs.
-    const schema = { id: 'test', fields: [{ name: 'a', type: 'text' }] };
-    const out = applyFormAlterHooks(
-      [(form) => form.addField({ field: { name: 'b', type: 'text' } })],
-      schema,
-    );
-    expect(out.fields.map((f) => f.name)).toEqual(['a', 'b']);
-  });
-});

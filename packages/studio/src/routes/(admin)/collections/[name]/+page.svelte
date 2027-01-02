@@ -10,8 +10,8 @@ import { Plus, Code, Database, Layers, Settings, GitFork, Columns } from '@lucid
 import { resolve } from '$app/paths';
 import SnippetGenerator from '#lib/components/admin/SnippetGenerator.svelte';
 import Breadcrumb from '#lib/components/common/Breadcrumb.svelte';
+import EmptyState from '#lib/components/common/EmptyState.svelte';
 import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
-import Slot from '#lib/components/common/Slot.svelte';
 import RecordDrawer from '#lib/components/collections/RecordDrawer.svelte';
 import CollectionDataTable from '#lib/components/collections/CollectionDataTable.svelte';
 import type {
@@ -20,6 +20,8 @@ import type {
   CollectionRecord,
   Relation,
   FieldType,
+  Reach,
+  ReachKey,
 } from '#lib/components/collections/types.js';
 import CollectionSchemaPanel from '#lib/components/collections/CollectionSchemaPanel.svelte';
 import { auth } from '#lib/auth.svelte.js';
@@ -34,6 +36,7 @@ let relations = $state<Relation[]>([]);
 // The schema is not this person's to change: they work with the records alone.
 let readOnly = $state(false);
 let loading = $state(true);
+let missing = $state(false);
 // Data-table state (records, pagination, search/sort/selection, realtime) now
 // lives in CollectionDataTable; the page holds a ref to call reload() after a
 // RecordDrawer save.
@@ -151,6 +154,7 @@ const relationsOf = (name: string) =>
 async function loadAll(name: string) {
   const seq = ++loadSeq;
   loading = true;
+  missing = false;
   try {
     const [colRes, relsRes, typesRes, colsRes] = await Promise.all([
       collectionsApi.get(name),
@@ -168,7 +172,8 @@ async function loadAll(name: string) {
     );
   } catch (e) {
     if (seq !== loadSeq) return;
-    toast.error((e as Error).message || m['col.loadFailed']());
+    if ((e as { status?: number }).status === 404) missing = true;
+    else toast.error((e as Error).message || m['col.loadFailed']());
   } finally {
     // Only the newest load owns the spinner; a stale one clearing it would
     // report the page as settled while the current request is still out.
@@ -209,7 +214,7 @@ const reachEditable = $derived(
 const unownedFileFields = $derived(
   customFields.filter((f) => f.type === 'file' && f.ownsFile !== true).map((f) => f.name),
 );
-async function saveReach(reach: { readReach: 'member' | 'tree'; writeReach: 'member' | 'tree' }) {
+async function saveReach(reach: { readReach: Reach; writeReach: Reach }) {
   await api.patch(`/api/collections/${collectionName}`, reach);
   invalidateCollectionsCache();
   await reloadSchema();
@@ -252,6 +257,15 @@ const m2oTargetMap = $derived.by(() => {
     { label: (collection ? collectionLabel(collection, i18n.locale) : collectionName) },
   ]} />
 
+  {#if missing}
+    <EmptyState
+      icon={Database}
+      title={m['col.notFound']({ name: collectionName })}
+      description=""
+      actionLabel={m['nav.collections']()}
+      actionHref={resolve(`collections`)}
+    />
+  {:else}
   <!-- Header -->
   <div class="flex items-start justify-between mt-4 mb-5">
     <div>
@@ -259,16 +273,7 @@ const m2oTargetMap = $derived.by(() => {
         {(collection ? collectionLabel(collection, i18n.locale) : collectionName)}
       </h1>
       <p class="text-sm text-base-content/65 font-mono mt-0.5">{virtual ? collectionName : `zvd_${collectionName}`}</p>
-      <!-- S3-03: collection-detail.header — extensions inject badges,
-           status pills, sync indicators below the title.
-           ctx carries the collection name so contributions can be
-           per-collection (e.g. "show only for zvd_orders"). -->
-      <Slot name="collection-detail.header" ctx={{ user: auth.user, collection: collectionName }} />
     </div>
-    <!-- Extension actions slot — extensions inject contextual actions next
-         to the header (e.g. "Generate schema with AI", "Sync to Stripe").
-         Rendered before the built-in primary action. -->
-    <Slot name="collection-detail.actions" ctx={{ user: auth.user, collection: collectionName, activeTab }} />
     <!-- Context-sensitive header actions -->
     {#if activeTab === 'data'}
       <button onclick={() => recordDrawer?.openCreate()} class="btn btn-primary btn-sm gap-1.5">
@@ -404,11 +409,14 @@ const m2oTargetMap = $derived.by(() => {
           readReach={collection.read_reach}
           writeReach={collection.write_reach}
           {unownedFileFields}
+          loadKeys={async () =>
+            (await api.get<{ keys: ReachKey[] }>(`/api/collections/${collectionName}/reach-keys`)).keys}
           onsave={saveReach}
         />
       {/if}
 
     </div>
+  {/if}
   {/if}
 
 </div>

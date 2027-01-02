@@ -80,6 +80,12 @@ export interface UserTable {
   banned_at: Date | null;
   /** When the ban ends; NULL = never (migration 138, ADR 0066). Cleared with the ban. */
   banned_until: Date | null;
+  /** The language its mails are written in (migration 163); NULL = the instance's. */
+  language: string | null;
+  /** Has a browser been learned for it (migration 163, lib/known-browser.ts)? */
+  browserSeen: boolean | null;
+  /** Was its password last set by a mailed link while it had a second factor (migration 166)? NULL = no. */
+  passwordByMail: boolean | null;
 }
 
 export interface SessionTable {
@@ -93,6 +99,8 @@ export interface SessionTable {
   userId: string;
   /** Has it proven a second factor (migration 155, ADR 0087)? NULL = no. */
   secondFactor: boolean | null;
+  /** Refused until it has: opened through the mailbox alone on an account with a factor (migration 161). */
+  secondFactorOwed: boolean | null;
 }
 
 export interface AccountTable {
@@ -241,6 +249,8 @@ export interface ZvInvitationsTable {
   invited_by: string | null;
   created_at: Generated<Date>;
   tenant_id: Generated<string>; // NOT NULL since 063; defaults to the request tenant
+  /** What its mail was written in (migration 163); the account it makes inherits it. */
+  language: string | null;
 }
 
 export interface ZvRolesTable {
@@ -263,6 +273,11 @@ export interface ZvTenantsTable {
   /** A unit is never deleted; dissolution is a date, so historical rows keep a live referent. */
   closed_at: Date | null;
   merged_into: string | null;
+  // Migration 174 — a unit's administrator creates units below it (ADR 0110).
+  /** How many direct children its administrators may have; the installation's administrator sets it. */
+  child_limit: Generated<number>;
+  /** Made by the parent's administrator and without any membership yet. */
+  awaiting_first_admin: Generated<boolean>;
 }
 
 export interface ZvTenantUsersTable {
@@ -365,7 +380,11 @@ export interface ZvFlowStepsTable {
     | 'webhook'
     | 'condition'
     | 'send_notification'
-    | 'export_collection';
+    | 'export_collection'
+    | 'create_record'
+    | 'update_record'
+    | 'delete_record'
+    | 'run_action';
   config: Generated<unknown>; // JSONB DEFAULT '{}'
   on_error: Generated<'stop' | 'continue' | 'retry'>; // DEFAULT 'stop'
   created_at: Generated<Date>;
@@ -753,6 +772,7 @@ export interface ZvEdgeFunctionLogsTable {
   response_body: unknown; // JSONB
   error: string | null;
   created_at: Generated<Date>;
+  request_id: string | null;
 }
 
 export interface ZvAuditLogTable {
@@ -792,6 +812,7 @@ export interface ZvRequestLogsTable {
   ip: string | null;
   user_agent: string | null;
   created_at: Generated<Date>;
+  request_id: string | null;
 }
 
 export interface ZvSlowQueriesTable {
@@ -823,8 +844,19 @@ export interface ZvdColumnPermissionsTable {
   role: string; // '*' for all roles
   can_read: boolean;
   can_write: boolean;
+  /** 173: the extension whose load wrote it; NULL is an administrator's. */
+  owner_extension: string | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+}
+
+/** ADR 0102 d8: what an administrator permits on one field. */
+export interface ZvFieldPermitsTable {
+  id: Generated<string>;
+  collection_name: string;
+  field_name: string;
+  permit: string;
+  created_at: Generated<Date>;
 }
 
 export interface ZvPitrConfigTable {
@@ -1077,6 +1109,8 @@ export interface ZvValidationRulesTable {
   /** NULL: an instance rule. A tenant id: that tenant's own rule (migration 092). */
   tenant_id: string | null;
   created_by: string | null;
+  /** 173: the extension whose load wrote it; NULL is an administrator's. */
+  owner_extension: string | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }
@@ -1480,6 +1514,7 @@ export interface DbSchema {
   zvd_relations: ZvdRelationsTable;
   zvd_permissions: ZvdPermissionsTable;
   zvd_column_permissions: ZvdColumnPermissionsTable;
+  zv_field_permits: ZvFieldPermitsTable;
   zvd_dashboard_shares: ZvdDashboardSharesTable;
   zvd_panel_cache: ZvdPanelCacheTable;
   zvd_insight_saved_queries: ZvdInsightSavedQueriesTable;

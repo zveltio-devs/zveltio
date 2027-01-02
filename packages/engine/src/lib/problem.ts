@@ -20,6 +20,7 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { sqlState } from '../db/bun-sql-quirks.js';
+import { requestId } from './request-id.js';
 
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json';
 
@@ -152,13 +153,6 @@ const statusTitle = (s: number): string =>
 const defaultCode = (s: number): string =>
   DEFAULT_CODES[s] ?? (s >= 500 ? 'internal_error' : 'request_error');
 
-/** Extract a correlation id from the W3C traceparent, else mint one. */
-function traceIdFrom(c: Context): string {
-  const tp = c.req.header('traceparent') ?? c.res.headers.get('traceparent') ?? '';
-  const m = /^00-([0-9a-f]{32})-/.exec(tp);
-  return m ? m[1] : crypto.randomUUID();
-}
-
 /**
  * An HTTPException carrying a stable `code` (+ optional structured `errors`).
  * Thrown by routes via `problem()`; `problemOnError` renders it to the envelope.
@@ -235,7 +229,7 @@ async function badBody(err: Error, c: Context): Promise<string | null> {
 /** Hono `app.onError` handler — renders thrown errors as problem+json. */
 export async function problemOnError(err: Error, c: Context): Promise<Response> {
   const instance = c.req.path;
-  const traceId = traceIdFrom(c);
+  const traceId = requestId(c);
 
   if (err instanceof ProblemException) {
     return toResponse(
@@ -323,6 +317,25 @@ export async function problemOnError(err: Error, c: Context): Promise<Response> 
     });
   }
 
+  // 42P01 (undefined_table) on a collection's own table: `POST /api/collections`
+  // answers 202 and a job makes the table a moment later. Logged, because a job
+  // that failed for good looks the same from here.
+  if (state === '42P01' && /"(?:\w+\.)?zvd_\w+"/.test(err.message)) {
+    console.warn(`[collections] no table yet: ${err.message}`);
+    return toResponse(
+      {
+        type: 'about:blank',
+        title: statusTitle(503),
+        status: 503,
+        code: 'collection_not_ready',
+        detail: 'The collection has no table yet. If it was just created, try again in a moment.',
+        instance,
+        traceId,
+      },
+      1,
+    );
+  }
+
   // A write the database refused column by column — an extension's `ctx.db`,
   // any path past the data API's own filter. The caller's fault, not ours.
   const guarded = columnGuardRefusal(err);
@@ -376,6 +389,41 @@ export async function problemOnError(err: Error, c: Context): Promise<Response> 
     );
   }
 
+  // 57014 (query_canceled): the statement was stopped while it ran — a database
+  // `statement_timeout` an operator set, or an operator's `pg_cancel_backend`.
+  // Nothing is wrong with the request. A route with a ceiling of its own
+  // (`statement-ceiling.ts`) answers its timeout itself. Logged: the operator
+  // who did not stop it has a setting to look at.
+  if (state === '57014') {
+    console.warn(`[db] a statement was cancelled (${c.req.method} ${instance}): ${err.message}`);
+    return toResponse(
+      {
+        type: 'about:blank',
+        title: statusTitle(503),
+        status: 503,
+        code: 'query_canceled',
+        detail: 'The database stopped this request before it finished; retry shortly.',
+        instance,
+        traceId,
+      },
+      5,
+    );
+  }
+
+  // 40P01 (deadlock_detected): two requests waited for each other and PostgreSQL
+  // ended this one. The data API answers it itself, with the same code.
+  if (state === '40P01') {
+    return toResponse({
+      type: 'about:blank',
+      title: statusTitle(409),
+      status: 409,
+      code: 'write_conflict',
+      detail: 'Another request was changing the same records or settings; try again.',
+      instance,
+      traceId,
+    });
+  }
+
   const refused = await badBody(err, c);
   if (refused) {
     return toResponse({
@@ -414,7 +462,7 @@ export function problemNotFound(c: Context): Response {
     code: 'not_found',
     detail: `No route for ${c.req.method} ${c.req.path}.`,
     instance: c.req.path,
-    traceId: traceIdFrom(c),
+    traceId: requestId(c),
   });
 }
 
@@ -473,7 +521,7 @@ function normalizeBody(status: number, raw: string, c: Context): ProblemDetails 
     code,
     detail,
     instance: c.req.path,
-    traceId: traceIdFrom(c),
+    traceId: requestId(c),
     // `{ error: slug, message: text }` puts the slug in `detail`, so the text
     // travels in `errors`. `issues`: a route that answered a zod refusal itself.
     errors: toFieldErrors(
@@ -504,6 +552,8 @@ export function problemNormalizer(): MiddlewareHandler {
     if (status === 503 && /^\/api\/health(\/|$)/.test(c.req.path)) return;
     const ct = c.res.headers.get('content-type') ?? '';
     if (ct.includes('application/problem+json')) return; // already an envelope
+    // Written for whoever opened the link in their mail (lib/address-proof.ts).
+    if (c.req.path === '/api/auth/verify-email' && ct.startsWith('text/html')) return;
 
     const raw = await c.res
       .clone()

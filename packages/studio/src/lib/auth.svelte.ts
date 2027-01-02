@@ -1,4 +1,5 @@
 import { api, clearApiCache } from './api.js';
+import { refusalText } from './step-up.svelte.js';
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 let currentUser = $state<any>(null);
@@ -26,7 +27,7 @@ async function authPost(path: string, body: unknown) {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || 'Sign in failed');
+    throw new Error(refusalText(err, res.status));
   }
   return res.json();
 }

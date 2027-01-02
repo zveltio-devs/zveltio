@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { lineWrites } from './engine.js';
 
 /**
@@ -53,6 +53,14 @@ vi.mock('#lib/api.js', () => ({
                 { name: 'active', type: 'boolean', defaultValue: true },
                 { name: 'note', type: 'text', defaultValue: 'none' },
                 { name: 'extra', type: 'json', defaultValue: { a: 1 } },
+              ],
+            },
+            {
+              name: 'accounts',
+              fields: [{ name: 'user', type: 'text' }],
+              write_only_fields: [
+                { name: 'api_key', type: 'secret', required: true },
+                { name: 'webhook_secret', type: 'secret' },
               ],
             },
             {
@@ -112,6 +120,8 @@ beforeEach(() => {
   listeners.clear();
 });
 afterEach(cleanup);
+// Compiling the page and all it draws takes longer than one test may.
+beforeAll(() => import('./ViewPage.svelte'), 60_000);
 
 const LINES = { collection: 'invoice_lines', fk: 'invoice_id', order: 'pos' };
 
@@ -119,6 +129,55 @@ async function page(view: Record<string, unknown>, params: Record<string, string
   const { default: ViewPage } = await import('./ViewPage.svelte');
   return render(ViewPage, { props: { ext: 'inv', params, view } as never });
 }
+
+describe('a field no one is shown (`secret`)', () => {
+  const VIEW = {
+    type: 'form',
+    collection: 'accounts',
+    record: 'singleton',
+    fields: ['user', 'api_key'],
+    submit: [{ save: true, label: 'Save' }],
+  };
+
+  it('is asked for as a password, and sent once typed', async () => {
+    tables.accounts = [];
+    const { container, getByText } = await page(VIEW);
+    const input = () => container.querySelector<HTMLInputElement>('input[type="password"]')!;
+    await waitFor(() => expect(input()).toBeTruthy());
+    expect(input().required).toBe(true);
+    await fireEvent.input(input(), { target: { value: 'k1' } });
+    await fireEvent.click(getByText('Save'));
+    await waitFor(() => expect(create).toHaveBeenCalledWith('accounts', { api_key: 'k1' }));
+  });
+
+  it('is kept when left empty on a stored record, also after it was typed and taken back', async () => {
+    tables.accounts = [{ id: 'a1', user: 'u' }];
+    const { container, getByText } = await page(VIEW);
+    const input = () => container.querySelector<HTMLInputElement>('input[type="password"]')!;
+    await waitFor(() => expect(input()).toBeTruthy());
+    expect(input().required).toBe(false);
+    await fireEvent.input(input(), { target: { value: 'k' } });
+    await fireEvent.input(input(), { target: { value: '' } });
+    await fireEvent.click(getByText('Save'));
+    await waitFor(() => expect(update).toHaveBeenCalledWith('accounts', 'a1', { user: 'u' }));
+  });
+
+  it('is removed with "Clear" on a stored record, unless it is required', async () => {
+    tables.accounts = [{ id: 'a1', user: 'u' }];
+    const { getByText, getAllByRole } = await page({
+      ...VIEW,
+      fields: ['user', 'api_key', 'webhook_secret'],
+    });
+    const clear = () => getAllByRole('button', { name: /^Clear: / });
+    await waitFor(() => expect(clear()).toHaveLength(1));
+    await fireEvent.click(clear()[0]!);
+    expect(clear()[0]!.getAttribute('aria-pressed')).toBe('true');
+    await fireEvent.click(getByText('Save'));
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith('accounts', 'a1', { user: 'u', webhook_secret: null }),
+    );
+  });
+});
 
 describe('the lines of a collection form', () => {
   it("draws the record's own lines in order and writes what changed after the record", async () => {

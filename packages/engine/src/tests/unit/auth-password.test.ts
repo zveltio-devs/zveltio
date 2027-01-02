@@ -73,6 +73,48 @@ describe('hashPassword + verifyPassword (argon2id)', () => {
   });
 });
 
+describe('the cost of a stored hash', () => {
+  const stored = async (memoryCost: number, timeCost: number) => {
+    const hash = await Bun.password.hash('secret-pass', {
+      algorithm: 'argon2id',
+      memoryCost,
+      timeCost,
+    });
+    const db = new CannedDb();
+    db.when(/from "account"/i, [{ id: 'acct-1', password: hash }]);
+    db.whenAffected(/update "account"/i, 1);
+    setAuthDbForTests(db.kysely as unknown as Database);
+    return { hash, db };
+  };
+
+  it('is 19 MiB and two iterations for a new one', async () => {
+    expect(await hashPassword('secret-pass')).toStartWith('$argon2id$v=19$m=19456,t=2,');
+  });
+
+  it('is raised at sign-in on one made cheaper, 4 MiB before 3.0', async () => {
+    const { hash, db } = await stored(4096, 3);
+    expect(await verifyPassword({ hash, password: 'secret-pass' })).toBe(true);
+    await db.waitFor(/update "account"/i);
+    expect(String(db.executed(/update "account"/i)[0]!.parameters[0])).toContain('m=19456,t=2,');
+  });
+
+  it('stays on one as strong or stronger, and on a wrong password', async () => {
+    for (const [memory, time] of [
+      [19456, 2],
+      [65536, 1],
+    ] as const) {
+      const { hash, db } = await stored(memory, time);
+      expect(await verifyPassword({ hash, password: 'secret-pass' })).toBe(true);
+      await Bun.sleep(100);
+      expect(db.executed(/from "account"/i)).toHaveLength(0);
+    }
+    const { hash, db } = await stored(4096, 3);
+    expect(await verifyPassword({ hash, password: 'wrong' })).toBe(false);
+    await Bun.sleep(100);
+    expect(db.executed(/from "account"/i)).toHaveLength(0);
+  });
+});
+
 describe('verifyPassword (legacy scrypt)', () => {
   it('accepts a valid legacy scrypt hash and schedules rehash', async () => {
     const password = 'LegacyPass123!';
@@ -152,7 +194,7 @@ describe('verifyPassword (legacy scrypt)', () => {
     try {
       await withScryptMock(password, keyHex, async () => {
         expect(await verifyPassword({ hash, password })).toBe(true);
-        await Bun.sleep(20);
+        await Bun.sleep(300);
       });
       expect(warnSpy.mock.calls.some((c) => String(c[0]).includes('Re-hash to argon2id'))).toBe(
         true,

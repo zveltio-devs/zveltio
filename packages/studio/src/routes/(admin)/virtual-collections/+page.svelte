@@ -92,14 +92,14 @@ async function remove() {
 
   <TenantSources bind:this={own} bind:count={ownCount} />
 
-  {#if error && !(refused && ownCount > 0)}
-    <div class="alert alert-error">{error}</div>
+  {#if error && !refused}
+    <div role="alert" class="alert alert-error">{error}</div>
   {/if}
 
   {#if loading && collections.length === 0}
     <PageSpinner py={20} />
   {:else if collections.length === 0}
-    {#if !error}
+    {#if refused ? ownCount === 0 : !error}
       <div class="card bg-base-100 text-center py-16">
         <Plug size={40} class="mx-auto mb-4 text-base-content/55" />
         <p class="text-base-content/65 text-lg">{m['virtualCollections.noVC']()}</p>

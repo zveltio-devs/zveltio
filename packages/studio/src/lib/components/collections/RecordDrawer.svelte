@@ -86,8 +86,17 @@ async function restore() {
   restoring = null;
   if (!rev) return;
   try {
-    await api.post(`/api/revisions/${rev.id}/revert`, {});
-    toast.success(m['record.restored']());
+    const { skipped = [] } = await api.post<{ skipped?: { field: string }[] }>(
+      `/api/revisions/${rev.id}/revert`,
+      {},
+    );
+    if (skipped.length > 0) {
+      const fields = skipped.map(({ field }) => {
+        const f = insertableFields.find((x) => x.name === field);
+        return f ? fieldLabel(f, i18n.locale) : field;
+      });
+      toast.warning(m['record.restoredWithout']({ fields: fields.join(', ') }));
+    } else toast.success(m['record.restored']());
     drawerOpen = false;
     await onSaved();
   } catch (e) {
@@ -349,7 +358,7 @@ async function saveRecord() {
                 <label for="ins-{field.name}" class="text-sm font-semibold leading-none">
                   {fieldLabel(field, i18n.locale)}
                 </label>
-                <span class="badge badge-xs badge-outline font-mono opacity-60 {fieldBadgeColor(field.type)}">
+                <span class="badge badge-xs badge-outline font-mono {fieldBadgeColor(field.type)}">
                   {field.type}
                 </span>
                 {#if field.required}

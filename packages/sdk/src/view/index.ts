@@ -5,8 +5,8 @@
  *   `@zveltio/sdk/view/schema.json`), the single source of the types below.
  * - `validateView`: what `zveltio extension validate` and `pack` run; the
  *   engine checks the same schema when it loads an extension.
- * - `viewNameIssues`: a view names only its extension's collections and
- *   actions, and a dependency's action.
+ * - `viewNameIssues`: a view names its extension's collections and actions, a
+ *   dependency's action, and a required dependency's collection to show.
  * - `view`, `$`: a typed builder that emits the JSON.
  * - `readActionResult`: an action's result, checked against `ActionResult`.
  * - `resolveValue`, `toFilter`, `matches`, `defaultView`, ...: what every
@@ -28,6 +28,7 @@ import type {
 } from './types.generated.js';
 
 export { VIEW_SCHEMA, VIEW_SPEC } from './schema.js';
+export * from './chart.js';
 export * from './runtime.js';
 export type * from './types.generated.js';
 
@@ -42,7 +43,7 @@ export interface ViewIssue {
 
 export type ViewValidation = { ok: true; view: ViewDocument } | { ok: false; issues: ViewIssue[] };
 
-/** A `view/2` file declares itself; anything else (a `view/1` schema) is not one. */
+/** A `view/2` file declares itself; anything else is not one. */
 export function isViewDocument(input: unknown): boolean {
   return isObj(input) && input.spec === VIEW_SPEC;
 }
@@ -57,7 +58,7 @@ export function validateView(input: unknown): ViewValidation {
   return issues.length === 0 ? { ok: true, view: input as ViewDocument } : { ok: false, issues };
 }
 
-const CONDITION_LISTS = new Set(['filter', 'when', 'emphasisWhen', 'busyWhen']);
+const CONDITION_LISTS = new Set(['filter', 'among', 'when', 'emphasisWhen', 'busyWhen', 'mine']);
 
 /**
  * What the schema cannot say, checked across keys:
@@ -65,8 +66,11 @@ const CONDITION_LISTS = new Set(['filter', 'when', 'emphasisWhen', 'busyWhen']);
  *   so a condition list that gives the same pair twice cannot be sent whole: one
  *   of the two would be dropped and the list would answer wider than written;
  * - a report's `groupBy` is one of its columns;
+ * - a chart's values are at most the eight the aggregate route takes, each once,
+ *   each with a field unless it counts records, and a pie has one;
  * - a button's `prompt` (and its `files.prompt`) never names an input its
- *   `input` already binds, and its `prefill` names only inputs it asks for.
+ *   `input` already binds, and its `prefill` names only inputs it asks for;
+ * - what a chat writes goes in an input its `send.input` does not set.
  */
 function crossChecks(v: unknown, path: string, out: ViewIssue[]): void {
   if (Array.isArray(v)) {
@@ -113,10 +117,39 @@ function crossChecks(v: unknown, path: string, out: ViewIssue[]): void {
       }
     }
   }
+  // `among` narrows a picker: an input (a form field's is a list, its own filter) needs its `pick`.
+  if (isObj(v.among)) {
+    for (const name of Object.keys(v.among)) {
+      if (!(isObj(v.pick) && Object.hasOwn(v.pick, name))) {
+        out.push({ path: `${path}/among/${name}`, message: 'names an input that is not a `pick`' });
+      }
+    }
+  }
   if (v.type === 'report' && typeof v.groupBy === 'string' && Array.isArray(v.columns)) {
     if (!v.columns.some((c) => isObj(c) && c.field === v.groupBy)) {
       out.push({ path: `${path}/groupBy`, message: 'is not one of the columns' });
     }
+  }
+  if (v.type === 'chat' && isObj(v.send) && isObj(v.send.input)) {
+    if (typeof v.send.text === 'string' && Object.hasOwn(v.send.input, v.send.text)) {
+      out.push({ path: `${path}/send/text`, message: 'names an input `input` already sets' });
+    }
+  }
+  if (v.type === 'chart' && Array.isArray(v.values)) {
+    const at = (i: number, message: string) => out.push({ path: `${path}/values/${i}`, message });
+    if (v.present === 'pie' && v.bucket !== undefined) {
+      out.push({ path: `${path}/bucket`, message: 'is a time axis, which a pie does not have' });
+    }
+    const seen = new Set<string>();
+    v.values.forEach((x, i) => {
+      if (!isObj(x)) return;
+      const key = `${String(x.aggregate)}:${String(x.field ?? '')}`;
+      if (x.aggregate !== 'count' && !x.field) at(i, `"${String(x.aggregate)}" needs a field`);
+      if (seen.has(key)) at(i, 'repeats a value');
+      if (i === 8) at(i, 'is more than the eight values a chart takes');
+      if (i === 1 && v.present === 'pie') at(i, 'is a second value: a pie shows one');
+      seen.add(key);
+    });
   }
   if (Array.isArray(v.facets)) {
     const all: unknown[] = v.facets;
@@ -145,6 +178,11 @@ function crossChecks(v: unknown, path: string, out: ViewIssue[]): void {
     });
   }
   for (const [k, x] of Object.entries(v)) {
+    if (k === 'among' && isObj(x)) {
+      for (const [name, f] of Object.entries(x))
+        crossChecks({ filter: f }, `${path}/among/${name}`, out);
+      continue;
+    }
     if (CONDITION_LISTS.has(k) && Array.isArray(x)) {
       const seen = new Set<string>();
       x.forEach((c, i) => {
@@ -210,8 +248,10 @@ export interface ViewNames {
   /** Its `dependencies` and `optionalDependencies`: their actions are `<dep>.<action>`. */
   dependencies?: Iterable<string>;
   /**
-   * The collections its required `dependencies` declare: a `pick` may name one
-   * (the picker reads it through the data API as the user). Nothing else may.
+   * The collections its required `dependencies` declare: a view may show one, and
+   * a `pick` offer its records (both read through the data API as the user).
+   * Nothing in a view writes one: a form, `create`, `edit`, `delete` or a `patch`
+   * of it is refused, and its extension's action is the way.
    */
   dependencyCollections?: Iterable<string>;
   /** The `id`s of the extension's view files; `navigate` and `open` name one. Omit to skip. */
@@ -235,11 +275,13 @@ export interface ViewNames {
 /** Keys that name one field of the bound collection, by view kind (`*`: any). */
 const ONE_FIELD: Record<string, readonly string[]> = {
   board: ['groupBy'],
-  timeline: ['start', 'end', 'groupBy'],
+  timeline: ['start', 'end', 'groupBy', 'label'],
   tree: ['parent', 'label', 'order'],
   matrix: ['row', 'column', 'value'],
   map: ['location', 'label'],
-  // `lines` of a form and a `stat` source carry no `type`.
+  chart: ['groupBy'],
+  chat: ['text', 'error'],
+  // `lines` of a form, a `stat` source and the `mark` of files carry no `type`.
   '': ['fk', 'order', 'field'],
 };
 
@@ -254,23 +296,30 @@ function fieldRefs(v: Record<string, unknown>): Array<[string, string]> {
       add(`${at}/${i}/field`, f.field);
       add(`${at}/${i}/fallback`, f.fallback);
     });
-  const conditions = (x: unknown, at: string) => {
+  const conditions = (x: unknown, at: string, own: (f: string) => unknown = (f) => f) => {
     if (!Array.isArray(x)) return;
     x.forEach((c, i) => {
       if (!isObj(c)) return;
-      add(`${at}/${i}/field`, c.field);
-      conditions(c.any, `${at}/${i}/any`);
+      add(`${at}/${i}/field`, typeof c.field === 'string' ? own(c.field) : c.field);
+      conditions(c.any, `${at}/${i}/any`, own);
     });
   };
   for (const k of ONE_FIELD[typeof v.type === 'string' ? v.type : ''] ?? []) add(`/${k}`, v[k]);
   fieldList(v.fields, '/fields');
   fieldList(v.card, '/card');
+  // Not a form's `values`: only a chart's are a list.
+  if (v.type === 'chart') fieldList(v.values, '/values');
   if (Array.isArray(v.facets)) v.facets.forEach((f, i) => add(`/facets/${i}`, f));
   if (Array.isArray(v.sections)) {
     v.sections.forEach((s, i) => isObj(s) && fieldList(s.fields, `/sections/${i}/fields`));
   }
-  conditions(v.filter, '/filter');
+  // A related record's field (`customer.city`): the relation is this collection's.
+  conditions(v.filter, '/filter', (f) => f.split('.')[0]);
   conditions(v.emphasisWhen, '/emphasisWhen');
+  if (v.type === 'chat') {
+    conditions(v.mine, '/mine');
+    conditions(v.busyWhen, '/busyWhen');
+  }
   if (isObj(v.onOpen)) conditions(v.onOpen.when, '/onOpen/when');
   const sort = typeof v.sort === 'string' ? [v.sort] : v.sort;
   if (Array.isArray(sort)) {
@@ -300,7 +349,7 @@ export function viewNameIssues(view: unknown, names: ViewNames): ViewIssue[] {
   const collections = new Set(names.collections);
   const actions = new Set(names.actions);
   const deps = new Set(names.dependencies ?? []);
-  const pickable = new Set([...collections, ...(names.dependencyCollections ?? [])]);
+  const readable = new Set([...collections, ...(names.dependencyCollections ?? [])]);
   const views = names.views && new Set(names.views);
   const keys = names.messageKeys && new Set(names.messageKeys);
   const fields =
@@ -352,12 +401,55 @@ export function viewNameIssues(view: unknown, names: ViewNames): ViewIssue[] {
         }
       });
     }
+    // What a picker is narrowed by, and what a field suggests, are fields of their own collection.
+    if (!valuesOnly && isObj(v.among) && isObj(v.pick)) {
+      for (const [name, filter] of Object.entries(v.among)) {
+        const c = v.pick[name];
+        const has = typeof c === 'string' && fields?.get(c);
+        if (!has) continue;
+        for (const [at, f] of fieldRefs({ filter })) {
+          if (!has.has(f))
+            issue(`${path}/among/${name}${at.slice(7)}`, `field "${f}" is not a field of "${c}"`);
+        }
+      }
+    }
+    if (!valuesOnly && isObj(v.suggest)) {
+      const s = v.suggest;
+      const has = typeof s.collection === 'string' && fields?.get(s.collection);
+      for (const k of ['value', 'label'] as const) {
+        const f = s[k];
+        if (has && typeof f === 'string' && !has.has(f))
+          issue(`${path}/suggest/${k}`, `field "${f}" is not a field of "${s.collection}"`);
+      }
+    }
+    // A star is a record the front end writes: never one of another extension.
+    if (!valuesOnly && v.type === 'files' && isObj(v.mark)) {
+      const c = v.mark.collection;
+      if (typeof c === 'string' && readable.has(c) && !collections.has(c))
+        issue(
+          `${path}/mark/collection`,
+          `"${c}" is a dependency's collection, which a view shows and does not change`,
+        );
+    }
+    if (!valuesOnly && v.type === 'chat' && isObj(v.send) && isObj(v.send.starts)) {
+      const pane = v.send.starts.pane;
+      if (typeof pane === 'string' && !panes.has(pane))
+        issue(`${path}/send/starts/pane`, `"${pane}" is not an earlier pane of an enclosing split`);
+    }
+    const shown = valuesOnly ? undefined : v.collection;
+    if (typeof shown === 'string' && readable.has(shown) && !collections.has(shown)) {
+      const only = `"${shown}" is a dependency's collection, which a view shows and does not change`;
+      if (v.type === 'form') issue(`${path}/collection`, only);
+      for (const k of ['create', 'edit', 'delete', 'move']) {
+        if (v[k] === true || v[k] === 'patch') issue(`${path}/${k}`, only);
+      }
+    }
     for (const [k, x] of Object.entries(v)) {
       const at = `${path}/${k}`;
       if (k === 'pick' && !valuesOnly && isObj(x)) {
         // Input names are the caller's; each value names a collection.
         for (const [name, c] of Object.entries(x)) {
-          if (typeof c === 'string' && !pickable.has(c)) {
+          if (typeof c === 'string' && !readable.has(c)) {
             issue(
               `${at}/${name}`,
               `collection "${c}" is declared neither by this extension nor by a required dependency`,
@@ -382,8 +474,11 @@ export function viewNameIssues(view: unknown, names: ViewNames): ViewIssue[] {
         walk(x, at, scope, true);
       } else if (typeof x !== 'string') {
         walk(x, at, scope, false);
-      } else if (k === 'collection' && !collections.has(x)) {
-        issue(at, `collection "${x}" is not declared by this extension`);
+      } else if (k === 'collection' && !readable.has(x)) {
+        issue(
+          at,
+          `collection "${x}" is declared neither by this extension nor by a required dependency`,
+        );
       } else if (k === 'action') {
         const dot = x.lastIndexOf('.');
         if (dot < 0 ? !actions.has(x) : !deps.has(x.slice(0, dot))) {
@@ -484,7 +579,10 @@ export const view = {
   matrix: kind('matrix'),
   map: kind('map'),
   stat: kind('stat'),
+  chart: kind('chart'),
   report: kind('report'),
+  files: kind('files'),
+  chat: kind('chat'),
   split: kind('split'),
   tabs: kind('tabs'),
   document: (v: View, id?: ViewId): ViewDocument => clean({ ...v, spec: VIEW_SPEC, id }),

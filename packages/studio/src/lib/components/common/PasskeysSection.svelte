@@ -2,11 +2,8 @@
   Passkeys section — list, register, delete WebAuthn credentials
   for the signed-in user.
 
-  Talks to the engine's @better-auth/passkey plugin via the standard
-  /api/auth/passkey/* endpoints. Uses @simplewebauthn/browser to handle
-  the WebAuthn ceremony — startRegistration() / startAuthentication()
-  encode the challenge/response correctly for what better-auth's server
-  expects.
+  The requests and the browser's ceremony are the kit's (`@zveltio/ui/passkeys`),
+  the same the App uses.
 
   Component is dropped into /admin/account but designed to be reusable.
   No props for now; the signed-in user is taken from auth.user.
@@ -18,17 +15,19 @@ import { Fingerprint, Plus, Trash2, RefreshCw } from '@lucide/svelte';
 import { api } from '#lib/api.js';
 import { fmtDate } from '#lib/stores/format.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
-import { startRegistration } from '@simplewebauthn/browser';
+import {
+  createPasskeys,
+  type Passkey,
+  passkeyDismissed,
+  PasskeyElsewhere,
+  PasskeyRefused,
+  passkeysSupported,
+} from '@zveltio/ui/passkeys';
 import { refusalText, stepUp, stepUpAborted, stepUpHeaders } from '#lib/step-up.svelte.js';
 import Modal from './Modal.svelte';
 
-interface Passkey {
-  id: string;
-  name: string | null;
-  deviceType: string | null;
-  backedUp: boolean;
-  createdAt: string;
-}
+const kit = createPasskeys({ fetch: (path, init) => api.fetch(path, init), refusalText });
+const supported = passkeysSupported('create');
 
 let passkeys = $state<Passkey[]>([]);
 let loading = $state(true);
@@ -56,15 +55,11 @@ onMount(load);
 async function load(): Promise<void> {
   loading = true;
   try {
-    const res = await api.fetch('/api/auth/passkey/list-user-passkeys');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    // Better Auth answers the list itself.
-    passkeys = (await res.json()) as Passkey[];
+    passkeys = await kit.list();
   } catch (e) {
-    // 404 = endpoint not present (older engine) → silently empty.
-    // anything else = log + show empty so the page still renders.
-    const msg = e instanceof Error ? e.message : String(e);
-    if (!msg.includes('404')) console.warn('[passkeys] load failed:', msg);
+    // An older engine has no such endpoint; anything else is logged, and the
+    // page still renders.
+    if (!(e instanceof PasskeyRefused && e.status === 404)) console.warn('[passkeys]', e);
     passkeys = [];
   } finally {
     loading = false;
@@ -72,7 +67,7 @@ async function load(): Promise<void> {
 }
 
 async function registerNew(): Promise<void> {
-  if (!browserSupportsPasskey()) {
+  if (!supported) {
     toast.error(m['passkeys.unsupported']());
     return;
   }
@@ -81,71 +76,39 @@ async function registerNew(): Promise<void> {
 
   registering = true;
   try {
-    const confirm: { password?: string; headers?: Record<string, string> } = {};
+    const proof: { password?: string; headers?: Record<string, string> } = {};
     const first = await stepUp.firstFactor('factor.passkey.add');
     if (first === null) {
-      confirm.headers = await stepUpHeaders('factor.passkey.add');
+      proof.headers = await stepUpHeaders('factor.passkey.add');
     } else if (first === 'password') {
-      // Checked before the ceremony: refused only at verify-registration, a wrong
-      // password leaves a passkey in the authenticator that the server never stored.
       for (;;) {
         const pw = await askPassword();
         if (pw == null) return;
-        const res = await api.fetch('/api/auth/step-up/check-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password: pw }),
-        });
-        if (res.ok) {
-          confirm.password = pw;
+        try {
+          await kit.checkPassword(pw);
+          proof.password = pw;
           break;
+        } catch (e) {
+          if (!(e instanceof PasskeyRefused)) throw e;
+          toast.error(e.message);
+          if (e.code !== 'password_required') return;
         }
-        const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-        toast.error(refusalText(body, res.status));
-        if (body.code !== 'password_required') return;
       }
     } else if (first === 'sign_in_again') {
       toast.error(m['passkeys.signInAgain']());
       return;
     }
-
-    // 1. Ask the server for a challenge. GET: Better Auth serves it on GET only.
-    const name = label.trim() || m['passkeys.unnamed']();
-    const optsRes = await api.fetch(
-      `/api/auth/passkey/generate-register-options?name=${encodeURIComponent(name)}`,
-    );
-    if (!optsRes.ok) throw new Error(`Failed to get registration options: HTTP ${optsRes.status}`);
-    const options = await optsRes.json();
-
-    // 2. Drive the browser ceremony.
-    const attestation = await startRegistration({ optionsJSON: options });
-
-    // 3. Send the attestation back for verification + storage.
-    const verifyRes = await api.fetch('/api/auth/passkey/verify-registration', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...confirm.headers },
-      body: JSON.stringify({ response: attestation, name, password: confirm.password }),
-    });
-    if (!verifyRes.ok) {
-      const body = (await verifyRes.json().catch(() => ({}))) as Record<string, unknown>;
-      toast.error(refusalText(body, verifyRes.status));
-      return;
-    }
+    await kit.add(label.trim() || m['passkeys.unnamed'](), proof);
     toast.success(m['passkeys.registered']());
     await load();
   } catch (e) {
-    if (stepUpAborted(e)) return;
-    const msg = e instanceof Error ? e.message : String(e);
-    // User-cancelled ceremonies throw NotAllowedError / AbortError — not real errors.
-    if (
-      msg.includes('NotAllowedError') ||
-      msg.includes('AbortError') ||
-      msg.includes('cancelled')
-    ) {
-      // Quiet — user backed out.
-      return;
+    if (stepUpAborted(e) || passkeyDismissed(e)) return;
+    if (e instanceof PasskeyElsewhere) toast.error(m['passkeys.elsewhere']({ address: e.address }));
+    else if (e instanceof PasskeyRefused) toast.error(e.message);
+    else {
+      const error = e instanceof Error ? e.message : String(e);
+      toast.error(m['passkeys.registerFailed']({ error }));
     }
-    toast.error(m['passkeys.registerFailed']({ error: msg }));
   } finally {
     registering = false;
   }
@@ -155,18 +118,7 @@ async function deleteOne(id: string): Promise<void> {
   if (!confirm(m['passkeys.deleteConfirm']())) return;
   deletingId = id;
   try {
-    const res = await api.fetch('/api/auth/passkey/delete-passkey', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(await stepUpHeaders('factor.passkey.remove')),
-      },
-      body: JSON.stringify({ id }),
-    });
-    if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      throw new Error(refusalText(body, res.status));
-    }
+    await kit.remove(id, await stepUpHeaders('factor.passkey.remove'));
     toast.success(m['passkeys.deleted']());
     await load();
   } catch (e) {
@@ -175,14 +127,6 @@ async function deleteOne(id: string): Promise<void> {
   } finally {
     deletingId = null;
   }
-}
-
-function browserSupportsPasskey(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    'PublicKeyCredential' in window &&
-    typeof navigator.credentials?.create === 'function'
-  );
 }
 </script>
 
@@ -213,7 +157,7 @@ function browserSupportsPasskey(): boolean {
         <button
           class="btn btn-primary btn-sm gap-1.5"
           onclick={registerNew}
-          disabled={registering || !browserSupportsPasskey()}
+          disabled={registering || !supported}
         >
           <Plus size={14} />
           {registering ? m['passkeys.registering']() : m['passkeys.add']()}
@@ -221,7 +165,7 @@ function browserSupportsPasskey(): boolean {
       </div>
     </div>
 
-    {#if !browserSupportsPasskey()}
+    {#if !supported}
       <div class="alert alert-warning mt-4 text-sm">
         <span>{m['passkeys.unsupported']()}</span>
       </div>

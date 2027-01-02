@@ -53,6 +53,8 @@ function tenantHeader(): Record<string, string> {
  */
 async function withStepUp(
   send: (stepUp: Record<string, string>) => Promise<Response>,
+  /** Better Auth's own routes, where a factor is added: a refusal there is the form's to show. */
+  factorRoute: boolean,
   replayable = true,
 ): Promise<Response> {
   const res = await send({});
@@ -71,7 +73,13 @@ async function withStepUp(
     const { leaveForSecondFactor } = await import('./second-factor.js');
     return leaveForSecondFactor() ? new Promise<never>(() => {}) : res;
   }
-  if (body?.code !== 'step_up_required' || !replayable) return res;
+  if (!replayable) return res;
+  // No factor to confirm with yet: add one here, then do what was asked.
+  if (body?.code === 'step_up_enrollment_required' && !factorRoute) {
+    const { enroll } = await import('./enroll.svelte.js');
+    return (await enroll.ask()) ? withStepUp(send, factorRoute, replayable) : res;
+  }
+  if (body?.code !== 'step_up_required') return res;
   // Imported here: step-up.svelte.ts sends its own requests through this client.
   const { stepUp, STEP_UP_HEADER } = await import('./step-up.svelte.js');
   const action = typeof body.errors?.action === 'string' ? body.errors.action : 'config';
@@ -82,6 +90,13 @@ async function withStepUp(
     return res; // Cancelled, or the account has no factor: the refusal stands.
   }
   return send({ [STEP_UP_HEADER]: token });
+}
+
+/** What a change the person did not confirm says, in their language; null for any other refusal. */
+async function stepUpWords(code: unknown): Promise<string | null> {
+  if (code !== 'step_up_required' && code !== 'step_up_enrollment_required') return null;
+  const { m } = await import('./i18n.svelte.js');
+  return m['stepUp.notDone']();
 }
 
 /**
@@ -95,6 +110,8 @@ function dotSegment(path: string): TypeError | null {
     ? new TypeError(`Refusing a dot segment in ${JSON.stringify(pathOnly)}`)
     : null;
 }
+
+const isAuthRoute = (path: string) => path.startsWith('/api/auth/');
 
 class ApiClient {
   private base: string;
@@ -110,17 +127,19 @@ class ApiClient {
     const bad = dotSegment(path);
     if (bad) throw bad;
     const form = body instanceof FormData;
-    const res = await withStepUp((stepUp) =>
-      fetch(`${this.base}${path}`, {
-        method,
-        credentials: 'include',
-        headers: {
-          ...tenantHeader(),
-          ...(body && !form ? { 'Content-Type': 'application/json' } : {}),
-          ...stepUp,
-        },
-        body: form ? body : body ? JSON.stringify(body) : undefined,
-      }),
+    const res = await withStepUp(
+      (stepUp) =>
+        fetch(`${this.base}${path}`, {
+          method,
+          credentials: 'include',
+          headers: {
+            ...tenantHeader(),
+            ...(body && !form ? { 'Content-Type': 'application/json' } : {}),
+            ...stepUp,
+          },
+          body: form ? body : body ? JSON.stringify(body) : undefined,
+        }),
+      isAuthRoute(path),
     );
 
     if (!res.ok) {
@@ -133,7 +152,7 @@ class ApiClient {
         err.error ||
         err.message ||
         `Request failed: ${res.status}`;
-      const e = new Error(message) as Error & {
+      const e = new Error((await stepUpWords(err.code)) ?? message) as Error & {
         code?: string;
         status?: number;
         traceId?: string;
@@ -178,6 +197,7 @@ class ApiClient {
           ...init,
           headers: { ...tenantHeader(), ...(init.headers ?? {}), ...stepUp },
         }),
+      isAuthRoute(path),
       !(init.body instanceof ReadableStream),
     );
   }

@@ -37,11 +37,17 @@ export function unservedFields(fields: ReadonlyArray<FieldLike>): string[] {
 }
 
 /** A collection's fields as stored — not the cached definition, which may be another replica's past. */
-export async function storedFields(db: Database, collection: string): Promise<FieldLike[]> {
+export async function storedFields(
+  db: Database,
+  collection: string,
+  /** Hold the row against a write of the fields until the transaction ends. */
+  held = false,
+): Promise<FieldLike[]> {
   const row = await db
     .selectFrom('zvd_collections')
     .select('fields')
     .where('name', '=', collection)
+    .$if(held, (q) => q.forShare())
     .executeTakeFirst();
   const raw: unknown = row?.fields;
   const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -60,7 +66,9 @@ function textArray(values: readonly string[]) {
  * exists unsealed with data. Returns whether the grants or the view changed.
  *
  * `fields` must be the fields the table has NOW: a password column missing from
- * them is unsealed and put in the view.
+ * them is unsealed and put in the view. So a caller that did not just write them
+ * leaves them out, and they are read here with the row held: a field added
+ * meanwhile waits, then seals its own column.
  */
 export async function sealColumns(
   db: Database,
@@ -69,19 +77,18 @@ export async function sealColumns(
 ): Promise<boolean> {
   const table = `zvd_${collection}`;
   if (!/^zvd_[a-z][a-z0-9_]*$/.test(table)) return false;
-  const list = fields ?? (await storedFields(db, collection));
-  const unserved = unservedFields(list);
-  const search = list
-    .filter((f) => SEARCH_FIELD_TYPES.has(String(f?.type)))
-    .map((f) => String(f.name));
-  const r = await withLockWaitBound(db, (h) =>
-    sql<{ changed: boolean | null }>`
+  const r = await withLockWaitBound(db, async (h) => {
+    const list = fields ?? (await storedFields(h, collection, true));
+    const search = list
+      .filter((f) => SEARCH_FIELD_TYPES.has(String(f?.type)))
+      .map((f) => String(f.name));
+    return sql<{ changed: boolean | null }>`
       SELECT zveltio_mask_columns(
                to_regclass(${`public.${table}`}),
-               ${textArray(unserved)}, ${textArray([...SYSTEM_COLUMNS])}, ${textArray(search)}
+               ${textArray(unservedFields(list))}, ${textArray([...SYSTEM_COLUMNS])}, ${textArray(search)}
              ) AS changed
-    `.execute(h),
-  );
+    `.execute(h);
+  });
   forgetReadableColumns(table);
   return r.rows[0]?.changed === true;
 }
@@ -108,7 +115,7 @@ export async function reconcileSealedColumns(db: Database): Promise<number> {
   const record = startReconcile('column_seals');
   const rows = await db
     .selectFrom('zvd_collections')
-    .select(['name', 'fields'])
+    .select('name')
     .execute()
     .catch((err: Error) => {
       record('*', err);
@@ -116,10 +123,7 @@ export async function reconcileSealedColumns(db: Database): Promise<number> {
     });
   let n = 0;
   for (const r of rows) {
-    const raw: unknown = r.fields;
-    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    const fields = Array.isArray(parsed) ? (parsed as FieldLike[]) : [];
-    const changed = await sealColumns(db, r.name, fields).catch((err: Error) => {
+    const changed = await sealColumns(db, r.name).catch((err: Error) => {
       console.warn(`[sealed-columns] ${r.name}: could not apply — ${record(r.name, err)}`);
       return false;
     });

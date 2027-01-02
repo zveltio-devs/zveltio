@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * A failed load used to arm the Save button with the form's own defaults.
@@ -11,19 +11,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * next click on Save wrote all of that over the instance's real configuration.
  */
 const { get, patch, post, getAll, updateBulk } = vi.hoisted(() => ({
-  get: vi.fn(
-    async (path: string): Promise<unknown> =>
-      path === '/api/settings/email'
-        ? { source: 'environment' }
-        : {
-            rate_limits: [
-              { key_prefix: 'api', window_ms: 30000, max_requests: 100, is_active: true },
-            ],
-          },
-  ),
+  get: vi.fn(),
   patch: vi.fn(async (_path: string, _body: unknown) => ({})),
   post: vi.fn(async (_path: string, _body: unknown): Promise<unknown> => ({})),
-  getAll: vi.fn(),
+  getAll: vi.fn(async (): Promise<unknown> => ({})),
   // Typed: an untyped `vi.fn()` infers its arguments as the empty tuple, and
   // `mock.calls[0][0]` below then fails typecheck with TS2493.
   updateBulk: vi.fn(async (_settings: Record<string, unknown>) => ({})),
@@ -40,6 +31,15 @@ vi.mock('#lib/auth.svelte.js', () => ({ auth: { user: { id: 'u1', role: 'god' } 
 
 import Page from './+page.svelte';
 
+beforeEach(() => {
+  get.mockImplementation(async (path: string): Promise<unknown> => {
+    if (path === '/api/settings/email') return { source: 'environment' };
+    if (path === '/api/settings/account-mails') return { mails: [] };
+    return {
+      rate_limits: [{ key_prefix: 'api', window_ms: 30000, max_requests: 100, is_active: true }],
+    };
+  });
+});
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -63,6 +63,24 @@ describe('settings — a load that failed', () => {
     save?.click();
     await Promise.resolve();
     expect(updateBulk).not.toHaveBeenCalled();
+  });
+
+  it("gives a unit's administrator the unit's own settings, and no Save for the instance's", async () => {
+    getAll.mockRejectedValueOnce(
+      Object.assign(new Error('Admin access required'), { status: 403 }),
+    );
+    get.mockImplementation(async (path: string) => {
+      if (path === '/api/tenants/current/timezone')
+        return { timezone: null, effective: 'Europe/Bucharest' };
+      if (path === '/api/tenants/current/rate-limits') return { enabled: false, limits: [] };
+      throw Object.assign(new Error('Admin access required'), { status: 403 });
+    });
+    const { findByLabelText, queryByLabelText, queryByText } = render(Page);
+    await findByLabelText(/Organization time zone/);
+    expect(queryByLabelText('Application Name')).toBeNull();
+    expect(queryByText('SMTP')).toBeNull();
+    expect(queryByText(/Save settings/)).toBeNull();
+    expect(document.body.textContent).not.toContain('Admin access required');
   });
 
   it('sends only what was changed, never a default nobody chose', async () => {

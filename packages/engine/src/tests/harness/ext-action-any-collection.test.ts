@@ -49,7 +49,7 @@ const labels = (body: unknown) =>
 const any = { permission: { resource: RES }, input: { type: 'object' } };
 const manifest = {
   permissions: ['data:write', 'data:system'],
-  resources: [RES],
+  collections: [RES],
   actions: [
     { name: 'peek', ...any, reads: ['*'] },
     { name: 'put', ...any, writes: ['*'] },

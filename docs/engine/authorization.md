@@ -48,7 +48,7 @@ Zveltio uses **Better-Auth** for authentication with the following features:
 POST /api/auth/sign-in/email
 {
   "email": "user@example.com",
-  "password": "securepassword"
+  "password": "plum-4821-orchard"
 }
 
 # Response includes session cookie
@@ -160,6 +160,24 @@ A Casbin rule covers a whole collection. What it lets through is narrowed elsewh
 | The fields a role reads or writes | A [column permission](#column-read-permissions-in-the-database) |
 | The units a person works in | Their unit assignment ([multi-tenancy.md](../platform/multi-tenancy.md)) |
 
+### Who manages the people of a unit
+
+A unit's owner or administrator invites into that unit, changes a member's role and
+ends a membership, through `/api/tenants/current/members` and
+`/api/tenants/current/invitations`
+([api-reference.md](api-reference.md#members-and-invitations-of-a-unit-apitenantscurrent)).
+They act in the unit the request runs in and nowhere else, not in the units below it,
+and give roles up to their own. An invitation gives no access beyond the unit.
+
+They also create units directly below it, as many as the installation's administrator
+allows (`child_limit`, 0 unless set), and invite the first administrator of each
+([api-reference.md](api-reference.md#units-below-a-unit-apitenantscurrentchildren)). That
+gives them nothing in the child, and no say in it once someone joined.
+
+Accounts belong to the installation: `/api/users` and `/api/tenants/:id/members` stay
+with its administrator. An invitation makes a new account also where self-registration
+is off. To approve each account yourself, give nobody the administrator's role in a unit.
+
 ### Role Assignment
 
 Assign Casbin roles and policies via the API:
@@ -193,15 +211,12 @@ if (!canAccess) {
 
 ### Extension configuration needs the step-up window
 
-An extension request is configuration when its method is not GET, HEAD or
-OPTIONS and its permission check grants the `admin` object —
-`ctx.checkPermission(uid, 'admin', …)`, `ctx.internals.isTenantAdmin` or
-`ctx.internals.requireInstanceAdmin`, in-process or in a worker, under `/ext/*`
-or on a route the extension put on the global app. Without the session's
+An extension action is configuration when the permission its manifest names is
+on the `admin` object. Without the session's
 step-up window that check throws, and the request answers what an `/api/*`
 configuration change answers: 403 `step_up_required` (or
 `step_up_enrollment_required`; 403 `Session required` for an API key), rolled
-back, even when the extension caught the throw. A check that refuses `admin`
+back. A check that refuses `admin`
 stays a plain refusal, so a non-administrator is never asked to step up. There
 is no manifest field and no list: the check is the classification.
 
@@ -254,7 +269,9 @@ security, not only bypass a check (owner 2026-12-05).
 
 Public pages and forms are configuration, not code: grant the `public` role
 `read` on the collection (with a row rule such as `status = 'published'`), or
-`create` without `read` on a form's response collection. Postgres applies the
+`create` without `read` on a form's response collection, for an extension's public
+route to write as the visitor. The data API itself takes no write without a
+session or a key (ADR 0017). Postgres applies the
 SELECT policy to `INSERT … RETURNING`, `ON CONFLICT` and the `WHERE` of an
 `UPDATE`/`DELETE`, so for a caller without `read` the engine runs its own
 statements on that one collection inside a read window (`withCollectionRead`)
@@ -473,6 +490,71 @@ may not read is as if there were none, for `neq` and `null` too, so neither the 
 from one whose value differs. A relation, a target field or a target collection they may not read answers the 400 of a
 field that does not exist. A target with an extension entity-access check is refused (`400 related_filter_unavailable`).
 
+### A link needs a target its writer can read
+
+A write that links a record (an `m2o`, `reference`, `m2m` or `m2a` field) asks that the writer may read the target (ADR 0102), through the
+gate `?expand=` reads it by: the `read` permission on its collection (a key's scopes and its owner), the row rules,
+the extension query alters and entity-access checks, and the unit reach. A target in another unit may be linked by
+who reads it there. A target they may not read answers exactly as one that does not exist: 422
+`foreign_key_violation` at the field, or at its place in the list (`/tags/1`, `/tags/add/0`, `/about/1`), in the same words.
+
+- Every write path asks: single, bulk and batch writes, `?on=`, sync push, a revert, and `host.collections` in an
+  extension's actions. In a bulk write the entry is at `/records/<i>/<field>`; the targets of a request are read
+  together, once per target collection.
+- **Only a new link is asked about.** Setting `null` never is. Nor is a link sent back as the row holds it, by a
+  writer who may read that row and field; the update then leaves that field alone. Of an `m2m` or `m2a` list, only the
+  links the row does not hold yet are asked about, and `remove` never is. A writer who may update the row but not read it is asked
+  about every link they send, since an answer that passed would tell them what the row holds.
+- **What a run of an extension's action created itself** may be linked by that run, whoever may read it: an order and
+  its lines, a form's answer sent by who may only send. Nothing else opens: the caller still cannot read the new record, nor link it in another
+  run or through the data API, nor link one that somebody else made. A record the run deleted again is not one of them,
+  nor is one that an action of another extension, run by this one, created.
+- **A key that may only create** sets no link, until it holds `read` on the target's collection or an administrator
+  permits the field (below).
+- **A write with no person behind it** is asked only that the target exists: a flow or a trigger as its role, a
+  scheduled job. A job that serves one person, or that a person's action queued,
+  asks what the job's `reads` and that person's row rules allow.
+- **A job that a public route queued** writes for whoever sent the request, so its new links are asked as the `public`
+  role: a target that `public` may read links, and so does a record the same run created; any other needs the permit
+  below. The job's own reads are not changed. This holds for each of its retries and for jobs that were in the queue when the engine was updated.
+  It holds as well for what the job's writes start: a flow on the new record, an action that flow runs, a job they queue, a flow
+  started by the flow. Each may link the record that started it and what the runs before it created (the last 100). A flow run
+  from its dead letter is asked the same.
+- An SQL function meets the foreign key alone; an extension has no SQL of its own, and its `host` calls are asked as above. So do a virtual collection's records,
+  which only their source checks. A relation whose target is not there, or is virtual, links nothing: each new link is refused.
+  A relation whose target was dropped and made again has no foreign key, so the engine looks for the record. An `m2a` field has no foreign key: there, and in a write with no
+  person behind it, the engine looks for the record itself, past the row rules, among the rows of the units the write reaches.
+
+#### Permit a field to link records its writer cannot read
+
+A form that may only create, or a webhook's job, often has to link a record its writer cannot read. An instance administrator permits
+it for one field: the button on the field in the collection's **Schema** tab, `POST /api/admin/field-permits`
+([API](./api-reference.md#field-permits)), or `fieldPermits` in the schema file.
+
+- For that field, every writer is asked only that the target exists. So **anyone who can write the field can link a record they cannot
+  see, if they know its id, and can learn whether an id exists**. They still cannot read it. Other fields that point at the same
+  collection stay closed.
+- A record that does not exist is refused in the same words and at the same place as without the permit. A target in a unit
+  the write does not reach counts as one that does not exist: a permit does not open another unit.
+- It applies to `m2o`, `reference`, `m2m` and `m2a` fields, and to a `uuid` field that a relation is made on. For an `m2a` field it
+  covers every collection the field may point at.
+- It is a rule about a field, as a column rule is: no role, no Casbin object. It follows the field when it is renamed, goes
+  when the field or the collection it points at is dropped, and giving or taking it back is in the audit log.
+- An extension cannot give it to itself: `fieldPermits` in an extension's collection file is refused. An administrator may give it
+  on an extension's collection, and an update of the extension keeps it, unless the update lets an `m2a` field point at more
+  collections: the permit was given for the old ones, so it is removed and the engine's log says so.
+
+### Several writes in one request are held one by one
+
+`POST /api/data` (ADR 0086) runs each operation through the handler of the single
+`POST`, `PATCH` or `DELETE` it names, as the caller. Nothing in it is allowed that
+the single requests would refuse, and the first refusal undoes the ones before it.
+
+A write by a unique key (`?on=code`) needs `read`, `create` and `update`, and `read` on
+the key's fields, before anything is looked for. The record is looked for under the
+caller's read layers; one they may not read is never updated, and answers
+`409 unique_violation` as a create does.
+
 ### Aggregates obey the same read layers
 
 `GET /api/data/:collection/aggregate` (ADR 0050) counts and sums only what the
@@ -508,6 +590,9 @@ cannot run under `SUM`, and the engine does not read the rows to approximate it.
 A caller with no id or no email (an anonymous request, a key or job with no
 author) owns no row through `user_id` / `user_email`: the rule hides every
 row it covers, on every operator, in the engine and in the database policy.
+
+A number field is compared as a number, on a virtual collection too: `static:5.0` names the
+rows that hold 5. A text field is compared as text. An integer field takes whole numbers only.
 
 A key principal is its author to a row rule, so `* created_by eq user_id` keeps
 a member's rows private to them through the UI, their API keys and the jobs
@@ -614,7 +699,7 @@ import { z } from 'zod';
 const createUserSchema = z.object({
   email: z.string().email(),
   name: z.string().min(2).max(100),
-  password: z.string().min(8),
+  password: z.string().min(12),
 });
 ```
 
@@ -634,7 +719,7 @@ await sql.raw(`SELECT * FROM users WHERE email = '${userInput}'`);
 
 ## Security Best Practices
 
-1. **Use strong passwords** - Minimum 8 characters with mixed case, numbers, symbols
+1. **Use strong passwords** - at least 12 characters; length counts for more than symbols
 2. **Enable 2FA** - Especially for admin users
 3. **Limit Emergency Admins** - Only create one Super-Admin user for emergency access
 4. **Review permissions** - Regularly audit Casbin policies
@@ -677,7 +762,7 @@ Remove `RECOVERY_TOKEN` from `.env` after recovery.
 A god who lost every passkey and authenticator app cannot step up, so cannot
 install or change extensions. Send `"clear_factors": true` in the same request to
 remove that account's factors. That also signs the account out everywhere — a lost
-device may still hold a session — so sign in again, then add a passkey from the account
+device may still hold a session — and stops its push notifications on every device, so sign in again, then add a passkey from the account
 page.
 
 ### Session issues

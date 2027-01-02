@@ -23,8 +23,10 @@ const openScope = (table: string): RealtimeScope => ({
   get generation() {
     return accessGeneration();
   },
+  fingerprint: '',
   rls: [],
   columns: { hidden: new Set(), readOnly: new Set() },
+  unserved: [],
   altersRestrict: false,
   entityChecks: false,
   query: (qb) => qb,

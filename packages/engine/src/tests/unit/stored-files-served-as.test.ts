@@ -61,7 +61,7 @@ describe('servedAs', () => {
 
 describe('S3Driver.signedUrl with a download', () => {
   it('signs response-content-type and response-content-disposition into the URL', async () => {
-    process.env.S3_ENDPOINT = 'http://seaweedfs:8333';
+    process.env.S3_ENDPOINT = 'https://s3.example.com';
     process.env.S3_ACCESS_KEY = 'ak';
     process.env.S3_SECRET_KEY = 'sk';
     process.env.S3_BUCKET = 'zveltio';

@@ -56,14 +56,14 @@ d('POST /api/auth/change-password', () => {
       const signUp = await app.request('/api/auth/sign-up/email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password: 'Test12345', name: 'Rotator' }),
+        body: JSON.stringify({ email, password: 'Test-4821-pass', name: 'Rotator' }),
       });
       expect([200, 201]).toContain(signUp.status);
       const first = cookieOf(signUp);
 
       // A second sign-in for the same user: the session an attacker would be
       // holding, or simply the user's other browser.
-      const second = cookieOf(await signIn(app, email, 'Test12345'));
+      const second = cookieOf(await signIn(app, email, 'Test-4821-pass'));
       expect(second).not.toBe('');
 
       const stillValid = async (cookie: string) => {
@@ -82,7 +82,7 @@ d('POST /api/auth/change-password', () => {
           origin: 'http://localhost',
         },
         body: JSON.stringify({
-          currentPassword: 'Test12345',
+          currentPassword: 'Test-4821-pass',
           newPassword: 'Rotated123456',
           ...extra,
         }),

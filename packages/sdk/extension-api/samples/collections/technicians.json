@@ -1,0 +1,22 @@
+{
+  "name": "technicians",
+  "writtenBy": "actions",
+  "fields": [
+    {
+      "name": "name",
+      "type": "text",
+      "required": true
+    },
+    {
+      "name": "email",
+      "type": "email"
+    },
+    {
+      "name": "parent",
+      "type": "reference",
+      "options": {
+        "related_collection": "technicians"
+      }
+    }
+  ]
+}

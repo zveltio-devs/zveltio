@@ -73,17 +73,6 @@ describe('extensionFilesPresent', () => {
     expect(extensionFilesPresent(extDir)).toBe(true);
   });
 
-  it('detects an alternate engine entry from manifest.engine.routes', () => {
-    const routesDir = join(extDir, 'server');
-    mkdirSync(routesDir, { recursive: true });
-    writeFileSync(join(routesDir, 'routes.ts'), 'export default {}');
-    writeFileSync(
-      join(extDir, 'manifest.json'),
-      JSON.stringify({ engine: { routes: './server/routes.ts' } }),
-    );
-    expect(extensionFilesPresent(extDir)).toBe(true);
-  });
-
   it('treats UI-only extensions as present when manifest declares no engine', () => {
     writeFileSync(
       join(extDir, 'manifest.json'),
@@ -94,14 +83,6 @@ describe('extensionFilesPresent', () => {
 
   it('returns false for a malformed manifest', () => {
     writeFileSync(join(extDir, 'manifest.json'), '{ not json');
-    expect(extensionFilesPresent(extDir)).toBe(false);
-  });
-
-  it('returns false when manifest routes point at a missing engine file', () => {
-    writeFileSync(
-      join(extDir, 'manifest.json'),
-      JSON.stringify({ engine: { routes: './server/missing.ts' } }),
-    );
     expect(extensionFilesPresent(extDir)).toBe(false);
   });
 

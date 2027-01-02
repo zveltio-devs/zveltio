@@ -1,4 +1,5 @@
 <script lang="ts">
+import { scrollable } from '../scrollable.js';
 /**
  * The lines of a form, drawn as a table with one column per scalar property of
  * a line: an action input property that is a list of objects, or a collection
@@ -51,7 +52,7 @@ function remove(i: number) {
     {label}
     {#if lines.min > 0}<span class="text-error">*</span>{/if}
   </legend>
-  <div class="overflow-x-auto">
+  <div class="overflow-x-auto" {@attach scrollable}>
     <table class="table table-sm">
       <thead>
         <tr>

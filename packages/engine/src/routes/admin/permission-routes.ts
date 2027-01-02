@@ -14,7 +14,7 @@ import {
   ENGINE_SEEDED_ROLES,
   ANONYMOUS_SUBJECT,
 } from '../../lib/tenancy/index.js';
-import { invalidateColumnPermCache, listDeclaredResources } from '../../lib/tenancy/index.js';
+import { invalidateColumnPermCache, listActionCollections } from '../../lib/tenancy/index.js';
 import { fieldTypeRegistry } from '../../lib/data/index.js';
 import { DDLManager, EDGE_SCOPE } from '../../lib/data/index.js';
 import { withoutAuthValue } from '../../lib/virtual-collection-adapter.js';
@@ -71,7 +71,7 @@ export function registerPermissionRoutes(app: Hono, db: Database): void {
   // objects: every collection, and `$edge` (migration 116 refuses the rest).
   app.get('/resources', async (c) => {
     const collections = await DDLManager.getCollections(db);
-    const declared = new Set(await listDeclaredResources(db));
+    const gated = new Set(await listActionCollections(db));
     const resources = [
       ...collections.map((col) => ({
         name: col.name,
@@ -81,7 +81,7 @@ export function registerPermissionRoutes(app: Hono, db: Database): void {
         // check asks for: every tick of it granted nothing (migration 015). A
         // collection an extension's action is gated on asks `execute`: without
         // it here the matrix could not show or revoke that.
-        actions: declared.has(col.name)
+        actions: gated.has(col.name)
           ? ['read', 'create', 'update', 'delete', 'execute']
           : ['read', 'create', 'update', 'delete'],
       })),
@@ -99,7 +99,10 @@ export function registerPermissionRoutes(app: Hono, db: Database): void {
   // GET /roles — List custom roles
   app.get('/roles', async (c) => {
     const roles = await db.selectFrom('zv_roles').selectAll().orderBy('name', 'asc').execute();
-    return c.json({ roles });
+    // A built-in role is refused by DELETE below: a screen need not offer it.
+    return c.json({
+      roles: roles.map((r) => ({ ...r, builtin: ENGINE_SEEDED_ROLES.includes(r.name) })),
+    });
   });
 
   // POST /roles — Create a custom role

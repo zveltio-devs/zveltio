@@ -1,10 +1,12 @@
 import { afterRequestSettles } from './tenant.js';
 import type { MiddlewareHandler } from 'hono';
 import { logger } from 'hono/logger';
-import type { Insertable } from 'kysely';
+import { type Insertable, sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import type { DbSchema } from '../db/schema.js';
 import { clientIpForAudit, loggablePath, loggableUrl } from '../lib/security/index.js';
+import { nodeEnv } from '../lib/operational-modes.js';
+import { requestId } from '../lib/request-id.js';
 import { tuning } from '../lib/tuning.js';
 
 // Log /api/* requests to zv_request_logs (fire-and-forget, non-fatal).
@@ -40,12 +42,12 @@ function enqueue(poolDb: Database, row: RequestLogRow): void {
     dropped++;
     return;
   }
-  // A NUL is the one character a text column refuses, and it rejects the whole
-  // multi-row INSERT: `/api/a%00b` decodes to one, so a request sent every
-  // FLUSH_MS would drop every other request's row.
+  // A NUL and half a surrogate pair are what jsonb refuses, and one rejects the
+  // whole INSERT: `/api/a%00b` decodes to a NUL, so a request sent every FLUSH_MS
+  // would drop every other request's row.
   for (const [k, v] of Object.entries(row)) {
-    if (typeof v === 'string' && v.includes('\0'))
-      Object.assign(row, { [k]: v.replaceAll('\0', '\uFFFD') });
+    if (typeof v === 'string' && (v.includes('\0') || !v.isWellFormed()))
+      Object.assign(row, { [k]: v.replaceAll('\0', '\uFFFD').toWellFormed() });
   }
   pending.push(row);
   if (pending.length >= FLUSH_ROWS) flush(poolDb);
@@ -62,10 +64,16 @@ function flush(poolDb: Database): void {
     dropped = 0;
   }
   if (rows.length === 0) return;
-  poolDb
-    .insertInto('zv_request_logs')
-    .values(rows)
-    .execute()
+  // One statement text whatever the number of rows: a multi-row VALUES is a new
+  // one, with eight parameters a row, for every size of batch.
+  sql`
+    INSERT INTO zv_request_logs
+      (method, path, status, duration_ms, user_id, ip, user_agent, request_id)
+    SELECT method, path, status, duration_ms, user_id, ip, user_agent, request_id
+      FROM jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb)
+        AS r(method text, path text, status int, duration_ms int, user_id text, ip text,
+             user_agent text, request_id text)`
+    .execute(poolDb)
     .catch((err: Error) => {
       // Request log is best-effort — log loudly so a wedged audit
       // pipeline doesn't go unnoticed (every request loses traceability).
@@ -142,16 +150,40 @@ export function requestLogMiddleware(poolDb: Database): MiddlewareHandler {
         // to be stored verbatim, unvalidated, from any caller.
         ip: clientIpForAudit(c),
         user_agent: c.req.header('user-agent') ?? null,
+        request_id: requestId(c),
       });
     });
   };
 }
 
-/** Hono's request lines on the console, without the credentials an address may carry. */
-export function consoleLog(print: (line: string) => void = console.log): MiddlewareHandler {
-  return (c, next) => {
-    const address = (url: string) => url.slice(url.indexOf('/', 8));
-    const sent = address(c.req.url);
-    return logger((line) => print(line.replace(sent, () => address(loggableUrl(c)))))(c, next);
+/** Every request on the console: by choice, and in development and tests. */
+function logsEveryRequest(): boolean {
+  const env = nodeEnv();
+  return process.env.ZVELTIO_LOG_REQUESTS === '1' || env === 'development' || env === 'test';
+}
+
+/**
+ * Hono's request lines on the console, without the credentials an address may carry.
+ *
+ * In production only the answers of 400 and up: two lines per request cost about a
+ * tenth of the requests a second, and `zv_request_logs` has the same facts.
+ */
+export function consoleLog(
+  print: (line: string) => void = console.log,
+  all = logsEveryRequest(),
+): MiddlewareHandler {
+  const address = (url: string) => url.slice(url.indexOf('/', 8));
+  if (all) {
+    return (c, next) => {
+      const sent = address(c.req.url);
+      return logger((line) => print(line.replace(sent, () => address(loggableUrl(c)))))(c, next);
+    };
+  }
+  return async (c, next) => {
+    const start = performance.now();
+    await next();
+    if (c.res.status < 400) return;
+    const ms = Math.round(performance.now() - start);
+    print(`--> ${c.req.method} ${address(loggableUrl(c))} ${c.res.status} ${ms}ms`);
   };
 }

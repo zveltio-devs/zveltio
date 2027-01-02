@@ -20,7 +20,7 @@
 import { auditLog } from '../audit.js';
 import { serviceRegistry } from '../service-registry.js';
 import { queryAlterRegistry } from '../data/index.js';
-import { entityAccessRegistry, forgetSensitiveResources } from '../tenancy/index.js';
+import { entityAccessRegistry } from '../tenancy/index.js';
 import { cronRunner } from '../runtime/index.js';
 import { unregisterExtensionPublicRoutes } from '../../middleware/extension-auth-gate.js';
 import { unregisterSignInProviders } from './sign-in.js';
@@ -55,12 +55,9 @@ import { forgetCapabilities } from './capabilities.js';
  * Unloads an extension from memory.
  *
  * Limitations:
- * - HTTP routes registered via `extension.register(app)` cannot be removed
- *   at runtime because Hono does not support route de-registration.
- *   If the extension registered routes, a process restart is required for
+ * - The extension's HTTP routes cannot be removed at runtime because Hono
+ *   does not support route de-registration. If it has routes, a process restart is required for
  *   those routes to disappear. `needs_restart` is set to true in that case.
- * - If the extension exported a `cleanup()` function it will be called
- *   before removal (good for closing DB connections, timers, etc.).
  */
 export async function unloadExtension(
   loader: ExtensionLoader,
@@ -73,16 +70,6 @@ export async function unloadExtension(
       needs_restart: false,
       message: `Extension "${name}" is not loaded.`,
     };
-  }
-
-  // Call extension-provided cleanup if available
-  if (ext.cleanup) {
-    try {
-      await ext.cleanup();
-      console.log(`🔌 Extension "${name}" cleanup() completed.`);
-    } catch (err) {
-      console.error(`🔌 Extension "${name}" cleanup() threw an error:`, err);
-    }
   }
 
   // End the worker process, for extensions that have one.
@@ -284,8 +271,6 @@ export async function syncWithRegistry(
       ])
       .where('name', '=', name)
       .execute();
-    // No row: purged (here or elsewhere), its data went with it. A soft uninstall keeps one.
-    if (rows.length === 0) forgetSensitiveResources(name);
     const wanted = rows.some((r) => r.is_enabled);
     // God's row holds the version and digest on record, whoever turned it on.
     const row = rows.find((r) => r.tenant_id === null);

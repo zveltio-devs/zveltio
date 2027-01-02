@@ -1,7 +1,9 @@
 // ioredis connects to Valkey (Redis-compatible, open-source).
 // Valkey was chosen over Redis after Redis's BSL license change (2024).
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { SecondaryStorage } from 'better-auth';
 import Redis from 'ioredis';
+import { readCache } from './read-ahead.js';
 
 let _cache: Redis | null = null;
 
@@ -107,6 +109,118 @@ export function _setCacheForTests(cache: Redis | null): void {
   _cache = cache;
 }
 
+/** What is stored under `KEYS[1]` when it is not `ARGV[1]` ('' for nothing), else null: `ARGV[2]` took its place. */
+const SWAP_LUA = `
+local now = redis.call('GET', KEYS[1]) or ''
+if now ~= ARGV[1] then return now end
+if ARGV[2] == '' then redis.call('DEL', KEYS[1])
+elseif ARGV[3] == '' then redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
+else redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3]) end
+return false
+`;
+
+/**
+ * Put `next` under `key` only if `was` is still what is there (`null` for nothing,
+ * on either side). Returns null when it did, else what is there now ('' for nothing).
+ * Without `ttl` the key keeps the expiry it has.
+ */
+export async function swapCached(
+  cache: Redis,
+  key: string,
+  was: string | null,
+  next: string | null,
+  ttl?: number,
+): Promise<string | null> {
+  return (await cache.eval(SWAP_LUA, 1, key, was ?? '', next ?? '', ttl ?? '')) as string | null;
+}
+
+/** The raw values read so far by one piece of Better Auth's work, by key. */
+const reads = new AsyncLocalStorage<Map<string, string | null>>();
+
+/**
+ * Run `fn` so that what it read of a session, or of the list of a user's sessions,
+ * is not written back over a change made meanwhile. Better Auth reads the value,
+ * changes it and writes the whole of it: two such updates at once lost one of
+ * them, a sign-in could drop out of the list a revocation goes by, and an update
+ * brought back a session that had just been ended.
+ */
+export function keepingOthersWrites<T>(fn: () => T): T {
+  return reads.getStore() ? fn() : reads.run(new Map(), fn);
+}
+
+type Listed = { token: string; expiresAt: number };
+type Fields = Record<string, unknown>;
+interface CachedSession {
+  session: Fields & { expiresAt: string };
+  user: Fields | null;
+}
+
+/** As this adapter stores it: JSON, of the JSON Better Auth made. */
+function decoded(raw: string | null): Listed[] | CachedSession | null {
+  try {
+    const value = JSON.parse(JSON.parse(raw ?? 'null'));
+    return Array.isArray(value) || value?.session ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+const differ = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
+
+/** `theirs`, with the fields `mine` changed from `base`. */
+function mergedFields<F extends Fields | null>(base: Fields | null, mine: F, theirs: F): F {
+  if (!mine || !theirs) return mine;
+  const changed = Object.entries(mine).filter(([k, v]) => differ(v, base?.[k]));
+  return { ...theirs, ...Object.fromEntries(changed) };
+}
+
+/**
+ * What to store for `mine`, made from `base`, where `theirs` is now: null for
+ * nothing, as where the session was ended meanwhile.
+ */
+function merged(base: string | null, mine: string, theirs: string | null) {
+  const [b, m, t] = [decoded(base), decoded(mine), decoded(theirs)];
+  if (Array.isArray(m)) {
+    const was = new Map(Array.isArray(b) ? b.map((s) => [s.token, s]) : []);
+    const set = m.filter((s) => differ(s, was.get(s.token)));
+    const mine = new Set(m.map((s) => s.token));
+    const replaced = new Set([
+      ...set.map((s) => s.token),
+      ...[...was.keys()].filter((token) => !mine.has(token)),
+    ]);
+    const list = (Array.isArray(t) ? t : []).filter((s) => !replaced.has(s.token)).concat(set);
+    list.sort((x, y) => x.expiresAt - y.expiresAt);
+    const last = list.at(-1);
+    return last ? { value: list, ends: last.expiresAt } : null;
+  }
+  if (!m || !t || Array.isArray(t)) return null;
+  const from = Array.isArray(b) ? null : b;
+  const session = mergedFields(from?.session ?? null, m.session, t.session);
+  const user = mergedFields(from?.user ?? null, m.user, t.user);
+  return { value: { session, user }, ends: new Date(session.expiresAt).getTime() };
+}
+
+/** Store `mine` under `key`, over `base` or over what took its place. */
+async function storeOver(
+  cache: Redis,
+  key: string,
+  base: string | null,
+  mine: string | null,
+  ttl?: number,
+): Promise<void> {
+  let next = mine;
+  let until = ttl;
+  let was = base;
+  for (;;) {
+    const now = await swapCached(cache, key, was, next, until);
+    if (now === null) return;
+    was = now || null;
+    const m = merged(base, mine ?? JSON.stringify('[]'), was);
+    next = m && JSON.stringify(JSON.stringify(m.value));
+    until = m ? Math.max(1, Math.floor((m.ends - Date.now()) / 1000)) : undefined;
+  }
+}
+
 export async function createCacheSecondaryStorage() {
   const cache = getCache() ?? (await initCache());
   if (!cache) return null;
@@ -122,7 +236,11 @@ export async function createCacheSecondaryStorage() {
   };
 
   const storage = {
-    get: async (key: string, _ttl?: number) => parse(await cache.get(key)),
+    get: async (key: string, _ttl?: number) => {
+      const raw = await readCache(cache, key);
+      reads.getStore()?.set(key, raw);
+      return parse(raw);
+    },
     /**
      * Better-Auth consumes every single-use value through this: password-reset
      * tokens, magic links, email/phone OTPs, two-factor OTPs, one-time tokens,
@@ -138,11 +256,23 @@ export async function createCacheSecondaryStorage() {
     // No ttl means no expiry, as Better-Auth's interface reads: a default here
     // would quietly expire whatever it stored without one.
     set: async (key: string, value: unknown, ttl?: number) => {
-      if (ttl) await cache.setex(key, ttl, JSON.stringify(value));
-      else await cache.set(key, JSON.stringify(value));
+      const raw = JSON.stringify(value);
+      const seen = reads.getStore();
+      const base = seen?.get(key);
+      const held = base === undefined ? null : decoded(raw);
+      // A session nobody had read is a new one: nothing to keep of another's.
+      if (ttl && held && (Array.isArray(held) || base)) {
+        await storeOver(cache, key, base ?? null, raw, ttl);
+        seen?.delete(key);
+      } else if (ttl) await cache.setex(key, ttl, raw);
+      else await cache.set(key, raw);
     },
     delete: async (key: string) => {
-      await cache.del(key);
+      const base = reads.getStore()?.get(key);
+      // The list left empty by who read it; another sign-in may have joined it since.
+      if (base && Array.isArray(decoded(base))) await storeOver(cache, key, base, null);
+      else await cache.del(key);
+      reads.getStore()?.delete(key);
     },
     /**
      * Better-Auth's rate limiter requires this, and refuses to serve without it.

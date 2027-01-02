@@ -68,15 +68,11 @@ new account has only `member` until it is given that role
 `schema/collections/`), actions, jobs and declared routes (ADR 0039), and
 nothing else (ADR 0056 d1):
 
-- its `register()` is handed an app and a `ctx` that refuse every use: a
-  `register()` that adds a route, reads `ctx.db` or touches any other `ctx`
-  member fails the load, naming the member. Keep it `async register() {}`;
-- the engine refuses, at the call, everything a `register()` ctx would send it
-  (`ctx.db`, `ctx.services`, `ctx.events`, `checkPermission`, …), whatever the
-  extension's process sends, and serves only its declared routes;
+- it reaches the engine through the `host` of its actions, jobs and routes, and
+  through nothing else;
 - `engine/migrations/*.sql` is refused at load: declare the collections;
 - its jobs are default-exported from `engine/jobs.ts`, as every worker-isolated
-  extension's ([authoring](authoring.md#actions-and-jobs--extension-api-v1)).
+  extension's ([authoring](authoring.md#actions-and-jobs)).
 
 - **What is signed.** `signature.json` at the directory's root is the envelope
   above plus `"tier": "private"`. Its `bundleSha256` is the sha256 of a listing
@@ -86,7 +82,11 @@ nothing else (ADR 0056 d1):
   root is left out, links and all, so a directory signs after `bun install`:
   nothing in it runs. The runner imports only the signed bundle's bytes, in a
   process whose working directory is `/`, so no import resolves from it; pack
-  your dependencies into the bundle. `zveltio install --path` does not copy it.
+  your dependencies into the bundle. A signature says who wrote the code and that it is
+  unchanged, not what the code may do: signed code can still evaluate a string or
+  import a file it can read. What it can read and reach is set by the runner
+  ([security model](../platform/security-model.md)), which shows it no file of
+  the engine and no other extension. `zveltio install --path` does not copy it.
 - **Verified at every load**, not once at install, and again before every
   respawn of its process, against
   `OPERATOR_PUBLIC_KEYS_JSON` only. The process imports only the bundle bytes
@@ -335,5 +335,5 @@ without the items above.
 
 - `marketplace-policy.md` — three-tier publisher isolation (the primary trust
   boundary; signatures are defence-in-depth beneath it).
-- `developer-guide.md` — the fail-closed `/ext/*` auth gate +
-  `publicRoutes` manifest field.
+- `developer-guide.md` — the fail-closed `/ext/*` auth gate and the
+  `routes` manifest field.

@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import { getDb, type Database } from '../../db/index.js';
 import { type JobQueue, jobQueue, onJobQueueStart, principalRecord } from '../data/index.js';
+import { startedByStranger } from '../flow-chain.js';
 import { storableText, toJsonb } from '../jsonb.js';
 import {
   reconcilePolicies,
@@ -37,6 +38,10 @@ export interface FlowJob {
   /** The outbound record (no unserved, no sealed columns). */
   data: Record<string, unknown>;
   timestamp: string;
+  /** The flows whose writes led to this one (ADR 0094); absent: a person's or a key's write. */
+  chain?: string[];
+  /** What the writing run may link (`strangersRunOf`), when a stranger set it off. */
+  linkable?: string[];
 }
 
 /** A trigger job with the retry count it is on. */
@@ -61,32 +66,13 @@ export function ensureFlowQueue(boss: JobQueue): Promise<void> {
 }
 
 /**
- * The tenant's active flows triggered by `event` on `collection`, read on the
+ * What `zv_flows.trigger_type` calls `event`, null for one that starts no flow.
+ * The flows it starts are found by `subscribers` (lib/webhooks.ts), on the
  * write's own transaction (ADR 0035 decision 2): a flow receives the writes
  * whose transaction could see it.
- *
- * A `trigger_config` stored as a JSON string scalar (a driver that bound the
- * text, not the object) is unwrapped, as `runFlowJob` and the old in-process
- * trigger read it: such a flow fired before and must keep firing.
  */
-export async function triggeredFlows(
-  trx: Database,
-  tenant: string,
-  event: string,
-  collection: string,
-): Promise<string[]> {
-  const type = TRIGGER_TYPE[event as DataEvent];
-  if (!type) return [];
-  const { rows } = await sql<{ id: string }>`
-    SELECT id::text AS id FROM zv_flows
-     WHERE is_active = true
-       AND tenant_id = ${tenant}::uuid
-       AND trigger_type = ${type}
-       AND (CASE WHEN jsonb_typeof(trigger_config) = 'string'
-                 THEN (trigger_config #>> '{}')::jsonb
-                 ELSE trigger_config END)->>'collection' = ${collection}`.execute(trx);
-  return rows.map((r) => r.id);
-}
+export const flowTriggerType = (event: string): string | null =>
+  TRIGGER_TYPE[event as DataEvent] ?? null;
 
 /**
  * Run one trigger (ADR 0035 decision 6). The run row is keyed by the flow and
@@ -145,6 +131,11 @@ export async function runFlowJob(job: { data: FlowJob }, db: Database = getDb())
   }
 
   const trigger: Record<string, unknown> = { collection: d.collection, event: d.event };
+  if (startedByStranger(d.chain ?? [])) {
+    // The record itself too: what such a flow makes most often points at it.
+    const self = `${d.collection}:${String(d.data.id)}`;
+    trigger.public_origin = { linkable: [...new Set([...(d.linkable ?? []), self])] };
+  }
   const role = flow.run_as_role;
   if (role) {
     const read = async () =>
@@ -170,7 +161,7 @@ export async function runFlowJob(job: { data: FlowJob }, db: Database = getDb())
   `.execute(db);
   // Another delivery of this job claimed it first.
   if (!claimed.rows[0]) return;
-  await executeFlow(db, d.flowId, trigger, claimed.rows[0].id);
+  await executeFlow(db, d.flowId, trigger, claimed.rows[0].id, 1, d.chain);
 }
 
 /**

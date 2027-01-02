@@ -99,7 +99,7 @@ describe('resolveManifest', () => {
       'manifest.json': JSON.stringify({
         name: 'probe',
         version: '1.0.0',
-        quotas: { bundleSizeKbMax: 1, migrationsMax: 100, nodeModulesSizeMbMax: 200 },
+        quotas: { bundleSizeKbMax: 1, nodeModulesSizeMbMax: 200 },
       }),
       'big.bin': 'x'.repeat(4096),
     });
@@ -166,7 +166,7 @@ describe('resolveManifest', () => {
   });
 
   it('embeds studio page schemas into manifestMeta', async () => {
-    const schema = { type: 'object', properties: { title: { type: 'string' } } };
+    const schema = { spec: 'zveltio.view/2', type: 'list', collection: 'things' };
     const dir = tmpExt({
       'manifest.json': JSON.stringify({
         name: 'studio-ext',
@@ -188,18 +188,15 @@ describe('resolveManifest', () => {
 
 describe('enforcePublisherTier — fast paths', () => {
   it('worker isolation, registry-signed → ok', () => {
-    const r = enforcePublisherTier(
-      'ext',
-      { engine: { isolation: 'worker', bundled: true } } as Any,
-      null,
-      { tier: null },
-    );
+    const r = enforcePublisherTier('ext', { engine: { bundled: true } } as Any, null, {
+      tier: null,
+    });
     expect(r.ok).toBe(true);
   });
 
   it('an own unbundled extension is told how to run on the runner (LV-05, ADR 0062 d1)', () => {
     // Whatever its manifest declares, it runs as a worker.
-    for (const engine of [{ isolation: 'worker', bundled: false }, undefined]) {
+    for (const engine of [{ bundled: false }, undefined]) {
       const r = enforcePublisherTier(
         'acme/own',
         { name: 'acme/own', version: '1.0.0', ...(engine ? { engine } : {}) } as never,

@@ -17,10 +17,12 @@
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { asEngineRole } from '../role-window.js';
+import { checkAccess } from './auth.js';
 import { DDLManager } from './ddl-manager.js';
 import { queryAlterRegistry } from './query-alter.js';
 import { dynamicDb, isUuid, selectReadable } from './write-pipeline.js';
 import { servedValues, withheldColumns } from './shape.js';
+import type { DynamicRow, RequestUser } from './types.js';
 import {
   accessGeneration,
   applyColumnAccess,
@@ -49,6 +51,12 @@ export interface ReadScope {
    * this scope only while it is current (`realtimeScopeCurrent`).
    */
   generation: number;
+  /**
+   * What this scope lets through, as text: the caller's role, the row filters
+   * and the hidden columns. An answer kept for later is filed under it, so one
+   * shaped by other rules is never found again, on any instance.
+   */
+  readonly fingerprint: string;
   /** Row policies, for readers that render them themselves (`?as_of=` in SQL). */
   rls: RlsFilter[];
   columns: ColumnAccess;
@@ -87,6 +95,8 @@ export interface ReadScope {
    * back one character at a time.
    */
   readable(column: string): boolean;
+  /** The fields served to no one (`password`, `secret`) that no column rule hides from this caller: it may be asked for them, never shown them. */
+  unserved: readonly string[];
 }
 
 /**
@@ -284,6 +294,9 @@ async function scopeOf(
   return {
     table,
     generation,
+    get fingerprint() {
+      return JSON.stringify([user.role, rls, [...columns.hidden].sort()]);
+    },
     rls,
     columns,
     get altersRestrict() {
@@ -311,7 +324,31 @@ async function scopeOf(
       return servedValues(out, def) as typeof row;
     },
     readable: (column) => !columns.hidden.has('*') && !columns.hidden.has(column),
+    unserved: granted.hidden.has('*') ? [] : unserved.filter((f) => !granted.hidden.has(f)),
   };
+}
+
+/**
+ * The rows of `collection` with these ids that the caller may read, exactly as
+ * a direct read of it answers: null without read on the collection. What a
+ * relation shows of its target (`?expand=`) and what a new link needs of it
+ * (ADR 0102) are this one question. `idsOnly`: the ids alone, when no
+ * extension rule has to see the whole row.
+ */
+export async function readableRows(
+  db: Database,
+  collection: string,
+  ids: string[],
+  user: RequestUser,
+  authType: Parameters<typeof readScope>[3],
+  idsOnly = false,
+): Promise<{ rows: DynamicRow[]; columns: ColumnAccess } | null> {
+  if (!(await checkAccess(db, user, collection, 'read'))) return null;
+  const scope = await readScope(db, collection, user, authType);
+  let query = (await selectReadable(db, scope.table)).where('id', 'in', ids);
+  if (idsOnly && !scope.entityChecks) query = query.clearSelect().select('id');
+  const rows: DynamicRow[] = await scope.query(query).execute();
+  return { rows: await scope.keep(rows), columns: scope.columns };
 }
 
 /**

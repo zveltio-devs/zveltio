@@ -8,12 +8,12 @@ const base = {
   category: 'custom',
   description: 'd',
   version: '1.0.0',
-  resources: ['ext:a'],
+  collections: ['leads'],
 };
 const input = { type: 'object' };
 const action = {
   name: 'convertLead',
-  permission: { resource: 'ext:a' },
+  permission: { resource: 'leads' },
   input,
   enqueues: ['notify'],
 };
@@ -33,7 +33,7 @@ describe('manifest actions and jobs', () => {
       'action "convertLead" enqueues "notify", which is not in jobs',
     ]);
     expect(
-      errors({ actions: [{ ...action, permission: { resource: 'ext:b' } }], jobs: [job] }),
+      errors({ actions: [{ ...action, permission: { resource: 'others' } }], jobs: [job] }),
     ).toHaveLength(1);
     expect(errors({ actions: [action, action], jobs: [job] })).toHaveLength(1);
     expect(errors({ actions: [{ ...action, name: 'Convert' }], jobs: [job] })).toHaveLength(1);
@@ -42,6 +42,20 @@ describe('manifest actions and jobs', () => {
     expect(errors({ actions: {}, jobs: [job] })).toHaveLength(1);
     expect(errors({ jobs: [{ ...job, retry: { limit: 11 } }] })).toHaveLength(1);
     expect(errors({ jobs: [{ ...job, retry: { backoff: 'yes' } }] })).toHaveLength(1);
+  });
+
+  it('a job enqueues declared jobs, never in a circle (ADR 0107)', () => {
+    const j = (name: string, ...enqueues: string[]) => ({ ...job, name, enqueues });
+    expect(errors({ jobs: [j('a', 'b', 'c'), j('b', 'c'), j('c')] })).toEqual([]);
+    expect(errors({ jobs: [j('a', 'nope')] })).toEqual([
+      'job "a" enqueues "nope", which is not in jobs',
+    ]);
+    const itself = (n: string) => `job "${n}" enqueues itself, directly or through another job`;
+    expect(errors({ jobs: [j('a', 'a')] })).toEqual([itself('a')]);
+    expect(errors({ jobs: [j('a', 'b'), j('b', 'c'), j('c', 'b')] })).toEqual([
+      itself('b'),
+      itself('c'),
+    ]);
   });
 
   it('a job that sends mail needs mail:send, and may run past a minute (ADR 0092)', () => {
@@ -75,17 +89,23 @@ describe('manifest actions and jobs', () => {
     ).toContain('needs a schedule');
   });
 
-  it('takes fromPublicRoutes naming publicRoutes entries only (ADR 0018)', () => {
+  it('takes fromPublicRoutes naming declared public routes only (ADR 0018)', () => {
     const hooked = { ...job, fromPublicRoutes: ['/webhooks/stripe'] };
-    expect(errors({ jobs: [hooked], publicRoutes: ['/webhooks/stripe'] })).toEqual([]);
+    const route = (access: string) => ({
+      method: 'POST',
+      path: '/webhooks/stripe',
+      access,
+      handler: 'stripe',
+    });
+    expect(errors({ jobs: [hooked], routes: [route('public')] })).toEqual([]);
+    expect(errors({ jobs: [hooked], routes: [route('caller')] })).toHaveLength(1);
     expect(errors({ jobs: [hooked] })).toEqual([
-      'job "notify" names "/webhooks/stripe" in fromPublicRoutes, which is not a publicRoutes entry',
+      'job "notify" names "/webhooks/stripe" in fromPublicRoutes, which is not a declared public route',
     ]);
     expect(errors({ jobs: [{ ...job, fromPublicRoutes: '/webhooks/stripe' }] })).toHaveLength(1);
     expect(
       errors({
         jobs: [{ ...job, fromPublicRoutes: ['/webhooks/*'] }],
-        publicRoutes: ['/webhooks/*'],
       }),
     ).toEqual([
       'job "notify" names "/webhooks/*" in fromPublicRoutes; name one route, without "*"',
@@ -107,11 +127,21 @@ describe('manifest actions and jobs', () => {
     expect(bad('finance/invoicing.recordPayment')).toHaveLength(1);
   });
 
-  it('accepts an action gated on a collection the actions or jobs read or write', () => {
-    const gated = { ...action, permission: { resource: 'leads' } };
-    expect(errors({ actions: [{ ...gated, writes: ['leads'] }], jobs: [job] })).toEqual([]);
-    expect(errors({ actions: [gated], jobs: [{ ...job, reads: ['leads'] }] })).toEqual([]);
-    expect(errors({ actions: [gated], jobs: [job] })).toHaveLength(1);
+  it('refuses an action gated on a collection it only reads or writes (v2 entry 4)', () => {
+    const gated = { ...action, permission: { resource: 'others' }, writes: ['others'] };
+    expect(errors({ actions: [gated], jobs: [job] })).toEqual([
+      'action "convertLead": "permission.resource" must be one of the extension\'s "collections"',
+    ]);
+  });
+
+  it('refuses resources and sensitiveResources, empty too (v2 entry 3)', () => {
+    const removed = (extra: Record<string, unknown>) =>
+      validateManifest({ manifest: { ...base, ...extra } })
+        .filter((e) => e.code === 'MANIFEST_REMOVED_KEY')
+        .map((e) => e.message);
+    expect(removed({})).toEqual([]);
+    expect(removed({ resources: ['leads'] })[0]).toContain('declare the collections');
+    expect(removed({ sensitiveResources: [] })[0]).toContain('"defaultGrants": false');
   });
 });
 
@@ -131,7 +161,6 @@ describe('manifest collections', () => {
     const slots = (egressSlots: unknown[]) => ({ ...job, egressSlots });
     expect(errors({ jobs: [slots([{ name: 'mail', kind: 'tcp' }, 'provider'])] })).toEqual([]);
     expect(errors({ jobs: [slots([{ name: 'mail', kind: 'udp' }])] })).toHaveLength(1);
-    expect(errors({ jobs: [slots([{ name: 'mail', port: 993 }])] })).toHaveLength(1);
     expect(errors({ jobs: [slots(['mail', { name: 'mail', kind: 'tcp' }])] })).toHaveLength(1);
     expect(
       errors({

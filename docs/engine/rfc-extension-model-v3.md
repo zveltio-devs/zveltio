@@ -53,6 +53,8 @@ Two more problems are not about the runner at all:
 An extension is written once against **`extension-api v1`**. *Where* it runs is
 decided by its trust level and the operator's profile, not by the extension.
 Moving an extension between backends is configuration, never a rewrite.
+*(The contract today is `extension-api v2`, ADR 0108: see
+[what stays stable](../extensions/authoring.md#what-stays-stable-extension-api-v2).)*
 *(Amended by ADR 0062 d1: where an extension runs is the engine's choice alone.
 Every extension runs as a worker on the runner; `engine.isolation` in the
 manifest is still parsed and ignored. The trust level decides what an extension
@@ -62,7 +64,7 @@ may use, never where it runs.)*
 |---|---|
 | **Collections** | the extension's data, declared through schema-as-code (`lib/schema-artifact`). Permissions, RLS, column rules, audit, revisions and flows come from the engine, through the same path as `/api/data`. |
 | **Actions** | synchronous business logic ("issue invoice", "convert lead"). Declared in the manifest with a typed input, a permission and the collections they read and write. They run inside the request transaction and do no network I/O. |
-| **Jobs** | asynchronous work: network, mail, ANAF, AI, heavy compute. An action or a flow enqueues a job in a transactional **outbox**. The job runs out of the request, holds no transaction, and writes back only through the public API with a key scoped to the extension. *(Amended by ADR 0022: a no-egress job keeps one transaction, timeout ≤ 60 s; an egress job opens one per host call; nothing is written back through the public API.)* |
+| **Jobs** | asynchronous work: network, mail, ANAF, AI, heavy compute. An action or a flow enqueues a job in a transactional **outbox**. The job runs out of the request, holds no transaction, and writes back only through the public API with a key scoped to the extension. *(Amended by ADR 0022: a no-egress job keeps one transaction, timeout ≤ 60 s; an egress job opens one per host call; nothing is written back through the public API. Amended by ADR 0107: a job enqueues too, the jobs its `enqueues` lists.)* |
 | **Rules** | declarative expressions for validation, state transitions and flow conditions. No code and no runtime. |
 | **UI** | Data only: semantic views each front end draws its own way (ADR 0042, [ui-model.md](../extensions/ui-model.md)). |
 | **`host`** | the only way an action or job reaches the engine: `host.collections.read/insert/update/delete` with declarative filters, `host.enqueue`, `host.audit`, `host.config`, and `host.services` (the broker). The engine generates every SQL statement. **No raw SQL and no `ctx.internals` for anything but first-party code.** *(Amended by ADR 0062 d4: first-party reach is a shrinking list of extensions still inline, deleted with the last one.)* |
@@ -209,7 +211,7 @@ judge against nothing. Transition rules sit outside rule groups.
    *U3 (ADR 0058):* inline needs the registry's archive signature, kept with the
    files at download and re-verified against them at every load; in production
    an unsigned directory never runs inline, whatever its name
-   ([signatures](../extensions/signatures.md#what-runs-inline-u3)).
+   ([signatures](../extensions/signatures.md#what-the-signature-decides-u3)).
    *Slice 4:* level 3 is declared model only — no `register()` surface, no
    `ctx.db` or other `ctx` request over the runner bridge, no SQL migrations —
    re-verified before every respawn, and listed and enabled through the
@@ -257,7 +259,9 @@ judge against nothing. Transition rules sit outside rule groups.
   - a dependency scan;
   - a capability diff against the previous version.
 
-  An extension that passes is published at level 2.
+  An extension that passes is published at level 2, unless a person has something
+  new to judge: a first version, a key that is not enrolled, a new sensitive
+  capability or host, another price, description or category (ADR 0111).
 - **Certification:** a human review of code and capabilities, per version, which
   promotes it to level 1. That is feasible while publishers are few.
 

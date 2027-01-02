@@ -15,7 +15,7 @@ import { createAuthMiddleware, getOAuthState, isAPIError } from 'better-auth/api
 import { getDb } from '../db/index.js';
 import { auditLog } from './audit.js';
 import { authRequestIp } from './auth-sso.js';
-import { getCurrentDomainOrNull } from './tenancy/index.js';
+import { DEFAULT_TENANT_ID, getCurrentDomainOrNull, membershipStanding } from './tenancy/index.js';
 
 type HookCtx = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
@@ -27,6 +27,7 @@ const METHODS: Record<string, (ctx: HookCtx) => string> = {
   '/sign-in/social': (ctx) => `oauth:${String(ctx.body?.provider)}`,
   '/callback/:id': (ctx) => `oauth:${String(ctx.params?.id)}`,
   '/magic-link/verify': () => 'magic_link',
+  '/sign-in/email-otp': () => 'email_code',
   '/passkey/verify-authentication': () => 'passkey',
   '/two-factor/verify-totp': () => 'two_factor:totp',
   '/two-factor/verify-backup-code': () => 'two_factor:backup_code',
@@ -74,6 +75,11 @@ async function auditSignIn(ctx: HookCtx): Promise<void> {
     userId = (await ctx.context.internalAdapter.findUserByEmail(email))?.user.id;
   } else if (!userId && challenge) {
     userId = (await ctx.context.internalAdapter.findVerificationValue(challenge))?.value;
+  }
+  // A unit's administrator reads these rows: a failed attempt must not tell them
+  // that somebody who was never of the unit has an account (ADR 0105 d5).
+  if (!session && userId && tenant && tenant !== DEFAULT_TENANT_ID) {
+    if ((await membershipStanding(getDb(), userId, tenant)) === 'none') userId = undefined;
   }
   const { idpIdentifierHash } = await import('./extensions/index.js');
   const ip = ctx.request ? authRequestIp(ctx.request) : null;

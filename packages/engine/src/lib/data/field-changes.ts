@@ -847,7 +847,7 @@ async function renameInFlows(
         if (!config) continue;
         const renamed = renameInStep(step.type, config, from, to, {
           ofTrigger: step.starts === collection,
-          ofExport: [collection, `zvd_${collection}`].includes(String(config.collection)),
+          ofStep: [collection, `zvd_${collection}`].includes(String(config.collection)),
         });
         await sql`UPDATE zv_flow_steps SET config = ${toJsonb(renamed)} WHERE id = ${step.id}::uuid`.execute(
           trx,

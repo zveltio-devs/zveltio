@@ -189,14 +189,18 @@ d('recovery bootstrap ends the sessions of an account whose factors it clears', 
   // Factors are cleared because a device was lost or stolen; a session still
   // open on it would keep the god role the recovery just handed back.
   it('with clear_factors, every existing session of the account answers 401', async () => {
-    const { cookie, email } = await createMemberSession(app, db);
+    const { cookie, email, userId } = await createMemberSession(app, db);
     expect((await me(cookie)).status).toBe(200);
+    await sql`INSERT INTO zvd_push_tokens (user_id, token, platform)
+              VALUES (${userId}, ${crypto.randomUUID()}, 'fcm')`.execute(db);
     expect((await recoverGod(app, email, { clear_factors: true })).status).toBe(200);
     expect((await me(cookie)).status).toBe(401);
+    const left = await sql`SELECT 1 FROM zvd_push_tokens WHERE user_id = ${userId}`.execute(db);
+    expect(left.rows).toHaveLength(0);
     await _settleAuditWrites();
     const row = await asEveryTenant(
       db,
-      sql<{ metadata: { change: string; sessions_revoked?: boolean } }>`
+      sql<{ metadata: { change: string; sessions_revoked?: boolean; push_devices?: number } }>`
       SELECT metadata FROM zv_audit_log
        WHERE event_type = 'auth.factor_changed'
          AND user_id = (SELECT id FROM "user" WHERE email = ${email})`,
@@ -204,6 +208,7 @@ d('recovery bootstrap ends the sessions of an account whose factors it clears', 
     expect(row.rows[0]?.metadata).toMatchObject({
       change: 'recovery.cleared',
       sessions_revoked: true,
+      push_devices: 1,
     });
   });
 

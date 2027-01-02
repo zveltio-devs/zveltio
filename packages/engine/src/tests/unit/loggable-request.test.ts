@@ -8,7 +8,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
-import { type Tracer, propagation, trace } from '@opentelemetry/api';
+import { INVALID_SPAN_CONTEXT, type Tracer, propagation, trace } from '@opentelemetry/api';
 import { Hono } from 'hono';
 import type { Database } from '../../db/index.js';
 import { consoleLog } from '../../middleware/request-log.js';
@@ -32,6 +32,7 @@ const tracer = {
   ) => {
     const rec: Recorded = { name, attributes: { ...opts.attributes } };
     const span = {
+      spanContext: () => INVALID_SPAN_CONTEXT,
       setAttribute: (k: string, v: unknown) => {
         rec.attributes[k] = v;
         return span;
@@ -134,5 +135,27 @@ describe('credentials in the request address', () => {
     expect(lines).toHaveLength(4);
     expect(lines.join('\n')).not.toContain(TOKEN);
     expect(lines[0]).toBe('<-- GET /api/auth/reset-password/:token?callbackURL=%2Fx');
+  });
+
+  it('in production the console has a line for a refusal, none for a success', async () => {
+    const lines: string[] = [];
+    const app = new Hono();
+    app.use(
+      '*',
+      consoleLog((line) => lines.push(line), false),
+    );
+    app.get('/ok', (c) => c.text('ok'));
+    app.get('/boom', () => {
+      throw new Error('boom');
+    });
+    app.onError((_e, c) => c.text('failed', 500));
+    app.get('/api/invitations/:token', (c) => c.text('gone', 404));
+    await app.request('/ok');
+    await app.request('/boom');
+    await app.request(`/api/invitations/${TOKEN}`);
+    expect(lines.map((l) => l.replace(/\d+ms$/, 'ms'))).toEqual([
+      '--> GET /boom 500 ms',
+      '--> GET /api/invitations/:token 404 ms',
+    ]);
   });
 });

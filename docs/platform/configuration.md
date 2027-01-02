@@ -128,7 +128,7 @@ DATABASE_PORT_DIRECT=5432
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `BETTER_AUTH_SECRET` | — | **Required** unless `BETTER_AUTH_SECRETS` is set. Session signing secret. In production the engine does not start with one shorter than 32 characters. Beside `BETTER_AUTH_SECRETS` it is only the key that decrypts values written before the list |
-| `BETTER_AUTH_SECRETS` | — | Versioned secrets for rotation, Better Auth's format `<version>:<secret>,<version>:<secret>`. The **first** entry is current: everything is signed and encrypted with it; older entries only decrypt what they wrote. A malformed list stops the engine at boot. See [Rotating the auth secret](security.md#rotating-better_auth_secret) |
+| `BETTER_AUTH_SECRETS` | — | Versioned secrets for rotation, Better Auth's format `<version>:<secret>,<version>:<secret>`. The **first** entry is current: everything is signed and encrypted with it; older entries only decrypt what they wrote. A malformed list stops the engine at boot. Do not leave an `AUTH_SECRET` in the environment: with the list set and `BETTER_AUTH_SECRET` absent, the Better Auth library also tries that name as the old key that only decrypts. The engine itself never reads it. See [Rotating the auth secret](security.md#rotating-better_auth_secret) |
 | `BETTER_AUTH_URL` | — | **Required.** Public engine URL for OAuth callbacks |
 
 Generate a secure secret:
@@ -175,9 +175,10 @@ endpoint) when you want shared/off-host storage or horizontal scaling.
 | `S3_SECRET_KEY` | — | Secret access key |
 | `S3_BUCKET` | `zveltio` | Bucket name |
 | `S3_REGION` | `us-east-1` | Region (any value for non-AWS) |
-| `S3_PUBLIC_URL` | — | Base URL for **public** objects only (`public/`, `media/` keys). Private objects are always served by presigned URL. |
+| `S3_PUBLIC_URL` | — | Base URL for **public** objects only (`public/`, `media/` keys). Private objects are always served by presigned URL. When `S3_ENDPOINT` is reached only by the server or its containers (`localhost`, `127.*`, a name without a dot such as `http://storage:8333`, or one that ends in `.svc`, `.local` or `.internal`), the engine serves the files itself, at `/files`, and this one matters only if it names another host. |
 | `BACKUP_DIR` | `.backups` in the local storage directory | Directory of the backup files. Point it at another disk if you can; it must survive a restart |
-| `AUDIT_ANCHOR_TARGET` | — (no anchor) | Where each audit chain's head is anchored outside the database, at boot and hourly, one new file per write (ADR 0060 decision 5): an absolute directory that must already exist (never created: an absent one is an unmounted target), or `s3://<bucket>/<prefix>` (write-once needs the bucket's object lock) with `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY` and `S3_SECRET_KEY` read from the environment, never from the Studio's storage settings. `GET /api/admin/audit/verify` compares the chains with every anchor in the target, so an added newer anchor cannot hide a cut; to re-baseline (after an incident or a database restore), point it at a new, empty prefix or directory. Point it at storage the database host cannot rewrite, one directory or prefix per instance: two instances sharing one read each other's anchors and verify fails on both. See [security-model.md](security-model.md#audit-trail-adr-0060). |
+| `AUDIT_ANCHOR_TARGET` | — (no anchor) | Where each audit chain's head is anchored outside the database, at boot, every `AUDIT_ANCHOR_INTERVAL_MINUTES` and before the nightly purge (which purges no audit row when it cannot anchor), one new file per write (ADR 0060 decision 5): an absolute directory that must already exist (never created: an absent one is an unmounted target), or `s3://<bucket>/<prefix>` (write-once needs the bucket's object lock) with `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY` and `S3_SECRET_KEY` read from the environment, never from the Studio's storage settings. `GET /api/admin/audit/verify` compares the chains with every anchor in the target, so an added newer anchor cannot hide a cut; to re-baseline (after an incident or a database restore), point it at a new, empty prefix or directory. Point it at storage the database host cannot rewrite, one directory or prefix per instance: two instances sharing one read each other's anchors and verify fails on both. See [security-model.md](security-model.md#audit-trail-adr-0060). |
+| `AUDIT_ANCHOR_INTERVAL_MINUTES` | `60` | How often the chains are anchored, 5 to 60. The audit rows written since the last anchor are the ones whose removal it cannot show; a shorter interval makes more files. |
 | `AUDIT_ANCHOR_S3_ACCESS_KEY` / `AUDIT_ANCHOR_S3_SECRET_KEY` | — (use `S3_ACCESS_KEY` / `S3_SECRET_KEY`) | The anchor bucket's own credentials, set together. Give them to an account that may list, read and write under the anchor prefix but never delete, so whoever holds the files store's keys cannot delete anchors. Not write-only: each write and each verify lists and reads every anchor first, and a write-only account writes nothing (verify answers `error`). |
 
 ### local driver (default)
@@ -190,6 +191,11 @@ STORAGE_LOCAL_DIR=/opt/zveltio/storage   # or leave unset for <cwd>/storage
 At boot the engine probes this directory and warns loudly if it is not writable
 (uploads would otherwise fail with a 502). Grant the service user write access,
 point `STORAGE_LOCAL_DIR` at a writable path, or switch to `s3`.
+
+A whole file that the engine passes on from a store on the same server goes out without a `Content-Length`: Bun,
+the runtime, sends a stream in chunks and drops the header (checked up to Bun 1.5.0). The bytes are the same, but a
+browser shows no progress for such a download. A part of a file (`Range`) says the whole size in `Content-Range`, and
+a file on the engine's own disk has its length.
 
 ### SeaweedFS / S3-compatible example
 
@@ -352,20 +358,11 @@ EXTENSIONS_DIR=/home/you/zveltio-extensions
 > marketplace install artifacts, not the source repo. Stale installs can lag
 > behind `zveltio-extensions`. Prefer `EXTENSIONS_DIR` pointing at the clone.
 
-**First boot needs the npm registry.** Extensions import `hono`, `zod`,
-`kysely` and `@hono/zod-validator` by name, and the compiled binary does not
-expose its own copies. At boot, if `<EXTENSIONS_DIR>/node_modules/hono` is
-missing, the engine creates `EXTENSIONS_DIR` if needed, writes a
-`package.json` there with the engine's own version ranges, and runs
-`bun install`; without `bun` on the `PATH`, or when it fails (the log says
-which, with its last error line), it downloads the four tarballs from
-`registry.npmjs.org` at the versions the engine was built against. A boot
-that cannot do either logs `Core package install failed` and keeps running,
-but an extension with engine routes then does not load. On an air-gapped host,
-populate `<EXTENSIONS_DIR>/node_modules` beforehand (`bun install` in that
-directory on a connected machine, then copy it). Worker-isolated extensions'
-jobs need nothing downloaded, but a kernel with Landlock: see
-`ZVELTIO_JOB_RUNNER_CONCURRENCY`.
+No package is installed for an extension: its bundle holds everything it uses,
+so a server without access to npm runs extensions as any other. Their jobs need
+a kernel with Landlock: see `ZVELTIO_JOB_RUNNER_CONCURRENCY`. A `node_modules`,
+a `package.json` and a lock file directly in `EXTENSIONS_DIR` are from a version
+before 3.0.0-beta.159 and can be deleted.
 
 ### Format
 
@@ -389,6 +386,7 @@ EXTENSIONS_DIR=/app/extensions
 | `compliance/ro/documents` | Romanian documents: contracts, PV, NIR, dispozitii |
 | `compliance/ro/procurement` | Romanian procurement: PO, supplier registry, budget |
 | `compliance/ro/etransport` | Romanian e-Transport monitoring (ANAF) |
+| `compliance/ro/handover` | The month for an outside accountant: registers, SAGA files, e-Factura documents |
 | `compliance/ro/saft` | Romanian SAF-T D.394 XML audit files |
 
 ---
@@ -465,7 +463,7 @@ reads these variables (ADR 0058). **removed**: nothing reads it any more;
 | `ZVELTIO_REGISTRATION_ENABLED` | The refusal to self-register (`registration_disabled`). `1` or `true` opens `POST /api/auth/sign-up/email` to anyone; any other non-empty value closes it, whatever the Console says. | An instance that is genuinely meant to accept public sign-ups. | permanent | permanent |
 | `CROSS_DOMAIN_AUTH` | `SameSite=Lax` on the session cookies: with `true` they are `SameSite=None; Secure` and ride every cross-site request to the engine, so CSRF rests on the origin checks alone. | A Studio or front end served from another site than the engine, over HTTPS. | permanent | permanent |
 | `RECOVERY_TOKEN` | Making a god only through a god: set (32 characters or more), `POST /api/permissions/bootstrap` and `zveltio create-god` make any user `god` for whoever holds the token, once per token. | Locked out of every god account. Unset it once recovery is done. | permanent | permanent |
-| `NODE_ENV` | `development` or `test` turns off the production refusals: `bootConfigViolations` (no cache, `CORS_ORIGINS=*`, …), the RLS-unenforceable refusal, the extension-runner requirement and edge placement, Secure session cookies, the admin gate on `/api/openapi.json`, the demo credentials kept off `/api/health`, and mounts the unauthenticated `POST /__zveltio_dev_reload`. Every other value — unset included — is production (ADR 0058, owner 2026-11-17): a hand-started engine without it boots as production. Every guard asks `isProduction()`; `check:modes` refuses a direct comparison with `'production'`. | Set `NODE_ENV=development` (or `test`) explicitly on a machine that serves nobody. | platform | permanent |
+| `NODE_ENV` | `development` or `test` turns off the production refusals: `bootConfigViolations` (no cache, `CORS_ORIGINS=*`, …), the RLS-unenforceable refusal, the extension-runner requirement and edge placement, Secure session cookies, the admin gate on `/api/openapi.json`, the demo credentials kept off `/api/health`, and mounts the unauthenticated `POST /__zveltio_dev_reload` and `POST /__zveltio_dev_run_job`. Every other value — unset included — is production (ADR 0058, owner 2026-11-17): a hand-started engine without it boots as production. Every guard asks `isProduction()`; `check:modes` refuses a direct comparison with `'production'`. | Set `NODE_ENV=development` (or `test`) explicitly on a machine that serves nobody. | platform | permanent |
 | `zv_api_keys.rls_bypass` | An API key that reads past row rules, within its issuer's own `data:view_all` (ADR 0028, 0037). Set per key by an admin who holds it; never by a variable. | A service key that must read whole collections, such as an export. | delegated | permanent |
 
 <!-- END generated: operational modes -->
@@ -489,12 +487,15 @@ for the same reason:
 | `BASE_URL` | `BETTER_AUTH_URL`, else `http://localhost:$PORT` | Absolute origin used to sign local storage URLs and to build links. |
 | `STUDIO_DIST_PATH` | `$CWD/studio-dist` | Where the compiled Studio is served from. |
 | `CLIENT_DIST_PATH` | `$CWD/client-dist` | Where the compiled public web host is served from. |
-| `ZVELTIO_CLIENT_SSR` | unset | `1` renders the public web host on the server, inside the engine process (ADR 0005). Pages that fail to render fall back to the SPA shell. |
+| `ZVELTIO_CLIENT_SSR` | on | Public pages are drawn on the server, inside the engine process (ADR 0005), so a search engine reads them and they appear at once. A page that fails to render falls back to the shell the browser fills. `0` sends the shell always. |
 | `STORAGE_DIR` | `STORAGE_LOCAL_DIR`, else `$CWD/storage` | Root of the `local` storage driver. |
-| `PASSKEY_RP_ID` | hostname of `BASE_URL` | WebAuthn relying-party id. Set it when the browser origin differs from the engine's. |
+| `PASSKEY_RP_ID` | hostname of `BASE_URL` | WebAuthn relying-party id. Set it when the browser origin differs from the engine's. Studio and the App use the same passkeys; on an address outside this one, and on an IP address, a person uses an authenticator app. |
 | `PASSWORD_LEGACY_SCRYPT_DEADLINE` | — | ISO date after which a legacy scrypt password hash is refused rather than transparently re-hashed to argon2id. |
 | `MIGRATIONS_AUTO` | `1` | `0` boots without applying pending migrations. The engine still refuses to run against a schema NEWER than itself. |
 | `ZVELTIO_VERSION` | the build's version | Overrides the version the migration runner compares against. Diagnostics only. |
+
+A build leaves a `.br` and a `.gz` beside each hashed file of both (`_app/immutable/`), and the engine sends the one the browser takes. A proxy
+in front needs no compression for them. Without the copies the files go out as they are.
 
 ## Connection pool
 
@@ -542,7 +543,7 @@ Only read when demo mode is on. See `middleware/demo-mode.ts` for what it gates.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `DEMO_EMAIL` | `demo@zveltio.com` | Account the demo instance seeds and advertises. |
-| `DEMO_PASSWORD` | `demo123456` | Its password. Public by design; never reuse it elsewhere. |
+| `DEMO_PASSWORD` | `try-it-out-4821` | Its password. Public by design; never reuse it elsewhere. |
 | `DEMO_RESET_CRON` | — | The reset schedule `GET /api/health` shows. The engine resets nothing by itself. |
 
 ## Additional OAuth providers
@@ -593,7 +594,7 @@ Rotating `VAPID_PRIVATE_KEY` invalidates every existing subscription: the push s
 
 ## Mail server
 
-The engine sends invitations, password resets, sign-in links, address verifications,
+The engine sends invitations, password resets, sign-in links and codes, address verifications,
 backup failure notices, security notices and the flow `send_email` step through one SMTP
 server. Set it in one of two places:
 
@@ -643,6 +644,25 @@ and what a refused session can still do:
 Signing in and adding a factor share a limit of 10 requests a minute for each address. Where
 many people behind one office address do it on the same day, put that address in
 `RATE_LIMIT_ALLOWLIST` until they are done.
+
+## Passwords known from data breaches
+
+`PUT /api/settings/breached_password_check` with `{"value": true}` refuses a new password that
+Have I Been Pwned knows. It is off by default: the engine calls `api.pwnedpasswords.com`, with
+the first five characters of the password's SHA-1 and nothing else
+([authentication](../engine/authentication.md#which-passwords-are-accepted)).
+
+## Sign-in with an e-mailed code
+
+`PUT /api/settings/email_code_sign_in` with `{"value": true}` lets people sign in to the App
+with a six-digit code sent to their address. Off by default; it needs a mail server
+([authentication](../engine/authentication.md#sign-in-with-an-e-mailed-code)).
+
+## Texts of the account mails
+
+`account_mail_texts` replaces the engine's wording of invitations, password resets and the
+other mails about an account, for each language. Edit it in Studio, under Settings, SMTP
+([authentication](../engine/authentication.md#mails-about-an-account)).
 
 ## Allowed file types
 
@@ -695,7 +715,7 @@ naming the setting until it is unset.
 | `max_upload_size_mb` | `MAX_UPLOAD_BYTES` | `50` | 1–10240 | Largest file, by any route. In parts (`/api/storage/uploads`) it costs the engine 8 MB of memory whatever its size. |
 | `max_request_upload_size_mb` | | `50` | 1–10240 | Largest file sent in one request (`POST /api/storage/upload`), which the engine holds in memory whole, once for each running at the same time; the request cap is this plus 5 MB of envelope. The lower of the two settings applies there. |
 | `max_ext_body_size_mb` | `MAX_EXT_BODY_BYTES` | `100` | 1–10240 | Largest request body an `/ext/*` route may receive, plus 5 MB of envelope. |
-| `query_cache_ttl_seconds` | `QUERY_CACHE_TTL_SECONDS` | `10` | 0–3600 | TTL of the Valkey-backed GET list cache; `0` disables it. Invalidated on any write to the collection. |
+| `query_cache_ttl_seconds` | `QUERY_CACHE_TTL_SECONDS` | `10` | 0–3600 | TTL of the Valkey-backed GET list cache; `0` disables it. Invalidated on any write to the collection, and never served under other access than it was read with. |
 | `flow_run_retention_days` | | `0` | 0–36500 | Days finished flow runs and dead letters keep; `0` keeps forever. |
 | `request_log_retention_days` | `REQUEST_LOG_RETENTION_DAYS` | `30` | 0–36500 | Days `zv_request_logs` and `zv_slow_queries` keep; `0` keeps forever. |
 | `request_log_sample_rate` | `REQUEST_LOG_SAMPLE_RATE` | `1` | 0–1 | Fraction of non-error requests written to the request log. Errors are always logged. |
@@ -722,6 +742,7 @@ environment variable.
 |----------|---------|-------------|
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | — | OpenTelemetry OTLP endpoint URL |
 | `OTEL_SERVICE_NAME` | `zveltio-engine` | Service name in traces/metrics |
+| `ZVELTIO_LOG_REQUESTS` | unset | `1` prints two lines on the console for every request, as in development. Without it production prints one line, for an answer of 400 and up; the successes are in Studio, **Request Logs**. |
 
 If `OTEL_EXPORTER_OTLP_ENDPOINT` is not set, telemetry is a no-op (zero overhead).
 

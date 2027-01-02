@@ -8,6 +8,7 @@ import { type FileHost, type LinkHost, localized, storedFiles } from '@zveltio/u
 import { toast } from '@zveltio/ui/toast';
 import { withReasons } from '@zveltio/ui/view/reasons';
 import { i18n, m } from '#lib/i18n.svelte.js';
+import { write } from '#lib/offline-writes.svelte.js';
 import { workspaceFetch } from '#lib/tenant.js';
 import { client } from '#lib/zveltio.js';
 import type { PageData } from './$types';
@@ -16,7 +17,7 @@ let { data }: { data: PageData } = $props();
 
 const collection = $derived(localized(data.collection, i18n.locale));
 const base = $derived(`/app/data/${encodeURIComponent(data.collection.name)}`);
-const api = $derived(`${data.engineUrl}/api/data/${encodeURIComponent(data.collection.name)}`);
+const records = $derived(`/api/data/${encodeURIComponent(data.collection.name)}`);
 
 async function send(method: string, url: string, body?: unknown) {
   const res = await workspaceFetch(fetch)(url, {
@@ -28,7 +29,8 @@ async function send(method: string, url: string, body?: unknown) {
   const json = await res.json().catch(() => null);
   if (!res.ok) {
     // A refused record says which field and why in `errors`, with no `detail`.
-    const label = (path: string) => collection.fields.find((f) => f.name === path)?.label ?? path;
+    const asked = [...collection.fields, ...(collection.write_only_fields ?? [])];
+    const label = (path: string) => asked.find((f) => f.name === path)?.label ?? path;
     throw new Error(
       withReasons(json?.detail, json?.errors, label) || json?.title || `HTTP ${res.status}`,
     );
@@ -73,33 +75,38 @@ const links: LinkHost = $derived({
   },
 });
 
+/** A write of a record: kept and sent later when the engine cannot be reached. */
+const store = (method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown) =>
+  write(method, path, body, (to) => send(method, `${data.engineUrl}${to}`, body));
+
 async function save(body: Record<string, unknown>) {
   if (data.record) {
     // Nothing changed: there is nothing to write, and the engine refuses an empty write.
     if (Object.keys(body).length > 0) {
-      await send('PATCH', `${api}/${encodeURIComponent(data.record.id)}`, body);
+      await store('PATCH', `${records}/${encodeURIComponent(data.record.id)}`, body);
       await invalidateAll();
     }
     toast.show(m['data.saved'](), 'success');
   } else {
-    const created = await send('POST', api, body);
+    const created = await store('POST', records, body);
     await goto(created?.id ? `${base}/${encodeURIComponent(created.id)}` : base);
   }
 }
 
 async function remove() {
   if (!data.record || !confirm(m['data.confirm_delete']())) return;
-  await send('DELETE', `${api}/${encodeURIComponent(data.record.id)}`);
+  await store('DELETE', `${records}/${encodeURIComponent(data.record.id)}`);
   await goto(base);
 }
+const title = $derived(data.record ? recordLabel(data.record) : m['data.new']());
 </script>
 
+<svelte:head><title>{title} · {collection.display_name}</title></svelte:head>
+
 <div class="max-w-2xl space-y-4">
-  <div class="breadcrumbs text-sm">
-    <ul>
-      <li><a href={base}>{collection.display_name}</a></li>
-      <li>{data.record ? recordLabel(data.record) : m['data.new']()}</li>
-    </ul>
+  <div>
+    <a href={base} class="link link-hover text-sm">{collection.display_name}</a>
+    <h1 class="text-2xl font-bold wrap-anywhere">{title}</h1>
   </div>
 
   <CollectionForm
@@ -133,6 +140,7 @@ async function remove() {
         none: m['data.file_none'](),
         more: m['data.file_more'](),
       },
+      secret: { kept: m['common.keptIfEmpty'](), clear: m['common.clear']() },
       links: {
         collection: m['data.link_collection'](),
         search: m['data.link_search'](),

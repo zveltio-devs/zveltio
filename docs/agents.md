@@ -182,7 +182,8 @@ asks for an authenticator code when the step-up window is closed (`--totp
 `zveltio schema validate [dir]` checks the directory with no engine: every
 refusal the plan and apply would make on any instance, listed at once, exit 1
 (ADR 0071). What only an instance can answer is a warning: a non-core field
-type, CEL expressions, a grant on an object the files don't declare.
+type, a grant on an object the files don't declare. So is a
+field key the engine does not read (`requierd`).
 
 ## 4. Data, tenants and actions
 
@@ -196,14 +197,20 @@ Data CRUD, Bulk Operations), [`platform/multi-tenancy.md`](platform/multi-tenanc
   never ignored.
 - `POST|PATCH|DELETE /api/data/:collection/bulk`: at most 500 records, all or
   nothing (`422 bulk_refused` lists every refused row).
+- `POST /api/data/:collection?on=<unique field>` (and `/bulk?on=`): creates the
+  record, or updates the one with that value. Safe to repeat.
+- `POST /api/data` `{ operations: [...] }`: up to 100 creates, updates, upserts and
+  deletes of several collections in one transaction; `{"$ref":"<as>"}` is the id of a
+  record an earlier operation wrote.
 - `id` is the engine's; a seed cannot choose it. Make seeding idempotent by a
-  natural key (a `unique` field) and look up before you create.
+  natural key (a `unique` field) and `?on=` that field.
 - Auth: a session cookie, or an API key (`zvk_…`) as `Authorization: Bearer` or
   `X-API-Key`. A key acts with its scopes **and** its issuer's current
   permissions, never more.
 - Tenants: `POST /api/tenants` `{ slug, name, admin_user_email, parent_id? }`,
   `GET /api/tenants?slug=`, `POST /api/tenants/:id/members`
-  `{ user_email, role, read_scope?, scope_list?, write_scope? }`. These are configuration:
+  `{ user_email, role, read_scope?, scope_list?, write_scope? }`. A unit's own administrator:
+  `POST /api/tenants/current/children`, within `child_limit`. These are configuration:
   session + step-up. CLI: `zveltio tenant create|list` (handles step-up).
   `read_scope` (`self`, `list`, `subtree`, `org`) is a person's reach over
   every collection at once; a collection declared `readReach: "tree"` is read
@@ -232,7 +239,7 @@ Sources of truth: ADR 0010 and the code in
 - **A session needs its window open.** `POST /api/auth/step-up/verify`
   `{ action, code }` with a TOTP code (or `{ action, response }` with a passkey
   assertion) opens it for **300 s** from then, not extended by use
-  (`CONFIG_WINDOW_SECONDS`). Without it: `403` `code: step_up_required`,
+  (`CONFIG_WINDOW_SECONDS`). Adding a passkey or a TOTP opens it too. Without it: `403` `code: step_up_required`,
   `errors.action: "config"` — step up for `config` and resend. With no factor
   enrolled: `403 step_up_enrollment_required`.
 - **Per-action tokens** (extensions, sign-in factors): `verify` also returns a
@@ -307,15 +314,22 @@ a passkey cannot be registered (WebAuthn needs a domain).
   "Errors").
 - Step-up refusals: §5.
 
-## 9. MCP for data, not for building
+## 9. MCP for data, and for proposing a schema
 
 `zveltio mcp` (ADR 0027, `packages/cli/src/commands/mcp.ts`) serves the
 instance over MCP on stdio, as the owner of `ZVELTIO_API_KEY` (`ZVELTIO_URL`
 for the engine). Tools: `list_collections`, `list_records`, `get_record`,
 `create_record`, `update_record`, `delete_record`, `run_action`, plus one typed
-tool per action the key may run. There is **no schema, DDL or SQL tool, by
+tool per action the key may run. There is **no DDL or SQL tool, by
 decision**, and a key gets no step-up: an agent builds the template as files
 (§2) and a person applies it (§3, §5).
+
+`zveltio mcp --schema <dir>` adds two tools that follow the same rule.
+`read_schema` answers the schema files: those in `<dir>`, or the instance's when
+it holds none. `propose_schema` takes the files to change, checks them as
+`zveltio schema validate` does, writes them in `<dir>` and answers the steps.
+The instance changes only when a person runs `zveltio schema apply --dir <dir>`.
+Both ask as the user of `zveltio login`, an administrator of the instance.
 
 ## 10. Known limitations, in one list
 
@@ -341,6 +355,7 @@ as missing; report a gap only with the row it falls short of.
 | Totals and grouped figures for reports | `GET /api/data/:collection/aggregate`, same `filter`/`search` as the list | [`engine/api-reference.md`](engine/api-reference.md#get-apidatacollectionaggregate) |
 | A status that may only move along allowed paths | `transition` validation rule (CEL over `value` and `previous`), judged against the locked stored row | recipe below; [`engine/collections.md` § Validation](engine/collections.md#validation) |
 | Who may see or change one field | `columnPermissions` in the collection file (`role`, `column`, `read`, `write`) | §2; [`rfc-schema-as-code.md`](engine/rfc-schema-as-code.md) |
+| A form or a webhook that links a record its writer cannot read | `fieldPermits` in the collection file (`field`, `permit: "link_unreadable"`); without it the link is refused as if the record did not exist | [`engine/authorization.md`](engine/authorization.md#permit-a-field-to-link-records-its-writer-cannot-read) |
 | Numbered documents per template and year, no number lost on a failed issue | `content/documents`: `PREFIX-YEAR-0001`, number taken and document recorded in one transaction, concurrent issues serialised (2.0.3); templates rendered to PDF by `content/document-templates` | [`extensions/catalog.md` § content](extensions/catalog.md#content) |
 | A register shared across units, the rest kept per unit | `readReach: "tree"` (every unit of the tree reads it) and `writeReach: "tree"` (every unit updates it in place) on that collection only; the others keep each person's `read_scope` | recipe below; [`platform/multi-tenancy.md` § A collection that reads the whole tree](platform/multi-tenancy.md#a-collection-that-reads-the-whole-tree-adr-0074) |
 | Import and export CSV / JSON / NDJSON | `data/import`, `data/export`, through the data API as the caller | [`extensions/catalog.md` § data](extensions/catalog.md#data) |
@@ -396,6 +411,6 @@ Three pieces, all in the template:
 
 What happens on a move (a mail, an ERP call) is a webhook on `update` of that
 collection whose receiver acts when `status` changed, or an extension action.
-Sync and `ctx.db` updates read no stored row, so a write through them that sets
+Sync reads no stored row, so a write through them that sets
 a field with a `transition` rule is refused: move the status through the data
 API.

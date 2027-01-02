@@ -69,7 +69,7 @@ async function writeExt(base: string, name: string) {
         // The same path under another method: not approved, not forwarded.
         { method: 'DELETE', path: '/fwd', access: 'public', handler: 'fwdDelete' },
       ],
-      engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+      engine: { entry: 'engine/index.js', bundled: true },
     }),
   );
   writeFileSync(join(dir, 'engine', 'index.js'), workerEntry(name));

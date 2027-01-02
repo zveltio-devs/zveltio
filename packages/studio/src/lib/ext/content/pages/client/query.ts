@@ -25,8 +25,8 @@ export function filterJson(filters: unknown): string | null {
   return Object.keys(out).length ? JSON.stringify(out) : null;
 }
 
-/** The list URL for one page (1-based) of a data block, or `null` for a block that names no valid collection. */
-export function listUrl(content: Record<string, unknown>, page = 1): string | null {
+/** The list URL for one page (1-based) of a data block, `search` being what the visitor typed, or `null` for a block that names no valid collection. */
+export function listUrl(content: Record<string, unknown>, page = 1, search = ''): string | null {
   const collection = content.collection;
   if (typeof collection !== 'string' || !NAME.test(collection)) return null;
   const q = new URLSearchParams({
@@ -39,6 +39,7 @@ export function listUrl(content: Record<string, unknown>, page = 1): string | nu
   }
   const filter = filterJson(content.filters);
   if (filter) q.set('filter', filter);
+  if (search.trim()) q.set('search', search.trim());
   return `/api/data/${collection}?${q}`;
 }
 

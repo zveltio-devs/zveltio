@@ -131,7 +131,7 @@ async function save() {
         {m['col.translations.addLocale']()}
       </button>
     </div>
-    {#if error}<div class="alert alert-error text-sm">{error}</div>{/if}
+    {#if error}<div role="alert" class="alert alert-error text-sm">{error}</div>{/if}
     <div class="flex justify-end gap-2">
       <button type="button" class="btn btn-ghost btn-sm" onclick={() => (open = false)}>{m['common.cancel']()}</button>
       <button type="submit" class="btn btn-primary btn-sm" disabled={saving}>{m['common.save']()}</button>

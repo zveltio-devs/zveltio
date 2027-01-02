@@ -10,10 +10,9 @@ import { resolve } from '$app/paths';
 import { page } from '$app/state';
 import { api } from '#lib/api.js';
 import { auth } from '#lib/auth.svelte.js';
-import PasskeysSection from '#lib/components/common/PasskeysSection.svelte';
+import FactorSections from '#lib/components/common/FactorSections.svelte';
 import StepUpModal from '#lib/components/common/StepUpModal.svelte';
 import ToastContainer from '#lib/components/common/ToastContainer.svelte';
-import TotpSection from '#lib/components/common/TotpSection.svelte';
 import { m } from '#lib/i18n.svelte.js';
 import { basePath } from '#lib/paths.js';
 import { refusalText, stepUp, StepUpCancelled } from '#lib/step-up.svelte.js';
@@ -82,6 +81,8 @@ async function signOut(): Promise<void> {
 }
 </script>
 
+<svelte:head><title>{m['secondFactor.title']()}</title></svelte:head>
+
 <div class="min-h-screen bg-base-200 p-4 flex justify-center items-start sm:items-center">
   <main class="w-full max-w-2xl space-y-4">
     <div>
@@ -92,8 +93,7 @@ async function signOut(): Promise<void> {
     </div>
 
     {#if mode === 'enroll'}
-      <PasskeysSection />
-      <TotpSection />
+      <FactorSections />
     {:else if mode === 'confirm' && totp}
       <form
         class="card bg-base-100"

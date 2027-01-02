@@ -31,7 +31,11 @@ d('users admin (in-process)', () => {
     await app.request('/api/auth/sign-up/email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: throwawayEmail, password: 'Throwaway123!', name: 'Throwaway' }),
+      body: JSON.stringify({
+        email: throwawayEmail,
+        password: 'Plum-4821-orchard',
+        name: 'Throwaway',
+      }),
     });
     const row = await sql<{
       id: string;

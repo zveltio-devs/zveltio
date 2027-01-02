@@ -12,7 +12,13 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import type { Database } from '../../db/index.js';
 import { _setCacheForTests } from '../../lib/runtime/cache.js';
-import { getEnforcer, getRlsFilters, initPermissions, initRls } from '../../lib/tenancy/index.js';
+import {
+  clearLocalPermissionCache,
+  getEnforcer,
+  getRlsFilters,
+  initPermissions,
+  initRls,
+} from '../../lib/tenancy/index.js';
 import { CannedDb } from './fixtures/canned-db.js';
 
 beforeAll(async () => {
@@ -53,6 +59,7 @@ describe('a failed role lookup fails closed in getRlsFilters', () => {
 
   it('rejects instead of answering "no filters" when the roles cannot be read', async () => {
     const enforcer = await getEnforcer();
+    clearLocalPermissionCache(); // the test above asked the same question
     const spy = spyOn(enforcer, 'getRolesForUser').mockRejectedValue(
       new Error('role manager unavailable'),
     );

@@ -149,7 +149,7 @@ function typeIcon(type: string): string {
   {#if loading && notifications.length === 0}
     <div class="flex justify-center py-16"><LoaderCircle size={32} class="animate-spin text-primary" /></div>
   {:else if loadError}
-    <div class="alert alert-error">
+    <div role="alert" class="alert alert-error">
       <span>{loadError}</span>
       <button type="button" class="btn btn-sm btn-ghost" onclick={load}>{m['common.retry']()}</button>
     </div>

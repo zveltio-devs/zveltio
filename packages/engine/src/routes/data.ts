@@ -10,7 +10,10 @@ import { QuerySchema } from '../lib/data/query-parse.js';
 import { listRecords } from '../lib/data/handlers/list.js';
 import { AggregateQuerySchema, aggregateRecords } from '../lib/data/handlers/aggregate.js';
 import { listReadableCollections } from '../lib/data/handlers/collections.js';
+import { writeBatch } from '../lib/data/handlers/batch.js';
+import { bulkUpsert, upsertRecord } from '../lib/data/handlers/upsert.js';
 import { bulkCreate, bulkUpdate, bulkDelete } from '../lib/data/handlers/bulk.js';
+import { recordFile } from '../lib/data/handlers/record-file.js';
 import {
   getRecord,
   createRecord,
@@ -72,6 +75,9 @@ export function dataRoutes(db: Database, auth: any): Hono {
   // GET / — the collections the caller may read, with the fields they may see
   app.get('/', (c) => listReadableCollections(c, db));
 
+  // POST / — several writes, of several collections, in one transaction (ADR 0086)
+  app.post('/', (c) => writeBatch(c, db));
+
   // GET /:collection — List records
   app.get('/:collection', zValidator('query', QuerySchema), (c) =>
     listRecords(c, db, c.req.valid('query')),
@@ -84,13 +90,18 @@ export function dataRoutes(db: Database, auth: any): Hono {
   );
 
   // Bulk collection routes (must be before /:collection/:id)
-  app.post('/:collection/bulk', (c) => bulkCreate(c, db));
+  app.post('/:collection/bulk', (c) =>
+    c.req.query('on') === undefined ? bulkCreate(c, db) : bulkUpsert(c, db),
+  );
   app.patch('/:collection/bulk', (c) => bulkUpdate(c, db));
   app.delete('/:collection/bulk', (c) => bulkDelete(c, db));
 
   // Single-record routes
   app.get('/:collection/:id', (c) => getRecord(c, db));
-  app.post('/:collection', (c) => createRecord(c, db));
+  app.get('/:collection/:id/files/:field', (c) => recordFile(c, db));
+  app.post('/:collection', (c) =>
+    c.req.query('on') === undefined ? createRecord(c, db) : upsertRecord(c, db),
+  );
   app.put('/:collection/:id', (c) => replaceRecord(c, db));
   app.patch('/:collection/:id', (c) => patchRecord(c, db));
   app.delete('/:collection/:id', (c) => deleteRecord(c, db));

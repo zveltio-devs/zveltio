@@ -21,7 +21,7 @@ import { auditLog } from '../lib/audit.js';
  * else under /api/* — settings, schema, roles, extensions — resolves a tenant
  * too (the default firm, on the root host) without acting on it.
  */
-const TENANT_DATA_PREFIX = '/api/data/';
+const TENANT_DATA = /^\/api\/data(\/|$)/;
 
 async function logGodAction(
   db: Database,
@@ -127,7 +127,7 @@ export function godAuditMiddleware(poolDb: Database) {
             ip,
             stepUp: c.get('stepUpMethod'),
             tenantId:
-              c.get('tenantTrx') && c.req.path.startsWith(TENANT_DATA_PREFIX)
+              c.get('tenantTrx') && TENANT_DATA.test(c.req.path)
                 ? (c.get('tenant')?.id ?? null)
                 : null,
           }).catch(() => {

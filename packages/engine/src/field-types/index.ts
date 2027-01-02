@@ -74,6 +74,14 @@ const readBoolean = (v: unknown) =>
 const fileRefusal = (v: unknown) =>
   v === null || v === undefined || typeof v === 'object' ? null : 'Must be a file object';
 
+/** A `date` is a day: read back as it is written, `2026-12-28`, not as midnight in some zone (ADR 0104). */
+export const servedDay = (v: unknown) => {
+  if (v instanceof Date) {
+    return Number.isNaN(v.getTime()) ? null : v.toISOString().split('T')[0];
+  }
+  return typeof v === 'string' ? v.split('T')[0] : v;
+};
+
 export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
   registry.register({
     type: 'text',
@@ -148,6 +156,7 @@ export function registerCoreFieldTypes(registry: FieldTypeRegistry): void {
     category: 'date',
     db: { columnType: 'date' },
     api: {
+      serialize: servedDay,
       filterOperators: ['eq', 'neq', 'lt', 'lte', 'gt', 'gte', 'is_null', 'is_not_null'],
     },
     typescript: { inputType: 'string', outputType: 'string' },

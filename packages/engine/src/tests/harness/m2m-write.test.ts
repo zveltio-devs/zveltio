@@ -19,6 +19,7 @@ import {
   ALL_COLLECTIONS_ACTOR,
   asDefaultTenant,
   asEveryTenant,
+  asTenant,
   createGodSession,
   createMemberSession,
   dropTestCollection,
@@ -261,7 +262,10 @@ d('m2m links are written with the row (ADR 0079 d3, d4)', () => {
 
   it('a caller with create but not update links the row it creates; not an existing one', async () => {
     const m = await createMemberSession(app, db, {
-      grants: [{ collection: POST, actions: ['read', 'create'] }],
+      grants: [
+        { collection: POST, actions: ['read', 'create'] },
+        { collection: TAG, actions: ['read'] },
+      ],
     });
     const rec = await create(POST, { title: 'c', tags: [t[0], t[1]] }, m.cookie);
     expect(rec.tags).toEqual([t[0]!, t[1]!]);
@@ -273,7 +277,10 @@ d('m2m links are written with the row (ADR 0079 d3, d4)', () => {
   it('a caller with update but not read writes the links; the revision holds them', async () => {
     const rec = await create(POST, { title: 'w', tags: [t[0]] });
     const m = await createMemberSession(app, db, {
-      grants: [{ collection: POST, actions: ['update'] }],
+      grants: [
+        { collection: POST, actions: ['update'] },
+        { collection: TAG, actions: ['read'] },
+      ],
     });
     const res = await call(
       'PATCH',
@@ -432,6 +439,23 @@ d('m2m links are written with the row (ADR 0079 d3, d4)', () => {
     expect((await links(POST, rec.id)).map((l) => l.tgt)).toEqual([t[0]!]);
   });
 
+  it('a revert leaves out a record deleted since, and names it', async () => {
+    const gone = await create(TAG, { title: 'gone' });
+    const rec = await create(POST, { title: 'before', tags: [t[0], gone.id] });
+    await call('PATCH', `/api/data/${POST}/${rec.id}`, { title: 'after', tags: [] });
+    expect((await call('DELETE', `/api/data/${TAG}/${gone.id}`)).status).toBe(200);
+    const first = await asEveryTenant(db, (x) =>
+      sql<{ id: string }>`SELECT id FROM zv_revisions WHERE collection = ${POST}
+          AND record_id = ${rec.id} AND action = 'create'`.execute(x),
+    );
+    const res = await call('POST', `/api/revisions/${first.rows[0]!.id}/revert`, {});
+    expect(res).toMatchObject({
+      status: 200,
+      body: { record: { title: 'before' }, skipped: [{ field: 'tags', ids: [gone.id] }] },
+    });
+    expect((await links(POST, rec.id)).map((l) => l.tgt)).toEqual([t[0]!]);
+  });
+
   it('expect naming an m2m field is refused', async () => {
     const rec = await create(POST, { title: 'x', tags: [t[0]] });
     const res = await withTenantIsolation(
@@ -473,29 +497,40 @@ d('m2m links are written with the row (ADR 0079 d3, d4)', () => {
                 VALUES (${u.id}::uuid, ${m.userId}, 'member', 'self')`.execute(db);
       return m.cookie;
     };
+    // A link needs a target its writer can read (ADR 0102): each unit has a tag of its own.
+    const [tagA, tagB] = [crypto.randomUUID(), crypto.randomUUID()];
+    for (const [u, id] of [
+      [A, tagA],
+      [B, tagB],
+    ] as const) {
+      await asTenant(db, u.id, (x) =>
+        sql`INSERT INTO ${sql.id(`zvd_${TAG}`)} (id, title, tenant_id)
+            VALUES (${id}, ${u.slug}, ${u.id}::uuid)`.execute(x),
+      );
+    }
     const ua = await enrol(A);
     const ub = await enrol(B);
-    const made = await call('POST', `/api/data/${TREE}`, { title: 'b', tags: [t[0]] }, ub, B.slug);
+    const made = await call('POST', `/api/data/${TREE}`, { title: 'b', tags: [tagB] }, ub, B.slug);
     expect(made.status).toBe(201);
     const id = (made.body as Rec).id;
     const read = await call('GET', `/api/data/${TREE}/${id}`, undefined, ua, A.slug);
     expect(read.status).toBe(200);
-    expect((read.body as Rec).tags).toEqual([t[0]!]);
+    expect((read.body as Rec).tags).toEqual([tagB]);
     const res = await call(
       'PATCH',
       `/api/data/${TREE}/${id}`,
-      { tags: { add: [t[1]] } },
+      { tags: { add: [tagA] } },
       ua,
       A.slug,
     );
     expect(res.status).toBe(200);
-    expect((res.body as Rec).tags).toEqual([t[0]!, t[1]!]);
+    expect((res.body as Rec).tags).toEqual([tagB, tagA]);
     expect(await links(TREE, id)).toEqual([
-      { tgt: t[0]!, tenant: B.id },
-      { tgt: t[1]!, tenant: B.id },
+      { tgt: tagB, tenant: B.id },
+      { tgt: tagA, tenant: B.id },
     ]);
     const revs = await revisions(TREE, id);
     expect(revs.at(-1)).toMatchObject({ action: 'update', tenant: B.id });
-    expect(revs.at(-1)?.data.tags).toEqual([t[0]!, t[1]!]);
+    expect(revs.at(-1)?.data.tags).toEqual([tagB, tagA]);
   }, 60_000);
 });

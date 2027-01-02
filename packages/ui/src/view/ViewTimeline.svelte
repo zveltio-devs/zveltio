@@ -1,4 +1,5 @@
 <script lang="ts">
+import { scrollable } from '../scrollable.js';
 /**
  * `timeline`: records on a time axis, one period at a time — an agenda of a
  * day or a week, a month calendar, or a Gantt of a month. The period is part
@@ -53,11 +54,13 @@ const data = readRows(() => {
   };
 });
 
-/** What names a record on the axis: its first listed field that is not a date of the axis. */
+/** What names a record on the axis: the view's `label`, else its first listed field that is not a date of the axis. */
 const labelField = $derived(
-  (viewFields(undefined, data.schema, 'list') as string[]).find(
-    (f) => f !== view.start && f !== view.end && f !== view.groupBy,
-  ) ?? 'id',
+  view.label ??
+    (viewFields(undefined, data.schema, 'list') as string[]).find(
+      (f) => f !== view.start && f !== view.end && f !== view.groupBy,
+    ) ??
+    'id',
 );
 
 const typeOf = (field: string) => data.schema.find((f) => f.name === field)?.type;
@@ -213,7 +216,7 @@ const drop = (day: string) => ({
         {/each}
       </div>
     {:else if scale === 'gantt'}
-      <div class="overflow-x-auto text-sm">
+      <div class="overflow-x-auto text-sm" {@attach scrollable}>
         <div class="grid gap-y-1" style={`grid-template-columns: 12rem repeat(${days.length}, minmax(1.5rem, 1fr))`}>
           <div></div>
           {#each days as day (day)}<div class="text-center text-xs text-base-content/60">{dayDate(day).getDate()}</div>{/each}

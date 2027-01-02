@@ -59,14 +59,37 @@ paths carry `x-contract: none`:
 - every route already gone and answering 410: `/api/insights`,
   `/api/admin/sql`, `/api/schema/branches` (ADR 0049; schema changes go through
   `/api/admin/schema`, which `zveltio schema apply` calls), `/api/templates`,
-  `/api/approvals`, `/api/export`, `/api/import`, `/api/media`,
-  `/api/briefing`;
+  `/api/approvals`, `/api/export`, `/api/import`, `/api/media`;
 - `/ext/*`: an extension route's contract is the extension's own version, not
   the engine's.
 
-The list lives in `API_GROUPS` (`packages/engine/src/routes/openapi.ts`). A unit
+The list lives in `API_GROUPS` (`packages/engine/src/routes/api-groups.ts`). A unit
 test fails when the engine mounts an `/api` group that list does not classify,
 so a new group cannot enter the contract silently.
+
+## How it is held
+
+What each contract route answers is written down in `packages/engine/src/routes/api-answers.json`, as a JSON Schema made from
+what the engine answered in its own tests. The OpenAPI document shows it, so a client can be generated from it.
+
+- Each request the harness tests make is compared with the file. A field that is missing, null, of another type or not written
+  down fails that test. In a list, what is not written down passes: a list shows what other tests left behind.
+- `bun run check:api-answers` compares the file with the base branch's. A field or route that goes, a type or a null that is
+  added, a field that is no longer always there: each needs the `### Breaking` part of the changelog to say it.
+
+To write down a new field or a new route, have a harness test ask for it, then:
+
+```sh
+cd packages/engine
+ANSWERS=record bun test src/tests/harness/<file>.test.ts
+bun run answers:merge
+```
+
+With `TEST_DATABASE_URL` set, `answers:merge` also reads the test database's columns: a row's field that may be null is
+described so even when no test saw it empty. A field no test saw filled, and that is no column, has no type in the document.
+
+Recording only adds: a field leaves the file by hand. The caller's own data is left open: a record's fields, the value of a
+setting, options and metadata (`OPEN` in `src/testing/answer-shapes.ts`).
 
 ## Numbers in responses
 

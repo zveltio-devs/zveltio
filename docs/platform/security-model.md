@@ -122,12 +122,21 @@ to honour `X-Forwarded-For`. Without it, every client behind the proxy
 shares the same rate-limit bucket. The middleware warns once at boot if
 it detects forwarded headers without `TRUSTED_PROXY` set.
 
-**Your edge must strip the inbound `X-Forwarded-For` before setting its
-own.** This is the half that matters and it is not optional. With
-`TRUSTED_PROXY=true` the engine believes the first address in that header,
-so if the edge appends to a client-supplied value instead of replacing it,
-any caller picks their own identity: a new one per request evades every
-limit above, and a chosen one attributes their traffic to somebody else.
+**Say how many proxies there are.** Each one appends the address it was
+reached from, so the engine counts from the end of the header:
+`TRUSTED_PROXY_HOPS` entries, 1 unless set. What a client wrote in front of
+them is ignored. Set 2 when a CDN stands before your own proxy and both append.
+A proxy that replaces the header, as Caddy does by default, starts the count
+again: only it and the ones after it count.
+
+- Too low, and every client has the address of one of your proxies and shares
+  its limits.
+- Too high, and a client can write the address the engine reads.
+
+To check it, sign in from outside and read the address in Studio's audit log:
+it must be yours. Then sign in with a made-up header
+(`curl -H 'X-Forwarded-For: 203.0.113.9' …`): it must still be yours.
+
 An engine reachable directly from the internet must leave `TRUSTED_PROXY`
 unset, which is why it is not the default.
 
@@ -202,7 +211,7 @@ Every extension is **signed and runs as a worker**, first-party included (ADR
 0062 d1); inline loading was deleted (step 6).
 
 Where an extension runs is the engine's choice, never its manifest's:
-`engine.isolation` is still accepted and ignored. No extension's code is **ever
+a manifest with `engine.isolation` is refused. No extension's code is **ever
 imported into the engine process** — the loader builds a metadata-only
 descriptor from the manifest and the filesystem, and the worker imports the
 bundle itself. From there:
@@ -213,13 +222,12 @@ bundle itself. From there:
   (registry-signed, any other tier) or level 3 (operator key, always a worker),
   the only workers that run. The tier is signed with the archive, never read
   from a catalogue or the name: only level 0 may list `"*"` in an action's `reads` / `writes` (ADR 0053 d5,
-  ADR 0062 d2). Its `register()`
-  may use neither its app nor its `ctx`; the host answers only the `host` calls
+  ADR 0062 d2). The host answers only the `host` calls
   of its declared routes and actions, and any other frame it sends — SQL, a
-  service, an event, a `ctx` member, forged or not — runs nothing; it serves
+  service, an event, forged or not — runs nothing; it serves
   only the routes its manifest declares; and `engine/migrations/*.sql` refuses
-  the load. An unsigned worker never runs, under the test suite's inline
-  override too: worker fixtures are signed with a test operator key.
+  the load. An unsigned worker never runs, under the test suite's
+  overrides too: worker fixtures are signed with a test operator key.
 - No SQL crosses from any worker (RFC extension-model-v3 decision 2, phase D
   slice 4): a `db:query` frame is not part of the protocol, and the host runs
   nothing for it. A worker reaches its collections through `host.collections`,
@@ -317,11 +325,11 @@ What it costs, and what it still does not give:
   schedules or a cleanup hook.** All three require running its code in the engine
   process, which is the thing being avoided. No extension runs inline any more
   (ADR 0062 step 6), so none can keep them.
-- The worker is a Bun thread, not a subprocess: there is no per-extension RSS
-  accounting or OOM kill, and no OS-level restriction on what the thread can
-  reach through `node:fs` or the network beyond the SSRF filter. Treat the
-  publisher tier and signature as the controls that decide *whether* code runs,
-  and the worker as what constrains it once it does.
+- The worker is a process of its own, on the extension runner in production,
+  under limits for memory, CPU and processes. The engine does not measure its
+  memory, and the runner is not a sandbox anyone has attacked: the publisher
+  tier and the signature decide *whether* code runs, and the runner constrains
+  it once it does.
 
 The subprocess-per-invocation runner is the **only** runner for edge functions.
 The in-process Worker mode was removed: a thread cannot be given a memory
@@ -433,123 +441,25 @@ rows get `tenant_id = NULL`, and the policy treats NULL as "not equal"
 warning with the orphan count + UPDATE statement. Operators must
 backfill BEFORE the table is considered multi-tenant-safe.
 
-### Per-extension tenant isolation status
+### Extension data
 
-Tenant isolation rollout is **complete** across the extension catalog
-as of zveltio-extensions commit `14b0dd0`. An extension is "tenant-safe"
-when ALL of the following are true:
-
-  1. Every table has a `tenant_id UUID` column with
-     `DEFAULT NULLIF(current_setting('zveltio.current_tenant', true), '')::uuid`.
-  2. ENABLE + FORCE ROW LEVEL SECURITY on each table.
-  3. A `tenant_isolation_<table>` policy that compares `tenant_id` to
-     the GUC (with the NULL-or-match arm for single-tenant fallback).
-  4. Every route in the extension's `engine/routes.ts` resolves DB
-     access via `reqDb(c)` (returns `c.get('tenantTrx') ?? db`) — not
-     the bare `db` parameter.
-
-| Extension | Status | Migration |
-|---|---|---|
-| `ai` | ✅ tenant-safe | `001_initial.sql` (folded `009_embeddings_tenant_isolation.sql`) |
-| All other DB-bearing extensions (51 total) | ✅ tenant-safe | `002_tenant_rls.sql` |
-| `content/pdf-viewer`, `developer/views` | n/a — no DB tables | — |
-
-Rollout completed in zveltio-extensions commit `14b0dd0`; the
-`002_tenant_rls.sql` template adds `tenant_id` to every public table
-in the extension (DEFAULT `NULLIF(current_setting('zveltio.current_tenant', true), '')::uuid`),
-backfills with a `RAISE WARNING` on legacy NULL rows, indexes
-`tenant_id`, and enables FORCE RLS with a `tenant_isolation_<table>`
-policy. Every route handler in these extensions now resolves DB
-access via `reqDb(c)`, returning the tenant-scoped transaction when
-`tenantMiddleware` is active and the bare pool otherwise. A CI guard
-(`scripts/validate-migration-paths.ts` in zveltio-extensions) blocks
-regressions where `getMigrations()` drifts from the actual SQL files
-on disk.
-
-Single-tenant deployments (no `tenantMiddleware`, no `X-Tenant-Slug`
-header) are unaffected — the policy's NULL-or-match arm passes when
-the GUC is empty.
+An extension's collections are created by the engine, so each table carries the
+same `tenant_id`, forced RLS and policies as any collection. An extension runs
+no SQL of its own (ADR 0062 d4).
 
 ---
 
-## RBAC (per-extension authorization)
+## Who may use an extension
 
-Three layers, applied in order, each one strictly stronger than the
-last. Operators turn the knob that matches their threat model.
-
-### 1. Authentication guard
-
-Every extension's `app.use('*', async (c, next) => …)` first calls
-`auth.api.getSession({ headers })`. No session → 401, no further
-checks run. This is the minimum bar; bare auth without any role check
-is what the platform shipped with through alpha.66 and is what every
-extension had at the start of pass 6.
-
-### 2. `permissionGate(ctx, '<resource>')`
-
-The SDK's `permissionGate` middleware (declared in
-[`packages/sdk/src/extension/permission-gate.ts`](../../packages/sdk/src/extension/permission-gate.ts))
-is layered AFTER the auth guard and gates the entire extension on a
-single Casbin resource string. HTTP method → action mapping is
-standard CRUD (`GET → read`, `POST → create`, `PATCH/PUT → update`,
-`DELETE → delete`). OPTIONS preflight bypasses (browsers send no
-credentials on preflight).
-
-Currently applied to (added in pass 6 + PR #3):
-
-  - `crm`, `hr/{employees,leave,payroll,time-tracking}`,
-    `finance/{accounting,banking,expenses,invoicing,quotes,subscriptions}`,
-    `operations/{assets,inventory,pos}`, `projects/{helpdesk,management}`,
-    `content/media`, `integrations/api-connector`,
-    `workflow/checklists`, `data/{import,export}`,
-    `compliance/ro/{documents,efactura,etransport,procurement,saft}`,
-    `ecommerce/store` (admin namespace only — public storefront stays open).
-
-NOT applied to (intentional — finer-grained protection in place):
-
-| Extension | Why no broad gate |
-|---|---|
-| `ai` | Each `/embed` and `/search` route does `checkPermission(user.id, body.collection, 'read'/'update')` — finer than a single resource gate. AI touches arbitrary user collections, so per-collection authorization is the correct shape. |
-| `developer/graphql` | Leaves the 1.0 catalogue (ADR 0058 decision 8); no gate is described for it here. |
-| `content/{drafts,documents}`, `workflow/approvals`, `developer/{api-docs,validation}`, `analytics/quality` | Rich per-route checkPermission already in place (8-13 calls per file). |
-| `billing`, `developer/database`, `content/document-templates`, `forms` | Admin-only via inline `checkPermission(user.id, 'admin', '*')` or a `requireAdmin` helper. Adding `permissionGate` on top would only allow operators to grant access to non-admin roles via Casbin — useful but not security-critical; deferred. |
-| `communications/mail` | Mailbox routes are identity-scoped (operate on the calling user's own mailbox). Broad resource gate would change semantics. |
-| `content/page-builder`, `i18n/translations`, `sms`, `storage/cloud` | Per-handler or prefix-scoped guards that would require surgical insertion, not a single `app.use`. Deferred to a structural follow-up. |
-
-### 3. Casbin `g` row (user → role mapping)
-
-`permissionGate` and inline `checkPermission` both delegate to
-Casbin's enforcer with the matcher:
-
-```
-g(r.sub, p.sub) && (r.obj == p.obj || p.obj == '*') && (r.act == p.act || p.act == '*')
-```
-
-For a user to match a `p` policy row (e.g. `('p', 'employee', 'crm', 'read')`),
-they must FIRST be mapped to that role via a `g` row:
-
-```sql
-INSERT INTO zvd_permissions (ptype, v0, v1, v2)
-VALUES ('g', '<user-id>', 'employee', NULL);
-```
-
-Migration `077_extension_rbac_defaults.sql` (now folded into the
-engine's `001_initial.sql`) seeds `p` rows for the built-in
-`employee` and `manager` roles but does NOT map any users to those
-roles. **The seed rows have NO effect until operators issue at least
-one `g` row.** The Studio Roles UI exposes this mapping. The god role
-bypasses all checks (no `g` row needed).
-
-This is the most common operator-side misconfiguration: gate is
-strict, policies are seeded, but every non-god user gets 403 because
-no `g` rows exist. Surface this in the operator-onboarding flow.
-
-### Mode knob: `EXTENSION_RBAC=strict|permissive`
-
-`strict` (default) — gate denies if no policy matches.
-`permissive` — gate becomes audit-mode: it logs every `WOULD DENY`
-attempt but lets the request through. Use ONLY during a backfill
-pass; flip back to `strict` for production.
+An extension carries no authorization logic (ADR 0002). Every request to
+`/ext/<name>/*` needs a signed-in caller, or an API key where the manifest
+declares the route or action for one; only a route declared
+`"access": "public"` answers without. An action names a collection and the
+permission it needs there (`execute` by default), and the engine checks it
+before the action runs. What the action, route or job then reads and writes goes
+through the data API's own checks: grants, row rules, column permissions.
+Administrators set all of it with roles and rules, as for any collection:
+[authorization](../engine/authorization.md).
 
 ---
 
@@ -571,8 +481,13 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
 
 ### Audit trail (ADR 0060)
 
-**Today (migrations 128, 129, 130 and 135, and the external anchor):**
+**Today (migrations 128, 129, 130, 135 and 176, and the external anchor):**
 
+- A row is written after the act it records was saved. When the database does
+  not take it then, a job (`audit.retry`) writes it later, once, with the time
+  of the act in `metadata.occurred_at`; if the queue does not take it either,
+  the engine logs the whole row. A row written inside the act's own transaction
+  is undone with it.
 - The request role `zveltio_rls` may only insert and read audit rows; UPDATE,
   DELETE and TRUNCATE are refused, and the boot reconciler keeps it that way.
   A row's `created_at` is the database's `now()` for every role but the table
@@ -621,7 +536,9 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   missing), `link` (an entry does not follow from the one before),
   `row_changed` (the row no longer hashes to its entry), `row_missing` (the row
   is gone and its entry is still there, at the oldest end too). `unchained`
-  names a row outside every chain (written with the chain trigger off).
+  names a row outside every chain (written with the chain trigger off), whatever
+  tenant it names. A second writer in `REPEATABLE READ` whose snapshot is older
+  than the chain's head fails with `40001`, which its client retries.
 - The purge cuts each chain from its oldest end only. It deletes the chain's
   oldest rows up to the first one still inside the window, and a trigger on
   the delete checks they are the chain's oldest entries, contiguous from its
@@ -631,7 +548,8 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   there, from the genesis when every entry was cut. A row deleted any other
   way — the owner with the append-only trigger off — cuts nothing, and verify
   reports it `row_missing`. A row that is missing stops the purge of its chain
-  at that row. Migration 130 cut, once, the leading run of entries whose rows
+  at that row, for good: the nightly run logs it as an error, naming the chain
+  and the entry, and the Advisor shows it as critical. Migration 130 cut, once, the leading run of entries whose rows
   the purge had deleted under 129 (which left them); a missing row after a row
   still there it left as it was.
 - Erasing a user (`DELETE /api/me`, an admin, SCIM, `compliance/gdpr`) deletes
@@ -647,9 +565,9 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   secret reads the value back. Rotating the secret starts new hashes;
   correlation does not cross it. Rows an engine up to 3.0.0-beta.134 wrote keep the
   value until retention removes them ([v2-candidates](../extensions/v2-candidates.md)
-  entry 11). `ctx.internals.audit` refuses metadata that is not ids,
-  numbers, booleans or enum-like tokens (`audit_metadata_refused`, entry 12).
-- Purging a tenant leaves its trail, its chain and its cuts; the retention
+  entry 11).
+- Purging a tenant leaves its trail, its chain and its cuts, and an instance
+  admin still reads its rows (`GET /api/admin/audit`); the retention
   purge removes the rows with every other firm's, in the tenant's window.
 
 - The chain alone cannot show its newest rows deleted together with their
@@ -658,10 +576,11 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   where: an absolute directory, or `s3://<bucket>/<prefix>` (with the engine's
   `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` from the
   environment — never the Studio's storage settings, which live in the
-  database the anchor guards). At boot and every hour one replica writes a new
+  database the anchor guards). At boot and every `AUDIT_ANCHOR_INTERVAL_MINUTES`
+  (5 to 60, 60 unless set), and before the nightly purge, one replica writes a new
   file `zveltio-audit-anchor-<…>.json` holding, per chain, the tenant id, the
   head (`seq`, `hash`; the genesis when every entry was cut), the genesis
-  (`seq`, `hash`, or `null`) and when — ids and hashes only, each later than
+  (`seq`, `hash`, or `null`), its retention window in days and when — ids and hashes only, each later than
   the one before even if the clock stepped back. A directory file is written
   whole to a temporary name and linked into place, which refuses an existing
   name, so none is ever rewritten. The engine never creates the directory: an
@@ -678,9 +597,12 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   newest: it judges the chain against every entry any anchor names for it, each
   at the latest time an anchor named it, and answers its worst status. An anchor
   file must be well formed, named for its own date, and dated no later than a
-  day ahead; any other fails verify (`error`). Per anchored chain: `ok` (the anchored entry is still on the chain, unchanged),
-  `covered` (a cut past it, the purge's: dated at least a day after the
-  anchor, less an hour of clock slack, and not over an hour ahead of now),
+  day ahead; any other fails verify (`error`). If the clocks were wrong and an
+  anchor is dated in the future, verify says so: set the clocks right, then point
+  `AUDIT_ANCHOR_TARGET` at a new directory or prefix. Per anchored chain: `ok` (the anchored entry is still on the chain, unchanged),
+  `covered` (a cut past it, the purge's: dated no sooner after the anchor than
+  the chain's retention window, less an hour of clock slack, and not over an
+  hour ahead of now),
   `behind` (the chain ends
   before the anchored entry: its newest rows were removed), `changed` (the
   entry at the anchored `seq` is gone or hashes differently: the chain was
@@ -690,10 +612,15 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   holds chains (`missing: true`), makes `ok` false. The boot writes the first
   anchor at once, so a fresh install answers `missing` only until then.
   Entries past an anchored head were not on the chain when the anchor was
-  written, so they are younger than it, and the retention purge never cuts a
-  row under a day old (the database refuses a shorter window): a cut past
-  them sooner is not the purge's — a cut row the database owner writes into
-  `zv_audit_chain_cut` and the entries it covers deleted. Before each write
+  written, so they are younger than it, and the purge cuts none of them before
+  the window has passed. The window is the longest one the anchors of the day before the
+  cut state, so an added anchor cannot shorten it; the purge keeps to the same
+  one, so a window you shorten is the purge's a day later. The purge anchors before it cuts, and
+  purges nothing when it cannot: so a cut with no anchor in the three hours
+  before it is not the purge's either. Any other cut is a row the database owner
+  wrote into `zv_audit_chain_cut`, or the purge role used with a window of its
+  own. Anchors written before 3.0.0-beta.159 state no window and hold a cut to a
+  day, the shortest the database admits. Before each write
   the engine compares the same way against the anchors of the last day (and
   the newest), and a chain no longer matching keeps its anchored head in the
   new file — the engine does not launder a cut by anchoring the shorter
@@ -706,12 +633,15 @@ replica. Trashed records are purged by the trash scheduler, not by this sweep.
   `AUDIT_ANCHOR_TARGET` at a new, empty prefix or directory; the next write
   starts it. Restoring the database from a backup puts every chain behind its
   anchors in the same way, so a restore needs that re-baseline too.
-- What the anchor does not show: rows written after the latest anchor (at
-  most an hour's), and whether a cut was due under the operator's window — a
-  cut row the database owner forges over entries anchored more than a day
-  before it is `covered` like a one-day purge's. A row the owner imports with
-  an old date and the purge then cuts within a day of an anchor that had not
-  seen it reads `changed` (a false alarm). Write access to
+- What the anchor does not show: rows written after the latest anchor, so at
+  most `AUDIT_ANCHOR_INTERVAL_MINUTES` of them. A shorter interval makes more
+  files, and verify reads each one. Nothing is anchored while the engine's clock and
+  the database's are more than an hour apart: an anchor dated ahead would make a
+  later purge read `changed`. A cut the purge made while the anchor was off (the
+  target unset, or an engine older than 3.0.0-beta.159 for a time) reads
+  `changed` as well: re-baseline when you turn the anchor on again. A row the
+  owner imports with an old date and the purge then cuts sooner than a window
+  after an anchor that had not seen it reads `changed` too. Write access to
   the target is outside the anchor's threat model: whoever can delete or replace
   anchor files can re-baseline it. Adding files is not enough, so the anchor
   holds against the engine's own credentials only where older anchors cannot be

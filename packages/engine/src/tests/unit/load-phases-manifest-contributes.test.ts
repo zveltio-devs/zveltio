@@ -30,7 +30,7 @@ describe('resolveManifest — manifestMeta payload', () => {
         displayName: 'Contrib Ext',
         description: 'Adds a sidebar widget',
         category: 'analytics',
-        contributes: { widgets: [{ id: 'w1', title: 'KPI' }] },
+        contributes: {},
       }),
     });
     const r = await resolveManifest('contrib-ext', dir, db);

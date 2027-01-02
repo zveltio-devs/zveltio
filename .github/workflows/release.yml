@@ -265,7 +265,7 @@ jobs:
           NODE_ENV: production
           # Every extension install/enable needs the god's step-up (lib/step-up.ts):
           # scripts/god-request.ts enrolls a soft passkey once and reuses it.
-          GOD_PASSWORD: SmokePass123!
+          GOD_PASSWORD: plum-4821-orchard
           PROBE_PASSKEY_FILE: ${{ runner.temp }}/smoke-passkey.json
           # One step-up (options + verify on /api/auth/*) per install/enable: eight
           # of them from one address pass the auth rate limit.
@@ -299,13 +299,13 @@ jobs:
           # Create a god user via CLI so we can hit privileged endpoints.
           ./zveltio-linux-x64 create-god \
             --email smoke@test.invalid \
-            --password SmokePass123! \
+            --password plum-4821-orchard \
             --name "Smoke Bot" || true
 
           # Sign in and grab cookie.
           curl -fsS -X POST http://localhost:3000/api/auth/sign-in/email \
             -H 'Content-Type: application/json' \
-            -d '{"email":"smoke@test.invalid","password":"SmokePass123!"}' \
+            -d '{"email":"smoke@test.invalid","password":"plum-4821-orchard"}' \
             -c cookies.txt -o /tmp/signin.json
           if ! grep -q '"redirect"' /tmp/signin.json; then
             echo "::error::Sign-in failed"; cat /tmp/signin.json
@@ -320,7 +320,7 @@ jobs:
           # worker fixture is the one engine path left to smoke; the former
           # inline (hello-ext) and global-mount (hello-ext-global) runs are gone.
           # hello-ext-worker exercises the
-          # worker isolation path (manifest.engine.isolation: 'worker').
+          # path every extension takes: a worker, never the engine's process.
           # If anything in the IPC chain (route proxy / DB proxy /
           # bundle re-import inside worker) regresses, this fails.
           bun scripts/god-request.ts cookies.txt POST /api/marketplace/hello-ext-worker/install > /tmp/install-worker.json || true

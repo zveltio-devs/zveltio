@@ -38,6 +38,10 @@ const TOKEN_FIELDS: Record<string, readonly string[]> = {
   send_email: ['to', 'from', 'cc', 'bcc', 'subject', 'body', 'body_html'],
   webhook: ['url', 'headers', 'body'],
   send_notification: ['user_id', 'title', 'message', 'action_url'],
+  create_record: ['data'],
+  update_record: ['id', 'data'],
+  delete_record: ['id'],
+  run_action: ['input'],
   export_collection: ['filename', 'email_to', 'email_subject', 'email_body'],
 };
 
@@ -77,7 +81,7 @@ const TEXT_OR_MEMBER =
 /**
  * A step's config after the field `from` became `to`. `ofTrigger`: the renamed
  * field is of the collection that starts the flow, so the step reads it in
- * `trigger.record`. `ofExport`: it is of the collection the step exports.
+ * `trigger.record`. `ofStep`: it is of the collection the step exports or writes.
  * What a script does with its input is the author's code, and stays.
  */
 export function renameInStep(
@@ -85,7 +89,7 @@ export function renameInStep(
   config: Record<string, unknown>,
   from: string,
   to: string,
-  is: { ofTrigger: boolean; ofExport: boolean },
+  is: { ofTrigger: boolean; ofStep: boolean },
 ): Record<string, unknown> {
   const next = { ...config };
   if (is.ofTrigger && type === 'condition' && typeof next.expression === 'string') {
@@ -109,8 +113,14 @@ export function renameInStep(
       );
     }
   }
-  if (is.ofExport && Array.isArray(next.columns)) {
+  if (is.ofStep && Array.isArray(next.columns)) {
     next.columns = next.columns.map((c) => (c === from ? to : c));
+  }
+  const { data } = next;
+  if (is.ofStep && data && typeof data === 'object' && !Array.isArray(data)) {
+    next.data = Object.fromEntries(
+      Object.entries(data).map(([field, value]) => [field === from ? to : field, value]),
+    );
   }
   return next;
 }

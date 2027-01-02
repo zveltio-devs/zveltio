@@ -92,7 +92,6 @@ const OTHER_GROUPS: Record<string, string> = {
   validation: ADMIN,
   webhooks: ADMIN,
   approvals: GONE,
-  briefing: GONE,
   export: GONE,
   import: GONE,
   insights: GONE,
@@ -105,11 +104,10 @@ const OTHER_GROUPS: Record<string, string> = {
 const NOT_IN_CLIENT: Record<string, string> = {
   'GET /api/data': 'the list of collections, for tools that read the schema',
   'PUT /api/data/:collection/:id': 'the same update as PATCH',
+  'GET /api/data/:collection/:id/files/:field':
+    'collection().fileUrl gives its address (data-record-file.test.ts)',
   'POST /api/notifications/broadcast': ADMIN,
   'GET /api/realtime/stream': 'server-sent events; ZveltioRealtime uses the socket',
-  'POST /api/realtime/presence/:channel': 'events of it reach administrators only, for now',
-  'DELETE /api/realtime/presence/:channel': 'events of it reach administrators only, for now',
-  'GET /api/realtime/presence/:channel': 'events of it reach administrators only, for now',
   'POST /api/realtime/broadcast/:channel': ADMIN,
   'GET /api/realtime/connections': ADMIN,
   'POST /api/realtime/publish': ADMIN,
@@ -178,7 +176,7 @@ d('the SDK client against the engine', () => {
     });
     await DDLManager.createCollection(db, {
       name: OWNERS,
-      fields: [field('name', 'text')],
+      fields: [field('name', 'text'), field('code', 'text', { unique: true })],
     } as never);
     await DDLManager.createCollection(db, {
       name: COLL,
@@ -232,7 +230,7 @@ d('the SDK client against the engine', () => {
         async register() {},
       };`,
       {
-        resources: [RES],
+        collections: [RES],
         actions: [{ name: 'greet', permission: { resource: RES }, input: { type: 'object' } }],
       },
     );
@@ -305,6 +303,34 @@ d('the SDK client against the engine', () => {
     expect(await status(rows().get(ids[0]!))).toBe(404);
     await rows().delete(one.id);
     expect(await status(rows().get(one.id))).toBe(404);
+  });
+
+  it('records: by a unique key, and several collections at once', async () => {
+    const owners = client.collection(OWNERS);
+    const first = await owners.upsert({ code: 'K 1', name: 'Dan' }, { on: 'code' });
+    const again = await owners.upsert({ code: 'K 1', name: 'Dana' }, { on: 'code' });
+    expect(again).toMatchObject({ id: first.id, name: 'Dana' });
+    const many = await owners.upsertMany([{ code: 'K 1' }, { code: 'K2', name: 'Eva' }], {
+      on: ['code'],
+    });
+    expect(many).toMatchObject({ created: 1, updated: 1, records: [{ name: 'Dana' }, {}] });
+
+    const { results } = await client.batch([
+      { op: 'upsert', collection: OWNERS, on: ['code'], data: { code: 'K3' }, as: 'owner' },
+      { op: 'create', collection: COLL, data: { title: 'b', owner: { $ref: 'owner' } }, as: 'r' },
+      { op: 'update', collection: COLL, id: { $ref: 'r' }, data: { n: 5 } },
+      { op: 'delete', collection: OWNERS, id: many.records[1]!.id },
+    ]);
+    expect(results.map((r) => r.status)).toEqual([201, 201, 200, 200]);
+    expect(results[2]!.record).toMatchObject({ n: 5, owner: results[0]!.record.id });
+    expect(results[3]!.record).toEqual({ success: true, id: many.records[1]!.id });
+    const refused = client.batch([
+      { op: 'delete', collection: OWNERS, id: first.id },
+      { op: 'create', collection: COLL, data: {} },
+    ]);
+    expect(await status(refused)).toBe(422);
+    expect((await owners.get(first.id)).name).toBe('Dana');
+    await client.batch([{ op: 'delete', collection: COLL, id: results[1]!.record.id }]);
   });
 
   it('records: a list by likeness goes page after page too', async () => {
@@ -405,6 +431,8 @@ d('the SDK client against the engine', () => {
       auth: Buffer.from(new Uint8Array(16)).toString('base64url'),
     };
     await client.notifications.webPush.subscribe({ toJSON: () => ({ endpoint, keys }) });
+    const mine = await client.notifications.webPush.list();
+    expect(mine.subscriptions).toMatchObject([{ endpoint }]);
     await client.notifications.webPush.unsubscribe(endpoint);
 
     const { devices } = client.notifications;
@@ -511,6 +539,7 @@ d('the SDK client against the engine', () => {
       sso: await answer(c.auth.loginWithSso('none', '/')),
       link: await answer(c.auth.sendLoginLink(me.email, '/')),
       forgot: await answer(c.auth.requestPasswordReset(me.email, '/reset')),
+      confirm: await answer(c.auth.sendVerificationEmail(me.email, '/')),
       reset: await answer(c.auth.resetPassword('no-such-token', 'Whatever-123')),
       backup: await answer(c.auth.twoFactor.verifyBackupCode('x')),
       totp: await answer(c.auth.twoFactor.verifyTotp('000000')),
@@ -519,6 +548,7 @@ d('the SDK client against the engine', () => {
       sso: '404 not_found',
       link: '503 email_not_configured',
       forgot: '503 email_not_configured',
+      confirm: '503 email_not_configured',
       reset: '400 INVALID_TOKEN',
       backup: '401 INVALID_TWO_FACTOR_COOKIE',
       totp: '401 INVALID_TWO_FACTOR_COOKIE',
@@ -535,18 +565,19 @@ d('the SDK client against the engine', () => {
           role: 'member',
           token: hashInvitationToken(raw),
           expires_at: new Date(Date.now() + 60_000),
-          invited_by: me.userId,
+          // An invitation is worth what its author is (ADR 0105).
+          invited_by: sql`(SELECT id FROM "user" WHERE role = 'god' LIMIT 1)`,
           tenant_id: DEFAULT_TENANT_ID,
         } as never)
         .execute(),
     );
     expect(await c.auth.invitation(raw)).toMatchObject({ email, role: 'member' });
-    await c.auth.acceptInvitation({ token: raw, password: 'Invited-Pass-1' });
+    await c.auth.acceptInvitation({ token: raw, password: 'Quince-4821-orchard' });
     const invited = createZveltioClient({ baseUrl: ENGINE, onSessionToken: () => {} });
-    await invited.auth.login(email, 'Invited-Pass-1');
-    await invited.auth.deleteMe('Invited-Pass-1');
+    await invited.auth.login(email, 'Quince-4821-orchard');
+    await invited.auth.deleteMe('Quince-4821-orchard');
     expect(invited.getSessionToken()).toBeNull();
-    expect(await status(invited.auth.login(email, 'Invited-Pass-1'))).toBe(401);
+    expect(await status(invited.auth.login(email, 'Quince-4821-orchard'))).toBe(401);
   });
 
   // Only that the methods name real routes (the last test reads the paths): what

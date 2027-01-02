@@ -109,7 +109,8 @@ d('service settings', () => {
     ext.use('/ext/*', maintenanceGate(auth));
     ext.all('/ext/*', (c) => c.text('in'));
     await markInstalled(db, ...names);
-    for (const name of names) registerExtensionPublicRoutes(name, ['/open/*']);
+    for (const name of names)
+      registerExtensionPublicRoutes(name, [{ method: 'GET', path: '/open/*', access: 'public' }]);
     registerSignInProviders('test/sso', [
       { id: 'sso', label: 'SSO', kind: 'redirect', route: '/open/start' },
     ]);

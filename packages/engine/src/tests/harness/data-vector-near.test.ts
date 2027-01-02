@@ -187,6 +187,28 @@ d('near on a vector field (ADR 0082)', () => {
     expect(narrow.body.pagination.total).toBeUndefined();
   });
 
+  it('blends words and meaning: what either finds, what both find first (ADR 0098)', async () => {
+    const blend = (vector: number[], search: string, qs = '', max?: number) =>
+      near({ vector, blend: true, max }, `&search=${search}${qs}`);
+    // Every row but `west` is `open`; `max` keeps the nearest two. `blank` has no vector.
+    const both = await blend([1, 0, 0], 'blank', '', 0.5);
+    expect([...both.titles].sort()).toEqual(['blank', 'east', 'east-ish']);
+    expect(both.body.pagination.total).toBe(3);
+    const blank = both.body.records.find((r) => r.title === 'blank')!;
+    expect(blank).toMatchObject({ _distance: null, _score: 1 / 61 });
+    // Third by meaning alone, first with the word.
+    const north = await blend([1, 0, 0], 'north');
+    expect(north.titles[0]).toBe('north');
+    expect(north.body.records[0]!._score as number).toBeCloseTo(1 / 61 + 1 / 63, 10);
+    // The same rules as any list: the draft matches both ways and is not there.
+    const all = await blend([1, 0, 0], 'draft');
+    expect(all.titles.sort()).toEqual(['east', 'east-ish', 'north', 'west']);
+    const second = await blend([1, 0, 0], 'north', '&limit=2&page=2');
+    expect(second.titles).toEqual(['east-ish', 'west']);
+    expect((await near({ vector: [1, 0, 0], blend: true })).status).toBe(400);
+    expect((await near({ vector: [1, 0, 0], blend: 1 }, '&search=x')).status).toBe(400);
+  });
+
   it('refuses a sort, a cursor, as_of, an aggregate, a wrong length and a hidden field', async () => {
     for (const qs of ['&sort=title', '&cursor=start', `&as_of=${new Date().toISOString()}`]) {
       expect((await near({ vector: [1, 0, 0] }, qs)).status).toBe(400);

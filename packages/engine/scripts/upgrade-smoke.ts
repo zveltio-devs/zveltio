@@ -28,7 +28,7 @@ import { openConfigWindowOver } from '../src/testing/step-up.js';
 
 const BASE = process.env.UPGRADE_BASE_URL ?? 'http://localhost:3000';
 const EMAIL = process.env.UPGRADE_EMAIL ?? 'admin@example.com';
-const PASSWORD = process.env.UPGRADE_PASSWORD ?? 'admin1234';
+const PASSWORD = process.env.UPGRADE_PASSWORD ?? 'bench-4821-pass';
 const TENANT = process.env.UPGRADE_TENANT_SLUG ?? '';
 const STATE_FILE = process.env.UPGRADE_STATE_FILE ?? '/tmp/upgrade-smoke-state.json';
 
@@ -132,8 +132,8 @@ async function seed(): Promise<void> {
     const id = (body.record?.id ?? body.id) as string | undefined;
     if (!id) throw new Error(`record insert returned no id: ${JSON.stringify(body)}`);
 
-    // Record what THIS version actually returns (not the raw input) — a `date`
-    // field, say, round-trips as an ISO timestamp. The upgrade invariant is that
+    // Record what THIS version actually returns (not the raw input): a
+    // `decimal`, say, comes back as text. The upgrade invariant is that
     // HEAD returns the SAME representation N-1 did; a serialization change here
     // is a genuine finding, not a false positive from input-vs-stored coercion.
     const readBack = await fetch(`${BASE}/api/data/${collection}/${id}`, {
@@ -145,6 +145,9 @@ async function seed(): Promise<void> {
     const row = (rbBody.record ?? rbBody) as Record<string, unknown>;
     const expected: Record<string, unknown> = {};
     for (const k of Object.keys(input)) expected[k] = row[k];
+    // The one decided change (ADR 0104): a `date` reads as the day written. Up to
+    // 3.0.0-beta.155 it read as that day at midnight UTC.
+    expected.due = input.due;
     records.push({ id, expected });
   }
 

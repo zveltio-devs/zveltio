@@ -1,7 +1,7 @@
 {
   "name": "@zveltio/sdk",
   "license": "MIT",
-  "version": "3.0.0-beta.152",
+  "version": "3.0.0-beta.158",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -38,10 +38,6 @@
       "types": "./dist/studio/index.d.ts",
       "import": "./dist/studio/index.js"
     },
-    "./ddl": {
-      "types": "./dist/ddl/index.d.ts",
-      "import": "./dist/ddl/index.js"
-    },
     "./rpc": {
       "types": "./dist/rpc/index.d.ts",
       "import": "./dist/rpc/index.js"
@@ -50,7 +46,16 @@
       "types": "./dist/view/index.d.ts",
       "import": "./dist/view/index.js"
     },
+    "./view/reader": {
+      "types": "./dist/view/reader.d.ts",
+      "import": "./dist/view/reader.js"
+    },
     "./view/schema.json": "./schemas/view-2.schema.json",
+    "./manifest": {
+      "types": "./dist/manifest/index.d.ts",
+      "bun": "./src/manifest/index.ts",
+      "import": "./dist/manifest/index.js"
+    },
     "./manifest/schema.json": "./schemas/extension-manifest.schema.json",
     "./offline": {
       "types": "./dist/offline/index.d.ts",
@@ -59,6 +64,10 @@
     "./upload": {
       "types": "./dist/upload/index.d.ts",
       "import": "./dist/upload/index.js"
+    },
+    "./xlsx": {
+      "types": "./dist/xlsx/index.d.ts",
+      "import": "./dist/xlsx/index.js"
     },
     "./theme": {
       "types": "./dist/theme/index.d.ts",
@@ -73,6 +82,8 @@
   },
   "files": [
     "dist",
+    "src/manifest/index.ts",
+    "src/page/index.ts",
     "src/theme/index.ts",
     "schemas",
     "README.md"
@@ -86,27 +97,11 @@
   "dependencies": {
     "hono": "^4.13.27",
     "idb": "^8.0.4",
-    "kysely": "^0.29.10",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@testcontainers/postgresql": "^11.14.0",
-    "@types/pg": "^8.23.1",
     "fake-indexeddb": "^6.2.5",
-    "pg": "^8.23.1",
     "typescript": "^6.0.3"
-  },
-  "peerDependencies": {
-    "@testcontainers/postgresql": "^11.0.0",
-    "pg": "^8.13.0"
-  },
-  "peerDependenciesMeta": {
-    "@testcontainers/postgresql": {
-      "optional": true
-    },
-    "pg": {
-      "optional": true
-    }
   },
   "repository": {
     "type": "git",

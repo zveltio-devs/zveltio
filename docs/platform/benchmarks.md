@@ -50,6 +50,84 @@ Treat these as the shape of the curve on small hardware, not as a ceiling.
 Not measured on this run: sign-in, edge functions under load, memory over
 time, cold start. See [what is not published](#what-is-not-published).
 
+## Next to Supabase (2026-12-27)
+
+The same work on both, on one machine, one after the other: each product as its own command starts it for local work
+(`zveltio local`, `supabase start`, CLI 3.8.0), two people with 10 000 notes each, and a rule that shows each their own.
+The script, what is the same and what is not: [`bench/compare/supabase`](../../bench/compare/supabase/README.md).
+
+| | Zveltio, before | Zveltio | Supabase |
+|---|---|---|---|
+| Containers | 3 | 3 | 12 |
+| Start, images on the machine | 16 s | 11 s | 28 s |
+| Memory, 60 s after the start | 283 MB | 254 MB | 1544 MB |
+| Memory, after the work below | 544 MB | 518 MB | 1762 MB |
+| create, one at a time: p50 / p95 | 16.8 ms / 22.8 ms | 10.5 ms / 13.8 ms | 3.2 ms / 4.5 ms |
+| get, one at a time: p50 / p95 | 7.3 ms / 10.3 ms | 5.1 ms / 7.3 ms | 2.8 ms / 3.8 ms |
+| list, one at a time: p50 / p95 | 5.6 ms / 8.5 ms | 4.0 ms / 5.6 ms | 3.2 ms / 4.3 ms |
+| list with its folder, one at a time: p50 / p95 | 13.8 ms / 19.1 ms | 8.0 ms / 10.3 ms | 3.8 ms / 5.0 ms |
+| create, ten at a time | 268/s | 432/s | 1112/s |
+| get, ten at a time | 475/s | 697/s | 1414/s |
+| list, ten at a time | 501/s | 1014/s | 1247/s |
+| list with its folder, ten at a time | 210/s | 408/s | 988/s |
+| Write to realtime event: p50 / p95 | 17.0 ms / 20.5 ms | 11.9 ms / 15.9 ms | 420.7 ms / 425.6 ms |
+
+"Before" is the engine of the night before, measured again the same hour. The machine is a 4-CPU, 15 GB virtual one that also
+ran the client, and its speed changes from hour to hour (Supabase's create took 2.0 ms on it the night before): compare
+the columns, not the milliseconds. It is not what either does on a server.
+
+Zveltio takes a fraction of the memory, starts sooner, and a write reaches a subscriber far sooner. **Supabase answers a
+single request 1.3 to 3.3 times faster**; it was 1.8 to 5.3 times.
+
+### The index of a row rule (2026-12-28)
+
+The same script on another machine, 4 CPU and 16 GB, after the engine began to index the field of a rule that names the caller
+([multi-tenancy.md](multi-tenancy.md#the-index-a-rule-reads-by)). Zveltio's image was built from source, on Debian instead of Alpine, and the memory
+was read after 20 seconds.
+
+| | Zveltio, before | Zveltio | Supabase |
+|---|---|---|---|
+| Memory, after the work | not read | 553 MB | 1939 MB |
+| create, one at a time: p50 / p95 | 5.9 ms / 8.9 ms | 5.7 ms / 7.4 ms | 1.6 ms / 2.0 ms |
+| get, one at a time: p50 / p95 | 2.9 ms / 4.3 ms | 2.5 ms / 3.1 ms | 1.3 ms / 1.6 ms |
+| list, one at a time: p50 / p95 | 2.7 ms / 4.0 ms | 2.1 ms / 2.9 ms | 1.6 ms / 1.8 ms |
+| list with its folder, one at a time: p50 / p95 | 20.5 ms / 22.6 ms | 4.4 ms / 5.8 ms | 2.0 ms / 3.2 ms |
+| create, ten at a time | 622/s | 660/s | 1660/s |
+| get, ten at a time | 937/s | 1089/s | 2292/s |
+| list, ten at a time | 1026/s | 1142/s | 1837/s |
+| list with its folder, ten at a time | 179/s | 507/s | 1466/s |
+| Write to realtime event: p50 / p95 | 5.7 ms / 8.0 ms | 5.9 ms / 7.6 ms | 414.4 ms / 417.0 ms |
+
+The list with its folder is the one the index changes: on tables filled a moment ago, which Postgres had not analyzed yet, it read every note and
+sorted them. The plain list is answered from the cache. Small differences in the other rows are the machine's. Supabase's side of this script has
+such an index because their guide asks for it, by hand.
+
+The script has two people. With 500 people and 320 000 notes, the newest 20 of one's own took 24 ms and now take 5.5; for a newcomer with five notes,
+37 ms and now 4.5. Not helped: someone whose thousands of notes are all older than everyone else's still waits for 49 ms, because Postgres assumes
+they are spread evenly.
+
+### Where the rest goes
+
+What a create does here and not there, in milliseconds of the statement, measured on the same database:
+
+| | |
+|---|---|
+| The revision: what changed, by whom, for history and `?as_of=` | 0.6 |
+| Who hears of the write: webhooks and flows, queued in the same transaction | 0.5 |
+| The record read back through the caller's column rules | 0.5 |
+| The tenants, identity and rights of the caller, told to Postgres so that it enforces them too (every request) | 0.7 |
+
+Together about 2.3 ms of the 7 ms between the two. The request log row is written after the answer. The session is looked up on
+every request, so a revoked one stops at once; Supabase trusts a signed token until it expires.
+
+The rest is not one thing. A read costs 1.75 ms of processor time in the engine, spread over routing, building the statement, the
+socket and the log, with nothing above 7 %, and 1.6 ms in Postgres, more than a third of it parsing and planning statements that are not
+prepared: a prepared one fails when a field is added under it.
+
+One engine uses one processor core. Two and three engines on this machine answered 997 and 891 reads a second where one
+answered 791, and 1037 and 1441 lists where one answered 898: Postgres, the client and the engines were sharing four
+cores, and those were full. More engines ([horizontal-scaling.md](horizontal-scaling.md)) help where there are cores for them.
+
 ## Reproducing
 
 ```bash
@@ -67,7 +145,7 @@ bun packages/engine/src/index.ts &
 # 3. A bench user with the god role
 curl -sf -X POST http://localhost:3000/api/auth/sign-up/email \
   -H 'Content-Type: application/json' \
-  -d '{"email":"admin@example.com","password":"admin1234","name":"Admin"}'
+  -d '{"email":"admin@example.com","password":"bench-4821-pass","name":"Admin"}'
 psql -d zveltio_bench -c "UPDATE \"user\" SET role = 'god' WHERE email = 'admin@example.com'"
 
 # 4. The suite (crud, list, realtime; cold start with BENCH_COLDSTART=1)

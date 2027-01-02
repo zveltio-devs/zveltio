@@ -1,5 +1,6 @@
+import { retryDeadlock } from '../../db/deadlock.js';
 import type { Database } from '../../db/index.js';
-import { getCache } from '../runtime/index.js';
+import { getCache, readCache } from '../runtime/index.js';
 import { checkPermission, principalRole, revalidateSocketsEverywhere } from './permissions.js';
 import { getCurrentTenantTrx, onAfterCommit } from './tenant-context.js';
 import { noteReconcile } from './reconcile-failures.js';
@@ -15,7 +16,8 @@ export interface ColumnAccess {
 
 const CACHE_TTL = 60; // seconds
 
-function cacheKey(collection: string, role: string) {
+/** Where a role's column permissions on a collection are cached. */
+export function columnAccessKey(collection: string, role: string) {
   return `colperms:${collection}:${role}`;
 }
 
@@ -91,11 +93,11 @@ export async function getColumnAccess(
   }
 
   const cache = getCache();
-  const key = cacheKey(collection, role);
+  const key = columnAccessKey(collection, role);
 
   if (cache) {
     try {
-      const cached = await cache.get(key);
+      const cached = await readCache(cache, key);
       // Signed: this cache decides which columns a role may see, so anyone who
       // can write the key can un-hide all of them. A tampered entry decodes to
       // null and we fall through to the database.
@@ -183,14 +185,17 @@ export async function writeColumnRules<T>(
   write: (trx: Database) => Promise<{ result: T; collections: string[] }>,
 ): Promise<T> {
   const { applyColumnGuard, sealColumns } = await import('../data/index.js');
-  const out = await db.transaction().execute(async (trx) => {
-    const done = await write(trx);
-    for (const c of new Set(done.collections)) {
-      await applyColumnGuard(trx, c);
-      await sealColumns(trx, c);
-    }
-    return done;
-  });
+  // As in `writeRowRules`: an index build on the table can wait for this one.
+  const out = await retryDeadlock('column-rules', () =>
+    db.transaction().execute(async (trx) => {
+      const done = await write(trx);
+      for (const c of new Set(done.collections)) {
+        await applyColumnGuard(trx, c);
+        await sealColumns(trx, c);
+      }
+      return done;
+    }),
+  );
   for (const c of new Set(out.collections)) await invalidateColumnPermCache(c);
   return out.result;
 }
@@ -337,17 +342,24 @@ export interface ColumnPermissionInput {
 
 /**
  * Sets one column permission, keyed by (collection, column, role). The admin
- * route and `POST /api/admin/schema/apply` both write through here.
+ * route and `POST /api/admin/schema/apply` both write through here. `owner` is
+ * the extension whose load writes it; without one it is an administrator's, also
+ * where an extension's stood (migration 173).
  */
-export async function putColumnPermission(db: Database, data: ColumnPermissionInput) {
+export async function putColumnPermission(
+  db: Database,
+  data: ColumnPermissionInput,
+  owner: string | null = null,
+) {
   return writeColumnRules(db, async (trx) => ({
     result: await trx
       .insertInto('zvd_column_permissions')
-      .values(data)
+      .values({ ...data, owner_extension: owner })
       .onConflict((oc) =>
         oc.columns(['collection_name', 'column_name', 'role']).doUpdateSet({
           can_read: data.can_read,
           can_write: data.can_write,
+          owner_extension: owner,
           updated_at: new Date(),
         }),
       )

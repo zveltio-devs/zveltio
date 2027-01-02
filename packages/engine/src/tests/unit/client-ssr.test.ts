@@ -83,6 +83,14 @@ describe('renderClient', () => {
     ]);
   });
 
+  it('renders at the scheme the visitor used, as the proxy in front reports it', async () => {
+    const root = fakeDist(`async (req) => new Response(req.url)`);
+    const at = async (headers = {}) => (await render(root, () => new Response(), headers)).text();
+    expect(await at({ 'x-forwarded-proto': 'https' })).toBe('https://site.test/page');
+    expect(await at()).toBe('http://site.test/page');
+    expect(await at({ 'x-forwarded-proto': 'javascript' })).toBe('http://site.test/page');
+  });
+
   it('refuses any other path, so a load cannot re-enter the renderer', async () => {
     const root = fakeDist(`async (req, { platform }) => {
       const r = await platform.engineFetch(new Request('http://site.test/admin/'));

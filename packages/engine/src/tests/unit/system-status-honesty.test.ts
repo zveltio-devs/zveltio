@@ -34,7 +34,9 @@ async function status(db: CannedDb, cache: 'none' | 'up' | 'down' = 'none'): Pro
     } as never);
   }
   const app = new Hono();
-  registerSystemRoutes(app, db.kysely as unknown as Database);
+  registerSystemRoutes(app, db.kysely as unknown as Database, {
+    api: { getSession: async () => null },
+  });
   const res = await app.request('/status');
   expect(res.status).toBe(200);
   return (await res.json()) as Body;

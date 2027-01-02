@@ -2,9 +2,11 @@
   One published page of a site, in its frame (ADR 0078): `loadPage`'s payload
   drawn with `@zveltio/ui`'s `SiteFrame` (the site's header, footer and the
   page's layout), the page's blocks inside it, and its popups. The layout's
-  sections are block lists, drawn by the same renderer as the page.
+  sections are block lists, drawn by the same renderer as the page. The head
+  names the page's other languages, which search engines want as whole addresses.
 -->
 <script lang="ts">
+import { page as route } from '$app/state';
 import SiteFrame from '@zveltio/ui/SiteFrame.svelte';
 import type { PagePayload } from '#lib/ext/content/pages/load.js';
 import Popup from '#lib/ext/content/pages/Popup.svelte';
@@ -13,6 +15,12 @@ import BlockRenderer from './BlockRenderer.svelte';
 
 let { page }: { page: PagePayload } = $props();
 </script>
+
+<svelte:head>
+  {#each page.alternates ?? [] as at (at.language)}
+    <link rel="alternate" hreflang={at.language} href={`${route.url.origin}/${at.is_homepage ? '' : at.slug}`} />
+  {/each}
+</svelte:head>
 
 <SiteFrame
   header={page.frame.header}

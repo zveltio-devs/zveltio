@@ -1,0 +1,26 @@
+{
+  "spec": "zveltio.view/2",
+  "type": "split",
+  "panes": [
+    { "type": "list", "id": "conversation", "collection": "repairs", "fields": ["title"] },
+    {
+      "type": "chat",
+      "id": "messages",
+      "title": "repairs.notes",
+      "collection": "repair_lines",
+      "filter": [{ "field": "repair", "op": "eq", "value": { "$selected": "conversation" } }],
+      "text": "title",
+      "mine": [{ "field": "position", "op": "eq", "value": 1 }],
+      "error": "price",
+      "busyWhen": [{ "field": "done", "op": "eq", "value": false }],
+      "actions": [{ "action": "summary", "label": "repairs.summary" }],
+      "send": {
+        "action": "finish",
+        "text": "total",
+        "input": { "id": { "$selected": "conversation" } },
+        "starts": { "pane": "conversation", "field": "id" }
+      },
+      "fallback": { "type": "list", "collection": "repair_lines" }
+    }
+  ]
+}

@@ -134,8 +134,8 @@ describe('requireSibling demands a corpus, not a path', () => {
  * Two gates kept their own "skip" past the 2026-08-29 fix and exited 0 with no
  * sibling: `schema-snapshot` ("SKIP", and it runs in `prepush`) and
  * `check-studio-api-prefix` ("not present — skipped", then "OK"). Found in the
- * E02 review, 2026-11-19; in E03 the same day, `check-sdui-contract` ("checked 0
- * resource(s)", OK) over an empty directory. All three go through `requireSibling`.
+ * E02 review, 2026-11-19. Both go through
+ * `requireSibling`.
  */
 describe('gates that went around requireSibling', () => {
   const run = async (script: string, env: Record<string, string>) => {
@@ -150,11 +150,7 @@ describe('gates that went around requireSibling', () => {
   };
   const missing = { EXTENSIONS_ROOT: join(tmpdir(), `no-sibling-${process.pid}`) };
 
-  for (const script of [
-    'schema-snapshot.ts',
-    'check-studio-api-prefix.ts',
-    'check-sdui-contract.ts',
-  ]) {
+  for (const script of ['schema-snapshot.ts', 'check-studio-api-prefix.ts']) {
     it(`${script} fails without the sibling`, async () => {
       const { code, out } = await run(script, missing);
       expect(code).toBe(1);
@@ -173,9 +169,8 @@ describe('gates that went around requireSibling', () => {
 });
 
 /**
- * Studio's `sync-extensions.ts` (run by `prebuild`) over an empty sibling: it
- * found no extension, then pruned every directory `.synced.json` named and
- * printed "Done — 0 extension page(s) synced", exit 0. E05 review, 2026-11-19.
+ * Studio's `sync-extensions.ts` (run by `prebuild`) over a half-cloned sibling
+ * removed what it had copied before and exited 0. E05 review, 2026-11-19.
  */
 it('sync-extensions refuses an empty sibling and removes nothing', async () => {
   const base = mkdtempSync(join(tmpdir(), 'e05-sync-'));
@@ -183,15 +178,11 @@ it('sync-extensions refuses an empty sibling and removes nothing', async () => {
     const studio = join(base, 'zveltio', 'packages', 'studio');
     const lib = join(studio, 'src', 'lib', 'ext');
     mkdirSync(join(studio, 'scripts'), { recursive: true });
-    mkdirSync(join(lib, 'kept'), { recursive: true });
+    mkdirSync(join(lib, 'content', 'pages', 'client'), { recursive: true });
     mkdirSync(join(base, 'zveltio-extensions', 'half', 'cloned'), { recursive: true });
     copyFileSync(
       join(REPO, 'packages', 'studio', 'scripts', 'sync-extensions.ts'),
       join(studio, 'scripts', 'sync-extensions.ts'),
-    );
-    writeFileSync(
-      join(lib, '.synced.json'),
-      JSON.stringify({ routes: [], libs: ['kept'], contributions: [] }),
     );
     const proc = Bun.spawn(['bun', 'run', join(studio, 'scripts', 'sync-extensions.ts')], {
       cwd: studio,
@@ -201,8 +192,8 @@ it('sync-extensions refuses an empty sibling and removes nothing', async () => {
     });
     const out = (await new Response(proc.stdout).text()) + (await new Response(proc.stderr).text());
     expect(await proc.exited).toBe(1);
-    expect(out).toContain('holds no extension manifest');
-    expect(existsSync(join(lib, 'kept'))).toBe(true);
+    expect(out).toContain('nothing copied or removed');
+    expect(existsSync(join(lib, 'content', 'pages', 'client'))).toBe(true);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

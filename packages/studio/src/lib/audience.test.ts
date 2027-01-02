@@ -40,10 +40,11 @@ const view = (collection: string, id = 'v') => ({
   type: 'list',
   collection,
 });
-const page = (path: string, schema?: unknown) => ({
+const page = (path: string, schema: unknown) => ({
   path,
   label: path,
-  ...(schema ? { schema, render: 'schema' } : {}),
+  schema,
+  render: 'schema',
 });
 const meta = {
   'hr/payroll': [page('/admin/hr/payroll', view('payslips'))],
@@ -51,7 +52,6 @@ const meta = {
     page('/admin/pages', view('pages')),
     page('/admin/pages/builder/:id', view('pages')),
   ],
-  ai: [page('/admin/ai/chat')],
   trace: [page('/admin/lots', view('lots')), page('/admin/lots/scan', view('lots', 'scanner'))],
 };
 
@@ -73,7 +73,7 @@ async function person(installed: (keyof typeof meta)[], reads: string[], unit = 
       },
     };
   };
-  return administers();
+  return (await administers()).administers;
 }
 
 beforeEach(() => {
@@ -85,7 +85,13 @@ it('takes an administrator of any of their units, and an engine that does not an
   expect(await person([], [], 'b')).toBe(true);
   h.user = { id: 'other' };
   h.answer = () => ({ status: 503 });
-  expect(await administers()).toBe(true);
+  expect(await administers()).toMatchObject({ administers: true, instance: true });
+});
+
+it('tells a unit from the installation: accounts are the installation’s', async () => {
+  h.user = { id: 'delegate' };
+  h.answer = (path) => ({ status: path.startsWith('/api/users') ? 403 : 200 });
+  expect(await administers()).toMatchObject({ administers: true, instance: false });
 });
 
 it('stands in the only unit there is, and picks none of several', async () => {
@@ -94,7 +100,7 @@ it('stands in the only unit there is, and picks none of several', async () => {
     path === '/api/tenants/me'
       ? { status: 200, body: { tenants: [{ slug: 'clinic' }] } }
       : { status: slug === 'clinic' ? 200 : 403 };
-  expect(await administers()).toBe(true);
+  expect(await administers()).toMatchObject({ administers: true });
   expect(h.stand.mock.calls).toEqual([['clinic']]);
   h.stand.mockClear();
   expect(await person([], [], 'b')).toBe(true);
@@ -111,7 +117,6 @@ it('sends someone whose screens are all in the App there, but not off their acco
 
 it.each([
   ['the site editor', 'content/pages', ['pages'], '/pages', 'pages/builder/1'],
-  ['a page that is code', 'ai', [], '/ai/chat', 'ai/chat'],
   ['a screen Studio ships', 'trace', ['lots'], '/lots', 'lots/scan'],
 ] as const)(
   'keeps someone who uses %s, away from administration',

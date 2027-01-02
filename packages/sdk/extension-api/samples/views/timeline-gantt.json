@@ -1,0 +1,7 @@
+{
+  "spec": "zveltio.view/2",
+  "type": "timeline",
+  "collection": "repairs",
+  "start": "received_on",
+  "scale": "gantt"
+}

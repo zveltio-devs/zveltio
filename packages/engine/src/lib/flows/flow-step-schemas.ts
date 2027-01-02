@@ -129,14 +129,21 @@ export const stepSchemas = {
   /** Update an existing record in a collection */
   update_record: z.object({
     collection: z.string().min(1),
-    id: z.union([z.string().uuid(), z.string().startsWith('{{')]),
+    id: z.union([z.guid(), z.string().startsWith('{{')]),
     data: z.record(z.string(), z.unknown()),
   }),
 
   /** Delete a record from a collection */
   delete_record: z.object({
     collection: z.string().min(1),
-    id: z.union([z.string().uuid(), z.string().startsWith('{{')]),
+    id: z.union([z.guid(), z.string().startsWith('{{')]),
+  }),
+
+  /** Run an extension's action, as `POST /ext/<extension>/actions/<action>` would for the flow's role */
+  run_action: z.object({
+    extension: z.string().min(1, 'Extension is required'),
+    action: z.string().min(1, 'Action is required'),
+    input: z.unknown().optional(),
   }),
 
   /** Send an SMS message via the configured SMS provider */

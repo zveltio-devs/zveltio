@@ -48,7 +48,7 @@ export async function putDeclaredExtension(
     version,
     zveltioMinVersion: '1.0.0',
     permissions: [],
-    contributes: { engine: true, studio: false },
+    contributes: { engine: true },
     engine: { entry: 'engine/index.js', format: 'esm', target: 'bun', bundled: true },
     collections,
     ...more,

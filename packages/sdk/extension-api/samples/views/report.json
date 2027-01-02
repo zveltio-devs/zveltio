@@ -1,0 +1,61 @@
+{
+  "spec": "zveltio.view/2",
+  "type": "report",
+  "id": "services.month",
+  "title": "Month",
+  "action": "summary",
+  "input": {
+    "month": null
+  },
+  "prompt": ["technician"],
+  "pick": {
+    "technician": "technicians"
+  },
+  "columns": [
+    {
+      "field": "name",
+      "collection": "technicians",
+      "label": "Technician"
+    },
+    {
+      "field": "repairs",
+      "format": "number"
+    },
+    {
+      "field": "total",
+      "format": "money"
+    },
+    {
+      "field": "share",
+      "format": "percent"
+    },
+    {
+      "field": "last_on",
+      "format": "date"
+    }
+  ],
+  "groupBy": "name",
+  "summary": [
+    {
+      "field": "total",
+      "format": "money"
+    }
+  ],
+  "actions": [
+    {
+      "action": "summary"
+    }
+  ],
+  "fallback": {
+    "type": "list",
+    "collection": "repairs"
+  },
+  "among": {
+    "technician": [
+      {
+        "field": "name",
+        "op": "not_null"
+      }
+    ]
+  }
+}

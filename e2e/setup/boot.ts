@@ -57,11 +57,11 @@ function engineEnv(): Record<string, string> {
     // not have: every App journey here ran against the engine's 404 page.
     CLIENT_DIST_PATH: join(ROOT, 'packages', 'client', 'dist'),
     NODE_ENV: 'test',
-    // CRM smoke needs engine routes + Studio slot activation for `crm`.
+    // CRM smoke needs `crm` and the partners of `masterdata` that it depends on.
     ...(existsSync(extensionsDir)
       ? {
           EXTENSIONS_DIR: extensionsDir,
-          ZVELTIO_EXTENSIONS: 'crm',
+          ZVELTIO_EXTENSIONS: 'masterdata,crm',
         }
       : {}),
   } as Record<string, string>;
@@ -75,7 +75,7 @@ async function run(cmd: string[], env: Record<string, string>): Promise<void> {
 
 /**
  * An unsigned directory never runs, in any `NODE_ENV` (ADR 0056 amendment
- * 2026-11-21): sign the checkout's `crm` as a registry download leaves it and
+ * 2026-11-21): sign the checkout's copies as a registry download leaves it and
  * trust the key this run made.
  */
 function signExtensions(env: Record<string, string>): void {
@@ -125,6 +125,16 @@ async function main(): Promise<void> {
 
   console.log('[e2e] migrating');
   await run(['bun', 'packages/engine/src/index.ts', 'migrate'], env);
+
+  // Named in ZVELTIO_EXTENSIONS they load, but act for no firm without the row
+  // an install leaves: their actions answered 404 and their buttons were not drawn.
+  if (env.EXTENSIONS_DIR) {
+    const rows = env.ZVELTIO_EXTENSIONS.split(',').map((n) => `('${n}', '${n}', true, true)`);
+    await psql(
+      `INSERT INTO zv_extension_registry (name, display_name, is_installed, is_enabled) VALUES ${rows.join(', ')}`,
+      DB_URL,
+    );
+  }
 
   console.log('[e2e] creating the admin');
   await run(

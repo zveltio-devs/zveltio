@@ -1,4 +1,5 @@
 <script lang="ts">
+import { withReasons } from '@zveltio/ui/view/reasons';
 import { m } from '#lib/i18n.svelte.js';
 import { onMount } from 'svelte';
 import { page } from '$app/state';
@@ -111,6 +112,8 @@ interface Extension {
    * provenance is not a weaker claim than known-untrusted.
    */
   publisher_tier?: 'first-party' | 'verified' | 'community';
+  /** How far it is, in its publisher's word (ADR 0100). An old engine sends none. */
+  maturity?: Maturity;
   /** Capabilities the manifest asks for. */
   declared_capabilities?: string[];
   /** Capabilities an admin approved. null = install predating consent tracking. */
@@ -209,9 +212,9 @@ async function api(path: string, opts: RequestInit = {}, action?: string) {
     },
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: m['mkt.requestFailed']() }));
+    const err = await res.json().catch(() => ({}));
     if (err.code === 'step_up_enrollment_required') throw new StepUpEnrollmentRequired();
-    throw new Error(err.error || `HTTP ${res.status}`);
+    throw new Error(withReasons(err.detail, err.errors) || err.title || m['mkt.requestFailed']());
   }
   return res.json();
 }
@@ -270,6 +273,25 @@ function tierBadgeClass(t: Tier | undefined): string {
   if (tier === 'verified') return 'badge-info badge-outline';
   return 'badge-ghost';
 }
+
+type Maturity = 'preview' | 'ready' | 'proven';
+const MATURITY = $derived({
+  preview: {
+    label: m['mkt.maturity.preview'](),
+    title: m['mkt.maturity.previewTitle'](),
+    badge: 'badge-warning badge-outline',
+  },
+  ready: {
+    label: m['mkt.maturity.ready'](),
+    title: m['mkt.maturity.readyTitle'](),
+    badge: 'badge-success badge-outline',
+  },
+  proven: {
+    label: m['mkt.maturity.proven'](),
+    title: m['mkt.maturity.provenTitle'](),
+    badge: 'badge-success',
+  },
+});
 
 async function install(ext: Extension) {
   processingId = ext.name;
@@ -421,9 +443,6 @@ async function approveForwarding(ext: Extension) {
 async function enable(ext: Extension) {
   processingId = ext.name;
   try {
-    // Engine now awaits the Studio rebuild inline (v2 model: rebuild
-    // IS the install step, not a side-effect). The response carries
-    // the real outcome — no more "triggered" / unknown end-state.
     const res = await api(
       `/api/marketplace/${encodeURIComponent(ext.name)}/enable`,
       { method: 'POST' },
@@ -438,25 +457,7 @@ async function enable(ext: Extension) {
       return;
     }
 
-    const rebuild = res.studio_rebuild as 'success' | 'failed' | 'skipped' | undefined;
-    const sec = res.studio_rebuild_ms ? `${(res.studio_rebuild_ms / 1000).toFixed(1)}s` : '';
-
-    if (rebuild === 'success') {
-      // Engine broadcasts `studio:reloaded` on WS — the (admin) layout
-      // shows a refresh prompt with "Refresh now" button. We just
-      // confirm the action here.
-      toast.success(m['mkt.activeRebuilt']({ name: ext.displayName, sec }));
-    } else if (rebuild === 'failed') {
-      // Non-fatal: every bundled extension page ships in the pre-built
-      // Studio dist, so the UI is reachable after a refresh regardless.
-      // Only genuinely custom pages need a successful rebuild.
-      toast.info(m['mkt.activePrebuilt']({ name: ext.displayName }));
-    } else {
-      // skipped → in-process rebuild is off (the default). Bundled extension
-      // pages already ship in the pre-built Studio dist, so the page is live
-      // after a refresh — no rebuild or restart needed.
-      toast.success(m['mkt.activeRefresh']({ name: ext.displayName }));
-    }
+    toast.success(m['mkt.active']({ name: ext.displayName }));
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   } catch (e: any) {
     if (stepUpAborted(e)) return;
@@ -477,7 +478,7 @@ async function disable(ext: Extension) {
       confirmState.open = false;
       processingId = ext.name;
       try {
-        const res = await api(
+        await api(
           `/api/marketplace/${encodeURIComponent(ext.name)}/disable`,
           { method: 'POST' },
           `extension.disable:${ext.name}`,
@@ -485,20 +486,7 @@ async function disable(ext: Extension) {
         await loadCatalog();
         await refreshExtensions();
 
-        const rebuild = res?.studio_rebuild as 'success' | 'failed' | 'skipped' | undefined;
-        const sec = res?.studio_rebuild_ms ? `${(res.studio_rebuild_ms / 1000).toFixed(1)}s` : '';
-
-        if (rebuild === 'success') {
-          toast.success(m['mkt.disabledRebuilt']({ name: ext.displayName, sec }));
-        } else if (rebuild === 'failed') {
-          // Non-fatal — disable already took effect in the engine; the
-          // Studio dist just wasn't recompiled. Refresh still reflects it.
-          toast.info(m['mkt.disabledRecompile']({ name: ext.displayName }));
-        } else {
-          // skipped → default path. The extension is gone from the engine and
-          // its nav entry; the (still-compiled) page just won't be linked.
-          toast.success(m['mkt.disabled']({ name: ext.displayName }));
-        }
+        toast.success(m['mkt.disabled']({ name: ext.displayName }));
         // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       } catch (e: any) {
         if (stepUpAborted(e)) return;
@@ -603,7 +591,7 @@ onMount(loadCatalog);
     {/if}
 
     {#if error}
-      <div class="alert alert-error mb-6">{error}</div>
+      <div role="alert" class="alert alert-error mb-6">{error}</div>
     {/if}
 
     <!-- Search bar -->
@@ -644,7 +632,7 @@ onMount(loadCatalog);
         {#if loading}
           <PageSpinner py={20} />
         {:else if filtered.length === 0}
-          <div class="text-center py-20 opacity-50">
+          <div class="text-center py-20 opacity-75">
             <Puzzle size={48} class="mx-auto mb-3" />
             <p>{m['mkt.noneFound']()}</p>
           </div>
@@ -675,7 +663,7 @@ onMount(loadCatalog);
                       <Icon size={22} class="shrink-0 {iconColor}" />
                       <div class="min-w-0">
                         <h3 class="text-base font-bold">{ext.displayName}</h3>
-                        <p class="text-xs opacity-40">v{ext.installed_version ?? ext.version} · {ext.author}</p>
+                        <p class="text-xs opacity-75">v{ext.installed_version ?? ext.version} · {ext.author}</p>
                       </div>
                     </div>
 
@@ -699,14 +687,14 @@ onMount(loadCatalog);
                     {:else if ext.is_installed}
                       <span class="badge badge-ghost badge-sm shrink-0">{m['mkt.installed']()}</span>
                     {:else}
-                      <span class="badge badge-ghost badge-sm shrink-0 opacity-50">
+                      <span class="badge badge-ghost badge-sm shrink-0">
                         <Circle size={10} /> {m['mkt.available']()}
                       </span>
                     {/if}
                   </div>
 
                   <!-- Description -->
-                  <p class="text-sm opacity-60 line-clamp-2 grow-0 mb-3">{ext.description}</p>
+                  <p class="text-sm opacity-75 line-clamp-2 grow-0 mb-3">{ext.description}</p>
 
                   <!--
                     The reason, in full and not truncated. It is the engine's own
@@ -739,6 +727,8 @@ onMount(loadCatalog);
                       {/if}
                       {tierLabel(ext.publisher_tier)}
                     </span>
+                    {const level = $derived(MATURITY[ext.maturity ?? 'preview'])}
+                    <span class="badge badge-xs {level.badge}" title={level.title}>{level.label}</span>
                     {#each ext.tags.slice(0, 3) as tag}
                       <span class="badge badge-xs badge-ghost">{tag}</span>
                     {/each}
@@ -752,7 +742,7 @@ onMount(loadCatalog);
                   <!-- Dependencies -->
                   {#if ext.dependencies && ext.dependencies.length > 0}
                     <div class="flex flex-wrap items-center gap-1 mb-4 text-xs">
-                      <span class="opacity-50">{m['mkt.dependsOn']()}</span>
+                      <span class="opacity-75">{m['mkt.dependsOn']()}</span>
                       {#each ext.dependencies as dep}
                         {const unmet = $derived(missingDeps.includes(dep))}
                         <span
@@ -824,7 +814,7 @@ onMount(loadCatalog);
                   {#if ext.is_installed && (ext.egress_slots ?? []).length > 0}
                     <div class="border border-base-300 rounded-box py-2 px-3 mb-3 text-xs">
                       <p class="font-semibold mb-1">{m['mkt.egressSlots']()}</p>
-                      <p class="opacity-70 mb-2">{m['mkt.egressSlotHint']()}</p>
+                      <p class="opacity-75 mb-2">{m['mkt.egressSlotHint']()}</p>
                       {#each ext.egress_slots ?? [] as s (s.slot)}
                         <form
                           class="flex flex-wrap items-center gap-2 mb-1"
@@ -931,7 +921,7 @@ onMount(loadCatalog);
   <div class="modal modal-open">
     <div class="modal-box max-w-lg">
       <h3 class="font-bold text-lg mb-1">{m['mkt.configureName']({ name: configuringExt.displayName })}</h3>
-      <p class="text-sm opacity-60 mb-3">
+      <p class="text-sm opacity-75 mb-3">
         {m['mkt.configDesc']()}
       </p>
 
@@ -948,7 +938,7 @@ onMount(loadCatalog);
       {#if configuringExt.worker_status}
         <div class="divider my-2"></div>
         <h4 class="font-semibold text-sm mb-1">{m['mkt.runtimeTitle']()}</h4>
-        <p class="text-xs opacity-60 mb-2">{m['mkt.runtimeDesc']()}</p>
+        <p class="text-xs opacity-75 mb-2">{m['mkt.runtimeDesc']()}</p>
         <label class="label cursor-pointer justify-start gap-3">
           <input type="checkbox" class="toggle toggle-sm" bind:checked={runtimeAlwaysOn} />
           <span class="label-text">{m['mkt.alwaysOn']()}</span>
@@ -983,7 +973,7 @@ onMount(loadCatalog);
       <h3 id="changelog-title" class="font-bold text-lg mb-1">
         {m['mkt.whatsNewTitle']({ name: changelogExt.displayName })}
       </h3>
-      <p class="text-sm opacity-60 mb-3">
+      <p class="text-sm opacity-75 mb-3">
         {changelogExt.installed_version ?? '—'} → {changelogExt.catalog_version ?? changelogExt.version}
       </p>
       {#if changelogError}
@@ -998,7 +988,7 @@ onMount(loadCatalog);
         <div class="max-h-96 overflow-y-auto space-y-4">
           {#each changelog.entries as entry (entry.version)}
             <section>
-              <h4 class="font-semibold text-sm">{entry.version} <span class="opacity-60 font-normal">{entry.title}</span></h4>
+              <h4 class="font-semibold text-sm">{entry.version} <span class="opacity-75 font-normal">{entry.title}</span></h4>
               <!-- Markdown shown as text: release notes need no renderer, and text cannot inject. -->
               <p class="text-sm whitespace-pre-wrap mt-1">{entry.body}</p>
             </section>

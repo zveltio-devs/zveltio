@@ -21,7 +21,7 @@
  * path and leave the other live for any future caller that arrives without a
  * store.
  */
-import { describe, expect, it, beforeAll } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { sql } from 'kysely';
 import { getTestApp } from '../../testing/app-harness.js';
 import {
@@ -66,6 +66,11 @@ describe.skipIf(!URL)('an unresolvable tenant slug is not instance-admin', () =>
       body: JSON.stringify({ email, password }),
     });
     cookie = (signIn.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+  });
+
+  // A second tenant left behind makes the instance multi-tenant for the files after this one.
+  afterAll(async () => {
+    await sql`DELETE FROM zv_tenants WHERE id = ${OTHER}::uuid`.execute(db);
   });
 
   it('refuses an x-tenant-slug that matches no active tenant', async () => {

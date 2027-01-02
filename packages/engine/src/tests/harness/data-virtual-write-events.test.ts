@@ -244,14 +244,39 @@ d('virtual write events (in-process)', () => {
     expect(hooks).toEqual([]);
   });
 
-  it('keeps no revision', async () => {
-    expect((await write('POST', '', { title: 'Chair' })).status).toBe(201);
-    const kept = await asDefaultTenant(
-      db,
-      sql<{
-        n: number;
-      }>`SELECT count(*)::int AS n FROM zv_revisions WHERE collection = ${COLLECTION}`,
-    );
-    expect(kept.rows[0]?.n).toBe(0);
+  it('keeps a revision of each write, which an administrator reads and goes back to', async () => {
+    type Rev = { id: string; action: string; record_id: string; data: Item; delta: Item | null };
+    const history = async () => {
+      const res = await app.request(
+        `/api/revisions?collection=${COLLECTION}&record_id=${encodeURIComponent('A 1')}`,
+        { headers: { cookie } },
+      );
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { revisions: Rev[] }).revisions;
+    };
+    await asDefaultTenant(db, sql`DELETE FROM zv_revisions WHERE collection = ${COLLECTION}`);
+    expect((await write('POST', '', { title: 'Chair', stock: 4 })).status).toBe(201);
+    expect((await write('PATCH', '/A%201', { stock: 3 })).status).toBe(200);
+    const two = await history();
+    expect(two.map(({ action, data, delta }) => ({ action, data, delta }))).toEqual([
+      { action: 'update', data: { id: 'A 1', title: 'Chair', stock: 3 }, delta: { stock: 3 } },
+      { action: 'create', data: { id: 'A 1', title: 'Chair', stock: 4 }, delta: null },
+    ]);
+
+    const back = await app.request(`/api/revisions/${two[1]!.id}/revert`, {
+      method: 'POST',
+      headers: { cookie },
+    });
+    expect(back.status).toBe(200);
+    expect(items.get('A%201')).toMatchObject({ name: 'Chair', stock: 4 });
+    expect((await write('DELETE', '/A%201')).status).toBe(200);
+    expect((await history()).map((r) => r.action)).toEqual([
+      'delete',
+      'update',
+      'update',
+      'create',
+    ]);
+    // A list over every collection reads it too.
+    expect((await app.request('/api/revisions', { headers: { cookie } })).status).toBe(200);
   });
 });

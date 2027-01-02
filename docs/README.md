@@ -24,14 +24,18 @@ change; each chapter opens with its own index.
 | 1 | [**Platform**](platform/) | What Zveltio is, architecture, install, configuration, multi-tenancy, security, operations, development workflow | [platform/README.md](platform/README.md) |
 | 2 | [**Engine**](engine/) | The Bun/Hono server: routes, data layer, auth, subsystems, SDK and CLI | [engine/README.md](engine/README.md) |
 | 3 | [**Studio**](studio/) | The SvelteKit 5 admin application served at `/admin` | [studio/README.md](studio/README.md) |
-| 4 | [**UI**](ui/) | Design system, component library, interaction patterns, SDUI renderer | [ui/README.md](ui/README.md) |
+| 4 | [**UI**](ui/) | Design system, component library, interaction patterns | [ui/README.md](ui/README.md) |
 | 5 | [**Extensions**](extensions/) | The extension system and the 54 official extensions | [extensions/README.md](extensions/README.md) |
+
+For the people who use an installation, not those who change it:
+[**user guides**](guides/README.md), one for a [member](guides/member.md) and one for
+an [organization administrator](guides/organization-administrator.md).
 
 Supporting material:
 
 - [`legal/`](legal/) — terms of service and privacy policy (published to the website).
-- [`manifest-v2.schema.json`](manifest-v2.schema.json) — JSON Schema for the
-  extension manifest.
+- [`extension-manifest.schema.json`](../packages/sdk/schemas/extension-manifest.schema.json) — JSON Schema
+  for the extension manifest, generated from the engine's own.
 
 This directory is the product specification. Internal engineering material —
 plans, decision records, defect backlogs, review state, and the project's own

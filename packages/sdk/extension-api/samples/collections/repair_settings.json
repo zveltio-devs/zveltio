@@ -1,0 +1,15 @@
+{
+  "name": "repair_settings",
+  "defaultGrants": false,
+  "fields": [
+    {
+      "name": "signing_secret",
+      "type": "secret"
+    },
+    {
+      "name": "note",
+      "type": "text",
+      "encrypted": true
+    }
+  ]
+}

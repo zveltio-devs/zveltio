@@ -1,5 +1,18 @@
 import type { HandleFetch } from '@sveltejs/kit/hooks';
+import sanitizeHtml from 'sanitize-html';
+import { HTML_RULES } from '#lib/ext/content/pages/html-rules.js';
+import { useServerSanitizer } from '#lib/ext/content/pages/sanitize.js';
+import { i18n } from '#lib/i18n.svelte.js';
 import { secondFactorRefused } from '#lib/second-factor.js';
+
+/**
+ * There is no DOM here for DOMPurify, so authored HTML goes through the sanitizer
+ * the engine publishes it with. Only this module, which no browser loads, has it.
+ */
+useServerSanitizer((html) => sanitizeHtml(html, HTML_RULES));
+
+/** A public page is rendered here in the base language, which must have been read. */
+export const init = () => i18n.ready;
 
 /**
  * A server-side `load` that calls the engine API on this origin is answered by

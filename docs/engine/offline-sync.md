@@ -82,3 +82,24 @@ The SDK throws `ElectricUnavailable` (with the engine's code and reason) when a 
 - **Read only.** `push()` on the Electric provider throws; write through the data API.
 - **A change of rules takes effect at the next poll.** A long-poll already waiting (up to Electric's `ELECTRIC_LONG_POLL_TIMEOUT`) completes under the shape it started with.
 - **Values arrive as Electric serialises them** (text for numbers, Postgres timestamp text), not through the field-type serialisers the data API applies.
+
+## The App without a connection
+
+The App's workspace (`/app`) opens without a connection and shows the records it showed last. A service worker
+(`packages/client/src/service-worker`) keeps the App's files and the engine's answers to the workspace's reads:
+
+- With a connection, every read still comes from the engine. A kept answer is used only when the engine cannot be reached.
+- Its scope is `/app`. Public pages are never kept, nor are the answers of `/api/auth`, `/api/admin`, a list of API keys or
+  anything the engine marks `no-store`.
+- Signing out, changing unit and a session the engine has ended each delete the kept answers. They belong to one person: when
+  someone else signs in, by any method, they and the local store are deleted before the workspace opens.
+- A record added, changed or deleted without a connection is kept in the browser, shown in the lists and forms, and sent when
+  the engine answers again. The bar at the top counts what waits. A new record is sent under an id the App made, so one whose
+  answer was lost is not made twice.
+- The engine judges a kept write when it arrives: the rules, the required fields and the validation as they are then. What it
+  refuses stays in the browser with the reason, and the person corrects it, sends it again or gives it up. A change sends only
+  the fields that were changed, over whatever others wrote meanwhile.
+- Kept writes belong to one person and one unit. Signing out or changing unit sends them first, and asks before losing any that
+  could not be sent.
+- A file, a change to several records at once, an extension's action and a virtual collection still need a connection.
+- A browser runs a service worker over https or on `localhost` only.

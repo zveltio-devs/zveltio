@@ -144,6 +144,73 @@ describe('adopt schema', () => {
     }
   });
 
+  it('leaves out a table that goes into another collection, and points the links to it there', async () => {
+    const plan = (collection: string) =>
+      writeFileSync(
+        join(dir(), 'plan.json'),
+        JSON.stringify({
+          tables: [
+            { name: 'car', collection, notes: [] },
+            { name: 'visit', collection: 'visit', notes: [] },
+          ],
+          columns: [{ table: 'car', column: 'x', changes_type: true, accepted: false }],
+        }),
+      );
+    rmSync(join(dir(), 'schema'), { recursive: true, force: true });
+    mkdirSync(join(dir(), 'schema', 'collections'), { recursive: true });
+    writeFileSync(join(dir(), 'schema', 'collections', 'car.json'), '{"name":"car"}');
+    writeFileSync(
+      join(dir(), 'schema', 'collections', 'visit.json'),
+      JSON.stringify({
+        name: 'visit',
+        fields: [{ name: 'car', type: 'm2o', options: { related_collection: 'car' } }],
+        relations: [{ name: 'visit_car', field: 'car', target: 'car' }],
+      }),
+    );
+    let planned: Record<string, string> = {};
+    const server = Bun.serve({
+      port: 0,
+      fetch: async (req) => {
+        const path = new URL(req.url).pathname;
+        if (path === '/api/admin/schema/export') return Response.json({ files: {} });
+        if (path === '/api/collections/fleet_vehicles')
+          return Response.json({ collection: { name: 'fleet_vehicles', fields: [] } });
+        if (path.startsWith('/api/collections/'))
+          return Response.json({ detail: 'Collection not found' }, { status: 404 });
+        planned = ((await req.json()) as { files: Record<string, string> }).files;
+        return Response.json({ steps: [] });
+      },
+    });
+    const url = `http://localhost:${server.port}`;
+    const q = quiet();
+    const xdg = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = join(base, 'xdg');
+    saveSession(url, 'sess');
+    try {
+      plan('fleet_vehicles');
+      await adoptSchemaCommand({ out: dir(), url, yes: true });
+      // Neither the table's own file nor the extension's collection is applied.
+      expect(Object.keys(planned)).toEqual(['collections/visit.json']);
+      expect(JSON.parse(readFileSync(join(dir(), 'into', 'fleet_vehicles.json'), 'utf8'))).toEqual({
+        name: 'fleet_vehicles',
+        fields: [],
+      });
+      expect(JSON.parse(planned['collections/visit.json']!)).toMatchObject({
+        fields: [{ options: { related_collection: 'fleet_vehicles' } }],
+        relations: [{ target: 'fleet_vehicles' }],
+      });
+      plan('no_such');
+      await expect(adoptSchemaCommand({ out: dir(), url, yes: true })).rejects.toThrow('exit 1');
+      expect(q.err.mock.calls.flat().join('\n')).toContain('no such collection');
+    } finally {
+      rmSync(dir(), { recursive: true, force: true });
+      if (xdg === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = xdg;
+      q.restore();
+      server.stop(true);
+    }
+  });
+
   it('applies the adopted collections over the live schema, never instead of it', async () => {
     writePlan(true);
     mkdirSync(join(dir(), 'schema', 'collections'), { recursive: true });
@@ -210,6 +277,11 @@ describe.skipIf(!PG)('adopt plan (PostgreSQL)', () => {
         tx text, vc varchar(12), ch char(3), j jsonb, ba bytea, ip inet, bits bit(4), tsv tsvector,
         rng int4range, tags text[], nums int[], mo ${schema}.mood, pr ${schema}.pair, pi ${schema}.posint,
         pt point, gen int GENERATED ALWAYS AS (i4 * 2) STORED, parent_id int REFERENCES ${schema}.parent(pid));
+      CREATE TABLE ${schema}.d (
+        id serial PRIMARY KEY, status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'it''s')),
+        kind varchar(5) CHECK (kind IN ('a', 'b')), n int DEFAULT -1 CHECK (n > -5), price numeric(10,2) DEFAULT 1.50,
+        ok boolean NOT NULL DEFAULT true, at timestamptz DEFAULT now(), u uuid DEFAULT gen_random_uuid(),
+        code text NOT NULL DEFAULT upper('x'), nothing text DEFAULT NULL, created_at timestamptz DEFAULT now());
       CREATE VIEW ${schema}.v AS SELECT id FROM ${schema}.t;
       CREATE FUNCTION ${schema}.f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
       CREATE TRIGGER trg BEFORE INSERT ON ${schema}.t FOR EACH ROW EXECUTE FUNCTION ${schema}.f();
@@ -268,6 +340,28 @@ describe.skipIf(!PG)('adopt plan (PostgreSQL)', () => {
         .sort(),
     ).toEqual(['ch', 'm', 'nums', 'parent_id', 'pt']);
     expect(ft('pi').note).toContain('CHECK is lost');
+    const d = JSON.parse(files['collections/d.json']);
+    const field = (n: string) => d.fields.find((f: any) => f.name === n);
+    expect(field('status')).toEqual({
+      name: 'status',
+      type: 'enum',
+      required: true,
+      options: { values: ['active', "it's"] },
+      defaultValue: 'active',
+    });
+    expect(field('kind').options).toEqual({ values: ['a', 'b'] });
+    expect(field('n').defaultValue).toBe(-1);
+    expect(field('price').defaultValue).toBe('1.50');
+    expect(field('ok').defaultValue).toBe(true);
+    expect(field('at').defaultValue).toBe('now()');
+    expect(field('u').defaultValue).toBe('gen_random_uuid()');
+    expect(field('nothing').defaultValue).toBeUndefined();
+    expect(field('source_created_at')).toEqual({ name: 'source_created_at', type: 'datetime' });
+    const note = (c: string) => plan.columns.find((x) => x.table === 'd' && x.column === c)!.note;
+    expect(note('code')).toContain('not carried: an insert must send a value');
+    expect(note('nothing')).toBe('');
+    expect(note('status')).toContain('CHECK becomes a choice of 2 values');
+    expect(plan.manual.checks).toEqual(["d.d_n_check: CHECK ((n > '-5'::integer))"]);
     const t = JSON.parse(files['collections/t.json']);
     expect(t.fields.find((f: any) => f.name === 'mo').options.values).toEqual(['sad', 'ok']);
     expect(t.fields.find((f: any) => f.name === 'vc').options).toBeUndefined();
@@ -330,10 +424,13 @@ describe('buildPlan relations and reserved names', () => {
       'search_text',
     ];
     const { files, plan } = run([table('t', [...names.map((n) => col(n)), col('keep')])]);
+    // The source's two moments are kept beside the engine's own.
     expect(JSON.parse(files['collections/t.json']).fields.map((f: any) => f.name)).toEqual([
+      'source_created_at',
+      'source_updated_at',
       'keep',
     ]);
-    for (const n of names) {
+    for (const n of names.filter((n) => !/^(crea|upda)ted_at$/.test(n))) {
       expect(plan.columns.find((x) => x.column === n)).toMatchObject({ field_type: null });
     }
   });
@@ -641,6 +738,8 @@ describe('adopt plan: files', () => {
     pathExpr: '"filename_disk"',
     nameExpr: '"filename_disk"',
     ownerExpr: null,
+    publicExpr: null,
+    folders: null,
     local,
     count: 4,
   });
@@ -724,10 +823,14 @@ describe.skipIf(!PG)('adopt plan: files (PostgreSQL)', () => {
     sql = new Bun.SQL(PG as string);
     await sql.unsafe(`
       CREATE SCHEMA ${schema};
-      CREATE TABLE ${schema}.directus_files (id uuid PRIMARY KEY, filename_disk text, filename_download text, type text, filesize bigint, uploaded_by uuid);
+      CREATE TABLE ${schema}.directus_files (id uuid PRIMARY KEY, filename_disk text, filename_download text, type text, filesize bigint, uploaded_by uuid, folder uuid);
+      CREATE TABLE ${schema}.directus_folders (id uuid PRIMARY KEY, name text, parent uuid);
+      INSERT INTO ${schema}.directus_folders VALUES
+        ('00000000-0000-0000-0000-0000000000f1', 'Site', NULL),
+        ('00000000-0000-0000-0000-0000000000f2', 'Covers', '00000000-0000-0000-0000-0000000000f1');
       INSERT INTO ${schema}.directus_files VALUES
-        ('00000000-0000-0000-0000-000000000001', 'disk1.png', 'Cover.png', 'image/png', 10, '00000000-0000-0000-0000-0000000000aa'),
-        ('00000000-0000-0000-0000-000000000002', 'disk2.bin', NULL, NULL, NULL, NULL);
+        ('00000000-0000-0000-0000-000000000001', 'disk1.png', 'Cover.png', 'image/png', 10, '00000000-0000-0000-0000-0000000000aa', '00000000-0000-0000-0000-0000000000f2'),
+        ('00000000-0000-0000-0000-000000000002', 'disk2.bin', NULL, NULL, NULL, NULL, NULL);
       CREATE TABLE ${schema}.post (id int PRIMARY KEY, cover uuid REFERENCES ${schema}.directus_files(id));
 `);
   });
@@ -746,9 +849,9 @@ describe.skipIf(!PG)('adopt plan: files (PostgreSQL)', () => {
     });
     const { pgFileSource } = await import('./adopt-files.js');
     const rows = await pgFileSource(sql, intro.files!).page(null, 10);
-    expect(rows.map((r) => [r.path, r.name, r.owner])).toEqual([
-      ['disk1.png', 'Cover.png', '00000000-0000-0000-0000-0000000000aa'],
-      ['disk2.bin', 'disk2.bin', null],
+    expect(rows.map((r) => [r.path, r.name, r.owner, r.folder, r.public])).toEqual([
+      ['disk1.png', 'Cover.png', '00000000-0000-0000-0000-0000000000aa', ['Site', 'Covers'], false],
+      ['disk2.bin', 'disk2.bin', null, [], false],
     ]);
     const { plan } = buildPlan(intro, schema);
     expect(plan.tables.find((t) => t.name === 'directus_files')!.collection).toBeNull();
@@ -782,6 +885,8 @@ describe.skipIf(!PG)('adopt plan: files (PostgreSQL)', () => {
     if (had) return;
     await sql.unsafe(`CREATE SCHEMA storage;
       CREATE TABLE storage.objects (id uuid PRIMARY KEY, bucket_id text, name text, owner uuid, owner_id text, metadata jsonb);
+      CREATE TABLE storage.buckets (id text PRIMARY KEY, name text, public boolean);
+      INSERT INTO storage.buckets VALUES ('avatars', 'avatars', true), ('docs', 'docs', false);
       INSERT INTO storage.objects VALUES
         ('00000000-0000-0000-0000-000000000003', 'avatars', 'u/me.png', NULL, 'owner-1', '{}'),
         ('00000000-0000-0000-0000-000000000004', 'docs', 'old.pdf', '00000000-0000-0000-0000-0000000000bb', NULL, '{}')`);
@@ -800,12 +905,16 @@ describe.skipIf(!PG)('adopt plan: files (PostgreSQL)', () => {
           path: 'avatars/u/me.png',
           name: 'me.png',
           owner: 'owner-1',
+          folder: ['avatars', 'u'],
+          public: true,
         },
         {
           key: '00000000-0000-0000-0000-000000000004',
           path: 'docs/old.pdf',
           name: 'old.pdf',
           owner: '00000000-0000-0000-0000-0000000000bb',
+          folder: ['docs'],
+          public: false,
         },
       ]);
     } finally {

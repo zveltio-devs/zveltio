@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Database } from '../../db/index.js';
-import { CollectionSchema } from '../data/index.js';
+import { CollectionSchema, FieldSchema } from '../data/index.js';
 import { applySchema, planExtensionSchema, SchemaApplyRefused } from '../schema-artifact/apply.js';
 import { pendingMigrationsRefusal } from './migration-runner.js';
 
@@ -95,6 +95,15 @@ export async function readDeclaredCollections(
       throw new Error(
         `Extension "${extName}": ${rel}: ${issue.path.join('.') || 'value'}: ${issue.message}`,
       );
+    }
+    // A misspelt key would be dropped without a word: `requierd` is no `required`.
+    for (const f of (parsed as { fields: Record<string, unknown>[] }).fields) {
+      const unknown = Object.keys(f).filter((k) => !(k in FieldSchema.shape));
+      if (unknown.length) {
+        throw new Error(
+          `Extension "${extName}": ${rel}: field ${f.name} has unknown key ${unknown.join(', ')}`,
+        );
+      }
     }
     files[`collections/${name}.json`] = content;
   }

@@ -54,6 +54,7 @@ import {
   readScope,
   rowAuthorId,
   cascadeRefusal,
+  dropReachedLists,
   serializeRecord,
   attachLinks,
   rowFilter,
@@ -61,7 +62,12 @@ import {
   normalizeFields,
   splitLinks,
   writeLinks,
+  linkTargets,
+  missingTargetProblem,
+  ownIds,
+  withoutHeld,
   writtenByProblem,
+  type RequestUser,
   releaseRowFiles,
   unitNotWritable,
 } from '../lib/data/index.js';
@@ -328,7 +334,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
       true,
       operation === 'create' ? null : undefined,
       undefined,
-      false,
+      'links',
       seal,
     );
     if (errors.length > 0) {
@@ -507,18 +513,21 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         });
         continue;
       }
+      const reached = new Set<string>();
       const refused =
         op.operation === 'delete'
           ? await cascadeRefusal(
               collectionShortName,
               undefined,
               (c.get('tenantTrx') as Database | null) ?? db,
+              reached,
             )
           : null;
       if (refused) {
         results.push({ recordId: op.recordId, status: 'error', error: refused });
         continue;
       }
+      dropReachedLists(reached);
 
       // ADR 0075 d9, as on `POST /api/data`: a create names its unit in
       // `tenant_id`. Another unit the request writes the collection in (write
@@ -616,6 +625,63 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         console.warn(`[sync] afterWrite(${action}, ${table}/${recordId}) failed:`, err.message);
       });
 
+    /** ADR 0102: whether the caller may read what `rows` of `table` link to. */
+    const linksOfPush = async (table: string, rows: Record<string, unknown>[]) =>
+      linkTargets(
+        effectiveDb,
+        await DDLManager.getCollection(db, table.slice(4)),
+        {
+          user: c.get('user') as RequestUser,
+          authType: c.get('authType') ?? 'session',
+          canRead: readable.get(table) === true,
+        },
+        rows,
+      );
+
+    // RLS conditions depend on the caller and the collection, not the row, so
+    // resolve each collection once per push instead of per operation — a batch
+    // commonly touches the same few collections many times.
+    const rlsCache = new Map<string, Awaited<ReturnType<typeof getRlsFilters>>>();
+    // The session user, shaped for getRlsFilters. `role` is defaulted where the
+    // session is read at the top of this route, so it is always present.
+    const syncUser = () => c.get('user') as { id: string; email?: string; role: string };
+    // The write's rules, not the read's: the exemption reads every row and
+    // writes none past a rule (ADR 0037).
+    const syncRlsFilters = async (coll: string, op: 'read' | 'update' | 'delete') => {
+      const hit = rlsCache.get(`${op}:${coll}`);
+      if (hit) return hit;
+      const filters = await getRlsFilters(coll, syncUser(), c.get('authType') ?? 'session', op);
+      rlsCache.set(`${op}:${coll}`, filters);
+      return filters;
+    };
+
+    // What an update or delete that touched nothing met (decision 4, ADR 0037):
+    // a row the caller reads and its write rules refuse is said as such; a row
+    // it cannot read, or that is gone, is a conflict as before.
+    // Extension alters too, as `/api/data` finds the row (`readBefore`).
+    const seen = async (coll: string, id: string) => {
+      const q = queryAlterRegistry.applyAll(
+        applyRlsFilters(
+          (await selectReadable(effectiveDb, coll)).where('id', '=', id),
+          await syncRlsFilters(coll, 'read'),
+        ),
+        coll,
+        syncUser(),
+      );
+      const run = () => q.executeTakeFirst();
+      // Under a savepoint, as each write: an extension alter whose SQL fails
+      // would otherwise abort the push's transaction, every later operation
+      // with it; here it fails this operation alone (its per-operation catch).
+      return withSavepoint<Awaited<ReturnType<typeof run>>>(
+        effectiveDb,
+        'sync_push_seen',
+        () => (readable.get(coll) ? run() : withCollectionRead(effectiveDb, coll.slice(4), run)),
+        (err) => {
+          throw err;
+        },
+      );
+    };
+
     // Batch insert per collection — single INSERT with ON CONFLICT DO NOTHING.
     // One row the database refuses (a duplicate, a row rule) refuses the whole
     // statement, so a refused group is run again row by row: only the row at
@@ -662,6 +728,18 @@ export function syncRoutes(db: Database, _auth: any): Hono {
           effectiveDb,
           'sync_push_create',
           async () => {
+            const targets = await linksOfPush(
+              collection,
+              creates.map((cr) => cr.payload),
+            );
+            /** Refuses a link to a row neither readable nor in `own`, the push's rows. */
+            const askLinks = async (own: ReturnType<typeof ownIds>) => {
+              for (const r of records) {
+                const { refused } = await targets.judge(r, null, own);
+                if (refused.length > 0) throw missingTargetProblem(refused);
+              }
+            };
+            await askLinks(ownIds(creates.map((cr) => cr.recordId)));
             const landed = await inWriteUnit(
               effectiveDb,
               here,
@@ -683,12 +761,16 @@ export function syncRoutes(db: Database, _auth: any): Hono {
                       return rows;
                     }),
             );
+            // An id already taken is another row, which the caller may not read.
+            if (landed.length < records.length) {
+              await askLinks(ownIds((landed as Array<{ id: unknown }>).map((r) => r.id)));
+            }
             // Only the rows this push inserted: an id already taken is a conflict.
             await writeLinks(effectiveDb, {
               collection: collection.slice(4),
               def,
               requestUnit: here,
-              canRead: readable.get(collection) === true,
+              targets,
               created: true,
               rows: (landed as Array<{ id: unknown }>).map((r) => ({
                 id: String(r.id),
@@ -736,7 +818,21 @@ export function syncRoutes(db: Database, _auth: any): Hono {
           if (!row) {
             // The id is already taken. `conflict` is the status the client needs
             // to re-pull and reconcile; `ok` told it to throw its copy away.
-            results.push({ recordId, status: 'conflict' });
+            // Only for a row the caller reads, or made (a create whose answer
+            // was lost, without read): any other is refused in the words of a
+            // row the database refuses, which do not say that it exists.
+            const taken = await seen(collection, recordId);
+            const theirs =
+              taken && (readable.get(collection) || taken.created_by === syncUser().id);
+            results.push(
+              theirs
+                ? { recordId, status: 'conflict' }
+                : {
+                    recordId,
+                    status: 'error',
+                    error: describeWriteRefusal(`table "${collection}"`),
+                  },
+            );
             continue;
           }
           results.push({ recordId, status: 'ok', serverVersion: now });
@@ -766,49 +862,6 @@ export function syncRoutes(db: Database, _auth: any): Hono {
     };
     for (const group of createsByCollection.values()) await landCreates(group);
 
-    // RLS conditions depend on the caller and the collection, not the row, so
-    // resolve each collection once per push instead of per operation — a batch
-    // commonly touches the same few collections many times.
-    const rlsCache = new Map<string, Awaited<ReturnType<typeof getRlsFilters>>>();
-    // The session user, shaped for getRlsFilters. `role` is defaulted where the
-    // session is read at the top of this route, so it is always present.
-    const syncUser = () => c.get('user') as { id: string; email?: string; role: string };
-    // The write's rules, not the read's: the exemption reads every row and
-    // writes none past a rule (ADR 0037).
-    const syncRlsFilters = async (coll: string, op: 'read' | 'update' | 'delete') => {
-      const hit = rlsCache.get(`${op}:${coll}`);
-      if (hit) return hit;
-      const filters = await getRlsFilters(coll, syncUser(), c.get('authType') ?? 'session', op);
-      rlsCache.set(`${op}:${coll}`, filters);
-      return filters;
-    };
-
-    // What an update or delete that touched nothing met (decision 4, ADR 0037):
-    // a row the caller reads and its write rules refuse is said as such; a row
-    // it cannot read, or that is gone, is a conflict as before.
-    // Extension alters too, as `/api/data` finds the row (`readBefore`).
-    const seen = async (coll: string, id: string) => {
-      const q = queryAlterRegistry.applyAll(
-        applyRlsFilters(
-          (await selectReadable(effectiveDb, coll)).where('id', '=', id),
-          await syncRlsFilters(coll, 'read'),
-        ),
-        coll,
-        syncUser(),
-      );
-      const run = () => q.executeTakeFirst();
-      // Under a savepoint, as each write: an extension alter whose SQL fails
-      // would otherwise abort the push's transaction, every later operation
-      // with it; here it fails this operation alone (its per-operation catch).
-      return withSavepoint<Awaited<ReturnType<typeof run>>>(
-        effectiveDb,
-        'sync_push_seen',
-        () => (readable.get(coll) ? run() : withCollectionRead(effectiveDb, coll.slice(4), run)),
-        (err) => {
-          throw err;
-        },
-      );
-    };
     const missed = async (coll: string, id: string): Promise<(typeof results)[number]> =>
       (await seen(coll, id))
         ? { recordId: id, status: 'error', error: 'row_level_security_violation' }
@@ -848,6 +901,21 @@ export function syncRoutes(db: Database, _auth: any): Hono {
         ? inWriteUnit(effectiveDb, here, (await seen(coll, id))?.tenant_id, coll.slice(4), write)
         : write();
 
+    // Asked once per collection for all the updates of the push.
+    const updateTargets = new Map<string, Awaited<ReturnType<typeof linksOfPush>>>();
+    const targetsOf = async (table: string) => {
+      const targets =
+        updateTargets.get(table) ??
+        (await linksOfPush(
+          table,
+          nonCreateOps
+            .filter((op) => op.collection === table && op.operation === 'update')
+            .map((op) => op.payload),
+        ));
+      updateTargets.set(table, targets);
+      return targets;
+    };
+
     // Update and delete remain sequential
     for (const op of nonCreateOps) {
       const { collection, recordId, operation, payload, index } = op;
@@ -875,16 +943,32 @@ export function syncRoutes(db: Database, _auth: any): Hono {
             // A link change is an update of the row (ADR 0079 d3): the row is
             // stamped, then its links written.
             const { row, links } = splitAt(index, () => splitLinks(def, payload));
+            let held: string[] = [];
             const touched = await withSavepoint(
               effectiveDb,
               'sync_push_update',
               async () => {
+                const targets = await targetsOf(collection);
+                const own = ownIds([recordId]);
+                let asked = await targets.judge(row, null, own);
+                // The stored row is read only for a link refused, which it may hold
+                // already, or where an entity rule may hide what it holds.
+                const before =
+                  asked.refused.length > 0 ||
+                  (Object.keys(links).length > 0 && entityAccessRegistry.hasChecksFor(collection))
+                    ? await seen(collection, recordId)
+                    : undefined;
+                if (asked.refused.length > 0) {
+                  asked = await targets.judge(row, before ?? null, own);
+                }
+                if (asked.refused.length > 0) throw missingTargetProblem(asked.refused);
+                held = asked.held;
                 const q = applyRlsFilters(
                   effectiveDb
                     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
                     .updateTable(collection as any)
                     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-                    .set({ ...row, updated_by: syncUser().id } as any)
+                    .set({ ...withoutHeld(row, held), updated_by: syncUser().id } as any)
                     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
                     .where('id' as any, '=', recordId),
                   updateFilters,
@@ -903,13 +987,14 @@ export function syncRoutes(db: Database, _auth: any): Hono {
                     collection: collection.slice(4),
                     def,
                     requestUnit: here,
-                    canRead: readable.get(collection) === true,
+                    targets,
                     created: false,
                     rows: [
                       {
                         id: String(recordId),
                         unit: (updatedRow as Record<string, unknown>).tenant_id,
                         links,
+                        before,
                         at: payloadAt(index),
                       },
                     ],
@@ -928,7 +1013,7 @@ export function syncRoutes(db: Database, _auth: any): Hono {
             results.push({ recordId, status: 'ok', serverVersion: Date.now() });
             // `payload` is the delta, as for PATCH: what was written, after
             // `sanitizeSyncPayload` filtered and encrypted it.
-            await written(collection, recordId, 'update', touched, payload);
+            await written(collection, recordId, 'update', touched, withoutHeld(payload, held));
             break;
           }
 

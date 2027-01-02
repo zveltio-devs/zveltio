@@ -5,7 +5,8 @@ import { refuseWithoutSession } from '../lib/admin-guard.js';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Context } from 'hono';
-import type { Database } from '../db/index.js';
+import { type Database, getDb } from '../db/index.js';
+import { advise } from '../lib/advisor.js';
 import { ENGINE_VERSION, getVersionInfo } from '../version.js';
 import {
   getLastAppliedMigration,
@@ -112,7 +113,7 @@ export function healthRoutes(db: Database, auth?: any): Hono {
               email: process.env.DEMO_EMAIL ?? 'demo@zveltio.com',
               // We intentionally surface the password — demo accounts must be
               // disposable. Never run with this enabled on real data.
-              password: process.env.DEMO_PASSWORD ?? 'demo123456',
+              password: process.env.DEMO_PASSWORD ?? 'try-it-out-4821',
             }
           : undefined,
       },
@@ -331,6 +332,25 @@ export function healthRoutes(db: Database, auth?: any): Hono {
         },
       },
       {
+        // What the Advisor calls critical and nobody accepted (ADR 0096). Its
+        // warnings are not a degraded instance; Studio lists them.
+        name: 'advisor',
+        critical: false,
+        run: async () => {
+          const report = await advise(getDb());
+          const open = report.findings.filter((f) => f.level === 'critical' && f.open > 0);
+          return {
+            ok: open.length === 0 && report.failed.length === 0,
+            detail: { ranAt: report.ranAt, critical: open.map((f) => f.check) },
+            error: open.length
+              ? `see the Advisor in Studio: ${open.map((f) => f.check).join(', ')}`
+              : report.failed.length
+                ? `checks that could not run: ${report.failed.map((f) => f.check).join(', ')}`
+                : undefined,
+          };
+        },
+      },
+      {
         // Migration 048 skips the index where accounts already share an address.
         name: 'email_uniqueness',
         critical: false,
@@ -380,9 +400,11 @@ export function healthRoutes(db: Database, auth?: any): Hono {
     );
   });
 
-  // GET /api/health/update-check — check for new engine release (auth-gated).
+  // GET /api/health/update-check — is there a newer release. Instance admin: who
+  // updates is who needs it, and each call is a request of the server's to GitHub.
   app.get('/update-check', async (c) => {
     if (!(await requireAuth(c))) return refuseWithoutSession(c);
+    if (!(await requireAdmin(c))) return c.json({ error: 'Forbidden' }, 403);
     try {
       // Use /releases (not /releases/latest) so pre-release channels (alpha/beta)
       // are included in the update check.

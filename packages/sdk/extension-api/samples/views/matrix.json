@@ -1,0 +1,20 @@
+{
+  "spec": "zveltio.view/2",
+  "type": "matrix",
+  "id": "services.grid",
+  "title": "Grid",
+  "collection": "repairs",
+  "row": "technician",
+  "column": "received_on",
+  "value": "total",
+  "edit": "patch",
+  "actions": [
+    {
+      "action": "summary"
+    }
+  ],
+  "fallback": {
+    "type": "list",
+    "collection": "repairs"
+  }
+}

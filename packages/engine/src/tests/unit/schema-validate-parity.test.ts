@@ -32,12 +32,14 @@ import {
   FileTranslationsSchema,
   RESERVED_FIELD_NAMES,
 } from '../../lib/data/ddl-manager.js';
+import { FIELD_PERMITS } from '../../lib/data/field-permits.js';
 import { fieldTypeRegistry } from '../../lib/data/field-type-registry.js';
 import { RelationSchema } from '../../lib/data/relations.js';
 import { prepareApplyOp } from '../../lib/schema-artifact/apply.js';
 import { SCHEMA_FORMAT, serialize } from '../../lib/schema-artifact/export.js';
 import {
   COLLECTION_KEYS,
+  LIST_ENTRY_KEYS,
   MIGRATION_OPS,
   planSchema,
   SchemaFileError,
@@ -49,6 +51,7 @@ import {
 } from '../../lib/tenancy/permissions.js';
 import { describeRuleProblem } from '../../lib/tenancy/row-rule-policy.js';
 import { RULE_OPERATORS } from '../../lib/tenancy/rule-operators.js';
+import { VALIDATION_RULE_TYPES } from '../../lib/validation-engine.js';
 
 registerCoreFieldTypes(fieldTypeRegistry);
 
@@ -96,9 +99,10 @@ const post = (): Obj => ({
   relations: [{ name: 'post_tags', type: 'm2m', field: 'tags', target: 'tag' }],
   rowRules: [{ role: 'editor', field: 'title', op: 'eq', value: 'static:x' }],
   columnPermissions: [{ role: 'editor', column: 'title', read: true, write: false }],
-  validation: [{ field: 'title', rule: 'length', config: { max: 80 }, message: 'Too long' }],
+  fieldPermits: [{ field: 'tags', permit: 'link_unreadable' }],
+  validation: [{ field: 'title', rule: 'maxLength', config: { value: 80 }, message: 'Too long' }],
   validationGroups: [
-    { name: 'short', field: 'title', rules: [{ rule: 'length', config: { max: 80 } }] },
+    { name: 'short', field: 'title', rules: [{ rule: 'maxLength', config: { value: 80 } }] },
   ],
 });
 const tag = (): Obj => ({ name: 'tag', fields: [{ name: 'label', type: 'text' }] });
@@ -206,7 +210,7 @@ const fresh: Record<string, [boolean, Edit]> = {
   'a group naming no rule': [
     true,
     ({ post }) => {
-      post.validationGroups[0].rules[0].config.max = 9;
+      post.validationGroups[0].rules[0].config.value = 9;
     },
   ],
   'a group with logic XOR': [
@@ -380,11 +384,156 @@ const fresh: Record<string, [boolean, Edit]> = {
       post.columnPermissions[0].read = 'yes';
     },
   ],
+  'a field permit nobody knows': [
+    true,
+    ({ post }) => {
+      post.fieldPermits[0].permit = 'everything';
+    },
+  ],
+  'a field permit on a field that is not there': [
+    true,
+    ({ post }) => {
+      post.fieldPermits[0].field = 'gone';
+    },
+  ],
+  'a field permit on a field that is no relation': [
+    true,
+    ({ post }) => {
+      post.fieldPermits[0].field = 'title';
+    },
+  ],
+  'open_file on a file the record owns': [
+    false,
+    ({ post }) => {
+      post.fields.push({ name: 'doc', type: 'file', ownsFile: true });
+      post.fieldPermits.push({ field: 'doc', permit: 'open_file' });
+    },
+  ],
+  'open_file on a file the record does not own': [
+    true,
+    ({ post }) => {
+      post.fields.push({ name: 'doc', type: 'file' });
+      post.fieldPermits.push({ field: 'doc', permit: 'open_file' });
+    },
+  ],
+  'open_file on a relation': [
+    true,
+    ({ post }) => {
+      post.fieldPermits[0].permit = 'open_file';
+    },
+  ],
+  'a field permit on a uuid field a relation is keyed on': [
+    false,
+    ({ post, tag }) => {
+      tag.fields.push({ name: 'posts', type: 'o2m' });
+      tag.relations = [
+        { name: 'tag_posts', type: 'o2m', field: 'posts', target: 'post', targetField: 'main_tag' },
+      ];
+      post.fields.push({ name: 'main_tag', type: 'uuid' });
+      post.fieldPermits.push({ field: 'main_tag', permit: 'link_unreadable' });
+    },
+  ],
   'a validation message that is a number': [
     true,
     ({ post }) => {
       post.validation[0].message = 1;
     },
+  ],
+  'an unknown key in a validation rule': [
+    true,
+    ({ post }) => {
+      post.validation[0].mesage = 'No';
+    },
+  ],
+  'an unknown key in a row rule': [
+    true,
+    ({ post }) => {
+      post.rowRules[0].enable = false;
+    },
+  ],
+  'an unknown key in a relation': [
+    true,
+    ({ post }) => {
+      post.relations[0].ondelete = 'CASCADE';
+    },
+  ],
+  'an unknown key in an index': [
+    true,
+    ({ post }) => {
+      post.indexes[0].name = 'title_slug';
+    },
+  ],
+  'an unknown key in a validation group': [
+    true,
+    ({ post }) => {
+      post.validationGroups[0].message = 'No';
+    },
+  ],
+  "an unknown key in a group's rule": [
+    true,
+    ({ post }) => {
+      post.validationGroups[0].rules[0].message = 'No';
+    },
+  ],
+  'a validation rule without a message': [
+    true,
+    ({ post }) =>
+      void post.validation.push({ field: 'title', rule: 'maxLength', config: { value: 9 } }),
+  ],
+  'a validation rule of a type nobody knows': [
+    true,
+    ({ post }) =>
+      void post.validation.push({ field: 'title', message: 'No', rule: 'regex', config: {} }),
+  ],
+  'a pattern rule without its pattern': [
+    true,
+    ({ post }) =>
+      void post.validation.push({ field: 'title', message: 'No', rule: 'pattern', config: {} }),
+  ],
+  'a pattern that cannot be read': [
+    true,
+    ({ post }) =>
+      void post.validation.push({
+        field: 'title',
+        message: 'No',
+        rule: 'pattern',
+        config: { pattern: '(' },
+      }),
+  ],
+  'a min rule whose number is a text': [
+    true,
+    ({ post }) =>
+      void post.validation.push({
+        field: 'title',
+        message: 'No',
+        rule: 'min',
+        config: { value: '1' },
+      }),
+  ],
+  'a maxLength below zero': [
+    true,
+    ({ post }) =>
+      void post.validation.push({
+        field: 'title',
+        message: 'No',
+        rule: 'maxLength',
+        config: { value: -1 },
+      }),
+  ],
+  'a range upside down': [
+    true,
+    ({ post }) =>
+      void post.validation.push({
+        field: 'title',
+        message: 'No',
+        rule: 'range',
+        config: { min: 2, max: 1 },
+      }),
+  ],
+  'a transition without an expression': [
+    true,
+    ({ post }) =>
+      void post.validation.push({ field: 'title', message: 'No', rule: 'transition', config: {} }),
   ],
   // Created bare; its relation adds the field (an m2o closing a cycle, say).
   'a collection whose only field a relation creates': [
@@ -598,6 +747,7 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
         ({ post }) => void post.columnPermissions.push({ role: 'editor', column: '' }),
         'column must be a non-empty string',
       ],
+      [({ post }) => void delete post.fieldPermits[0].permit, 'permit is missing'],
       [({ post }) => void post.validation.push({ field: 'title' }), 'rule is missing'],
     ] as [Edit, string][]) {
       const desired = edited(edit);
@@ -634,8 +784,8 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
     expect(validateSchemaFiles(desired).errors).toHaveLength(2);
   });
 
-  // By decision a warning: an extension registers field types, and the CEL
-  // compiler is the engine's. The engine with core types alone refuses both.
+  // By decision a warning: an extension registers field types, and the SDK has no
+  // CEL compiler (the CLI hands it one: cel-expression-parity.test.ts). The engine with core types alone refuses both.
   it('warns, and does not refuse, what only the instance can answer', async () => {
     for (const edit of [
       (c: { tag: Obj }) => {
@@ -649,6 +799,7 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
         void c.post.validation.push({
           field: 'title',
           rule: 'custom',
+          message: 'No',
           config: { expression: 'value >' },
         }),
     ] as Edit[]) {
@@ -679,7 +830,10 @@ describe('schema validate parity (SDK offline vs engine plan + apply)', () => {
 
   it('copies the engine constants', () => {
     const R = SCHEMA_FILE_RULES;
+    expect(R.ruleTypes).toEqual(VALIDATION_RULE_TYPES);
+    expect(R.fieldPermits).toEqual([...FIELD_PERMITS]);
     expect(R.format).toBe(SCHEMA_FORMAT);
+    expect(R.listEntryKeys).toEqual(LIST_ENTRY_KEYS);
     expect([...R.collectionKeys].sort()).toEqual([...COLLECTION_KEYS].sort());
     expect(R.migrationOps).toEqual(MIGRATION_OPS);
     expect([...R.systemColumns].sort()).toEqual([...RESERVED_FIELD_NAMES].sort());

@@ -30,12 +30,8 @@ import {
   parseFilters,
 } from '../query-parse.js';
 import { compileFilter } from '../row-filter.js';
-import {
-  normalizeFields,
-  NUMERIC_FIELD_TYPES,
-  serializeRecord,
-  withheldColumns,
-} from '../shape.js';
+import { NUMERIC_FIELD_TYPES } from '../../numeric-fields.js';
+import { normalizeFields, serializeRecord, withheldColumns } from '../shape.js';
 import { dynamicDb } from '../write-pipeline.js';
 import { checkAccess } from '../auth.js';
 import type { CollectionDef } from '../types.js';

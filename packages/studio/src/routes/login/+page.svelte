@@ -8,10 +8,16 @@ import { auth } from '#lib/auth.svelte.js';
 import { api } from '#lib/api.js';
 import { safeRedirect } from '#lib/utils/safe-redirect.js';
 import { Fingerprint, AlertCircle, Sparkles } from '@lucide/svelte';
-import { startAuthentication } from '@simplewebauthn/browser';
+import {
+  createPasskeys,
+  passkeyDismissed,
+  PasskeyElsewhere,
+  passkeysSupported,
+} from '@zveltio/ui/passkeys';
 import MaintenanceNotice from '#lib/components/common/MaintenanceNotice.svelte';
 import { refreshFormat } from '#lib/stores/format.svelte.js';
 import { m } from '#lib/i18n.svelte.js';
+import { refusalText } from '#lib/step-up.svelte.js';
 
 let email = $state('');
 let password = $state('');
@@ -87,47 +93,17 @@ async function login() {
   }
 }
 
-function browserSupportsPasskey(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    'PublicKeyCredential' in window &&
-    typeof navigator.credentials?.get === 'function'
-  );
-}
+const passkeyReady = passkeysSupported('get');
 
-/**
- * Sign in with a registered passkey. Browser drives the WebAuthn
- * ceremony; we POST the assertion to better-auth's verifier endpoint
- * which sets the session cookie on success.
- */
+/** Sign in with a passkey; the engine sets the session cookie. */
 async function signInWithPasskey() {
-  if (!browserSupportsPasskey()) {
-    error = m['auth.passkeyUnsupported']();
-    return;
-  }
   error = '';
   passkeyLoading = true;
   try {
-    const optsRes = await api.fetch('/api/auth/passkey/generate-authenticate-options', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-    if (!optsRes.ok) throw new Error(`Failed to start passkey sign-in: HTTP ${optsRes.status}`);
-    const options = await optsRes.json();
-
-    const assertion = await startAuthentication({ optionsJSON: options });
-
-    const verifyRes = await api.fetch('/api/auth/passkey/verify-authentication', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ response: assertion }),
-    });
-    if (!verifyRes.ok) {
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      const body = (await verifyRes.json().catch(() => null)) as any;
-      throw new Error(body?.message ?? `Sign-in failed: HTTP ${verifyRes.status}`);
-    }
+    await createPasskeys({
+      fetch: (path, init) => api.fetch(path, init),
+      refusalText,
+    }).signIn();
     await auth.init();
     // The same deep link the password path honours. These two sign-in paths sat
     // fifty lines apart and only one of them read `?redirect=`, so a person
@@ -135,22 +111,23 @@ async function signInWithPasskey() {
     // dashboard instead.
     goto(redirectTo);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
     // User cancellation isn't an error worth showing.
-    if (
-      !msg.includes('NotAllowedError') &&
-      !msg.includes('AbortError') &&
-      !msg.includes('cancelled')
-    ) {
-      error = `Passkey sign-in failed: ${msg}`;
-    }
+    if (passkeyDismissed(err)) return;
+    error =
+      err instanceof PasskeyElsewhere
+        ? m['passkeys.elsewhere']({ address: err.address })
+        : err instanceof Error
+          ? err.message
+          : String(err);
   } finally {
     passkeyLoading = false;
   }
 }
 </script>
 
-<div class="min-h-screen flex items-center justify-center bg-base-200 p-4">
+<svelte:head><title>{m['auth.studioTitle']()}</title></svelte:head>
+
+<main class="min-h-screen flex items-center justify-center bg-base-200 p-4">
  <div class="w-full max-w-sm">
   <!-- Logo centered -->
   <div class="text-center mb-8">
@@ -233,14 +210,14 @@ async function signInWithPasskey() {
     </div>
    {/if}
     {#if error}
-     <div class="alert alert-error py-2 text-sm">{error}</div>
+     <div role="alert" class="alert alert-error py-2 text-sm">{error}</div>
     {/if}
     <button type="submit" class="btn btn-primary w-full" disabled={loading}>
      {#if loading}<span class="loading loading-spinner loading-sm"></span>{/if}
      {secondFactor ? m['stepUp.verifyCode']() : m['auth.signIn']()}
     </button>
 
-    {#if browserSupportsPasskey() && !secondFactor}
+    {#if passkeyReady && !secondFactor}
      <div class="divider text-xs text-base-content/65 my-1">{m['auth.orDivider']()}</div>
      <button
       type="button"
@@ -259,4 +236,4 @@ async function signInWithPasskey() {
    </form>
   </div>
  </div>
-</div>
+</main>

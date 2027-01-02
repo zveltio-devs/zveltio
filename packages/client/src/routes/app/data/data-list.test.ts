@@ -224,6 +224,51 @@ describe('/app/data save', () => {
     expect(fetched).not.toHaveBeenCalled();
     fetched.mockRestore();
   });
+
+  it('asks for a field no one is shown, keeps it when left empty and removes it with "Clear"', async () => {
+    const { fireEvent } = await import('@testing-library/svelte');
+    const fetched = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response('{}', { status: 200 }));
+    const sent = () => JSON.parse(String(fetched.mock.calls.at(-1)?.[1]?.body));
+    render(Record, {
+      props: {
+        data: {
+          collection: {
+            ...collection,
+            write_only_fields: [
+              { name: 'pin', type: 'secret', label: 'PIN', required: true },
+              { name: 'api_key', type: 'secret', label: 'API key' },
+            ],
+          },
+          record: { id: 'r1', title: 'A' },
+          relations: {},
+          engineUrl: '',
+          dates: {},
+        },
+      } as never,
+    });
+    const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const key = screen.getByLabelText<HTMLInputElement>('API key');
+    expect(key.type).toBe('password');
+    expect(screen.queryByRole('button', { name: 'Clear: PIN' })).toBeNull();
+    await save();
+    await vi.waitFor(() => expect(toast.items.at(-1)?.kind).toBe('success'));
+    expect(fetched).not.toHaveBeenCalled();
+
+    await fireEvent.input(key, { target: { value: 'k1' } });
+    await save();
+    await vi.waitFor(() => expect(fetched).toHaveBeenCalledTimes(1));
+    expect(sent()).toEqual({ api_key: 'k1' });
+
+    await vi.waitFor(() => screen.getByRole('button', { name: 'Save' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Clear: API key' }));
+    await save();
+    await vi.waitFor(() => expect(fetched).toHaveBeenCalledTimes(2));
+    expect(sent()).toEqual({ api_key: null });
+    for (const t of toast.items) toast.dismiss(t.id);
+    fetched.mockRestore();
+  });
 });
 
 describe('/app/data links to several collections (m2a)', () => {
@@ -418,6 +463,8 @@ describe('/app/data files and places', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(calls).toEqual([{ at: { lat: 44.4, lng: 26.1 } }]));
     spy.mockRestore();
+    await vi.waitFor(() => expect(toast.items.at(-1)?.kind).toBe('success'));
+    for (const t of [...toast.items]) toast.dismiss(t.id);
   });
 });
 

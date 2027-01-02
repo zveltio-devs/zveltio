@@ -20,7 +20,7 @@ contract; read it before building one. Task recipes are in
   transaction) or a **job** (after commit, retried). Both reach data only
   through `host.collections`, the data API with every rule applied.
 - An extension carries no authorization logic: no permission checks, no
-  invented verbs, no `resources`. The engine's grants, row and column rules
+  invented verbs. The engine's grants, row and column rules
   decide.
 - A page is a `zveltio.view/2` document in `studio/schemas/`, drawn by every
   front end. No extension code runs in a browser (ADR 0042).
@@ -48,8 +48,8 @@ my-extension/
 ```
 
 No `studio/dist/`, no per-extension `vite.config.ts` or `package.json`, no
-`studio/pages/*.svelte` (code pages and slot widgets are being retired,
-ADR 0042; a screen that needs code is a front-end package outside the
+`studio/pages/*.svelte`, no slot widget (nothing of an extension is compiled into
+a front end, ADR 0109; a screen that needs code is a front-end package outside the
 extension, see [ui-model.md](ui-model.md#a-screen-that-needs-code)).
 
 ### Building against a checkout of the SDK
@@ -99,14 +99,15 @@ extension.
                 "reads": ["tasks"], "writes": ["tasks"] }],
   "studio": { "pages": [{ "path": "/admin/tasks", "label": "Tasks", "icon": "Check",
                           "schema": "schemas/tasks.json" }] },
-  "contributes": { "engine": true, "studio": true }
+  "contributes": { "engine": true }
 }
 ```
 
 - **`name`** must equal the path slug exactly (e.g. `finance/accounting`): its segments are the last folders of the extension's path, whatever the repository folder is called. Mismatches fail `extension validate` and registry sync.
 - **`zveltioMinVersion`** uses naive semver (`major.minor.patch`); pre-release suffixes like `-beta.X` are tolerated. Name the first engine that has every member you use; this document gives the version for each.
-- **`permissions`** lists the capabilities the extension uses (`data:write`, `data:system`, `files`, `auth:session`, …); an administrator approves them at install. `defineExtension([...], …)` takes the same list and types `ctx` by it.
+- **`permissions`** lists the capabilities the extension uses (`data:write`, `data:system`, `files`, `auth:session`, …); an administrator approves them at install.
 - **`peerDependencies`** are **bundled into `engine/index.js`** at pack time, not installed on the target, and must be on the platform allow-list (`PEERDEP_NOT_ALLOWED` otherwise). A dependency that reads its own files at runtime cannot work: `node_modules` does not ship.
+- **A key the manifest does not have** is refused, at every level, by `extension pack`, `extension validate` and the engine; the error names it. The list is in [developer-guide.md §4](developer-guide.md).
 - **`contributes.engine: false`** marks an extension with no code: collections and views only.
 
 ## Collections — declared, created by the engine
@@ -160,9 +161,10 @@ List them in `manifest.json` and ship one file per name, in the
 - Their fields, relations and settings are the extension's: an operator's change
   through `/api/collections`, `/api/relations`, Studio or a schema file
   answers 409. Row rules, column permissions, validation rules and grants an
-  operator adds stay: a load adds, changes and removes only the entries the
-  extension's own files declared, judged against what its previous apply
-  declared.
+  operator adds stay: a load adds, changes and removes only the entries an
+  earlier load of the extension wrote. An entry of the extension that an
+  administrator changes is theirs from then on, and one they remove stays
+  removed, also when a later version still declares it.
 - Uninstalling keeps them, with their rows and rules. A purge
   (`uninstall?purgeData=true`) drops every collection the extension owns, with
   its junction tables and every rule naming it — grants in every domain, revoked
@@ -180,20 +182,20 @@ List them in `manifest.json` and ship one file per name, in the
   replaces it; the operator sees it with every other row rule.
 - `"defaultGrants": false` in a collection's file withholds it from the default
   role grants, at creation and at every boot: an internal collection only the
-  extension's actions and jobs reach. It replaces `sensitiveResources` for
-  declared collections, and cannot change after creation yet. A later version
-  that leaves the key out keeps what the collection was created with: left out
-  is not `true`, so a collection created with `false` still gets no default
-  grant. Keep `"defaultGrants": false` in every version's file anyway, so a
+  extension's actions and jobs reach. It replaces the removed manifest key
+  `sensitiveResources`; what an older version listed there stays withheld. A
+  later version may add it: no default is granted from then on, and the grants
+  already there stay until an administrator revokes them. It cannot be taken
+  back: a version that leaves the key out, which is not `true`, keeps the
+  collection withheld. Keep `"defaultGrants": false` in every version's file anyway, so a
   fresh install creates it the same way.
 - `"writtenBy": "actions"` on a field, or on the collection (every field, create
   and delete), makes the extension's own actions and jobs the only writers,
   through `host.collections`. Any other write — the data API (single, bulk,
-  `PUT`, delete), sync, `ctx.internals.*Record`,
+  `PUT`, delete), sync,
   another extension's action — answers 409 `written_by_actions`, for god and
   API keys too. `GET /api/data` marks such a field `readonly`, so a generated
-  form does not offer or send it. `ctx.db` may not write such a collection at all, the owner's
-  included (no SQL crosses from a worker at all). On create a flagged field takes its
+  form does not offer or send it. On create a flagged field takes its
   declared default. A delete anywhere whose foreign keys would cascade into a
   flagged collection, or set a flagged field to null, answers the same 409 —
   decided on the key, so such a parent is deleted only by the owner's actions.
@@ -215,7 +217,7 @@ List them in `manifest.json` and ship one file per name, in the
   bulk) or when the field stops holding it, with no further check: the row's
   own rules decided who may delete or change it. The file row goes in the
   write's transaction, its bytes after the commit. This holds for the data API
-  and `host.collections`; `ctx.db` and sync refuse a value for
+  and `host.collections`; sync refuses a value for
   such a field. A delete outside the data API and sync (a foreign
   key's cascade, extension SQL), dropping the field, or a writer who may not
   read the field leaves the file in place: never deleted wrongly, only kept.
@@ -225,8 +227,19 @@ List them in `manifest.json` and ship one file per name, in the
   row's file, whoever uploaded it (owner, 2026-12-13). The flag is set
   when the field is created; a later version cannot turn it on for an existing
   field.
+  An administrator may let whoever reads the row open its file at
+  `GET /api/data/:collection/:id/files/:field` (ADR 0106), a visitor too when the
+  `public` role may read the row: the address stays the same when the file is
+  replaced. It is off until they give that field the permit `open_file`, which a
+  collection file cannot carry; say in your extension's README which field to
+  open ([how](../engine/collections.md#files-a-record-opens)). An upload starts private and is not
+  opened to others until it is shared (`host.files.share(id)` in an action).
   `GET /api/data` marks such a field `ownsFile`, and a form offers only to
   upload: any other `file` field also takes a file stored before.
+- A link is a field with its target in `options`:
+  `{ "name": "book_id", "type": "m2o", "required": true, "options": { "related_collection": "books", "on_delete": "RESTRICT" } }`.
+  An entry of `relations`, which `zveltio schema pull` writes, says the same and may be left out. The target is a collection of
+  yours or one that exists already (another extension's, or the operator's own): one that does not refuses the enable and is named.
 - A required m2o field's key column is NOT NULL. A relation entry may leave out
   what the engine fills in (`targetField`, `onDelete` `SET NULL`, `onUpdate`
   `CASCADE`, `metadata`) — but a required key cannot be `SET NULL`, written or
@@ -244,17 +257,15 @@ List them in `manifest.json` and ship one file per name, in the
   packed for this alone.
 - A Studio-only extension (`contributes.engine: false`) declares collections on
   the same terms.
-- A declarative (SDUI) page may name `/api/data/<collection>` and
-  `/api/data/<collection>/<id>` for the collections its extension declares, and
-  no other core endpoint. The data API authorizes the signed-in user as for any
-  other request.
+- A view names the collections its extension declares, never an address. The data
+  API authorizes the signed-in user as for any other request.
 
-## Actions and jobs — `extension-api v1`
+## Actions and jobs
 
 Business logic belongs in **actions** (synchronous, inside the caller's request
 transaction) and **jobs** (asynchronous, run after that transaction commits).
-Declare both in `manifest.json` and export their implementations from the
-extension; the engine refuses an extension whose two lists differ.
+Declare both in `manifest.json`. The actions are exported from `engine/index.ts`,
+the jobs from `engine/jobs.ts`; the engine refuses an extension whose lists differ.
 
 ```json
 "actions": [{
@@ -269,10 +280,10 @@ extension; the engine refuses an extension whose two lists differ.
 ```
 
 ```ts
-import { ActionRefusal, defineExtension, todayIn } from '@zveltio/sdk/extension';
+// engine/index.ts
+import { ActionRefusal, todayIn, type ZveltioExtension } from '@zveltio/sdk/extension';
 
-export default defineExtension(['data:write', 'data:system'], {
-  name: 'crm', category: 'business', mountStrategy: 'subapp', register: async () => {},
+const extension: ZveltioExtension = {
   actions: {
     async markPaid(input, host) {
       const { id } = input as { id: string };
@@ -287,14 +298,21 @@ export default defineExtension(['data:write', 'data:system'], {
       return { id };
     },
   },
-  jobs: {
-    async sendReceipt(input, host) {
-      // A job reaches only its own `reads`/`writes`, not the action's.
-      const tx = await host.collections.read('transactions', (input as { id: string }).id);
-      // network I/O is fine here
-    },
-  },
-});
+};
+export default extension;
+```
+
+```ts
+// engine/jobs.ts
+import type { ExtensionJob } from '@zveltio/sdk/extension';
+
+const sendReceipt: ExtensionJob = async (input, host) => {
+  // A job reaches only its own `reads`/`writes`, not the action's.
+  const tx = await host.collections.read('transactions', (input as { id: string }).id);
+  // The network only as `host.fetch`, toward the hosts the job's `egress` lists.
+};
+
+export default { sendReceipt };
 ```
 
 - `POST /ext/<name>/actions/<action>` runs the action: the caller must hold
@@ -302,15 +320,16 @@ export default defineExtension(['data:write', 'data:system'], {
 - `GET /api/actions` lists the actions the caller may run, each with its
   `input` schema, so an SDK, a Studio picker or `zveltio mcp` can offer them
   typed. It asks the same check the action route does.
-- `permission.resource` names a collection the extension's actions or jobs
-  read or write. Once that collection exists, the engine grants
-  `tenant_member` `execute` on it (revocable in the role editor), and dropping
-  the collection removes the grant. A `resources` entry is still accepted, but
-  it is v1 legacy ([v2 candidate 3](v2-candidates.md)).
+- `permission.resource` names one of the extension's own `collections`; a
+  manifest naming anything else is refused. The engine grants `tenant_member`
+  `execute` on it (revocable in the role editor; not with
+  `"defaultGrants": false`), and dropping the collection removes the grant. The
+  manifest key `resources` is removed and refused.
 - `host.collections` is the only data path. It is the data API as the caller
   (a job: as the extension, scoped to its `reads`/`writes`), with permissions,
   RLS, column rules, hooks and audit. No SQL. A refused write throws with the
-  data API's status and `code`, and the request fails with it.
+  data API's status and `code`, and the request fails with it. What the
+  database refuses has its slug too: catch `err.code === 'unique_violation'`.
 - An action whose `writes` is not empty asks for `data:write` by that fact
   (ADR 0081): the engine derives it, shows it at install like any capability,
   and the action writes once an administrator has approved it. You need not
@@ -344,10 +363,14 @@ export default defineExtension(['data:write', 'data:system'], {
   as an OpenAPI or Postman export returned as `{ file }`. Absent on engines
   before 3.0.0-beta.135.
 - `throw new ActionRefusal(status, code, message)` answers the caller with that
-  4xx. Any other throw answers 500. Both roll back what the action wrote.
+  4xx. Any other throw answers 500. Both roll back what the action wrote. A fourth
+  argument, `[{ pointer, detail, code? }]`, names each reason at its place in the
+  input (`/rows/3/email`), up to 100; the caller gets them as `errors`, as the
+  data API answers them, and a screen shows the first ten (engines after
+  3.0.0-beta.158; an older one sends the message alone).
 - A worker-isolated extension has actions too
   (ADR 0056): the function runs in its process, and the engine decides
-  everything around it as for an inline one — the permission, the input, the
+  everything around it — the permission, the input, the
   declared collections, the caller, the request transaction its writes land in,
   the audit row. Each `host` member is a call the engine answers with the host
   it built for that run; an `ActionRefusal` answers its status and code.
@@ -360,7 +383,8 @@ export default defineExtension(['data:write', 'data:system'], {
   `engine/jobs.ts`, which default-exports them by name
   (`export default { sendReceipt }`); `extension pack` bundles it to
   `engine/jobs.js` (no `Bun.*`, no `node:` built-ins) and records
-  `integrity.jobsSha256`. Jobs in the module's own `jobs` refuse the load. A job
+  `integrity.jobsSha256`. A manifest with jobs and no `engine/jobs.ts` is refused by
+  `extension pack` and `extension validate`. A job
   that declares egress runs there too, from the same file, whatever the
   extension's isolation. Each run is a fresh Bun process that the kernel lets
   open no socket, read no file and start no process (ADR 0062 d6): everything
@@ -373,11 +397,16 @@ export default defineExtension(['data:write', 'data:system'], {
   (`.devcontainer`) or with `docker compose -f docker-compose.yml -f
   docker-compose.dev.yml up --build`: these run on Docker's Linux VM, whose kernel must
   list `landlock` in `cat /sys/kernel/security/lsm` (check it inside the
-  container; `runner_jobs_wait` is `null` when jobs run). Actions, routes and
-  inline jobs are unaffected.
+  container; `runner_jobs_wait` is `null` when jobs run). Actions and routes
+  are unaffected.
 - A job acts as the extension, beyond its caller: an extension with jobs lists
-  `data:system` in `permissions` (and in `defineExtension`), or `host.enqueue`
+  `data:system` in `permissions`, or `host.enqueue`
   refuses with 500.
+- A job may queue another job of its extension with `host.enqueue(job, input)`,
+  one it lists in its own `enqueues` (ADR 0107). It runs as whoever enqueued the
+  first, with the same author, and without the `$files` handed to the first.
+  Jobs that queue each other in a circle, or themselves, are refused by
+  `extension validate` and at load. [Recipe](cookbook.md#write-under-a-lock-then-send).
 - A job may declare `"schedule": "*/5 * * * *"` (five cron fields, UTC; ADR
   0048 decision 1): at each occurrence the engine enqueues it once in every
   active tenant where the extension is active, with input `{}`, no caller and
@@ -387,9 +416,7 @@ export default defineExtension(['data:write', 'data:system'], {
 - An extension on the extension runner — signed by the registry as community
   (level 2) or with an operator key (level 3, ADR 0056 and its amendment
   2026-11-21) — is declared model only: collections, actions, jobs and declared
-  routes; its `register()` may use neither its app nor its `ctx` (no imperative
-  routes, no `ctx.db`, `ctx.services` or `ctx.events`), and raw SQL migrations
-  are refused ([signatures](signatures.md#your-own-extensions-level-3)).
+  routes, and raw SQL migrations are refused ([signatures](signatures.md#your-own-extensions-level-3)).
 - `host.actions.run(extension, action, input)` runs an action of an extension
   this one depends on (ADR 0014), so its invariant stays in the owner's code
   instead of a copy in another bundle. The calling action lists it in `calls`
@@ -399,16 +426,18 @@ export default defineExtension(['data:write', 'data:system'], {
   writes count as the called extension's, so a `writtenBy: "actions"` field of
   that extension accepts them. A refusal it throws reaches the caller. An action
   run this way cannot run another. Optional member: absent before 3.0.0-beta.94.
+- A job may catch a refused write and go on: what it wrote before stays, also
+  when PostgreSQL itself refused (a date that is none, a unique key). Catch it
+  where one bad document must not hold back the others, and store what was wrong.
 - `host.timezone` is the tenant's IANA zone. Use `todayIn(host.timezone)` for
-  "today", never `new Date().toISOString().slice(0, 10)`.
-- A route has `host.collections` too (ADR 0025): `ctx.host(c).collections`,
-  inline and worker-isolated, over the collections the manifest declares
+  "today", never `new Date().toISOString().slice(0, 10)`. A `date` field
+  reads as the same `YYYY-MM-DD`, so the two compare with `===` and `<=`.
+- A route has `host.collections` too (ADR 0025), over the collections the manifest declares
   (`collections`) and those its actions and jobs read or write — `"*"` excepted
   (ADR 0047): an action's wildcard does not widen a route. It acts as the
   caller — the signed-in user, or the `public` role on a public route, which
   reads only — and its writes need `data:write` and carry no action mark.
-  A route has no `ctx.internals` (every extension runs as a worker, ADR 0062),
-  so it acts as its caller, except through `host.own` on a declared `public`
+  It acts as its caller, except through `host.own` on a declared `public`
   route: there the collections the extension owns are read (never written) as
   the extension, an actor with no identity, each read audited
   (`extension.route.read`), and `host.enqueue` queues its jobs (ADR 0062,
@@ -418,7 +447,7 @@ export default defineExtension(['data:write', 'data:system'], {
   row, do it in that user's request (an action or a route) or in a job that
   user enqueued. Secrets of a collection the extension owns come back decrypted
   either way.
-- An inline route also has `ctx.host(c).files` (ADR 0034, `files` capability):
+- A route also has `host.files` (ADR 0034, `files` capability):
   `put(name, bytes, { folderId?, tenantId? })` stores a private file of the caller
   (`tenantId`: in that unit, as an action's `host.files.put` takes it, Engines
   from 3.0.0-beta.145) and
@@ -428,7 +457,8 @@ export default defineExtension(['data:write', 'data:system'], {
   Engines from 3.0.0-beta.110; a worker-isolated extension's declared routes
   get the same `host.files`, answered by the engine, from the engine after
   3.0.0-beta.147.
-- A declared public route of an extension holding `auth:session` also has
+- **Experimental** ([may change](#what-stays-stable-extension-api-v2)): a declared
+  public route of an extension holding `auth:session` also has
   `host.identity` (ADR 0039): `signIn({ provider, subject, email, name })`
   signs in the person your provider vouched for — the engine finds or creates
   the account, refuses a disabled one, opens the session, audits it and hands
@@ -476,17 +506,24 @@ export const stripeWebhook: RouteHandler = async (request, { host }) => {
 ```
 
 - The route must be one the job names in `fromPublicRoutes`: each entry names
-  one declared public route (or a legacy `publicRoutes` entry), without `*`,
+  one declared public route, without `*`,
   so another public handler cannot queue the job. A `caller` route, a request
   kept from another call, or a call left running after the answer throws.
   [`billing`](https://github.com/zveltio-devs/zveltio-extensions/blob/master/billing/engine/routes.ts)
   is the shipped example (it also claims each event id once).
+- An input the job's schema does not take throws with `status` 400 and `code`
+  `invalid_input`, so the route can answer its sender without a copy of the schema.
 - The enqueue joins the request transaction: a handler that throws afterwards
   leaves no job. The job runs in the request's tenant.
 - Needs `data:system`, as every job does; `input` must match the job's schema.
   The job has no author (`created_by` stays null); its run records
   `enqueuedBy: "ext:<name>:route"`, and each enqueue is audited as
   `extension.job.enqueued` on the same transaction.
+- **Its links are a stranger's.** A record the job writes may link (`m2o`, `reference`, `m2m`, `m2a`) only to
+  one that the tenant's `public` role can read, else the insert is refused as if the record did not exist (ADR 0102),
+  even when the job found or made that record itself. An administrator permits the field
+  ([how](../engine/authorization.md#permit-a-field-to-link-records-its-writer-cannot-read)); the extension
+  cannot, so name such fields in its README. A link the row already holds may be sent back.
 - A provider retries and an attacker replays: store the event id, and skip an
   id already stored, before enqueueing.
 - The tenant is the request's: `X-Tenant-Slug`, the tenant's subdomain, or the
@@ -522,25 +559,37 @@ unless the handler catches it.
   throws.
 - Before 3.0.0-beta.99 both members threw in a public route.
 
-### The v1 contract is frozen
+### What stays stable: extension-api v2
 
-These exports of `@zveltio/sdk/extension` are `extension-api v1`, frozen on
-2026-10-19 (3.0.0-beta.84): `ActionHost`, `JobHost`, `HostCollections`,
-`UpdateExpect`, `DataApiReadQuery`, `ExtensionAction`, `ExtensionJob`,
-`ZveltioExtension.actions`/`jobs`, `ActionRefusal`, `ACTION_REFUSAL`,
-`RefusalStatus`, `todayIn`, and the manifest's `actions` and `jobs` blocks.
+`extension-api v2` is what an extension may rely on:
 
-v1 grows additively: a new optional member, a new host method, a wider union, a
+- the types and functions that `@zveltio/sdk/extension` exports for actions,
+  jobs and declared routes, as copied in `packages/sdk/extension-api/v2.d.ts`;
+- the manifest, the collection files, the views and an action's result, as used
+  by the samples in `packages/sdk/extension-api/samples`. Between them they use
+  every key, value, field type and rule of the format, so they are also a place
+  to look one up.
+
+CI checks both on every change. `bun run check:extension-api` fails when the
+live types stop accepting what `v2.d.ts` or the code samples say;
+`packages/engine/src/tests/unit/extension-api-v2.test.ts` fails when the engine
+or `extension validate` refuses a sample. Never edit `v2.d.ts` or a sample to
+make a check pass. Limits such as a longest text or a largest count are not part of the
+check.
+
+It grows by addition: a new optional member, a new host method, a wider union, a
 new manifest key with a default. Removing or renaming something, making an
-argument required or narrowing a type is a v2 change, and only a v2 entry makes
-one: each lands on master as its own breaking change, with the first-party
-extensions ported first and a `Breaking` CHANGELOG entry (ADR 0063, beta only).
-When v2 is cut before GA, this frozen copy becomes v2 and v1 is removed. What v2 should change, and the additive stopgaps v1 grew meanwhile,
-are listed in [v2-candidates.md](v2-candidates.md).
+argument required or narrowing a type is a breaking change.
 
-The frozen copy is `packages/sdk/extension-api/v1.d.ts`. CI runs
-`bun run check:extension-api`, which fails when the live types stop accepting
-what that copy promises. Never edit `v1.d.ts` to make the check pass.
+**Frozen since 2027-01-01** (ADR 0108), as published in 3.0.0-beta.158: an
+extension written for v2 keeps working on every later engine that carries v2.
+A breaking change needs a v3, which is the project owner's decision; until then
+it is written down in [v2-candidates.md](v2-candidates.md) and not made.
+
+**Experimental, and outside the freeze:** `host.identity.signIn`,
+`host.identity.signInRefused`, the manifest's `signInProviders` and the
+permission `auth:session`. No extension in the catalogue uses them, so nothing
+has proved their shape. They work, and may still change in a new version of Zveltio.
 
 ## Declared routes
 
@@ -567,16 +616,21 @@ export const stripeWebhook: RouteHandler = async (request, { params, host }) => 
   request as usual). The engine owns mounting, path parameters, body limit,
   rate limit and tenant resolution; a path that is not declared does not
   exist, and an anonymous request to one answers 401 (ADR 0047).
+- **An error's body is rewritten.** A response with status 400 or more leaves as
+  `application/problem+json`: the text of `error` becomes `detail`, and members
+  the engine does not know are dropped. When the caller reads the body (a payment
+  provider that expects `{ "status": "retry" }`), set the content type to
+  `application/problem+json` yourself and it leaves as you wrote it. A body under
+  400 is always yours.
 - The handler is exported in the extension's `routes` object under the name
   the manifest gives (`routes: { stripeWebhook }`); the two lists must match.
-- It works the same inline and worker-isolated. `publicRoutes` is still read
-  and deprecated. Engines from 3.0.0-beta.110.
+- `publicRoutes` was removed (v2 entry 23): a manifest that has it is refused.
 
 ## Pages: views
 
 A page is `manifest.studio.pages[].schema` naming a `zveltio.view/2` document
 under `studio/schemas/`. It names collections, fields and actions, never
-URLs; Studio, `@zveltio/react` and any other front end draw it, and nothing
+URLs; Studio, `@zveltio/react`, `@zveltio/vue` and any other front end draw it, and nothing
 is built when the extension is enabled. The format, the kinds and what
 `extension validate` checks are in [ui-model.md](ui-model.md). A view's
 labels are keys in `studio/messages/en.json`; `common.*` keys come from the
@@ -585,62 +639,38 @@ host and are not repeated.
 ## `engine/index.ts` — the entry point
 
 ```ts
-import { defineExtension } from '@zveltio/sdk/extension';
-import { actions, jobs } from './actions.js';
+import type { ZveltioExtension } from '@zveltio/sdk/extension';
+import { actions } from './actions.js';
 import { stripeWebhook } from './routes.js';
 
-export default defineExtension(['data:write', 'data:system'], {
-  name: 'business/tasks',          // must match manifest.json
-  category: 'business',
-  actions,
-  jobs,
-  routes: { stripeWebhook },
-  async register() {},             // nothing to mount
-});
+const extension: ZveltioExtension = { actions, routes: { stripeWebhook } };
+export default extension;
 ```
 
-1. Import from `@zveltio/sdk/extension` only (types and `ActionRefusal`,
-   `todayIn`, `defineExtension`). Never import engine source or another
-   extension: run its action (`host.actions.run`) instead.
-2. `name` must equal `manifest.json` `name` exactly.
-3. The capability list must equal the manifest's `permissions`
-   (`extension validate` compares them).
+Jobs are not here: `engine/jobs.ts` default-exports them.
 
-## Legacy surface (extension-api v1, until v2)
-
-v1 still carries the model this document replaced, so extensions built on it
-keep loading. Do not use it in a new extension or a new version: every
-first-party extension has been ported off it, and v2 removes it
-([v2-candidates.md](v2-candidates.md)).
-
-| Legacy | Use instead |
-|---|---|
-| `getMigrations()` and SQL with hand-written tenant RLS | declared collections (`schema/collections/`) |
-| `register(app, ctx)` mounting Hono routes; `publicRoutes`; `ctx.registerPublicRoute` | the data API, an action, or a declared route |
-| `ctx.db`, `ctx.reqDb(c)`, `ctx.DDLManager` | `host.collections` |
-| `ctx.checkPermission`, `requireAdmin` helpers, `resources`, invented verbs | the action's `permission`; the engine's grants and rules |
-| `ctx.events.on('record.*')` listeners | an action that enqueues a job |
-| `ctx.services` | `host.actions.run` with `calls` and a dependency |
-| `ctx.internals.*` (first-party only) | the members above; what remains is listed in the developer guide |
-| `studio/pages/+page.svelte`, `studio/src/contribute.ts` slot widgets, view/1 (`sduiSchema: 1`) | a `zveltio.view/2` view; code as a front-end package |
-
-The developer guide documents the legacy members for whoever maintains such
-an extension.
+1. Import from `@zveltio/sdk/extension` only (types, `ActionRefusal` and
+   `todayIn`) and, for a file, from
+   [`@zveltio/sdk/xlsx`](../engine/sdk.md#excel-and-zip-files-zveltiosdkxlsx).
+   Never import engine source or another extension: run its action
+   (`host.actions.run`) instead.
+2. The name, the category and the capabilities are the manifest's; the module
+   does not repeat them.
+3. An engine up to 3.0.0-beta.154 refuses a module without `register`, a member
+   that no longer exists: set `zveltioMinVersion` to 3.0.0-beta.155 or newer.
 
 ## How the engine resolves extensions at runtime
 
 Extensions are downloaded as ZIPs from `registry.zveltio.com` and extracted
 to `<EXTENSIONS_DIR>/<name>/`. `extension pack` bundles everything the engine
-code imports into `engine/index.js` (`engine.bundlePeers: true` is the only
-valid configuration), and the loader imports that artifact directly;
+code imports into `engine/index.js` (a package named in `peerDependencies` only
+with `engine.bundlePeers: true`), and the extension's own process imports that artifact;
 `node_modules` is excluded from the published archive. Each load checks
 `integrity.engineSha256` and `integrity.schemaSha256` and refuses an
 extension whose files changed after pack.
 
-An unbundled extension (a `.ts` entry loaded from disk, the legacy path) still
-gets the four core packages provisioned in `<EXTENSIONS_DIR>/node_modules/`
-and its `peerDependencies` installed with `bun add` at activation; both need
-Bun on `PATH`, which `install/install.sh` handles.
+An extension that is not bundled (`engine.bundled` is not `true`) is refused at
+load.
 
 ## How pages are served
 
@@ -651,5 +681,4 @@ refresh to show newly activated pages. `POST /api/marketplace/:name/enable`
 never builds; its response keeps `studio_rebuild: "skipped"` and
 `studio_pages_prebuilt: true` for compatibility.
 
-Code pages synced into Studio at release are being retired (ADR 0042, slice 8
-deletes the bake).
+A page without a `schema` has nothing to draw: no front end opens it.

@@ -126,14 +126,11 @@ d('session prefetch reuse', () => {
     expect(res.lookups).toBe(1);
   });
 
-  it('looks the session up once for /api/me, a realtime route and an rpc route', async () => {
+  it('looks the session up once for /api/me and an rpc route', async () => {
     const member = await createMemberSession(app, db);
     const me = await counted('/api/me', { cookie: member.cookie });
     expect(me.status).toBe(200);
     expect(me.lookups).toBe(1);
-    const presence = await counted('/api/realtime/presence/spr-room', { cookie: member.cookie });
-    expect(presence.status).toBe(200);
-    expect(presence.lookups).toBe(1);
     const god = await createGodSession(app, db);
     const rpc = await counted('/api/rpc', { cookie: god });
     expect(rpc.status).toBe(200);

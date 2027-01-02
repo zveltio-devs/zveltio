@@ -7,6 +7,7 @@ import { Lock } from '@lucide/svelte';
 import { onMount } from 'svelte';
 import { api } from '#lib/api.js';
 import { m } from '#lib/i18n.svelte.js';
+import { refusalText } from '#lib/step-up.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 
 let shown = $state(false);
@@ -30,11 +31,11 @@ async function change(e: SubmitEvent): Promise<void> {
       body: JSON.stringify({ currentPassword: current, newPassword: next }),
     });
     if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { code?: string; detail?: string };
+      const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       throw new Error(
         body.code === 'INVALID_PASSWORD'
           ? m['acct.wrongPassword']()
-          : (body.detail ?? `HTTP ${res.status}`),
+          : refusalText(body, res.status),
       );
     }
     current = next = '';
@@ -79,7 +80,7 @@ async function change(e: SubmitEvent): Promise<void> {
             class="input input-bordered w-full"
             autocomplete="new-password"
             aria-describedby="pw-new-hint"
-            minlength="8"
+            minlength="12"
             required
             bind:value={next}
           />

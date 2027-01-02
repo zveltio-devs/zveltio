@@ -18,8 +18,10 @@ import { bodyLimit } from 'hono/body-limit';
 import { startMailSettingsRefresh } from './lib/mail-settings.js';
 import { startServiceSettingsRefresh } from './lib/service-settings.js';
 import { startTuningRefresh, TUNING, tuning } from './lib/tuning.js';
+import { REQUEST_ID_HEADER, requestIdHeader } from './lib/request-id.js';
 import { TUS_REQUEST_HEADERS, TUS_RESPONSE_HEADERS } from './routes/uploads.js';
 import { join, resolve } from 'path';
+import { precompressed } from './lib/precompressed.js';
 import { getStudioFile, studioEmbedActive } from './studio-embed/index.js';
 import { clientSsrEnabled, isServerBundlePath, renderClient } from './lib/client-ssr.js';
 import { isRecoverableDbError } from './db/bun-sql-quirks.js';
@@ -33,7 +35,6 @@ import { enrichDenial } from './middleware/enrich-denial.js';
 import { initAuth } from './lib/auth.js';
 import {
   initPermissions,
-  checkPermission,
   getUserRoles,
   startPolicyReconcile,
   stopPolicyReconcile,
@@ -42,6 +43,7 @@ import { initRls } from './lib/tenancy/index.js';
 import { createRequestScopedDb } from './lib/tenancy/index.js';
 import { fieldTypeRegistry } from './lib/data/index.js';
 import {
+  consentByInstall,
   extensionLoader,
   buildExtensionInternals,
   installExtensionsBase,
@@ -59,6 +61,7 @@ import { registerCoreFieldTypes } from './field-types/index.js';
 import { registerCoreRoutes } from './routes/index.js';
 import { websocketHandler } from './routes/ws.js';
 import { realtimeBus } from './lib/runtime/index.js';
+import { startAuditRetryWorker } from './lib/audit-retry.js';
 import { startWebhookWorker, WEBHOOK_QUEUE, WebhookManager } from './lib/webhooks.js';
 import { getWorkerHostIfInitialized } from './lib/worker-extension-host.js';
 import { contractImportLogs } from './lib/data/index.js';
@@ -246,6 +249,7 @@ async function serveStaticFile(
   urlPath: string,
   cspNonce?: string,
   spaFallback = true,
+  acceptEncoding?: string,
 ): Promise<Response | null> {
   // Prevent directory traversal — resolve the full path and verify it stays within distRoot.
   // URL-decode first to catch %2e%2e encoded traversals.
@@ -277,11 +281,16 @@ async function serveStaticFile(
       const immutable = safe.includes('/_app/immutable/');
       // For HTML responses, rewrite inline <script> tags to carry the
       // per-request CSP nonce so we can drop 'unsafe-inline' from CSP.
+      const copy = await precompressed(candidate, acceptEncoding);
       const body =
-        ct.startsWith('text/html') && cspNonce ? injectCspNonce(await file.text(), cspNonce) : file;
+        ct.startsWith('text/html') && cspNonce
+          ? injectCspNonce(await file.text(), cspNonce)
+          : (copy?.file ?? file);
       return new Response(body, {
         headers: {
           'Content-Type': ct,
+          ...(copy ? { 'Content-Encoding': copy.encoding } : {}),
+          ...(immutable ? { Vary: 'Accept-Encoding' } : {}),
           'Cache-Control': immutable
             ? 'public, max-age=31536000, immutable'
             : ct.startsWith('text/html')
@@ -393,6 +402,8 @@ COMMANDS
                                      and what extensions sealed under the current field or
                                      MAIL_ENCRYPTION_KEYS key; report what is left under
                                      each key id.
+  backup-alert failed|test           Mail the addresses of the backup schedules about the
+                                     copy off the server (offsite-backup.sh calls it).
   status                             Show service status.
   update                             How to update (points to update.sh).
   version                            Print version.
@@ -567,6 +578,28 @@ if (_cmd === 'rotate-keys') {
   }
 }
 
+if (_cmd === 'backup-alert') {
+  const _kind = process.argv[3];
+  if (_kind !== 'failed' && _kind !== 'test') {
+    console.error('Usage: zveltio backup-alert failed|test');
+    process.exit(1);
+  }
+  if (process.env.NATIVE_DATABASE_URL) {
+    process.env.DATABASE_URL = process.env.NATIVE_DATABASE_URL;
+  }
+  // A one-shot command beside a live engine: see create-god.
+  process.env.DB_POOL_MAX ??= '2';
+  const { initDatabase: _initDb4 } = await import('./db/index.js');
+  const { mailOffsiteAlert } = await import('./lib/backup/scheduler.js');
+  try {
+    console.log(`✅ Mailed ${await mailOffsiteAlert(await _initDb4(), _kind)} address(es)`);
+    process.exit(0);
+  } catch (err) {
+    console.error(`❌ backup-alert: no mail sent: ${(err as Error).message}`);
+    process.exit(1);
+  }
+}
+
 // ─── Hot-reload: rebuild Hono app ─────────────────────────────────────────────
 /**
  * Build a fresh Hono instance with all middleware, core routes, extension routes,
@@ -654,7 +687,7 @@ async function ensureDefaultExtensions(db: any): Promise<void> {
     }
 
     // With its manifest: a row without one stops every default grant
-    // (`claimsOfOthers`), so the boot would grant nothing to anyone. No
+    // (`refuseUnrecorded`), so the boot would grant nothing to anyone. No
     // manifest, no auto-activation.
     const manifest = await readManifestObject(join(extBase, def.name));
     if (!manifest) {
@@ -672,6 +705,7 @@ async function ensureDefaultExtensions(db: any): Promise<void> {
         installed_at: new Date(),
         enabled_at: new Date(),
         manifest: toJsonb(manifest),
+        granted_capabilities: toJsonb(consentByInstall(manifest)),
       })
       .execute()
       .catch((err: Error) => {
@@ -729,6 +763,8 @@ async function buildHonoApp(): Promise<Hono> {
   app.use('/api/*', trailingSlashRedirect);
   app.use('/ext/*', trailingSlashRedirect);
   app.use('*', consoleLog());
+  app.use('/api/*', requestIdHeader());
+  app.use('/ext/*', requestIdHeader());
   // Unified error envelope (H-13): thrown errors → problem+json; and every
   // non-2xx a route RETURNS under /api|/ext gets rewrapped into the envelope.
   // Registered outermost (before tenant/cors) so it wraps all inner responses.
@@ -802,7 +838,7 @@ async function buildHonoApp(): Promise<Hono> {
       'X-Zveltio-Step-Up',
       ...TUS_REQUEST_HEADERS,
     ],
-    exposeHeaders: TUS_RESPONSE_HEADERS,
+    exposeHeaders: [REQUEST_ID_HEADER, ...TUS_RESPONSE_HEADERS],
   };
   app.use('/ext/*', cors(corsOptions));
   app.use(
@@ -858,8 +894,8 @@ async function buildHonoApp(): Promise<Hono> {
   app.use('/api/*', maintenanceGate(auth), secondFactorGate(auth));
 
   // Fail-closed authentication for extension routes. `/ext/<name>/*` requires a
-  // valid session unless the extension's manifest declares the sub-path in
-  // `publicRoutes`. Registered BEFORE the extension subapps below so it wraps
+  // valid session unless the extension's manifest declares that route with
+  // `access: "public"`. Registered BEFORE the extension subapps below so it wraps
   // them. Inverts the old fail-open model where a forgotten in-extension guard
   // meant silent anonymous exposure. See middleware/extension-auth-gate.ts.
   app.use('/ext/*', extensionAuthGate(auth, db));
@@ -960,7 +996,13 @@ async function buildHonoApp(): Promise<Hono> {
   app.use('/admin/*', async (c, next) => {
     const path = c.req.path.replace(/^\/admin/, '') || '/';
     const nonce = c.get('cspNonce' as never) as string | undefined;
-    const res = await serveStaticFile(STUDIO_DIST, path, nonce);
+    const res = await serveStaticFile(
+      STUDIO_DIST,
+      path,
+      nonce,
+      true,
+      c.req.header('accept-encoding'),
+    );
     if (res) return res;
     const embedded = serveEmbeddedStudio(path, nonce);
     if (embedded) return embedded;
@@ -1042,13 +1084,12 @@ rm studio.tar.gz</pre>
     ];
     const meta = extensionLoader.getExtensionMeta();
 
-    // `?messages=<locale>` — opt-in, because the Studio never needs it.
+    // `?messages=<locale>` — opt-in: a caller that draws no page needs none.
     //
-    // The Studio compiles its strings at build time (Paraglide), so for the
-    // host we ship, these bytes would be pure waste on every page load. A host
-    // built on another framework cannot do that: it receives an SDUI page
-    // schema whose labels are keys (`crm.col.organization`) and, without this,
-    // has nowhere to resolve them — the screen renders the keys themselves.
+    // A page schema's labels are keys (`crm.col.organization`). Extensions are
+    // published apart from the engine, so no front end can have compiled the
+    // words of the version installed here; without this the screen renders the
+    // keys themselves.
     //
     // Each extension's catalogue is attached to ITS OWN entry and never merged
     // here. The engine carries an extension's catalogue the way it carries its
@@ -1202,6 +1243,12 @@ rm studio.tar.gz</pre>
 
   // ── Client SPA catch-all ──────────────────────────────────────────────────
   app.use('/*', async (c) => {
+    // A page is read. Any other method here is a call to a path that does not
+    // exist: the app's shell with a 200 would tell the caller that it worked.
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+      return c.json({ error: 'Not found' }, 404);
+    }
+    const encodings = c.req.header('accept-encoding');
     // Security headers for the PUBLIC web host, mirroring the /admin studio
     // hardening. The 3.0.0 security review flagged that /admin carried a strict
     // CSP + anti-clickjacking headers while the public client at / carried
@@ -1212,9 +1259,10 @@ rm studio.tar.gz</pre>
     crypto.getRandomValues(nonceBytes);
     const nonce = Buffer.from(nonceBytes).toString('base64');
     let res: Response | null = null;
-    // Only reads render; any other method keeps its previous answer.
-    if (clientSsrEnabled() && (c.req.method === 'GET' || c.req.method === 'HEAD')) {
-      res = await serveStaticFile(CLIENT_DIST, c.req.path, nonce, false);
+    // The workspace and the sign-in pages are drawn in the browser alone: they
+    // get the shell.
+    if (clientSsrEnabled() && !/^\/(app|auth)(\/|$)/.test(c.req.path)) {
+      res = await serveStaticFile(CLIENT_DIST, c.req.path, nonce, false, encodings);
       if (!res) {
         const limited = await ssrRateLimit(c, async () => {});
         if (limited) return limited;
@@ -1228,7 +1276,7 @@ rm studio.tar.gz</pre>
         }
       }
     }
-    res ??= await serveStaticFile(CLIENT_DIST, c.req.path, nonce);
+    res ??= await serveStaticFile(CLIENT_DIST, c.req.path, nonce, true, encodings);
     if (res) {
       res.headers.set(
         'Content-Security-Policy',
@@ -1412,6 +1460,9 @@ async function bootstrap() {
   // WebhookManager — init with db so trigger() can query webhooks
   WebhookManager.init(db);
 
+  const { warnRlsBypassKeys } = await import('./lib/data/index.js');
+  await warnRlsBypassKeys(db);
+
   // ═══ PARALLEL — independent services ═══
   const parallelStart = Date.now();
   // _tempApp receives extension routes during loadAll/loadFromDB (routes discarded
@@ -1428,7 +1479,6 @@ async function bootstrap() {
           auth,
           fieldTypeRegistry,
           events: engineEvents,
-          checkPermission,
           getUserRoles,
           DDLManager,
           // Each extension gets a scoped view via serviceRegistry.scope(extName) inside
@@ -1643,6 +1693,7 @@ async function bootstrap() {
 
   // ═══ Background workers (fire-and-forget) ═══
   startWebhookWorker();
+  startAuditRetryWorker();
   console.log('✅ Webhook worker started');
   startFlowTriggerWorker();
   console.log('✅ Flow trigger worker started');
@@ -1657,7 +1708,6 @@ async function bootstrap() {
       auth,
       fieldTypeRegistry,
       events: engineEvents,
-      checkPermission,
       getUserRoles,
       DDLManager,
       services: serviceRegistry.scope('engine'),
@@ -1777,6 +1827,9 @@ async function bootstrap() {
     }
   })();
 
+  // The indexes row rules read by, for rules written before the engine made them.
+  void import('./lib/data/index.js').then(({ queueRuleIndexes }) => queueRuleIndexes(db));
+
   console.log(`\n✨ Zveltio running at http://${host}:${port}`);
   console.log(`   Admin:  http://localhost:${port}/admin`);
   console.log(`   API:    http://localhost:${port}/api`);
@@ -1823,6 +1876,8 @@ async function shutdown() {
   // the next statement, so without the await the drain this comment promises
   // does not happen.
   await _server?.stop();
+  // What those requests wrote and the other instances have not been told yet.
+  await realtimeBus().flush?.();
   // Last, so the spans of those requests are sent too. A collector that does not
   // answer may hold the exit for three seconds, no longer.
   await Promise.race([stopTelemetry(), Bun.sleep(3_000)]).catch((err: Error) =>

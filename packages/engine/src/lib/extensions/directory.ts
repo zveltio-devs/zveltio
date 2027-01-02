@@ -47,13 +47,7 @@ import {
   getCurrentTenantTrx,
   isTenantAdmin,
 } from '../tenancy/index.js';
-import {
-  deleteUser,
-  liftOwnBan,
-  ProtectedUserError,
-  revokeThroughCommit,
-  setUserActive,
-} from '../users.js';
+import { deleteUser, liftOwnBan, ProtectedUserError, shutOut, setUserActive } from '../users.js';
 import { holdsCapability } from './capabilities.js';
 
 /** The `host.identity` members of decision 9. */
@@ -462,8 +456,9 @@ export function routeDirectory(c: Context, extName: string, access: string): Rou
           });
         } else if (!gone.inForceAnywhere) {
           // Only lapsed memberships left: nothing to sign in to, so the sessions
-          // go. While another tenant has the person in force the session stays.
-          await revokeThroughCommit(db, getDb(), row.id);
+          // and the push devices go. While another tenant has the person in force
+          // they stay.
+          await shutOut(db, getDb(), row.id);
         }
       }),
 

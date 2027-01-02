@@ -3,24 +3,23 @@ import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import { sql, type ExpressionBuilder } from 'kysely';
-import type { Database } from '../../db/index.js';
+import { type Database, getDb } from '../../db/index.js';
 import type { DbSchema } from '../../db/schema.js';
 import { toJsonb } from '../../lib/jsonb.js';
 import {
   checkPermission,
   getEnforcer,
   revalidatePrincipalsEverywhere,
-  withEveryTenant,
 } from '../../lib/tenancy/index.js';
 import { clientIpForAudit, csvCell } from '../../lib/security/index.js';
 import { apiKeyUsable, escapeLike, memberKeyScopeRefusal } from '../../lib/data/index.js';
-import { currentApiKeyHashVersion, generateApiKey, hashApiKey } from '../../lib/security/index.js';
 import { invalidateColumnPermCache } from '../../lib/tenancy/index.js';
 import { fieldTypeRegistry } from '../../lib/data/index.js';
 import { DDLManager, enqueueDDLJob, readableRevisions } from '../../lib/data/index.js';
 import { getCache } from '../../lib/runtime/index.js';
 import { reqDb, tenantId } from '../../lib/route-db.js';
-import { auditLog, verifyAuditChains } from '../../lib/audit.js';
+import { acceptedId, ADVISOR_ACCEPTED_KEY, ADVISOR_CHECKS, advise } from '../../lib/advisor.js';
+import { auditLog, verifyAuditChains, withWholeTrail } from '../../lib/audit.js';
 import { exportSchema, SCHEMA_FORMAT } from '../../lib/schema-artifact/export.js';
 import { SchemaFileError } from '../../lib/schema-artifact/plan.js';
 import {
@@ -29,6 +28,8 @@ import {
   SchemaApplyRefused,
 } from '../../lib/schema-artifact/apply.js';
 import type { RequestUser } from '../data.js';
+import type { SessionSource } from '../../lib/admin-guard.js';
+import { createApiKey, newApiKeyBody } from './api-key-mint.js';
 import { invalidateRateLimitCache } from '../../middleware/rate-limit.js';
 import { tuning } from '../../lib/tuning.js';
 import { paging } from '../../lib/utils.js';
@@ -40,7 +41,7 @@ import { sqlState } from '../../db/bun-sql-quirks.js';
  * revisions). Extracted from admin.ts (H-07 split); registered
  * onto the admin app by adminRoutes(). Route paths are byte-identical.
  */
-export function registerSystemRoutes(app: Hono, db: Database): void {
+export function registerSystemRoutes(app: Hono, db: Database, auth: SessionSource): void {
   // ── System Status ─────────────────────────────────────────────
 
   // GET /status — Full system status
@@ -129,76 +130,7 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
   });
 
   // POST /api-keys — Create API key
-  app.post(
-    '/api-keys',
-    zValidator(
-      'json',
-      z.object({
-        name: z.string().min(1),
-        scopes: z
-          .array(
-            z.object({
-              collection: z.string(),
-              actions: z.array(z.string()),
-            }),
-          )
-          .default([]),
-        // The key's own limit, requests per hour; null = none. Counted next to
-        // the tier's and god's `apikey:<id>` override, so it only tightens.
-        rate_limit: z.number().int().min(1).max(1_000_000).nullable().default(null),
-        expires_at: z.string().optional(),
-      }),
-    ),
-    async (c) => {
-      const user = c.get('user') as RequestUser;
-      const { name, scopes, rate_limit, expires_at } = c.req.valid('json');
-
-      // Generate key
-      const rawKey = generateApiKey();
-      const prefix = rawKey.substring(0, 12);
-
-      // Security: HMAC-SHA256 with the auth secret as a salt.
-      // SHA-256 without a secret is vulnerable to rainbow table attacks because
-      // API keys follow a predictable format (zvk_ prefix + 32 hex chars).
-      // `hashApiKey`, not a copy of it. Both routes that MINT a key had this
-      // fourteen-line HMAC written out by hand, while `validateApiKey()` — the
-      // only code that ever checks one — calls the helper. They agree today by
-      // coincidence, and the helper's own docstring says what that costs: change
-      // the hash there and every key minted here becomes unverifiable, silently.
-      const keyHash = await hashApiKey(rawKey);
-
-      const apiKey = await db
-        .insertInto('zv_api_keys')
-        .values({
-          name,
-          key_hash: keyHash,
-          key_hash_version: currentApiKeyHashVersion(),
-          key_prefix: prefix,
-          // See lib/jsonb.ts — the second writer of this column, and it had
-          // the same defect.
-          scopes: toJsonb(scopes),
-          rate_limit,
-          expires_at: expires_at ? new Date(expires_at) : null,
-          created_by: user.id,
-          is_active: true,
-          request_count: 0,
-          tenant_id: tenantId(c),
-        })
-        .returningAll()
-        .executeTakeFirst();
-
-      await auditLog(db, {
-        type: 'api_key.created',
-        userId: user.id,
-        resourceId: apiKey?.id,
-        resourceType: 'api_key',
-        metadata: { name, scopes },
-      });
-
-      // Return the raw key only once
-      return c.json({ ...apiKey, key: rawKey });
-    },
-  );
+  app.post('/api-keys', zValidator('json', newApiKeyBody), createApiKey(db, auth));
 
   // DELETE /api-keys/:id — Revoke API key
   app.delete('/api-keys/:id', async (c) => {
@@ -592,7 +524,7 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
   // GET /audit — security/admin events from zv_audit_log.
   // Filters: user_id, event_type, from, to (ISO date or datetime).
   app.get('/audit', async (c) => {
-    const { limit = '50', page = '1', user_id, event_type, from, to } = c.req.query();
+    const { limit = '50', page = '1', user_id, event_type, from, to, reads } = c.req.query();
     const { limit: parsedLimit, offset } = paging(page, limit, 50, 500);
 
     // The email is joined here rather than left to the caller. Every consumer was
@@ -600,10 +532,10 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
     // who did the thing, and a request per row is worse than a left join on an
     // admin-only route.
     // LEFT, not INNER: a deleted user must not delete their audit trail.
-    // Every firm's rows and the instance's (NULL tenant): this path opens no
-    // request transaction (TXN_SKIP_PREFIXES), and the pool alone would show a
-    // plain-role install the default firm's only.
-    const entries = await withEveryTenant(db, (trx) => {
+    // Every firm's rows, a purged firm's and the instance's (NULL tenant): this
+    // path opens no request transaction (TXN_SKIP_PREFIXES), and the pool alone
+    // would show a plain-role install the default firm's only.
+    const entries = await withWholeTrail(db, (trx) => {
       let query = trx
         .selectFrom('zv_audit_log')
         .leftJoin('user', 'user.id', 'zv_audit_log.user_id')
@@ -617,6 +549,19 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
       // ambiguous once `user` is joined.
       if (user_id) query = query.where('zv_audit_log.user_id', '=', user_id);
       if (event_type) query = query.where('zv_audit_log.event_type', '=', event_type);
+      // `reads=0` leaves out what an owner only looked at. Every request of theirs
+      // is kept (middleware/god-audit.ts), five or more for each page of Studio,
+      // and a changed setting was not to be found between them.
+      if (reads === '0') {
+        query = query.where((eb) =>
+          eb.not(
+            eb.and([
+              eb('zv_audit_log.event_type', '=', 'god_action'),
+              eb(eb.fn.coalesce('zv_audit_log.resource_type', eb.val('')), 'in', ['GET', 'HEAD']),
+            ]),
+          ),
+        );
+      }
       const fromD = parseFrom(from);
       if (fromD) query = query.where('zv_audit_log.created_at', '>=', fromD);
       const toD = parseTo(to);
@@ -634,7 +579,7 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
     const { user_id, event_type, from, to } = c.req.query();
 
     // The same reach as GET /audit.
-    const rows = await withEveryTenant(db, (trx) => {
+    const rows = await withWholeTrail(db, (trx) => {
       let query = trx
         .selectFrom('zv_audit_log')
         .selectAll()
@@ -833,11 +778,53 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
     });
   });
 
+  // ── Advisor (ADR 0096) ────────────────────────────────────────
+
+  // GET /advisor — the last examination; `?fresh=1` examines now.
+  // The pool, not this request's unit: it looks at the whole instance.
+  app.get('/advisor', async (c) => c.json(await advise(getDb(), c.req.query('fresh') === '1')));
+
+  // PUT /advisor/accepted — say that one item is meant, or take that back.
+  app.put(
+    '/advisor/accepted',
+    zValidator(
+      'json',
+      z.strictObject({
+        check: z.enum(ADVISOR_CHECKS as [string, ...string[]]),
+        item: z.string().min(1).max(500),
+        accepted: z.boolean(),
+      }),
+    ),
+    async (c) => {
+      const user = c.get('user') as RequestUser;
+      const { check, item, accepted } = c.req.valid('json');
+      const id = acceptedId(check, item);
+      const without = sql`COALESCE((SELECT jsonb_agg(v) FROM jsonb_array_elements(zv_settings.value) v WHERE v <> to_jsonb(${id}::text)), '[]')`;
+      const added = accepted ? sql`jsonb_build_array(${id}::text)` : sql`'[]'::jsonb`;
+      await db.transaction().execute(async (trx) => {
+        await sql`
+          INSERT INTO zv_settings (key, value, is_public)
+          VALUES (${ADVISOR_ACCEPTED_KEY}, ${added}, false)
+          ON CONFLICT (key) DO UPDATE SET value = ${without} || ${added}, updated_at = now()
+        `.execute(trx);
+        await auditLog(trx, {
+          type: 'settings.changed',
+          tenantId: null,
+          userId: user.id,
+          resourceId: ADVISOR_ACCEPTED_KEY,
+          resourceType: 'settings',
+          metadata: { check, item, accepted },
+        });
+      });
+      return c.json(await advise(getDb(), true));
+    },
+  );
+
   // ── Request Logs ──────────────────────────────────────────────
 
   // GET /logs — recent request log (filterable by path, status, method)
   app.get('/logs', async (c) => {
-    const { limit = '100', page = '1', path, status, method, user_id } = c.req.query();
+    const { limit = '100', page = '1', path, status, method, user_id, request_id } = c.req.query();
     const { limit: parsedLimit, offset } = paging(page, limit, 100, 1000);
 
     // One place that decides what "matching" means, applied to the rows and to
@@ -865,6 +852,7 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
         ...(status ? [eb('status', '=', parseInt(status))] : []),
         ...(method ? [eb('method', '=', method.toUpperCase())] : []),
         ...(user_id ? [eb('user_id', '=', user_id)] : []),
+        ...(request_id ? [eb('request_id', '=', request_id)] : []),
       ];
       return eb.and(parts);
     };
@@ -873,6 +861,14 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
       db
         .selectFrom('zv_request_logs')
         .selectAll()
+        // Who, not an id nobody recognises. A deleted account leaves its id.
+        .select((eb) =>
+          eb
+            .selectFrom('user')
+            .select('user.email')
+            .whereRef('user.id', '=', 'zv_request_logs.user_id')
+            .as('user_email'),
+        )
         .where(conditions)
         .orderBy('created_at', 'desc')
         .limit(parsedLimit)
@@ -886,6 +882,29 @@ export function registerSystemRoutes(app: Hono, db: Database): void {
     ]);
 
     return c.json({ logs, total: Number(total?.count ?? 0) });
+  });
+
+  // GET /logs/function-runs?request_id= — the edge functions a request ran, in this tenant.
+  app.get('/logs/function-runs', async (c) => {
+    const id = c.req.query('request_id');
+    if (!id) return c.json({ error: 'request_id is required' }, 400);
+    const runs = await reqDb(c, db)
+      .selectFrom('zv_edge_function_logs as l')
+      .innerJoin('zv_edge_functions as f', 'f.id', 'l.function_id')
+      .select([
+        'l.id',
+        'f.name as function',
+        'l.status',
+        'l.duration_ms',
+        'l.error',
+        'l.created_at',
+      ])
+      .where('l.request_id', '=', id)
+      .where('l.tenant_id', '=', tenantId(c))
+      .orderBy('l.created_at')
+      .limit(100)
+      .execute();
+    return c.json({ function_runs: runs });
   });
 
   // ── Slow Queries ──────────────────────────────────────────────

@@ -15,7 +15,7 @@ import type { Database } from '../../db/index.js';
 import { _settleAuditWrites } from '../../lib/audit.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { generateApiKey, hashApiKey } from '../../lib/security/index.js';
-import { DEFAULT_TENANT_ID, getEnforcer } from '../../lib/tenancy/index.js';
+import { DEFAULT_TENANT_ID, getEnforcer, membershipStanding } from '../../lib/tenancy/index.js';
 import {
   asEveryTenant,
   createGodSession,
@@ -142,6 +142,19 @@ d('unit shares through /api/tenants/:id/shares', () => {
     ]);
   });
 
+  it('answers for the default unit, whose id has no RFC version', async () => {
+    for (const path of ['shares', 'shared-with-me']) {
+      const res = await call(god, 'GET', `/api/tenants/${DEFAULT_TENANT_ID}/${path}`);
+      expect(res.status, path).toBe(200);
+    }
+    const res = await share(god, 'other', {
+      grantee_tenant_id: DEFAULT_TENANT_ID,
+      collection: COLL,
+      access: 'read',
+    });
+    expect((await json(res)).code).toBe('tenant.share_cross_tree');
+  });
+
   it('upserts: access and expiry change in one call, audited as a change', async () => {
     const soon = new Date(Date.now() + 3_600_000).toISOString();
     const res = await share(god, 'sales', {
@@ -259,6 +272,16 @@ d('unit shares through /api/tenants/:id/shares', () => {
         })
       ).status,
     ).toBe(403);
+    // While hr is suspended nobody is a member of it, as the unit's own requests
+    // are refused: this route is asked from another unit.
+    await sql`UPDATE zv_tenants SET status = 'suspended' WHERE id = ${ids.hr}::uuid`.execute(db);
+    try {
+      expect((await call(member.cookie, 'GET', path)).status).toBe(403);
+      expect(await membershipStanding(db, member.userId, ids.hr)).toBe('lapsed');
+    } finally {
+      await sql`UPDATE zv_tenants SET status = 'active' WHERE id = ${ids.hr}::uuid`.execute(db);
+    }
+    expect((await call(member.cookie, 'GET', path)).status).toBe(200);
     // A member of hr's parent (even reading its subtree), child or sibling is not a member of hr.
     for (const p of [
       await person('nat', { read_scope: 'subtree' }),

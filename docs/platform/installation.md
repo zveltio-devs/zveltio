@@ -91,12 +91,19 @@ you know what you are running, and what you may leave out.
 **Bun ≥ 1.3.13** is needed to build from source or to develop. The released
 binaries are compiled and do not need it.
 
+### Operating system, for a native install
+
+Ubuntu 24.04 or newer, or Debian 12 or newer. The installer refuses Ubuntu 22.04 and Debian 11: the engine starts each
+extension as a systemd unit of its own, and their polkit (0.105) cannot give it that right for those units alone, so no
+extension would start. `update.sh` still updates an installation made there before, and warns; move it with
+[Scenario B2](disaster-recovery.md). Docker does not depend on this.
+
 ### Kernel: Landlock, for isolated extension jobs
 
 A job of a worker-isolated extension, and any job that declares egress, runs as
 its own process confined by the kernel's **Landlock** (ADR 0062 d6). It needs
 **Linux 5.13 or newer with Landlock enabled**: `landlock` must appear in
-`cat /sys/kernel/security/lsm`. Ubuntu 22.04+ and other current distributions
+`cat /sys/kernel/security/lsm`. Ubuntu, Debian and other current distributions
 enable it; where it is missing, add it to the `lsm=` boot parameter, keeping
 the modules already listed (for example
 `lsm=landlock,lockdown,yama,integrity,apparmor,bpf` in
@@ -112,6 +119,9 @@ carry on. Those jobs then wait in their queues, and
 `zveltio ext-runner check-landlock` to ask again after a change. The engine
 asks each extension runner itself before it hands it a job, so a runner
 container with a stricter seccomp profile than the engine's is named there too.
+
+On a system without a Valkey package (Debian 12) the installer builds Valkey from its source, and `update.sh` builds the
+version of each release, with its security fixes. Elsewhere Valkey is a package, updated with the system.
 
 Valkey moved from optional to required deliberately, and the reason is written
 down in [CONFIGURATION.md](configuration.md#cache-valkeyredis): without a shared
@@ -196,7 +206,7 @@ The engine knows nothing of Caddy, so every other setup keeps working:
 
 - **SSH tunnel**: `ssh -L 3000:127.0.0.1:3000 <server>`, then `http://localhost:3000/admin`. Works in every mode.
 - **A proxy elsewhere that terminates TLS for the domain** (Cloudflare, another server): point it at Caddy on 443 and let it accept Caddy's certificate, or install with `ZVELTIO_TLS=none` as below.
-- **Your own proxy** (nginx, Traefik, a load balancer, Cloudflare Tunnel, Tailscale): install with `ZVELTIO_TLS=none`, point it at `127.0.0.1:3000`, and set in `/opt/zveltio/.env`: `BETTER_AUTH_URL` and `CORS_ORIGINS` to the public https URL, `TRUSTED_PROXY=true`, and `HOST=127.0.0.1` when only the proxy should reach the engine. Then `systemctl restart zveltio`.
+- **Your own proxy** (nginx, Traefik, a load balancer, Cloudflare Tunnel, Tailscale): install with `ZVELTIO_TLS=none`, point it at `127.0.0.1:3000`, and set in `/opt/zveltio/.env`: `BETTER_AUTH_URL` and `CORS_ORIGINS` to the public https URL, `TRUSTED_PROXY=true` (with `TRUSTED_PROXY_HOPS=2` when another proxy, such as a CDN, stands before yours), and `HOST=127.0.0.1` when only the proxy should reach the engine. Then `systemctl restart zveltio`.
 - **Dropping Caddy later**: `systemctl disable --now caddy`, put your proxy on 443, adjust `.env` as above.
 
 `/etc/caddy/Caddyfile` is yours. The installer writes it only while it is
@@ -339,8 +349,8 @@ Without `--password`, the command reads the password from stdin (one trailing
 newline is dropped). `--password '<password>'` still works, but any local user
 sees an argument while the command runs (`ps`), and it lands in shell history.
 
-The password is checked against the sign-up policy (8 to 128 characters) and
-refused otherwise. The command is refused once the instance has its god: handing
+The password follows [the rule for every account](../engine/authentication.md#which-passwords-are-accepted)
+(12 to 128 characters, not a common one) and is refused otherwise. The command is refused once the instance has its god: handing
 the role to another account is recovery (`RECOVERY_TOKEN`, see
 [authorization.md](../engine/authorization.md)), which promotes an existing
 account and never creates one. The creation writes a `user.created` audit row
@@ -474,6 +484,7 @@ cat zveltio/zveltio.log
 | `MAIL_ENCRYPTION_KEY` | optional | Seals nothing the engine or a first-party extension writes today: mail 2.0 stores its passwords as `secret` fields under `FIELD_ENCRYPTION_KEY`. Set it only to read `aes256gcm:` values left by mail 1.x, or for an extension that seals with `keyring: 'mail'` (`openssl rand -hex 32`) |
 | `METRICS_TOKEN` | ✅ | Bearer token protecting `GET /metrics`, shared with Prometheus; both installers (Docker and native) generate it. If unset, `/metrics` returns 403 (and the repository's `docker-compose.yml` refuses to start). |
 | `TRUSTED_PROXY` | — | Set to `true` to trust `X-Forwarded-For` headers (behind nginx/ALB) |
+| `TRUSTED_PROXY_HOPS` | — | How many proxies of yours a request passes (default: `1`); [how to check](security-model.md#running-behind-a-proxy) |
 
 ### Extension settings
 

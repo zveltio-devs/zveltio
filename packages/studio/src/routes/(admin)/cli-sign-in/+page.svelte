@@ -102,7 +102,7 @@ onMount(() => {
             ? m['cli.kindLogin']()
             : m['cli.kindStepUp']({ action: request.action ?? '' })}
         </p>
-        <p class="text-sm opacity-70">
+        <p class="text-sm opacity-75">
           {m['cli.from']({ ip: request.ip ?? '?', agent: request.user_agent ?? '?' })}
           · {fmtDateTime(request.created_at)}
         </p>
@@ -117,7 +117,7 @@ onMount(() => {
             </button>
           </div>
         {:else}
-          <div class="alert alert-error text-sm">{m['cli.notForYou']()}</div>
+          <div role="alert" class="alert alert-error text-sm">{m['cli.notForYou']()}</div>
         {/if}
       </div>
     </div>

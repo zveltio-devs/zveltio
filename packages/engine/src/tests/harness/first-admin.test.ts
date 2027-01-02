@@ -18,7 +18,7 @@ import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const PREFIX = `first-admin-${Date.now()}`;
-const PASSWORD = 'FirstAdmin123!';
+const PASSWORD = 'Plum-4821-orchard';
 const ENGINE = join(import.meta.dir, '../../index.ts');
 
 // `stdin: true` passes the password as the installer does: through stdin, with
@@ -56,8 +56,33 @@ d('first admin through better-auth', () => {
 
   afterAll(async () => {
     if (!db) return;
+    await sql`DELETE FROM zv_backup_schedules WHERE notify_emails[1] LIKE ${`${PREFIX}%`}`.execute(
+      db,
+    );
     await sql`DELETE FROM "user" WHERE email LIKE ${`${PREFIX}%`}`.execute(db);
     if (savedGod) await sql`UPDATE "user" SET role = 'god' WHERE id = ${savedGod}`.execute(db);
+  });
+
+  it('schedules a daily backup, and leaves the schedules an instance already has', async () => {
+    const schedules = async () =>
+      (
+        await sql<{ cron_expression: string; notify_emails: string[]; due: boolean }>`
+          SELECT cron_expression, notify_emails,
+                 is_active AND next_run_at BETWEEN NOW() AND NOW() + INTERVAL '25 hours' AS due
+            FROM zv_backup_schedules`.execute(db)
+      ).rows;
+    await sql`DELETE FROM zv_backup_schedules`.execute(db);
+
+    await noGod();
+    const email = `${PREFIX}-daily@test.local`;
+    await createFirstAdmin(db, { email, password: PASSWORD });
+    expect(await schedules()).toEqual([
+      { cron_expression: '0 2 * * *', notify_emails: [email], due: true },
+    ]);
+
+    await noGod();
+    await createFirstAdmin(db, { email: `${PREFIX}-daily2@test.local`, password: PASSWORD });
+    expect((await schedules()).map((s) => s.notify_emails)).toEqual([[email]]);
   });
 
   it('create-god makes a god that signs in through better-auth, and records it', async () => {

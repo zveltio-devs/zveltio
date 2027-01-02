@@ -1,5 +1,6 @@
 <script lang="ts">
 /** The new password, for the `token` the reset mail's link carries. */
+import { refusalText } from '#lib/auth-post.js';
 import { m } from '#lib/i18n.svelte.js';
 import { useAuth } from '#lib/stores/auth.svelte.js';
 import { LoaderCircle } from '@lucide/svelte';
@@ -25,7 +26,7 @@ async function submit(e: SubmitEvent) {
     const result = await auth.setNewPassword(token, password);
     // Used or expired: no other password will make this link work.
     if (result.error?.code === 'INVALID_TOKEN') onexpired();
-    else if (result.error) error = result.error.message || m['auth.reset_failed']();
+    else if (result.error) error = refusalText(result.error, result.error.status);
   } catch {
     error = m['auth.reset_failed']();
   } finally {
@@ -38,7 +39,7 @@ async function submit(e: SubmitEvent) {
   <div>
     <label class="label text-sm" for="{id}-password">{m['auth.new_password']()}</label>
     <!-- No maxlength: it would cut a pasted password without a word; the engine refuses one that is too long. -->
-    <input id="{id}-password" type="password" class="input input-bordered w-full" bind:value={password} required minlength="8" autocomplete="new-password" aria-describedby="{id}-hint" />
+    <input id="{id}-password" type="password" class="input input-bordered w-full" bind:value={password} required minlength="12" autocomplete="new-password" aria-describedby="{id}-hint" />
     <p id="{id}-hint" class="text-xs text-base-content/70 mt-1">{m['auth.password_hint']()}</p>
   </div>
   <div>

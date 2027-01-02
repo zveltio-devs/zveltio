@@ -18,6 +18,7 @@ export function pointerPath(pointer: string): string {
  * body as a whole). Without them the toast said "Bad Request" and never which
  * field, row or why. `named` turns a path into what the reader knows it by.
  */
+const MAX_SHOWN = 10;
 export function withReasons(
   detail: unknown,
   errors: unknown,
@@ -33,6 +34,8 @@ export function withReasons(
         })
         .filter((r): r is string => !!r && r !== detail)
     : [];
+  // An import can name a hundred rows: the first ones say what is wrong.
+  if (reasons.length > MAX_SHOWN) reasons.splice(MAX_SHOWN, reasons.length, '…');
   const head = typeof detail === 'string' ? detail : '';
   if (reasons.length === 0) return head;
   return head ? `${head}: ${reasons.join('; ')}` : reasons.join('; ');

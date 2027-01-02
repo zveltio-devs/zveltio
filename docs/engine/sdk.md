@@ -102,13 +102,34 @@ const { records: made } = await posts.createMany([{ title: 'A' }, { title: 'B' }
 await posts.updateMany(made.map((p) => ({ id: p.id, status: 'published' })));
 await posts.deleteMany(made.map((p) => p.id));
 
+// Update the one with the same unique key, or create it; safe to send again
+await posts.upsert({ slug: 'hello', title: 'Hello' }, { on: 'slug' });
+await posts.upsertMany([{ slug: 'a', title: 'A' }, { slug: 'b', title: 'B' }], { on: 'slug' });
+
 // Every post the filter finds, page after page; one written meanwhile makes none repeat
 for await (const post of posts.all({ filter: { status: 'published' } })) index(post);
 ```
 
 `list` takes `fields` (only these, and `id`), `expand` (relation fields whose
-records come along, each as `<field>_expanded`) and `count: 'none'`, which leaves
+records come along, each as `<field>_expanded`; `customer.region` goes one level
+further, and the name of a collection that points here brings its records) and `count: 'none'`, which leaves
 `total` out and spares the count. `get(id, { fields, expand })` takes the first two.
+
+#### Several collections at once
+
+`client.batch` runs up to 100 writes in order and keeps all of them, or none:
+
+```typescript
+const { results } = await client.batch([
+  { op: 'create', collection: 'orders', data: { number: 'A-17' }, as: 'order' },
+  { op: 'create', collection: 'order_lines', data: { order: { $ref: 'order' }, qty: 2 } },
+  { op: 'update', collection: 'carts', id: cart.id, data: { status: 'ordered' } },
+]);
+const orderId = results[0].record.id;
+```
+
+The first refused operation refuses the request; its `errors` say which one, as
+`/operations/1/data/qty`. See the [API reference](./api-reference.md#post-apidata-several-collections-in-one-transaction).
 
 #### Filter operators
 
@@ -157,6 +178,7 @@ const { providers } = await client.auth.providers(); // those installed extensio
 await client.auth.sendLoginLink('user@example.com', '/home');
 await client.auth.requestPasswordReset('user@example.com', '/new-password'); // ?token=…
 await client.auth.resetPassword(token, newPassword);
+await client.auth.sendVerificationEmail(user.email, '/account'); // the signed-in person's own address
 await client.auth.changePassword(currentPassword, newPassword);
 
 // Invitations: what one says, then the account; the person signs in afterwards
@@ -171,6 +193,9 @@ await client.auth.deleteMe(password);
 ```
 
 #### Second factor
+
+With a mail server set, the first factor of an account whose address is not confirmed
+(`user.emailVerified` is false) answers 403 `address_not_confirmed`: send the mail above first.
 
 ```typescript
 // Turn it on: show `totpURI` as a QR code, keep the backup codes
@@ -217,7 +242,8 @@ const result = await client.savedQueries.run(queries[0].id, { limit: 20 });
 ```typescript
 // For the tenant's administrators, signed in
 const { revisions } = await client.revisions.list({ collection: 'orders', recordId: id });
-await client.revisions.revert(revisions[1].id); // an ordinary update of the record
+// An ordinary update of the record; `skipped` names linked records deleted since
+const { skipped } = await client.revisions.revert(revisions[1].id);
 
 // For whoever may read the record
 await client.revisions.addComment('orders', id, 'Called the customer.');
@@ -239,7 +265,10 @@ if (applicationServerKey) {
   );
 }
 
-// In a native app
+// Is this browser on? After a password or factor reset, a ban or a sign-out everywhere it is not, although it kept its half.
+const { subscriptions } = await client.notifications.webPush.list();
+
+// In a native app, after each sign-in
 await client.notifications.devices.add({ token, platform: 'fcm', device_name: 'Pixel' });
 ```
 
@@ -292,6 +321,10 @@ const { url } = await client.storage.signedUrl(file.id);
 const thumb = await client.storage.image(file.id, { width: 200, format: 'webp' });
 img.src = client.storage.imageUrl(file.id, { width: 200 }); // a page signed in by cookie
 
+// The file a record owns: one address, whatever file it holds, for whoever may read the record,
+// where an administrator opened the field (the permit `open_file`)
+link.href = client.collection('documents').fileUrl(record.id, 'file');
+
 // Folders
 const { folder } = await client.storage.folders.create('Contracts');
 await client.storage.folders.update(folder.id, { name: 'Signed contracts' });
@@ -304,7 +337,10 @@ await client.storage.delete(file.id);
 
 `uploadInParts(send, file, options)` of `@zveltio/sdk/upload` is the same upload
 where requests go out some other way than the client's: `send(path, init)` makes
-one and answers the `Response`.
+one and answers the `Response`. `file` is a `Blob`, or any `{ size, type, slice }` whose
+ranges are read as they are sent. `options.onOpened(id)` is called, and waited for, before
+the first byte: `id` is the upload's, and the file's once it is whole. Keep it, and a later
+run that passes it as `options.resume` goes on from what the engine has (for 24 hours).
 
 ### Time Travel (Point-in-Time Queries)
 
@@ -382,6 +418,41 @@ cssRadius(12); // '12px'
 The engine applies the same rule when a theme is written: `checkTheme` errors
 are refused with 422 `theme.contrast_too_low`, its warnings come back in the
 answer (see the [API reference](./api-reference.md#theme-put-apitenantscurrenttheme-put-apisettingstheme-patch-apisettingsbulk)).
+
+### Excel and ZIP files (`@zveltio/sdk/xlsx`)
+
+For an extension's action, or any program, that hands out or takes in a file. It
+has no dependency and needs only the web platform.
+
+```typescript
+import { fromXlsxDateTime, readXlsx, toXlsxDateTime, writeXlsx, zip } from '@zveltio/sdk/xlsx';
+
+const book = await writeXlsx(
+  [
+    {
+      name: 'Orders', // at most 31 characters
+      columns: [['Number', 14], ['Date', 12], ['Total', 14, 'amount']], // title, width, two decimals
+      rows: [['F-1', { date: '2026-12-28' }, 119.5]],
+    },
+  ],
+  '2026-12-28', // the date the file carries
+);
+
+const rows = await readXlsx(book, { maxBytes: 50_000_000 });
+// [['Number', 'Date', 'Total'], ['F-1', { date: '2026-12-28' }, 119.5]]
+
+const archive = await zip([{ name: 'orders.xlsx', bytes: book }], '2026-12-28');
+```
+
+A cell is a string, a number, a boolean, `{ date }`, `{ time }`, `{ dateTime }` or
+`null`. Text is written as text, never as a formula. A workbook has no time zone:
+`toXlsxDateTime(instant, timeZone)` and `fromXlsxDateTime(dateTime, timeZone)` turn
+an instant into the clock of a zone and back.
+
+`readXlsx` gives the first sheet that is not hidden, a formula as its last value.
+`maxBytes` is what the file may unpack to, since a small archive can hold a huge
+one; past it, and for a file that is damaged or not a workbook, it throws a
+`ZipError`. `unzip(bytes, maxBytes)` reads an archive the same way.
 
 ### Pages (`@zveltio/sdk/page`)
 
@@ -515,6 +586,18 @@ footer, menus) and `layout`: the layout the page names, else its site's
 default, else the built-in one. `@zveltio/ui`'s `SiteFrame.svelte` draws them
 around the page; the host passes its block renderer as the `sections` snippet
 for the layout's sections.
+
+Since 2.17.0 the page also has `alternates`: where it is in each language it is
+published in, for `<link rel="alternate" hreflang>` in its head. Since 2.20.0 a
+host asks `loadAddress(fetch, path, { site })` with the whole path after the
+site's root: it answers `{ page }` (what `loadPage` gives, a record page with its
+record at `<slug>/<key>` included), `{ moved }`, the path to answer a 301 with,
+or `null`, a 404.
+
+A host that draws pages on a server calls `useServerSanitizer` once, from a
+module only its server loads (the App's `hooks.server.ts`), with a sanitizer that
+takes the extension's `HTML_RULES` (`sanitize-html`). Authored text then has its
+headings and links in the first answer; without it, only its words.
 
 #### Reusable sections (ADR 0078)
 
@@ -937,6 +1020,11 @@ reason in `store.getPendingOps()`; editing the record sends it again, corrected.
 `onConflict(local, server)` picks the record to keep when the server already holds
 another one with the id of a create; without it, the server's.
 
+An application that reads from the server, and only wants its writes to survive a lost connection, queues them with
+`sync.keep({ collection, id, operation, data })`; `mayHaveLanded: true` says that a create was sent under that id and not
+answered. `sync.waiting()` lists what is not sent yet, one entry for each record, with the server's `error` when it refused
+it; `sync.retry(collection, id)` sends that one again and `sync.discard(collection, id)` gives it up. The App works this way.
+
 Once started, the manager also brings what the server holds: a collection somebody
 subscribes to is pulled at the subscription, at every `syncInterval`, after each
 write sent and when the connection returns. The first call of the subscriber has
@@ -1002,6 +1090,23 @@ unsubscribe();
 realtime.disconnect();
 ```
 
+#### Who has a record open
+
+```typescript
+// This person has the order open; the callback hears who else does
+const leave = realtime.presence('orders', order.id, (users) => {
+  if (!users) return closeOrder(); // it may not be read, or no longer
+  showAvatars(users.filter((u) => u.id !== me.id)); // [{ id, name }], the whole list each time
+});
+
+leave(); // or disconnect()
+```
+
+For signed-in users only. The rules are in the
+[API reference](./api-reference.md#presence-who-has-a-record-open).
+
+#### From a server
+
 From a server (Bun or Node), authenticate with an API key instead of a session
 cookie. The key's scopes decide which collections the socket may subscribe to,
 exactly as they do over REST. Browsers cannot set headers on a WebSocket and use
@@ -1024,6 +1129,9 @@ const realtime = new ZveltioRealtime('https://api.yourapp.com', {
 
 // Ping / keepalive
 { "type": "ping" }
+
+// Who has a record open: see presence()
+{ "type": "subscribe", "channel": "record:orders:<id>" }
 
 // Incoming events: `event` is insert, update or delete; `data` is not always there
 { "type": "event", "collection": "orders", "event": "update", "id": "...", "data": { ... }, "timestamp": 1790000000000 }

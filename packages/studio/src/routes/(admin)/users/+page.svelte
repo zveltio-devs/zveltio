@@ -1,13 +1,23 @@
 <script lang="ts">
 import { ago } from '#lib/utils/ago.js';
-import { m } from '#lib/i18n.svelte.js';
+import { i18n, m } from '#lib/i18n.svelte.js';
 import { page } from '$app/state';
 import { replaceState } from '$app/navigation';
 import { fmtDate, fmtDateTime, formatSettings } from '#lib/stores/format.svelte.js';
 import { onDestroy, onMount } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { api, usersApi } from '#lib/api.js';
-import { Ban, Check, Copy, KeyRound, Shield, ShieldCheck, Trash2, UserPlus } from '@lucide/svelte';
+import {
+  Ban,
+  Check,
+  Copy,
+  KeyRound,
+  MailCheck,
+  Shield,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+} from '@lucide/svelte';
 import { copyText } from '#lib/clipboard.js';
 import { banBody, isBarred } from '#lib/ban.js';
 import { refusalText, stepUpAborted, stepUpHeaders } from '#lib/step-up.svelte.js';
@@ -21,7 +31,7 @@ import InlineEdit from '#lib/components/common/InlineEdit.svelte';
 import '#lib/view/host.js';
 import SchemaForm from '@zveltio/ui/view/SchemaForm.svelte';
 import { auth } from '#lib/auth.svelte.js';
-import type { FormSchema } from '@zveltio/sdk/extension';
+import type { FormSchema } from '@zveltio/sdk/studio';
 
 // S3-02: schema-driven invite form so extensions can register form-alter
 // hooks against `core:user-invite` (e.g. add `preferred_language`, hide
@@ -52,6 +62,15 @@ const inviteSchema: FormSchema = {
         { value: 'manager', label: m['roles.manager']() },
         { value: 'admin', label: m['roles.admin']() },
       ],
+    },
+    {
+      name: 'language',
+      type: 'select',
+      label: m['users.inviteLanguage'](),
+      options: i18n.locales.map((code) => ({
+        value: code,
+        label: new Intl.DisplayNames([i18n.locale], { type: 'language' }).of(code) ?? code,
+      })),
     },
   ],
 };
@@ -126,7 +145,8 @@ function onSearch(value: string) {
 }
 onDestroy(() => clearTimeout(searchTimer));
 
-let inviteForm = $state({ email: '', name: '', role: 'member' });
+const newInvite = () => ({ email: '', name: '', role: 'member', language: i18n.locale });
+let inviteForm = $state(newInvite());
 let confirmState = $state<{
   open: boolean;
   title: string;
@@ -189,7 +209,7 @@ async function inviteUser() {
     inviteDoneOpen = true;
     linkCopied = false;
     showInviteModal = false;
-    inviteForm = { email: '', name: '', role: 'member' };
+    inviteForm = newInvite();
     await loadUsers();
   } catch (err) {
     toast.error(err instanceof Error ? err.message : m['users.inviteFailed']());
@@ -248,6 +268,55 @@ function resetFactors(id: string, email: string) {
           throw new Error(refusalText(body, res.status));
         }
         toast.success(m['users.resetFactorsDone']({ email }));
+      } catch (e) {
+        if (stepUpAborted(e)) return;
+        toast.error(e instanceof Error ? e.message : String(e));
+      }
+    },
+  };
+}
+
+// For a person no mail reaches (ADR 0087). What the account holds is shown first:
+// once confirmed, a password reset by mail no longer takes it out.
+async function confirmAddress(id: string, email: string) {
+  let holds: {
+    password: boolean;
+    passkeys: number;
+    totp: boolean;
+    api_keys: number;
+    external_accounts: string[];
+  };
+  try {
+    holds = (await usersApi.get(id)).user.holds;
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : String(e));
+    return;
+  }
+  const held = [
+    ...(holds.password ? [m['common.col.password']()] : []),
+    ...(holds.passkeys ? [`${m['passkeys.title']()} (${holds.passkeys})`] : []),
+    ...(holds.totp ? [m['totp.title']()] : []),
+    ...(holds.api_keys ? [`${m['nav.apiKeys']()} (${holds.api_keys})`] : []),
+    ...holds.external_accounts,
+  ];
+  confirmState = {
+    open: true,
+    title: m['users.confirmAddress'](),
+    message: m['users.confirmAddressMsg']({ email, holds: held.join(', ') || '—' }),
+    confirmLabel: m['users.confirmAddress'](),
+    onconfirm: async () => {
+      confirmState.open = false;
+      try {
+        const res = await api.fetch(`/api/users/${id}/confirm-address`, {
+          method: 'POST',
+          headers: await stepUpHeaders(`user.confirm_address:${id}`),
+        });
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+          throw new Error(refusalText(body, res.status));
+        }
+        toast.success(m['users.confirmAddressDone']({ email }));
+        await loadUsers();
       } catch (e) {
         if (stepUpAborted(e)) return;
         toast.error(e instanceof Error ? e.message : String(e));
@@ -422,7 +491,7 @@ function confirmDelete(user: any) {
       <div role="region" aria-label={m['common.bulkActions']()} class="card bg-primary/5 border border-primary/30">
         <div class="card-body p-3 flex flex-row items-center gap-3">
           <span class="text-sm">
-            {m['storage.selectedCount']({ count: selectedCount })}
+            {m['common.selectedCount']({ count: selectedCount })}
           </span>
           <button type="button" class="btn btn-ghost btn-sm" onclick={clearSelection} aria-label={m['common.clearSelection']()}>{m['common.clear']()}</button>
           <div class="grow"></div>
@@ -510,6 +579,16 @@ function confirmDelete(user: any) {
                    >
                      <Shield size={13} />
                    </a>
+                   {#if user.emailVerified === false}
+                     <button type="button"
+                       class="btn btn-ghost btn-xs"
+                       onclick={() => confirmAddress(user.id, user.email)}
+                       title={m['users.confirmAddress']()}
+                       aria-label={m['users.confirmAddressItem']({ email: user.email })}
+                     >
+                       <MailCheck size={13} />
+                     </button>
+                   {/if}
                    {#if user.id !== auth.user?.id && user.role !== 'god'}
                      {#if isBarred(user)}
                        <button type="button"
@@ -574,7 +653,6 @@ function confirmDelete(user: any) {
    formId="core:user-invite"
    schema={inviteSchema}
    bind:values={inviteForm}
-   ctx={{ user: auth.user, mode: 'create' }}
  />
 
  <div class="modal-action">
@@ -599,7 +677,7 @@ function confirmDelete(user: any) {
  {m['common.copyShort']()}
  </button>
  </div>
- <p class="text-xs text-base-content/65 mt-2">{m['users.inviteLinkHint']({ date: fmtDateTime(invited.until) })}</p>
+ <p class="text-xs text-base-content/65 mt-2">{m['users.inviteLinkHint']({ date: fmtDateTime(invited.until) })} {m['users.inviteLinkNote']()}</p>
  <div class="modal-action">
  <button type="button" class="btn btn-ghost" onclick={() => (inviteDoneOpen = false)}>{m['common.close']()}</button>
  </div>
@@ -626,6 +704,7 @@ function confirmDelete(user: any) {
  <span class="label-text mb-1">{m['users.banReason']()}</span>
  <textarea class="textarea textarea-bordered w-full" maxlength="500" rows="2" bind:value={banReason}></textarea>
  </label>
+ <p class="text-sm mb-3">{m['users.banPush']()}</p>
  {#if banError}<p class="text-error text-sm" role="alert">{banError}</p>{/if}
  <div class="modal-action">
  <button type="button" class="btn btn-ghost" onclick={() => (banOpen = false)}>{m['common.cancel']()}</button>

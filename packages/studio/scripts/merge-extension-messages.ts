@@ -18,7 +18,7 @@
  *     smaller than what shipped.
  *
  *  3. No extension source at all — release runner: leave the committed bundle
- *     untouched and let Paraglide compile it as-is.
+ *     untouched.
  *
  * NOT run by `predev` any more, and that is deliberate. Merely starting the dev
  * server used to rewrite all nine tracked `messages/*.json` — `git status` went
@@ -27,14 +27,19 @@
  * locales stayed stale while `en.json` did not: someone had regenerated once,
  * the other eight diffs looked like noise, and nobody committed them.
  *
- * Regeneration is now an explicit step — `bun run i18n:merge`, or `i18n:compile`
- * to compile after it — and still automatic in `prebuild`, where producing the
+ * Regeneration is now an explicit step — `bun run i18n:merge` — and still automatic in `prebuild`, where producing the
  * bundle IS the job. A forgotten merge does not ship silently: `i18n-core` in CI
  * fails on any key a page calls that the bundle does not resolve.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { findExtensions, LOCALES, sortKeys, type Locale } from './lib/extension-i18n.ts';
+import {
+  findExtensions,
+  LOCALES,
+  sortKeys,
+  type Locale,
+  type Message,
+} from './lib/extension-i18n.ts';
 
 const STUDIO = join(import.meta.dir, '..');
 const DEV_SIBLING = join(STUDIO, '../../../zveltio-extensions');
@@ -49,16 +54,20 @@ const hasInstalledDir = Boolean(INSTALLED_DIR) && existsSync(INSTALLED_DIR);
 // installed extensions directory.
 const EXT_ROOT = hasDevSibling ? DEV_SIBLING : INSTALLED_DIR;
 
-function readJson(path: string): Record<string, string> {
+function readJson(path: string): Record<string, Message> {
   if (!existsSync(path)) return {};
-  return JSON.parse(readFileSync(path, 'utf8')) as Record<string, string>;
+  return JSON.parse(readFileSync(path, 'utf8')) as Record<string, Message>;
 }
 
-function loadBundle(locale: Locale): Record<string, string> {
-  const merged: Record<string, string> = {};
+/** JSON as the formatter writes it: a plural message's one declaration on its own line. */
+const asFormatted = (messages: Record<string, Message>): string =>
+  `${JSON.stringify(messages, null, 2).replace(/\[\n\s+("[^"\n]*")\n\s+\]/g, '[$1]')}\n`;
+
+function loadBundle(locale: Locale): Record<string, Message> {
+  const merged: Record<string, Message> = {};
   const enFallback = locale === 'en' ? {} : readJson(join(CORE_DIR, 'en.json'));
 
-  const layers: Record<string, string>[] = [];
+  const layers: Record<string, Message>[] = [];
 
   // Install-time overlay: floor = the full committed bundle so we never shrink
   // below what shipped. No-op in dev (dev regen is authoritative).
@@ -127,8 +136,7 @@ console.log(
 mkdirSync(CORE_DIR, { recursive: true });
 mkdirSync(OUT_DIR, { recursive: true });
 
-// A key the regen drops but Studio's own source still names (a core SDUI
-// `schema.ts`, `nav-model.ts`) lived only in the committed bundle: the
+// A key the regen drops but Studio's own source still names (`nav-model.ts`) lived only in the committed bundle: the
 // extension that owned it left. Refuse, so it moves to messages/core instead of
 // shipping as a raw key (#1531 left 26 such keys; `i18n-core` sees `m['…']` only).
 const nextEn = loadBundle('en');
@@ -137,9 +145,7 @@ if (dropped.length) {
   const source = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory()
-        ? e.name === 'paraglide'
-          ? []
-          : source(join(dir, e.name))
+        ? source(join(dir, e.name))
         : /\.(ts|svelte)$/.test(e.name)
           ? [readFileSync(join(dir, e.name), 'utf8')]
           : [],
@@ -157,7 +163,7 @@ if (dropped.length) {
 const collisions: string[] = [];
 for (const locale of LOCALES) {
   const merged = loadBundle(locale);
-  writeFileSync(join(OUT_DIR, `${locale}.json`), JSON.stringify(merged, null, 2) + '\n');
+  writeFileSync(join(OUT_DIR, `${locale}.json`), asFormatted(merged));
   console.log(`[i18n:merge] ${locale}.json — ${Object.keys(merged).length} keys`);
 }
 

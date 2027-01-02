@@ -1,6 +1,9 @@
 <script lang="ts">
 import { Languages } from '@lucide/svelte';
+import { api } from '#lib/api.js';
+import { CHECKED_LANGUAGES } from '@zveltio/ui/languages';
 import { i18n, m } from '#lib/i18n.svelte.js';
+import { toast } from '#lib/stores/toast.svelte.js';
 
 interface Props {
   collapsed?: boolean;
@@ -18,7 +21,35 @@ const labels: Record<string, () => string> = {
   nl: () => m['shell.localeNl'](),
   hu: () => m['shell.localeHu'](),
 };
+
+const checked = i18n.locales.filter((l) => CHECKED_LANGUAGES.includes(l));
+const unchecked = i18n.locales.filter((l) => !CHECKED_LANGUAGES.includes(l));
+
+function choose(e: Event) {
+  const language = (e.currentTarget as HTMLSelectElement).value;
+  // Another language is another file: offline, the page stays as it is and says so.
+  i18n.setLocale(language).catch(() => toast.error(m['common.loadFailed']()));
+  // What the engine writes to this person follows it. The page has changed either way.
+  api
+    .fetch('/api/auth/update-user', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ language }),
+    })
+    .catch(() => {});
+}
 </script>
+
+{#snippet choices(nameOf: (locale: string) => string)}
+  {#each checked as loc (loc)}
+    <option value={loc}>{nameOf(loc)}</option>
+  {/each}
+  <optgroup label={m['shell.localesUnchecked']()}>
+    {#each unchecked as loc (loc)}
+      <option value={loc}>{nameOf(loc)}</option>
+    {/each}
+  </optgroup>
+{/snippet}
 
 <div class="px-2 py-0.5">
   <label
@@ -37,22 +68,18 @@ const labels: Record<string, () => string> = {
         class="select select-xs select-ghost flex-1 min-w-0 max-w-[7rem] ml-auto font-medium"
         aria-label={m['shell.language']()}
         value={i18n.locale}
-        onchange={(e) => i18n.setLocale((e.currentTarget as HTMLSelectElement).value)}
+        onchange={choose}
       >
-        {#each i18n.availableLocales as loc (loc)}
-          <option value={loc}>{labels[loc]?.() ?? loc}</option>
-        {/each}
+        {@render choices((loc) => labels[loc]?.() ?? loc)}
       </select>
     {:else}
       <select
         class="select select-xs select-ghost w-10 px-0 text-center"
         aria-label={m['shell.language']()}
         value={i18n.locale}
-        onchange={(e) => i18n.setLocale((e.currentTarget as HTMLSelectElement).value)}
+        onchange={choose}
       >
-        {#each i18n.availableLocales as loc (loc)}
-          <option value={loc}>{loc.toUpperCase()}</option>
-        {/each}
+        {@render choices((loc) => loc.toUpperCase())}
       </select>
     {/if}
   </label>

@@ -19,8 +19,11 @@ import { promptHidden } from './prompt.js';
 
 export interface EngineTarget {
   url: string;
-  /** A TOTP code given on the command line; used for the first step-up only. */
-  totp?: string;
+  /**
+   * A TOTP code given on the command line, used for the first step-up only; or
+   * what gives a fresh one each time (`zveltio local`).
+   */
+  totp?: string | (() => Promise<string>);
 }
 
 export function credentialsPath(): string {
@@ -236,11 +239,17 @@ async function stepUp(target: EngineTarget, token: string, action: string): Prom
     return confirmInBrowser(origin, { kind: 'step-up', action }, token);
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    const given = target.totp;
-    target.totp = undefined; // one code mints one token
+    let given: string | undefined;
+    if (typeof target.totp === 'function') given = await target.totp();
+    else if (target.totp) {
+      // One code mints one token: the next confirmation takes the next of the list.
+      const [first, ...rest] = target.totp.split(',');
+      given = first;
+      target.totp = rest.length > 0 ? rest.join(',') : undefined;
+    }
     if (given === undefined && !process.stdin.isTTY) {
       throw new Error(
-        `An authenticator code is needed for ${action}: pass --totp <code>, or run this in a terminal.`,
+        `An authenticator code is needed for ${action}: pass --totp <code> (one for each confirmation, with commas between), or run this in a terminal.`,
       );
     }
     const code = given ?? (await promptHidden(`Authenticator code for ${action}: `));

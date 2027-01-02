@@ -1,5 +1,6 @@
 import { createInterface } from 'readline';
-import { engineUrlOf } from '../lib/engine-session.js';
+import { engineFetch, engineUrlOf } from '../lib/engine-session.js';
+import { SchemaRefusal, type SchemaTools, schemaTools } from './mcp-schema.js';
 
 /**
  * `zveltio mcp` — the engine as an MCP tool surface over stdio (ADR 0027, E0).
@@ -8,7 +9,8 @@ import { engineUrlOf } from '../lib/engine-session.js';
  * extension action, made with the member API key in ZVELTIO_API_KEY, so the
  * engine's rules decide each call exactly as they would for the key's owner.
  * Nothing here grants, filters or refuses on its own beyond input shape. There
- * is no schema, DDL or SQL tool, by decision; a step-up action is refused by the
+ * is no DDL or SQL tool, by decision, and with `--schema` a change of the schema
+ * is only proposed (`mcp-schema.ts`); a step-up action is refused by the
  * engine, which gives a key no step-up window. Each action the key may run is
  * also a typed tool, from the engine's own list (`GET /api/actions`).
  *
@@ -69,7 +71,8 @@ const TOOLS = [
         page: { type: 'integer', minimum: 1 },
         expand: {
           type: 'string',
-          description: 'Comma-separated relation fields to expand',
+          description:
+            'Comma-separated relation fields to expand, or collections that point here; rel.next goes one level further',
         },
         fields: {
           type: 'string',
@@ -273,7 +276,11 @@ const text = (t: string, isError = false) => ({
  * the engine is a tool result with `isError`, so the agent reads the engine's
  * reason; only a malformed request is a protocol error.
  */
-export async function handleMessage(msg: Json, call: Call): Promise<Json | null> {
+export async function handleMessage(
+  msg: Json,
+  call: Call,
+  schema?: SchemaTools,
+): Promise<Json | null> {
   const reply = (result: unknown) => ({ jsonrpc: '2.0', id: msg.id, result });
   const fail = (code: number, message: string) => ({
     jsonrpc: '2.0',
@@ -302,17 +309,24 @@ export async function handleMessage(msg: Json, call: Call): Promise<Json | null>
       return reply({});
     case 'tools/list':
       return reply({
-        tools: [...TOOLS, ...[...(await actionTools(call)).values()].map((t) => t.tool)],
+        tools: [
+          ...TOOLS,
+          ...(schema?.tools ?? []),
+          ...[...(await actionTools(call)).values()].map((t) => t.tool),
+        ],
       });
     case 'tools/call': {
       const args = (params.arguments ?? {}) as Json;
       try {
+        if (schema?.tools.some((t) => t.name === params.name))
+          return reply(text(await schema.run(String(params.name), args)));
         const res = await runTool(String(params.name), args, call);
         const body = await res.text();
         return reply(text(res.ok ? body : `HTTP ${res.status}: ${body}`, !res.ok));
       } catch (err) {
         if (err instanceof UnknownTool) return fail(-32602, err.message);
-        if (err instanceof BadInput) return reply(text(err.message, true));
+        if (err instanceof BadInput || err instanceof SchemaRefusal)
+          return reply(text(err.message, true));
         return reply(text(`Engine unreachable: ${(err as Error).message}`, true));
       }
     }
@@ -321,7 +335,7 @@ export async function handleMessage(msg: Json, call: Call): Promise<Json | null>
   }
 }
 
-export async function mcpCommand(opts: { url?: string }) {
+export async function mcpCommand(opts: { url?: string; schema?: string }) {
   const engineUrl = engineUrlOf(opts.url);
   const key = process.env.ZVELTIO_API_KEY;
   if (!key) {
@@ -339,6 +353,17 @@ export async function mcpCommand(opts: { url?: string }) {
       signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     });
 
+  const schema = opts.schema
+    ? schemaTools(opts.schema, (path, init) =>
+        engineFetch({ url: engineUrl }, path, {
+          ...init,
+          signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+        }).catch((err) => {
+          throw err instanceof TypeError ? err : new SchemaRefusal((err as Error).message);
+        }),
+      )
+    : undefined;
+
   const write = (m: Json) => process.stdout.write(`${JSON.stringify(m)}\n`);
   for await (const line of createInterface({ input: process.stdin })) {
     if (!line.trim()) continue;
@@ -355,7 +380,7 @@ export async function mcpCommand(opts: { url?: string }) {
     }
     // ponytail: one request at a time, so a cancel or ping waits behind a slow
     // action; dispatch concurrently if clients need to interrupt.
-    const out = await handleMessage(msg, call).catch((err) => ({
+    const out = await handleMessage(msg, call, schema).catch((err) => ({
       jsonrpc: '2.0',
       id: msg?.id ?? null,
       error: { code: -32603, message: `Internal error: ${(err as Error).message}` },

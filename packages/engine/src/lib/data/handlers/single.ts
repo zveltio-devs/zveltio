@@ -20,7 +20,13 @@ import { DDLManager, SYSTEM_COLUMNS } from '../ddl-manager.js';
 import { fieldTypeRegistry } from '../field-type-registry.js';
 import { engineEvents, AbortHookError } from '../../runtime/index.js';
 import { queryAlterRegistry, TIME_TRAVEL_ALTERED } from '../query-alter.js';
-import { entityAccessRegistry, insertUnitOf, inWriteUnit } from '../../tenancy/index.js';
+import { strangersRunOf } from '../../flow-chain.js';
+import {
+  entityAccessRegistry,
+  getCurrentTenantTrx,
+  insertUnitOf,
+  inWriteUnit,
+} from '../../tenancy/index.js';
 import {
   changesNoColumn,
   dynamicInsert,
@@ -40,27 +46,24 @@ import {
   isVirtualId,
   virtualAfter,
   virtualGetOne,
+  virtualRead,
+  type VirtualRecord,
+  writeJudged,
   virtualCreate,
   virtualUpdate,
   virtualDelete,
   type VirtualConfig,
 } from '../../virtual-collection-adapter.js';
 import type { CollectionDef, JsonValue } from '../types.js';
-import {
-  normalizeFields,
-  serializeRecord,
-  serializeSnapshot,
-  resolveExpand,
-  applyExpand,
-  computeEtag,
-} from '../shape.js';
+import { normalizeFields, serializeRecord, serializeSnapshot, computeEtag } from '../shape.js';
 import { attachLinks } from '../m2m-read.js';
+import { applyExpand, resolveExpand } from '../expand.js';
 import { parseProjection } from '../projection.js';
 import { engineLinks, splitLinks, writeLinks } from '../m2m-write.js';
 import {
+  describeWriteRefusal,
   processInput,
   afterWrite,
-  announceWrite,
   handlePgErrors,
   getVirtualConfig,
   getDb,
@@ -68,7 +71,6 @@ import {
   getTenantId,
   selectReadable,
   isRecordId,
-  isUuid,
   engineRead,
   hasTransitionRules,
   validateTransitions,
@@ -76,6 +78,8 @@ import {
   readOnlyBody,
   newRecordId,
   unitNotWritable,
+  virtualFailure,
+  AS_OF_VIRTUAL,
 } from '../write-pipeline.js';
 import { fieldError, fieldErrorText } from '../../problem.js';
 import { collectionScopeId, readScope } from '../read-scope.js';
@@ -87,6 +91,8 @@ import {
   writtenByProblem,
   writtenByRefusal,
 } from '../written-by.js';
+import { dropReachedLists } from '../query-cache.js';
+import { linkTargets, missingTargetBody, ownIds, withoutHeld } from '../link-targets.js';
 import { claimRefusal, claimRefusalBody, releaseRowFiles } from '../owned-files.js';
 import type { RequestUser } from '../types.js';
 import type { DynamicRecord } from '../../../db/dynamic-types.js';
@@ -100,6 +106,10 @@ import type { DynamicRecord } from '../../../db/dynamic-types.js';
 export interface WriteRequest {
   collection: string;
   id: string;
+  /** The unique key an upsert finds its record by (`upsertRecord`). */
+  on?: readonly string[];
+  /** The id a create asks for (`?id=`), so that sending it again makes no second record. */
+  newId?: string;
   body: () => Promise<Record<string, unknown>>;
   user: RequestUser;
   authType: 'session' | 'api_key' | 'anonymous';
@@ -114,7 +124,14 @@ export interface WriteRequest {
    * Only it may write what its collection files flag `writtenBy: "actions"`.
    */
   writtenBy?: string;
+  /**
+   * What the action's run itself created, as `<collection>:<id>`,
+   * which it may link though its caller may not read it. Set by the engine.
+   */
+  created?: ReadonlySet<string>;
 }
+
+const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
  * The field of `expect` that `row` does not satisfy, or null. Text comparison:
@@ -134,10 +151,11 @@ function unmetExpectation(row: Record<string, unknown>, expect: UpdateExpect): s
   return null;
 }
 
-function routeWrite(c: Context): WriteRequest {
+export function routeWrite(c: Context): WriteRequest {
   return {
     collection: c.req.param('collection')!,
     id: c.req.param('id') ?? '',
+    newId: c.req.query('id'),
     body: () => c.req.json(),
     user: c.get('user'),
     authType: c.get('authType'),
@@ -219,15 +237,20 @@ async function virtualWrite(
   const scope = await readScope(db, collection, user, authType);
   const rules = await getRlsFilters(collection, user, authType, op);
   let before: Record<string, unknown> = {};
+  // The version something below was decided on: only that one is then written over.
+  let judged: VirtualRecord | null = null;
+  const judgedFields = ['id', ...normalizeFields(def).map((f) => f.name)];
+  const write = <T>(send: (ifMatch?: string) => Promise<T>): Promise<T> =>
+    judged ? writeJudged(config, id, judged, judgedFields, send) : send();
   if (op !== 'create') {
     // The source is asked for the record only when a gate applies to it.
     const entity = entityAccessRegistry.hasChecksFor(scope.table);
     if (scope.rls.length > 0 || rules.length > 0 || scope.altersRestrict || entity) {
-      const found = scope.altersRestrict ? null : await virtualGetOne(config, id);
-      if (!found || !matchesRlsFilters(found, scope.rls)) {
+      judged = scope.altersRestrict ? null : await virtualRead(config, id);
+      if (!judged || !matchesRlsFilters(judged.record, scope.rls)) {
         return c.json({ error: 'Record not found' }, 404);
       }
-      before = found;
+      before = judged.record;
       if (!matchesRlsFilters(before, rules)) return c.json(ROW_RULE_WRITE_REFUSAL, 403);
       if (!(await entityAccessRegistry.isAllowed(scope.table, before, user, op))) {
         return c.json({ error: 'Forbidden' }, 403);
@@ -238,20 +261,20 @@ async function virtualWrite(
       // does. A source that cannot serve it still deletes it.
       const gone: Record<string, unknown> | null =
         Object.keys(before).length > 0 ? before : await virtualGetOne(config, id).catch(() => ({}));
-      await virtualDelete(config, id);
-      if (gone) await announceVirtual(db, w, def, op, id, gone);
+      await write((ifMatch) => virtualDelete(config, id, ifMatch));
+      if (gone) await recordVirtual(db, w, def, op, id, gone);
       return c.json({ success: true });
     }
   }
 
   const after = virtualAfter(config, before, sent);
-  const judged = rules.every(
+  const comparable = rules.every(
     ({ field, condition }) =>
       !keepsUnnamed(condition.op) ||
       after[field] === before[field] ||
       textJudges(def, field, after[field]),
   );
-  if (!judged || !matchesRlsFilters(after, rules)) return c.json(ROW_RULE_WRITE_REFUSAL, 403);
+  if (!comparable || !matchesRlsFilters(after, rules)) return c.json(ROW_RULE_WRITE_REFUSAL, 403);
 
   // Types, `required` and validation rules, as on a table. The source is still
   // sent what the caller wrote, not what a column would have stored of it.
@@ -260,9 +283,9 @@ async function virtualWrite(
     processInput(sent, def, update, previous, w.writtenBy, true);
   let input = await validate(update ? 'later' : null);
   if (update && input.errors.length === 0 && (await hasTransitionRules(def, input.processed))) {
-    const stored = Object.keys(before).length > 0 ? before : await virtualGetOne(config, id);
-    if (!stored) return c.json({ error: 'Record not found' }, 404);
-    input = await validate(stored);
+    judged ??= await virtualRead(config, id);
+    if (!judged) return c.json({ error: 'Record not found' }, 404);
+    input = await validate(judged.record);
   }
   if (input.writtenBy) return c.json(writtenByBody(input.writtenBy, input.errors), 409);
   if (input.errors.length > 0) return c.json({ errors: input.errors }, 422);
@@ -283,12 +306,17 @@ async function virtualWrite(
 
   const canRead = await checkAccess(db, user, collection, 'read');
   const record =
-    op === 'create' ? await virtualCreate(config, sent) : await virtualUpdate(config, id, sent);
+    op === 'create'
+      ? await virtualCreate(config, sent)
+      : await write((ifMatch) => virtualUpdate(config, id, sent, ifMatch));
   const writtenId = op === 'create' ? record?.id : id;
   if (writtenId === undefined) {
-    console.warn(`[data] ${collection}: the source named no id for a new record; no event sent`);
+    console.warn(
+      `[data] ${collection}: the source named no id for a new record; no revision, no event`,
+    );
   } else {
-    await announceVirtual(db, w, def, op, String(writtenId), { ...after, ...record });
+    const left = { ...(judged?.record ?? {}), ...after, ...record };
+    await recordVirtual(db, w, def, op, String(writtenId), left, update ? sent : undefined);
   }
   // The source has written, and may have stored something else than it was sent:
   // the answer is what GET would serve of it, else the id alone.
@@ -299,21 +327,23 @@ async function virtualWrite(
 }
 
 /**
- * The webhooks, flows, realtime and `record.*` of a virtual collection's write,
- * in the unit that wrote. The source has already written, so an event that cannot
- * be queued is logged: refusing here, as a table does (ADR 0035), would answer
+ * The revision, webhooks, flows, realtime and `record.*` of a virtual collection's
+ * write, in the unit that wrote. The source has already written, so what cannot be
+ * recorded or queued is logged: refusing here, as a table does (ADR 0035), would answer
  * that nothing was written, and a retry would write it twice.
  *
  * Only declared fields go out: `tenant_id` or a key the collection does not name
  * is the source's own, never this engine's.
  */
-async function announceVirtual(
+async function recordVirtual(
   db: Database,
   w: WriteRequest,
   def: CollectionDef | null,
   action: 'create' | 'update' | 'delete',
   id: string,
   record: Record<string, unknown>,
+  /** What an update asked for. */
+  delta?: Record<string, unknown>,
 ): Promise<void> {
   const data: Record<string, unknown> = { id };
   for (const { name } of normalizeFields(def)) {
@@ -323,16 +353,17 @@ async function announceVirtual(
     w.trx ?? db,
     'zv_virtual_events',
     () =>
-      announceWrite(w.trx ?? db, {
+      afterWrite(w.trx ?? db, {
         collection: w.collection,
         recordId: id,
         action,
         data,
-        def,
+        delta,
         userId: w.user.id,
+        author: rowAuthorId(w.user),
         tenantId: w.tenantId ?? null,
       }),
-    (err) => console.error(`[data] ${w.collection}: the event of ${id} was not sent:`, err),
+    (err) => console.error(`[data] ${w.collection}: the write of ${id} was not recorded:`, err),
   );
 }
 
@@ -363,7 +394,9 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
     fieldsParam,
     fieldsDef,
     scope.readable,
-    asOfRaw || !fieldsDef ? [] : await resolveExpand(db, fieldsDef, c.req.query('expand')),
+    asOfRaw || !fieldsDef
+      ? []
+      : await resolveExpand(db, fieldsDef, c.req.query('expand'), user, c.get('authType')),
     user,
     c.get('authType'),
   );
@@ -373,8 +406,8 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
   if (asOfRaw) {
     const asOf = new Date(asOfRaw);
     if (Number.isNaN(asOf.getTime())) return c.json({ error: 'Invalid as_of date' }, 400);
-    // A virtual collection keeps no revisions, and its ids need not be UUIDs.
-    if (!isUuid(id)) return c.json({ error: 'Record not found' }, 404);
+    const asOfDef = (await DDLManager.getCollection(db, collection)) as CollectionDef | null;
+    if (asOfDef?.source_type === 'virtual') return c.json({ error: AS_OF_VIRTUAL }, 400);
 
     // Before the revision is read, so the refusal says nothing about the record.
     if (scope.altersRestrict) {
@@ -450,7 +483,7 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
       // role can't read instead of proxying them through verbatim.
       return c.json(projection.apply(scope.shape(record)));
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : 'Virtual source error' }, 502);
+      return virtualFailure(c, err);
     }
   }
 
@@ -478,7 +511,13 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
   await attachLinks(effectiveDb, [whole], collectionDef, scope.columns);
 
   // Expand m2o / m2m relations on demand
-  const singleExpand = await resolveExpand(effectiveDb, collectionDef, c.req.query('expand'));
+  const singleExpand = await resolveExpand(
+    effectiveDb,
+    collectionDef,
+    c.req.query('expand'),
+    user,
+    c.get('authType'),
+  );
   if (singleExpand.length > 0) {
     await applyExpand(
       effectiveDb,
@@ -493,7 +532,7 @@ export async function getRecord(c: Context, db: Database): Promise<Response> {
   const serializedRecord = projection.apply(whole);
 
   // ETag + Cache-Control for single record
-  const singleEtag = `"${await computeEtag([serializedRecord])}"`;
+  const singleEtag = `"${computeEtag([serializedRecord])}"`;
   c.header('ETag', singleEtag);
   c.header('Cache-Control', 'private, max-age=0, must-revalidate');
   c.header('Vary', 'Cookie, X-API-Key, Authorization');
@@ -527,7 +566,7 @@ export async function createRecord(
     try {
       return await virtualWrite(c, db, virtualConfigCreate, w, 'create');
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : 'Virtual source error' }, 502);
+      return virtualFailure(c, err);
     }
   }
 
@@ -549,7 +588,20 @@ export async function createRecord(
     return c.json({ error: fieldErrorText([refusal]), errors: [refusal] }, 403);
   }
   // Chosen before the INSERT, so an encrypted value is sealed to its row (ADR 0059).
-  const recordId = newRecordId();
+  const recordId = w.newId ?? newRecordId();
+  if (w.newId !== undefined) {
+    const at = [fieldError(['id'], 'not a record id', 'invalid_id')];
+    if (!UUID_RE.test(w.newId)) return c.json({ errors: at }, 422);
+    // Said only of the caller's own: whether another's exists is not theirs to learn.
+    const own = await (await selectReadable(effectiveDb, tableName))
+      .where('id', '=', w.newId)
+      .where('created_by', '=', author)
+      .executeTakeFirst();
+    if (own) {
+      const detail = 'You created this record already.';
+      return c.json({ code: 'record_exists', detail }, 409);
+    }
+  }
   const { errors, processed, writtenBy } = await processInput(
     body,
     collectionDef,
@@ -610,24 +662,37 @@ export async function createRecord(
     unit ? { tenant_id: unit } : null,
   );
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
+  const asked = { user, authType: w.authType, canRead, created: w.created };
+  const targets = linkTargets(effectiveDb, collectionDef, asked, [finalInsert]);
+  const { refused } = await targets.judge(finalInsert);
+  if (refused.length > 0) return c.json(missingTargetBody(refused), 422);
 
   const result = await handlePgErrors(c, async () => {
     const { row, links } = splitLinks(collectionDef, finalInsert);
     const record = await tracedQuery(`${tableName}.create`, async () =>
       inWriteUnit(effectiveDb, w.tenantId, unit, collection, () =>
-        engineRead(canRead, effectiveDb, collection, () =>
-          dynamicInsert(effectiveDb, tableName, row, systemColumns),
-        ),
+        canRead
+          ? dynamicInsert(effectiveDb, tableName, row, systemColumns)
+          : engineRead(false, effectiveDb, collection, () =>
+              dynamicInsert(effectiveDb, tableName, row, systemColumns),
+            ),
       ),
-    );
+    ).catch((err: Error) => {
+      // The id asked for is another's: refused as any row the database refuses.
+      if (w.newId === undefined || !err.message.includes(`"${tableName}_pkey"`)) throw err;
+      return null;
+    });
+    if (!record) return c.json({ error: describeWriteRefusal(`table "${tableName}"`) }, 403);
     await writeLinks(effectiveDb, {
       collection,
       def: collectionDef,
       requestUnit: w.tenantId,
-      canRead,
+      targets,
       created: true,
       rows: [{ id: record.id, unit: record.tenant_id, links }],
     });
+    // Before its events: what they start may link it.
+    strangersRunOf(getCurrentTenantTrx())?.add(`${collection}:${record.id}`);
     await afterWrite(effectiveDb, {
       collection,
       recordId: record.id,
@@ -670,7 +735,7 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
     try {
       return await virtualWrite(c, db, virtualConfigPut, routeWrite(c), 'update');
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : 'Virtual source error' }, 502);
+      return virtualFailure(c, err);
     }
   }
 
@@ -783,6 +848,10 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
     beforeRow,
   );
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
+  const asked = { user, authType: c.get('authType'), canRead };
+  const targets = linkTargets(effectiveDb, collectionDef, asked, [finalPatch]);
+  const { refused, held } = await targets.judge(finalPatch, beforeRow, ownIds([beforeRow.id]));
+  if (refused.length > 0) return c.json(missingTargetBody(refused), 422);
 
   const result = await handlePgErrors(c, async () => {
     // ADR 0075 d9: a row of another unit the request writes this collection in
@@ -792,16 +861,17 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
     const rowUnit = beforeRow.tenant_id;
     // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
     const { row, links } = splitLinks(collectionDef, finalPatch);
-    const touch = Object.keys(links).length > 0;
+    const touch = Object.keys(links).length > 0 || held.length > 0;
     // Nothing to write: the row as it is, with no revision and no event.
     if (!touch && changesNoColumn(row)) {
       if (!canRead) return c.json({ success: true, id });
       return c.json(await serializeRecord(beforeRow, collectionDef, colAccessPut));
     }
+    const set = withoutHeld(row, held);
     const record = await tracedQuery(`${tableName}.update`, () =>
       inWriteUnit(effectiveDb, here, rowUnit, collection, () =>
         engineRead(canRead, effectiveDb, collection, () =>
-          dynamicUpdate(effectiveDb, tableName, id, row, { updated_by: author }, touch),
+          dynamicUpdate(effectiveDb, tableName, id, set, { updated_by: author }, touch),
         ),
       ),
     );
@@ -810,9 +880,9 @@ export async function replaceRecord(c: Context, db: Database): Promise<Response>
       collection,
       def: collectionDef,
       requestUnit: here,
-      canRead,
+      targets,
       created: false,
-      rows: [{ id, unit: rowUnit, links }],
+      rows: [{ id, unit: rowUnit, links, before: beforeRow }],
     });
     await releaseRowFiles(effectiveDb, here, rowUnit, collectionDef, [
       { before: beforeRow, after: finalPatch },
@@ -871,7 +941,7 @@ export async function patchRecord(
     try {
       return await virtualWrite(c, db, virtualConfigPatch, w, 'update');
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : 'Virtual source error' }, 502);
+      return virtualFailure(c, err);
     }
   }
 
@@ -1045,21 +1115,26 @@ export async function patchRecord(
     beforeRow,
   );
   if (unclaimable) return c.json(claimRefusalBody(unclaimable), 403);
+  const asked = { user, authType: w.authType, canRead, created: w.created };
+  const targets = linkTargets(effectiveDb, collectionDef, asked, [finalPatch]);
+  const { refused, held } = await targets.judge(finalPatch, beforeRow, ownIds([beforeRow.id]));
+  if (refused.length > 0) return c.json(missingTargetBody(refused), 422);
 
   const result = await handlePgErrors(c, async () => {
     // ADR 0075 d9: as in replaceRecord.
     const rowUnit = beforeRow.tenant_id;
     // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
     const { row, links } = splitLinks(collectionDef, finalPatch);
-    const touch = Object.keys(links).length > 0;
+    const touch = Object.keys(links).length > 0 || held.length > 0;
     // Nothing to write: the row as it is, with no revision and no event.
     if (!touch && changesNoColumn(row)) {
       if (!canRead) return c.json({ success: true, id });
       return c.json(await serializeRecord(beforeRow, collectionDef, colAccessPatch));
     }
+    const set = withoutHeld(row, held);
     const record = await inWriteUnit(effectiveDb, w.tenantId, rowUnit, collection, () =>
       engineRead(canRead, effectiveDb, collection, () =>
-        dynamicUpdate(effectiveDb, tableName, id, row, { updated_by: author }, touch),
+        dynamicUpdate(effectiveDb, tableName, id, set, { updated_by: author }, touch),
       ),
     );
     if (!record) return c.json({ error: 'Record not found' }, 404);
@@ -1067,9 +1142,9 @@ export async function patchRecord(
       collection,
       def: collectionDef,
       requestUnit: w.tenantId,
-      canRead,
+      targets,
       created: false,
-      rows: [{ id, unit: rowUnit, links }],
+      rows: [{ id, unit: rowUnit, links, before: beforeRow }],
     });
     await releaseRowFiles(effectiveDb, w.tenantId, rowUnit, collectionDef, [
       { before: beforeRow, after: finalPatch },
@@ -1089,7 +1164,7 @@ export async function patchRecord(
       // for; `finalPatch` is what was written -- after column-access filtering
       // and after a `record.beforeUpdate` hook has had its say. The audit UI
       // labels this field "what changed".
-      delta: finalPatch,
+      delta: withoutHeld(finalPatch, held),
       userId: user.id,
       author: rowAuthorId(user),
       tenantId: w.tenantId,
@@ -1128,15 +1203,16 @@ export async function deleteRecord(
     try {
       return await virtualWrite(c, db, virtualConfigDelete, w, 'delete');
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : 'Virtual source error' }, 502);
+      return virtualFailure(c, err);
     }
   }
 
   const collectionDef = await DDLManager.getCollection(db, collection);
   if (!collectionDef) return c.json({ error: 'Collection not found' }, 404);
+  const reached = new Set<string>();
   const refused =
     writtenByRefusal(collectionDef, w.writtenBy, null) ??
-    (await cascadeRefusal(collection, w.writtenBy, w.trx ?? db));
+    (await cascadeRefusal(collection, w.writtenBy, w.trx ?? db, reached));
   if (refused) return c.json(writtenByBody(refused), 409);
 
   const tableName = DDLManager.getTableName(collection);
@@ -1202,6 +1278,8 @@ export async function deleteRecord(
     await releaseRowFiles(effectiveDb, w.tenantId, existing.tenant_id, collectionDef, [
       { before: existing, after: null },
     ]);
+    // An `m2a` link has no foreign key to miss it.
+    strangersRunOf(getCurrentTenantTrx())?.delete(`${collection}:${existing.id}`);
 
     await afterWrite(effectiveDb, {
       collection,
@@ -1212,6 +1290,7 @@ export async function deleteRecord(
       author: rowAuthorId(user),
       tenantId: w.tenantId,
     });
+    dropReachedLists(reached);
 
     return c.json({ success: true, id });
   });

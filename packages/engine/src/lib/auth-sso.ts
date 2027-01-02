@@ -34,11 +34,11 @@ type Hook = NonNullable<NonNullable<BetterAuthPlugin['hooks']>['before']>[number
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
-import { auditLog, trackAuditWrite } from './audit.js';
+import { auditLogApart } from './audit.js';
 import { resolveTxt } from 'node:dns/promises';
 import { assertPublicUrl, safeFetch } from './edge-functions/safe-fetch.js';
 import type { FieldAad } from './security/index.js';
-import { membershipStanding, tenantAdmits, withTenantIsolation } from './tenancy/index.js';
+import { membershipStanding, tenantAdmits } from './tenancy/index.js';
 
 /** `ZVELTIO_SSO_ENABLED=1` (or `true`): read at boot, as the plugin list is fixed then. */
 export function ssoEnabled(): boolean {
@@ -467,10 +467,14 @@ const hashOf = async (value: string, tenant: string) =>
 async function providerOf(
   db: Database,
   provider: string,
-): Promise<{ tenant: string; verified: boolean }> {
+): Promise<{ tenant: string; verified: boolean; domain: string }> {
   const row = await providerRow(db, provider);
   if (!row) throw refusal('provider_unknown', REFUSALS.provider_unknown!);
-  return { tenant: row.tenant_id, verified: row.domain_verified_at !== null };
+  return {
+    tenant: row.tenant_id,
+    verified: row.domain_verified_at !== null,
+    domain: row.domain.toLowerCase(),
+  };
 }
 
 /** The subject this provider linked to `userId`, from better-auth's account row. */
@@ -502,7 +506,7 @@ function audit(
       ...metadata,
     },
   };
-  return trackAuditWrite(withTenantIsolation(tenant, (trx) => auditLog(trx, event)));
+  return auditLogApart(tenant, event);
 }
 
 async function refuse(
@@ -523,20 +527,27 @@ async function refuse(
  * whose registration gate then decides — and only once the provider's domain
  * is proven. Anywhere else the person is refused and no account is left behind
  * (ADR 0039 owner question 3).
+ *
+ * True when the address is in that proven domain: whoever runs it runs its
+ * mailboxes, so the account starts confirmed. A provider may name an address
+ * elsewhere too, and proves nothing of that one.
  */
 export async function ssoAdmitAccountCreation(
   db: Database,
   user: { email?: string },
   ctx: SsoHookCtx | undefined,
-): Promise<void> {
+): Promise<boolean> {
   const provider = signInProvider(ctx);
-  if (!provider) return;
-  const { tenant, verified } = await providerOf(db, provider);
+  if (!provider) return false;
+  const { tenant, verified, domain } = await providerOf(db, provider);
   const hash = {
     identifier_hash: user.email ? await hashOf(user.email.toLowerCase(), tenant) : null,
   };
   if (!tenantAdmits(tenant, 'none')) await refuse(tenant, ctx, provider, 'not_a_member', hash);
   if (!verified) await refuse(tenant, ctx, provider, 'provider_unverified', hash);
+  // The rule the plugin links an existing account by: the domain, or one under it.
+  const host = user.email?.slice(user.email.lastIndexOf('@') + 1).toLowerCase();
+  return host === domain || !!host?.endsWith(`.${domain}`);
 }
 
 /**

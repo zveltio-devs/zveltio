@@ -193,6 +193,10 @@ d('sync pull holds what matches a filter (in-process)', () => {
           SELECT ${ROOT}::uuid, CASE WHEN g % 2 = 0 THEN 'bulk' ELSE 'noise' END, g
             FROM generate_series(1, 4200) g`,
     );
+    // Pulled while a transaction older than the insert is open, the device is
+    // caught up before these rows, and is told of every one that does not match.
+    for (let i = 0; i < 100 && (await device({ status: 'bulk' }).page()).changes.length === 0; i++)
+      await Bun.sleep(50);
     const phone = device({ status: 'bulk' });
     for (let i = 0; i < 60 && phone.rows.size < 2100; i++) {
       if (!(await phone.once()).hasMore) await Bun.sleep(50);

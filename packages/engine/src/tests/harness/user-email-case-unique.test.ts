@@ -91,7 +91,7 @@ d('"user".email is unique case-insensitively', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: `signup-eci-${TAG}@test.local`,
-        password: 'Test12345!',
+        password: 'Test-4821-pass!',
         name: 'Twin',
       }),
     });
@@ -127,7 +127,7 @@ d('"user".email is unique case-insensitively', () => {
     const res = await app.request('/api/invitations/accept', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, password: 'Test12345!', name: 'Twin' }),
+      body: JSON.stringify({ token, password: 'Test-4821-pass!', name: 'Twin' }),
     });
     expect(res.status).toBe(409);
     expect(((await res.json()) as { code?: string }).code).toBe('email_taken');
@@ -162,7 +162,7 @@ d('"user".email is unique case-insensitively', () => {
       const res = await app.request('/api/invitations/accept', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, password: 'Test12345!', name: 'Twin' }),
+        body: JSON.stringify({ token, password: 'Test-4821-pass!', name: 'Twin' }),
       });
       expect(spy).toHaveBeenCalledTimes(1);
       expect(res.status).toBe(409);

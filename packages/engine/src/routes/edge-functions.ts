@@ -11,6 +11,7 @@ import {
   type EdgeRequest,
   type EdgeResponse,
 } from '../lib/edge-function-runner.js';
+import { requestId } from '../lib/request-id.js';
 import { reqDb, tenantId } from '../lib/route-db.js';
 import { toJsonb } from '../lib/jsonb.js';
 import { MASK, maskValues, unmaskValues } from '../lib/security/index.js';
@@ -216,6 +217,8 @@ export function edgeFunctionInvokeRoutes(db: Database, auth: any): Hono {
     c.req.raw.headers.forEach((v, k) => {
       if (!CREDENTIAL_HEADERS.has(k.toLowerCase())) headersObj[k] = v;
     });
+    // For its own log lines, and for what it calls.
+    headersObj['x-request-id'] = requestId(c);
 
     const queryObj: Record<string, string> = {};
     new URL(c.req.url).searchParams.forEach((v, k) => {
@@ -256,6 +259,7 @@ export function edgeFunctionInvokeRoutes(db: Database, auth: any): Hono {
           ? JSON.stringify(runResult.response?.body)?.slice(0, 4000)
           : null,
         error: runResult.error === undefined ? null : logText(runResult.error, 1000),
+        request_id: requestId(c),
       })
       .execute()
       .catch(console.error);
@@ -528,7 +532,7 @@ export function edgeFunctionAdminRoutes(
   app.get('/:id/logs', idParam, async (c) => {
     const logs = await reqDb(c, db)
       .selectFrom('zv_edge_function_logs')
-      .select(['id', 'status', 'duration_ms', 'error', 'created_at'])
+      .select(['id', 'status', 'duration_ms', 'error', 'created_at', 'request_id'])
       .where('function_id', '=', c.req.valid('param').id)
       .where('tenant_id', '=', tenantId(c))
       .orderBy('created_at', 'desc')
@@ -560,7 +564,7 @@ export function edgeFunctionAdminRoutes(
       fn.code,
       {
         method: fn.http_method === 'ANY' ? 'POST' : fn.http_method,
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-request-id': requestId(c) },
         query: Object.fromEntries(new URL(c.req.url).searchParams),
         body,
         rawBody: bodyText,
@@ -581,6 +585,7 @@ export function edgeFunctionAdminRoutes(
         request_body: logText(bodyText, 4000),
         response_body: result.ok ? JSON.stringify(result.response?.body)?.slice(0, 4000) : null,
         error: result.error === undefined ? null : logText(result.error, 1000),
+        request_id: requestId(c),
       })
       .execute()
       .catch((err: Error) => {

@@ -31,7 +31,7 @@ import { dirname } from 'node:path';
 // Every case plants into `../zveltio-extensions`; the gates read SIBLING_ROOT,
 // which EXTENSIONS_ROOT overrides. Left set, it sends them to a tree the plants
 // never reach, and the audit calls them decoration (2026-10-11,
-// check-extension-sdui-schemas). Make every gate read the tree the plants land in.
+// check-extension-views). Make every gate read the tree the plants land in.
 delete process.env.EXTENSIONS_ROOT;
 // The same fallback check-test-leftovers uses: a run given only DATABASE_URL
 // handed check-insert-schema-match an empty SEAM_DATABASE_URL.
@@ -183,22 +183,12 @@ const CASES: Case[] = [
     file: '../zveltio-extensions/crm/studio/pages/plant-borrow.svelte',
     body: [
       '<script lang="ts">',
-      "  import { m } from '$lib/paraglide/messages';",
+      "  import { m } from '#lib/i18n.svelte.js';",
       '</script>',
       '',
       "<h1>{m['communications.mail.subject']()}</h1>",
       '',
     ].join('\n'),
-  },
-  {
-    // An SDUI schema is a promise about an API. This one promises a resource
-    // the extension's engine never serves — the contradiction the gate is for.
-    // It reads the schema files and the extension source, so no running API is
-    // needed; the baseline said otherwise and the baseline was wrong.
-    gate: 'check-sdui-contract',
-    cmd: 'bun run scripts/check-sdui-contract.ts',
-    file: '../zveltio-extensions/crm/studio/schemas/plant-contract.json',
-    body: '{\n  "sduiSchema": 1,\n  "title": "crm.plant.title",\n  "resources": [\n    {\n      "id": "plant",\n      "label": "crm.plant.label",\n      "dataSource": "/ext/crm/plant-does-not-exist",\n      "dataPath": "items"\n    }\n  ]\n}',
   },
   {
     // A source file outside every review section. `--sections` lists untracked
@@ -234,9 +224,8 @@ const CASES: Case[] = [
     ].join('\n'),
   },
   {
-    // A Studio page in the engine that talks to `/ext/*` but that no extension
-    // declares is an orphan: the extension can be uninstalled and the page
-    // stays, pointing at routes that are gone.
+    // A Studio page that talks to `/ext/*`: the extension can be uninstalled and
+    // the page stays, pointing at routes that are gone.
     gate: 'check-extension-page-ownership',
     cmd: 'bun run scripts/check-extension-page-ownership.ts',
     file: 'packages/studio/src/routes/(admin)/plant-orphan/+page.svelte',
@@ -411,6 +400,16 @@ const CASES: Case[] = [
     body: '\n// planted by audit-gates: the types no longer match their source\n',
   },
   {
+    // v2.d.ts promises a member that the live types do not have: what a member
+    // removed from the SDK looks like.
+    gate: 'check:extension-api',
+    expect: 'error TS',
+    cmd: 'bun run check:extension-api',
+    file: 'packages/sdk/extension-api/v2.d.ts',
+    mode: 'append',
+    body: '\nexport interface ActionHost {\n  plantedByAuditGates(): void;\n}\n',
+  },
+  {
     // The second artefact: the published JSON Schema, which the engine loads.
     gate: 'gen-view-spec (JSON Schema)',
     expect: 'view/2 spec drift',
@@ -428,6 +427,25 @@ const CASES: Case[] = [
     body: '\n',
   },
   {
+    // Every contract answer gone, against the commit this runs on, and nothing
+    // about it in the changelog.
+    gate: 'check-api-answers',
+    expect: 'a client may not survive',
+    cmd: 'BASE_REF=HEAD bun run scripts/check-api-answers.ts',
+    file: 'packages/engine/src/routes/api-answers.json',
+    mode: 'replace',
+    body: '{}\n',
+  },
+  {
+    // A route that stays and answers less.
+    gate: 'check-api-answers (a field gone)',
+    expect: 'DELETE /api/admin/api-keys/:id (200): success is gone',
+    cmd: 'BASE_REF=HEAD bun run scripts/check-api-answers.ts',
+    file: 'packages/engine/src/routes/api-answers.json',
+    mode: 'replace',
+    body: '{ "DELETE /api/admin/api-keys/:id": { "200": { "type": "object" } } }\n',
+  },
+  {
     // A hand edit, or a schema left behind when ManifestSchema changed.
     gate: 'gen-manifest-schema (replaced)',
     expect: 'is stale',
@@ -435,6 +453,14 @@ const CASES: Case[] = [
     file: 'packages/sdk/schemas/extension-manifest.schema.json',
     mode: 'replace',
     body: '{ "type": "object" }\n',
+  },
+  {
+    // A first-party extension with a key the schema does not know: it would not load.
+    gate: 'gen-manifest-schema (a refused manifest)',
+    expect: 'unknown key "permision"',
+    cmd: 'bun run scripts/gen-manifest-schema.ts --check',
+    file: '../zveltio-extensions/plant-unknown-key/manifest.json',
+    body: '{ "name": "plant-unknown-key", "permision": [] }\n',
   },
   {
     // What the database looks like after a real install, recorded so a change
@@ -465,14 +491,14 @@ const CASES: Case[] = [
   },
   {
     // An extension declares its Studio pages in its manifest; each page names a
-    // schema file that has to exist and to declare `sduiSchema` + `title`. A
+    // view file that has to exist and to be a valid `view/2`. A
     // manifest promising a page it does not ship is the failure.
-    gate: 'check-extension-sdui-schemas',
-    cmd: 'bun run scripts/check-extension-sdui-schemas.ts',
-    file: '../zveltio-extensions/plant-sdui-ext/manifest.json',
+    gate: 'check-extension-views',
+    cmd: 'bun run scripts/check-extension-views.ts',
+    file: '../zveltio-extensions/plant-view-ext/manifest.json',
     body: JSON.stringify(
       {
-        name: 'plant-sdui-ext',
+        name: 'plant-view-ext',
         version: '1.0.0',
         studio: { pages: [{ path: 'plant', schema: 'plant-missing.json' }] },
       },
@@ -926,7 +952,7 @@ const CASES: Case[] = [
     // On the gate's list, not merely a `.svelte` somewhere: the check reads an
     // explicit set of page paths, and a first version of this probe planted into
     // a file it never opens and concluded the gate was dead.
-    file: 'packages/studio/src/routes/(admin)/ai/chat/+page.svelte',
+    file: 'packages/studio/src/routes/(admin)/collections/+page.svelte',
     body: '\n<p>A hardcoded English sentence on a translated page.</p>\n',
     mode: 'append',
   },
@@ -952,7 +978,7 @@ const CASES: Case[] = [
     // writes the original over them — the two restores agree.
     gate: 'check-ext-snapshot-fresh',
     cmd: 'bun run scripts/check-ext-snapshot-fresh.ts',
-    file: 'packages/studio/src/lib/ext/content/pages/components/CalendarView.svelte',
+    file: 'packages/studio/src/lib/ext/content/pages/client/BlockRenderer.svelte',
     body: '\n<!-- edited in the snapshot, where the next build deletes it -->\n',
     mode: 'append',
   },
@@ -1100,6 +1126,30 @@ export function runnerInterpreterArgs(_isCompiledBinary: boolean): string[] {
     mode: 'create',
   },
   {
+    // A second word for one thing, in a language whose glossary rules it out.
+    gate: 'check-messages (a word ruled out)',
+    cmd: 'bun run scripts/check-messages.ts',
+    file: 'packages/client/messages/ro.json',
+    body: '{ "stepUp.usePasskey": "Folosește un passkey" }\n',
+    mode: 'replace',
+  },
+  {
+    // The same fault in one text: an ending in brackets.
+    gate: 'check-messages (ending in brackets)',
+    cmd: 'bun run scripts/check-messages.ts',
+    file: 'packages/client/messages/ro.json',
+    body: '{ "zz.probe": "{n} rând(uri)" }\n',
+    mode: 'replace',
+  },
+  {
+    // A counted text with a form missing: Romanian without `few`.
+    gate: 'check-messages',
+    cmd: 'bun run scripts/check-messages.ts',
+    file: 'packages/client/messages/ro.json',
+    body: '{ "zz.probe": { "declarations": ["local nPlural = n: plural"], "match": { "nPlural=one": "{n} rând", "nPlural=*": "{n} de rânduri" } } }\n',
+    mode: 'replace',
+  },
+  {
     // A new table that carries no `tenant_id` and declares nothing. It looks
     // identical to a deliberate instance-level table, which is the whole reason
     // the gate exists.
@@ -1184,6 +1234,26 @@ export function runnerInterpreterArgs(_isCompiledBinary: boolean): string[] {
     file: '.env.example',
     body: '\nPLANTED_COMMENTED_KEY=        # planted by audit-gates\n',
     mode: 'append',
+  },
+  {
+    // A row that names a version the manifest does not: what a release cut
+    // without `bun run sync-catalog` publishes. `expect` is the planted version,
+    // because between releases other rows may lag for real.
+    gate: 'sync-extension-catalog',
+    expect: '0.0.1-planted',
+    cmd: 'bun run check:catalog',
+    file: 'docs/extensions/catalog.md',
+    body: '\n| `crm` | CRM | 0.0.1-planted | preview | planted by audit-gates |\n',
+    mode: 'append',
+  },
+  {
+    // The second shape: the two sides list different extensions.
+    gate: 'sync-extension-catalog',
+    expect: 'planted/only-here',
+    cmd: 'bun run scripts/sync-extension-catalog.ts --check',
+    file: 'packages/engine/src/lib/extensions/catalog.json',
+    body: '{ "entries": [{ "name": "planted/only-here" }] }\n',
+    mode: 'replace',
   },
   {
     // The gate that keeps the others honest, kept honest itself.
@@ -1320,10 +1390,8 @@ for (const c of CASES) {
   // Which ancestors this probe is about to create, deepest last. The file header
   // promises nothing is left behind, and for two months that was true only of
   // the FILE: `mkdirSync(…, { recursive: true })` created parents that nothing
-  // ever removed. An empty `<ext>/studio/pages/` left in the extensions repo is
-  // read by the Studio sync as "this extension contributes routes", so running
-  // the meta-gate turned `check:ext-snapshot` red — a gate breaking a gate, and
-  // invisible to `git status`, which does not track empty directories.
+  // ever removed. An empty directory left in the extensions repo
+  // turned another gate red once, and `git status` does not show one.
   const createdDirs: string[] = [];
   for (let d = dirname(c.file); !existsSync(d); d = dirname(d)) {
     createdDirs.unshift(d);

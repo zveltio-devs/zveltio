@@ -6,7 +6,7 @@
  * and the row kept, the claim was unknown and every reader failed closed for
  * good: no collection could be created or dropped, a purge whose DOWN dropped a
  * collection refused while another such extension had no files (two of them
- * blocked each other), and the sensitive-default repair waited on every boot.
+ * blocked each other).
  *
  * And the claim of a soft-uninstalled extension, whose rules stay with its
  * data, did not reserve its names: a collection could be created under one, and
@@ -20,12 +20,11 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { purgeExtensionData } from '../../lib/extensions/migration-runner.js';
-import { forgetSensitiveResources, getEnforcer } from '../../lib/tenancy/permissions.js';
+import { getEnforcer } from '../../lib/tenancy/permissions.js';
 import {
   reconcileDefaultGrants,
   recordManifest,
-  registerRegisteredSensitiveResources,
-  SENSITIVE_DEFAULTS_REPAIRED,
+  syncManifestsFromDisk,
 } from '../../lib/tenancy/resource-grants.js';
 import {
   asDefaultTenant,
@@ -101,7 +100,7 @@ d('an extension whose files are gone keeps its recorded claim', () => {
       await e.addPolicy(...rule(obj));
     }
     // What a boot does first (loadAll, the reconcile): the files are still there.
-    await registerRegisteredSensitiveResources(db, extRoot);
+    await syncManifestsFromDisk(db, extRoot);
     // Then they go; the rows stay.
     for (const name of [A, B, C]) rmSync(join(extRoot, name), { recursive: true, force: true });
   }, 60_000);
@@ -113,13 +112,10 @@ d('an extension whose files are gone keeps its recorded claim', () => {
     if (!db) return;
     await sql`DELETE FROM zv_extension_registry WHERE name IN (${A}, ${B}, ${C}, ${V})`.execute(db);
     await sql`DELETE FROM zv_migrations WHERE name LIKE ${`ext:${S}%`}`.execute(db);
-    for (const name of [A, B, C]) forgetSensitiveResources(name);
     for (const name of COLLECTIONS) await dropTestCollection(db, name).catch(() => {});
     const e = await getEnforcer();
     for (const obj of OBJECTS) await e.removeFilteredPolicy(2, obj);
     await sql`DELETE FROM zvd_permissions WHERE v2 IN (${sql.join(OBJECTS)})`.execute(db);
-    await sql`INSERT INTO zv_settings (key, value) VALUES (${SENSITIVE_DEFAULTS_REPAIRED}, 'true'::jsonb)
-              ON CONFLICT (key) DO NOTHING`.execute(db);
   });
 
   it('a collection is created and dropped', async () => {
@@ -129,15 +125,11 @@ d('an extension whose files are gone keeps its recorded claim', () => {
     expect(await isCollection(FREE)).toBe(false);
   });
 
-  it('the sensitive-default repair runs', async () => {
-    await sql`DELETE FROM zv_settings WHERE key = ${SENSITIVE_DEFAULTS_REPAIRED}`.execute(db);
-    await (await getEnforcer()).addPolicy(...rule(A_SENS));
+  it('what its recorded manifest keeps closed is not opened at boot', async () => {
+    await sql`DELETE FROM zvd_permissions WHERE v2 = ${A_SENS}`.execute(db);
     await reconcileDefaultGrants(db, extRoot);
     expect(await held(A_SENS)).toBe(false);
-    expect(
-      (await sql`SELECT 1 FROM zv_settings WHERE key = ${SENSITIVE_DEFAULTS_REPAIRED}`.execute(db))
-        .rows,
-    ).toHaveLength(1);
+    expect(await held(A_COLL)).toBe(true);
   });
 
   it('both are purged, each taking its $ext rules and the rules of the collections it drops', async () => {

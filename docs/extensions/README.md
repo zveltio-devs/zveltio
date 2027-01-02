@@ -6,16 +6,15 @@ and scheduled jobs, and they can be disabled again.
 
 | Document | Covers |
 |---|---|
-| [developer-guide.md](developer-guide.md) | **The reference.** Mental model, manifest, collections, actions, jobs, routes, views, testing, publishing, isolation; the retired v1 surface in an appendix |
+| [developer-guide.md](developer-guide.md) | **The reference.** Mental model, manifest, collections, actions, jobs, routes, views, testing, publishing, isolation |
 | [cookbook.md](cookbook.md) | Worked recipes for common tasks |
 | [ui-model.md](ui-model.md) | How an extension contributes UI: data only, each front end draws it (ADR 0042) |
 | [authoring.md](authoring.md) | Authoring conventions and review expectations |
-| [v2-candidates.md](v2-candidates.md) | Lessons for extension-api v2: breaking changes, and the v1 stopgaps v2 should own |
+| [v2-candidates.md](v2-candidates.md) | How extension-api v2 came to be: the breaking changes, and the v1 stopgaps it took over |
 | [signatures.md](signatures.md) | Ed25519 signing and verification |
 | [marketplace-policy.md](marketplace-policy.md) | What is accepted into the registry, and the tier rules |
 | [catalog.md](catalog.md) | The 54 official extensions |
 | [overview.md](overview.md) | User-facing introduction to the plugin system |
-| [../ui/sdui.md](../ui/sdui.md) | The declarative page schema |
 
 Start with the [developer guide](developer-guide.md); §12 is the local
 development loop.
@@ -51,33 +50,34 @@ work", and a finding reported against source that never executes.
 ├── manifest.json        identity, capabilities, collections, actions, jobs, routes, pages, integrity
 ├── schema/collections/  one file per declared collection — the engine creates and owns it
 ├── engine/
-│   ├── index.ts         entry point — the ZveltioExtension object (actions, jobs, routes)
+│   ├── index.ts         entry point — the ZveltioExtension object (actions, routes)
 │   └── index.js         the BUILT BUNDLE — this is what runs
 └── studio/
     ├── schemas/*.json   pages: zveltio.view/2 documents
     └── messages/en.json the keys the pages own
 ```
 
-Extensions built on the legacy v1 surface may still carry `engine/routes.ts`
-(Hono), `engine/migrations/` and Svelte pages; see
-[authoring.md](authoring.md#legacy-surface-extension-api-v1-until-v2).
+A small extension of each kind, with every key of the format, is in
+`packages/sdk/extension-api/samples`; what stays stable between versions is in
+[authoring.md](authoring.md#what-stays-stable-extension-api-v2).
 
 ### The manifest
 
 Every manifest carries `name`, `displayName`, `category`, `description`,
 `version`, `zveltioMinVersion`, `zveltioMaxVersion`, `package`, `integrity`
 and `contributes`; one with pages carries `studio`, one with code `engine`.
-Optional: `permissions`, `collections`, `actions`, `jobs`, `routes`, `signInProviders`,
-`dependencies`, `optionalDependencies`, `peerDependencies`, `requires`; legacy
-(v1, not for new work): `resources`, `publicRoutes`, `apiKeyRoutes`,
-`sensitiveResources`, `globalRoutes`.
+Optional: `permissions`, `collections`, `actions`, `jobs`, `routes`, `signInProviders` (experimental),
+`apiKeyRoutes`, `dependencies`, `optionalDependencies`, `peerDependencies`,
+`requires`, `maturity`, `quotas`, `i18nPrefixes`, `author`, `$schema`. Any other
+key is refused, at every level (ADR 0108). Those that were removed are listed in
+`REMOVED_KEYS` of `@zveltio/sdk/manifest`, each with what to do instead.
 
-JSON Schema: [`../manifest-v2.schema.json`](../manifest-v2.schema.json).
+JSON Schema: `@zveltio/sdk/manifest/schema.json`
+([source](../../packages/sdk/schemas/extension-manifest.schema.json)).
 Field-by-field reference: [developer-guide.md §4](developer-guide.md).
 
-**`manifest.resources` is not `manifest.permissions`.** `permissions` are
-capabilities the host grants (`data:write`, `files`, `net:<host>`, …), approved
-at install; `resources` belongs to the legacy v1 surface.
+`permissions` are capabilities the host grants (`data:write`, `files`, …), approved at install. They are not permissions of users: those
+are the engine's rules on the extension's collections.
 
 ---
 
@@ -98,7 +98,7 @@ move.
 ## 4. Authentication is fail-closed at the host
 
 `middleware/extension-auth-gate.ts` requires a valid session for anything under
-`/ext/<name>/*` unless the manifest lists that sub-path in `publicRoutes`. An
+`/ext/<name>/*` unless the manifest declares that route with `"access": "public"`. An
 extension author who forgets an inline check gets **401, not exposure**.
 An API key is admitted only on a route the manifest lists in `apiKeyRoutes`,
 and only holding the `$ext:<name>` scope for that route's action.
@@ -108,8 +108,8 @@ public — not inline comments, some of which still describe an older design.
 
 Beyond authentication, an extension carries **no authorization logic**: it
 declares collections and actions, and the engine's rules decide who may read,
-write or execute them (ADR 0002). `permissionGate`, `manifest.resources` and
-invented verbs belong to the legacy v1 surface and are not for new work. See
+write or execute them (ADR 0002). An action is gated on one of the extension's
+own collections; anything else is refused. See
 [../platform/security-model.md](../platform/security-model.md).
 
 ---
@@ -123,23 +123,20 @@ runner answers; the boundary is the operating system's (a uid, a cgroup, a
 network policy), not the JavaScript runtime's. Outside production it is a child
 of the engine, under its uid.
 
-It has no SQL: `ctx.db`, `ctx.adminDb` and `ctx.reqDb(c)` are retired and throw
-on first use. Data goes through `host.collections`, answered by the engine as the
+It has no SQL. Data goes through `host.collections`, answered by the engine as the
 caller.
 
 The engine decides where an extension runs; the manifest has no say
-(`engine.isolation` was removed, and `zveltio extension validate` refuses it).
+(`engine.isolation` was removed, and a manifest that has it is refused).
 
 ---
 
 ## 6. Configuration and secrets
 
-An extension reads configuration through **`ctx.config.vars`**, populated from
-environment variables named `ZVELTIO_EXT_<NAME>__<KEY>` (ADR 0030: the last `__`
-ends the name, so each variable names one extension). Not `process.env`, and not
-new fields on `ExtensionConfig`. The single-underscore `ZVELTIO_EXT_<NAME>_<KEY>`
-is not read (ADR 0063, v2 entry 6); the engine names each such variable at load
-with its delimited spelling.
+An extension reads no environment: its process has none of the engine's. Its
+settings live in a collection it declares, so an administrator changes them at
+runtime and each organization has its own; a key or a password is a field of
+type `secret` (ADR 0024), encrypted at rest.
 
 ---
 
@@ -162,7 +159,8 @@ and no framed document is served. A screen that genuinely needs code is a
 front-end package, not part of an extension. See [ui-model.md](ui-model.md).
 
 An extension **owns its Studio page** — `scripts/check-extension-page-ownership.ts`
-enforces that the host does not carry per-extension page code.
+enforces that the host does not carry per-extension page code, and nothing of an
+extension is copied into Studio (ADR 0109).
 
 ---
 
@@ -179,7 +177,7 @@ Signing uses Ed25519; installs verify signatures, always. Extra signers go in
 `REGISTRY_PUBLIC_KEYS_JSON`, and your own extensions are signed with a key on
 `OPERATOR_PUBLIC_KEYS_JSON`, local development included. An unsigned extension
 never runs, whatever its name and whatever `NODE_ENV`
-([signatures](signatures.md#what-runs-inline-u3)); a first-party source checkout
+([signatures](signatures.md#what-the-signature-decides-u3)); a first-party source checkout
 is signed with a development registry key
 ([signatures](signatures.md#a-first-party-source-checkout)).
 
@@ -189,7 +187,7 @@ list the key in the engine's `OPERATOR_PUBLIC_KEYS_JSON`, then enable it
 (`zveltio extensions enable <name>`; the marketplace lists it). It loads at
 level 3: verified at every load, on the extension runner, never inline, and
 declared model only — collections, actions, jobs, declared routes; no
-`register()` code, no `ctx.db`, no SQL migrations. Relabelling it
+SQL migrations. Relabelling it
 `first-party` in a `catalog.json` override does not work. See
 [signatures.md](signatures.md#your-own-extensions-level-3). A community
 extension the registry signed (level 2) is held to the same declared model

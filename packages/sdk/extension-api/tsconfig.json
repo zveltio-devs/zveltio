@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "types": []
   },
-  "files": ["compat.ts"]
+  "files": ["compat.ts", "samples/engine/index.ts", "samples/engine/jobs.ts"]
 }

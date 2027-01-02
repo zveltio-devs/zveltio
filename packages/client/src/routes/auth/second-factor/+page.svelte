@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
 import { onMount } from 'svelte';
+import type { FirstFactor } from '@zveltio/ui/step-up';
 import StepUpDialog from '@zveltio/ui/StepUpDialog.svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
@@ -13,6 +14,7 @@ import { authClient } from '#lib/auth-client.js';
 import { authPost } from '#lib/auth-post.js';
 import AuthenticatorSetup from '#lib/components/account/AuthenticatorSetup.svelte';
 import { afterSignIn } from '#lib/guards.js';
+import { openWorkspace } from '#lib/offline.js';
 import { m } from '#lib/i18n.svelte.js';
 import { stepUp, StepUpCancelled, stepUpLabels } from '#lib/step-up.svelte.js';
 import { useAuth } from '#lib/stores/auth.svelte.js';
@@ -22,14 +24,14 @@ const auth = useAuth();
 let step = $state<'loading' | 'enroll' | 'confirm'>('loading');
 let phase = $state<'start' | 'verify' | 'saved'>('start');
 /** What confirms the first factor: the password, or a sign-in just made. */
-let first = $state<'password' | 'recent_sign_in' | 'sign_in_again'>('password');
+let first = $state<FirstFactor>('password');
 let totp = $state(false);
 let code = $state('');
 let problem = $state<string | null>(null);
 let busy = $state(false);
 
 const back = () => afterSignIn(new URL(page.url.href));
-const leave = () => goto(back());
+const leave = () => openWorkspace(back());
 
 async function run(action: () => Promise<void>): Promise<void> {
   problem = null;
