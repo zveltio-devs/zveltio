@@ -4,8 +4,9 @@
 --
 -- 1. The six tables of `insights` (ADR 0051, slice 4). Its route and its page
 --    left in an earlier release, which said how to export them (`pg_dump -t`);
---    nothing reads or writes them. Saved queries are `zv_saved_queries`, which
---    stays. The rows are not kept: DOWN makes the tables again, empty.
+--    nothing reads or writes them. The saved queries of Studio are another
+--    table, which stays. The rows are not kept: DOWN makes the tables again,
+--    empty.
 --
 -- 2. The role `zveltio_coll_exempt`. Migration 125 took the exemption out of
 --    every function, so the engine grants it to no one and nothing here reads

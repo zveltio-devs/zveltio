@@ -37,7 +37,7 @@
       "displayName": "AI",
       "description": "AI chat on providers the operator allows: OpenAI, Anthropic, Ollama or any OpenAI-compatible server, with prompt templates and a usage log. The assistant acts as its caller and nothing more.",
       "category": "intelligence",
-      "version": "2.1.7",
+      "version": "2.2.0",
       "author": "Zveltio",
       "tags": ["ai", "llm", "embeddings", "semantic-search", "chat"],
       "permissions": ["data:system", "data:write"]
@@ -207,7 +207,7 @@
       "displayName": "Pages",
       "description": "Pages built from blocks, grouped into sites. Authors edit drafts; publishing writes the sanitized snapshot a public website or a signed-in portal renders, read through the data API under the engine's rules.",
       "category": "content",
-      "version": "2.20.1",
+      "version": "2.20.2",
       "author": "Zveltio",
       "tags": ["cms", "pages", "sites", "portals", "content"],
       "permissions": ["data:write"]
@@ -217,7 +217,7 @@
       "displayName": "PDF Viewer",
       "description": "Inline PDF viewer components for client apps and integrator-built pages. Exports PdfViewer and PdfBlock; no page-builder block type is registered.",
       "category": "content",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "author": "Zveltio",
       "tags": ["pdf", "viewer", "documents"],
       "permissions": []
@@ -337,7 +337,7 @@
       "displayName": "Invoicing",
       "description": "Recurring invoices, payment tracking and overdue management",
       "category": "finance",
-      "version": "4.1.5",
+      "version": "4.2.0",
       "author": "Zveltio",
       "tags": ["invoicing", "payments", "billing"],
       "permissions": ["documents", "data:write", "files", "data:system", "mail:send"]
@@ -377,7 +377,7 @@
       "displayName": "PostGIS",
       "description": "Location history and map components — proximity and bounding-box search through the data API",
       "category": "geospatial",
-      "version": "2.3.6",
+      "version": "2.3.7",
       "author": "Zveltio",
       "tags": ["maps", "location", "geospatial", "postgis"],
       "permissions": []
@@ -597,7 +597,7 @@
       "displayName": "Cloud Storage",
       "description": "A document library with fixed addresses and versions, favorites and retention rules over the engine's stored files",
       "category": "storage",
-      "version": "4.1.4",
+      "version": "4.2.0",
       "author": "Zveltio",
       "tags": ["storage", "files", "cloud", "sharing"],
       "permissions": ["data:write", "data:system", "files", "files:expire"]

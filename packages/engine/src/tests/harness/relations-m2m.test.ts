@@ -126,6 +126,7 @@ d('relations m2m (in-process)', () => {
         source_field: 'title',
         target_collection: B,
         junction_table: junction,
+        on_delete: 'CASCADE',
       } as never)
       .returning('id')
       .executeTakeFirstOrThrow();
