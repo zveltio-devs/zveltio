@@ -139,6 +139,8 @@ export async function initDDLQueue(db: Database): Promise<void> {
       // `Date.now`) measured a negative duration and slept the whole step:
       // every DDL job then sat queued (ddl-queue-clock-jump.test.ts). Durations
       // need a clock that only moves forward.
+      // pg-boss 12.38.1 to 12.44.1 time the poll on `Date.now` whatever clock they are
+      // given, so the version is held at 12.38.0.
       clock: { ...systemClock, now: () => performance.timeOrigin + performance.now() },
       // ZVELTIO_ROLE=api enqueues only: no cron monitor, no maintenance sweep.
       ...(runsBackgroundWork() ? {} : { schedule: false, supervise: false }),
