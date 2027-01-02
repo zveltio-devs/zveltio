@@ -78,7 +78,7 @@ boot reconcile); extension code cannot reach it inside a tenant transaction.
 
 **2.2 — `/ext/*` is fail-closed at the engine, not per-extension.**
 `middleware/extension-auth-gate.ts` requires a valid session for anything under
-`/ext/<name>/*` unless the manifest declares that sub-path in `publicRoutes`. An
+`/ext/<name>/*` unless the manifest declares that route with `"access": "public"`. An
 extension author who forgets an inline check gets 401, not exposure.
 An API key is admitted only on a route the manifest lists in `apiKeyRoutes`,
 and only holding the `$ext:<name>` scope for that route's action.
@@ -165,6 +165,8 @@ Two-factor authentication is each person's choice until an administrator turns o
 `two_factor_enabled`. Then a session that has not proven two factors reaches no data:
 [what counts](../engine/authentication.md#make-a-second-factor-mandatory).
 
+- A device somebody chose to trust skips the code for 30 days. Setting up another
+  authenticator ends that for every device of the account.
 - Single sign-on counts as two factors: ask for the second one at your identity provider.
 - API keys are not asked. Review who holds one, and give each the scopes it needs.
 - Keep a second administrator, or `RECOVERY_TOKEN` within reach, for a lost device.
@@ -215,8 +217,8 @@ no longer names the old value. Procedure (run on a live engine, 2026-11-13):
 4. Re-issue the API keys (`POST /api/api-keys` or `POST /api/me/api-keys`),
    deliver them, and delete the old rows (`DELETE /api/api-keys/:id`).
 5. For each user from step 1, `POST /api/users/:id/factors/reset`. This also
-   removes their passkeys and ends their sessions; they enrol again after
-   signing in.
+   removes their passkeys, ends their sessions and stops their push
+   notifications; they enrol, and turn notifications on, again after signing in.
 
 ##### Rotating with `BETTER_AUTH_SECRETS`
 
@@ -504,7 +506,8 @@ extension lifts only its own) and by `POST /api/users/import` (`ban_source`
 `users.import`, with `banned_until` when the old system's ban had an end).
 Deactivating a user whose ban has lapsed bans them anew; deactivating one whose ban
 will end keeps who placed it and drops the end. Placing a ban revokes the user's
-sessions and the API keys they issued; lifting it brings neither back.
+sessions and the API keys they issued, and stops push notifications on all their
+devices; lifting it brings none back.
 
 #### API Key Security
 

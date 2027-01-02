@@ -9,7 +9,7 @@
  * "Auth on Valkey", which fails on a skip, provides one); skipped otherwise.
  */
 
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
@@ -122,6 +122,43 @@ d('auth single-use tokens on Valkey secondary storage', () => {
     expect(signIn.status).toBe(200);
   });
 
+  // ADR 0087, amendment 2026-12-29; the whole of it is in squatted-address.test.ts.
+  it('a reset on an address nobody confirmed ends what signs in from the cache', async () => {
+    const { userId, email } = await createMemberSession(app, db);
+    await sql`UPDATE "user" SET "emailVerified" = false WHERE id = ${userId}`.execute(db);
+    const { internalAdapter: store, baseURL } = await auth.$context;
+    const session = await store.createSession(userId);
+    const put = async (identifier: string, value: string) => {
+      const expiresAt = new Date(Date.now() + 60_000);
+      await store.createVerificationValue({ identifier, value, expiresAt });
+      return async () => (await store.findVerificationValue(identifier)) !== null;
+    };
+    const id = crypto.randomUUID();
+    const mine = [
+      await put(`trust-device-${id}`, userId),
+      await put(`state-${id}`, JSON.stringify({ callbackURL: '/', link: { email, userId } })),
+      await put(`magic-${id}`, JSON.stringify({ email })),
+      await put(`sign-in-otp-${email}`, '123456:0'),
+    ];
+    const another = await put(`trust-device-other-${id}`, crypto.randomUUID());
+    const token = id.replaceAll('-', '');
+    await put(`reset-password:${token}`, userId);
+
+    const res = await auth.handler(
+      new Request(new URL('/api/auth/reset-password', baseURL), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, newPassword: 'ResetByValkey123!' }),
+      }),
+    );
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect(await Promise.all(mine.map((there) => there()))).toEqual([false, false, false, false]);
+    expect(await another()).toBe(true);
+    expect(await store.findSession(session.token)).toBeNull();
+    const user = await store.findUserById(userId);
+    expect(user?.emailVerified).toBe(true);
+  });
+
   // ADR 0087. The rows, the gate and every way of signing in are in
   // mandatory-second-factor.test.ts; here is the proof where a session has no row.
   it('the proof of a second factor lives, survives a replacement and is withdrawn in the cache', async () => {
@@ -197,6 +234,80 @@ d('auth single-use tokens on Valkey secondary storage', () => {
     const off = (await call('/two-factor/disable', { password }, { cookie: kept })).cookie;
     expect(await proof(off)).toBe(false);
     expect(await proof(other)).toBe(false);
+  });
+
+  it('two changes of one session at once are both kept, and an ended one stays ended', async () => {
+    const { userId } = await createMemberSession(app, db);
+    const { internalAdapter: store } = await auth.$context;
+    const cache = getCache()!;
+    const { token } = await store.createSession(userId);
+    const held = async () => (await store.findSession(token))?.session as Record<string, unknown>;
+
+    /** `write` runs whole between the other's read of the session and its write. */
+    const between = async (write: () => Promise<unknown>, other: () => Promise<unknown>) => {
+      const real = cache.eval.bind(cache) as (...a: unknown[]) => Promise<unknown>;
+      let ran = false;
+      const spy = spyOn(cache, 'eval').mockImplementation((async (...args: unknown[]) => {
+        if (!ran) {
+          ran = true;
+          await write();
+        }
+        return real(...args);
+      }) as never);
+      await other();
+      spy.mockRestore();
+      expect(ran).toBe(true);
+    };
+
+    const later = new Date(Date.now() + 9 * 864e5);
+    await between(
+      () => store.updateSession(token, { secondFactor: true }),
+      () => store.updateSession(token, { expiresAt: later }),
+    );
+    expect(await held()).toMatchObject({ secondFactor: true, expiresAt: later });
+
+    // A sign-in, while another one reads the list and writes it back.
+    let first = '';
+    let second = '';
+    await between(
+      async () => {
+        first = (await store.createSession(userId)).token;
+      },
+      async () => {
+        second = (await store.createSession(userId)).token;
+      },
+    );
+    const listed = (await store.listSessions(userId)).map((s) => s.token);
+    expect(listed).toEqual(expect.arrayContaining([token, first, second]));
+
+    await between(
+      () => store.deleteSession(token),
+      () => store.updateSession(token, { secondFactor: false }),
+    );
+    expect(await held()).toBeUndefined();
+
+    // One that signs in while the account is being signed out goes with the rest.
+    const { revokeAllUserSessions } = await import('../../lib/auth.js');
+    let late = '';
+    await between(
+      async () => {
+        late = (await store.createSession(userId)).token;
+      },
+      () => revokeAllUserSessions(db, userId),
+    );
+    for (const gone of [first, second, late]) expect(await store.findSession(gone)).toBeNull();
+    expect(await cache.exists(`active-sessions-${userId}`)).toBe(0);
+  });
+
+  it('an address confirmed by hand is confirmed in the sessions the cache holds', async () => {
+    const { userId } = await createMemberSession(app, db);
+    const { internalAdapter } = await auth.$context;
+    const { token } = await internalAdapter.createSession(userId);
+    const confirmed = async () => (await internalAdapter.findSession(token))!.user.emailVerified;
+    expect(await confirmed()).toBe(false);
+    const { markConfirmed } = await import('../../lib/address-proof.js');
+    await markConfirmed(userId);
+    expect(await confirmed()).toBe(true);
   });
 
   // Here a session has no row (`session-expiry.test.ts` reads those): only the

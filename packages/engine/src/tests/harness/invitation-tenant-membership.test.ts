@@ -20,7 +20,7 @@ import { sql } from 'kysely';
 import { join } from 'node:path';
 import type { Database } from '../../db/index.js';
 import { parseMigrationFile, splitSqlStatements } from '../../db/migrations/index.js';
-import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
+import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 
@@ -37,15 +37,18 @@ d('accepting an invitation joins the tenant', () => {
 
   beforeAll(async () => {
     ({ app, db } = await getTestApp());
+    // An invitation is worth what its author is (ADR 0105).
+    await createGodSession(app, db);
     await sql`
       INSERT INTO zv_tenants (id, name, slug, status)
       VALUES (${TENANT_ID}::uuid, ${`Invite Co ${STAMP}`}, ${`invite-co-${STAMP}`}, 'active')
       ON CONFLICT (id) DO NOTHING
     `.execute(db);
     await sql`
-      INSERT INTO zv_invitations (email, name, role, token, expires_at, tenant_id)
+      INSERT INTO zv_invitations (email, name, role, token, expires_at, tenant_id, invited_by)
       VALUES (${EMAIL}, 'Invited Person', 'member', ${hashInvitationToken(TOKEN)},
-              NOW() + INTERVAL '7 days', ${TENANT_ID}::uuid)
+              NOW() + INTERVAL '7 days', ${TENANT_ID}::uuid,
+              (SELECT id FROM "user" WHERE role = 'god' LIMIT 1))
     `.execute(db);
   });
 

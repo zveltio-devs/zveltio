@@ -1,0 +1,109 @@
+{
+  "spec": "zveltio.view/2",
+  "type": "detail",
+  "id": "services.repair",
+  "title": "Repair",
+  "collection": "repairs",
+  "record": {
+    "$param": "id"
+  },
+  "fields": [
+    "title",
+    "status",
+    {
+      "field": "report",
+      "remote": {
+        "trusted": {
+          "collection": "technicians",
+          "filter": [
+            {
+              "field": "id",
+              "op": "eq",
+              "value": {
+                "$record": "technician"
+              }
+            }
+          ]
+        },
+        "trust": {
+          "action": "summary",
+          "label": "Always show images",
+          "input": {
+            "technician": {
+              "$record": "technician"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "panels": [
+    {
+      "type": "list",
+      "collection": "repair_lines",
+      "filter": [
+        {
+          "field": "repair",
+          "op": "eq",
+          "value": {
+            "$param": "id"
+          }
+        }
+      ]
+    }
+  ],
+  "onOpen": {
+    "action": "summary",
+    "input": {
+      "technician": {
+        "$record": "technician"
+      }
+    },
+    "when": [
+      {
+        "field": "status",
+        "op": "eq",
+        "value": "open"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "action": "attachReport",
+      "input": {
+        "id": {
+          "$record": "id"
+        }
+      },
+      "pick": {
+        "technician": "technicians"
+      },
+      "prompt": ["technician"],
+      "files": {
+        "read": {
+          "$record": "photos"
+        },
+        "prompt": {
+          "input": "file",
+          "label": "Report"
+        },
+        "write": {
+          "name": "report.pdf",
+          "maxBytes": 1000000
+        }
+      },
+      "among": {
+        "technician": [
+          {
+            "field": "name",
+            "op": "not_null"
+          }
+        ]
+      }
+    }
+  ],
+  "fallback": {
+    "type": "list",
+    "collection": "repairs"
+  }
+}

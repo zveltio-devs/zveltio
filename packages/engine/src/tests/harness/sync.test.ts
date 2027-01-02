@@ -234,7 +234,7 @@ d('sync routes (in-process)', () => {
     expect(first.results[0]?.status).toBe('ok');
 
     const second = (await (await push('SECOND')).json()) as { results: { status: string }[] };
-    expect(second.results[0]?.status).toBe('conflict');
+    expect(second.results[0]).toMatchObject({ status: 'conflict' });
 
     const rows = await asDefaultTenant(
       db,
@@ -312,6 +312,40 @@ d('sync routes (in-process)', () => {
     const mine = (body.changes ?? []).find((c) => c.id === recordId);
     expect(mine).toBeDefined();
     expect(mine!.data.api_key).toBe(secret);
+  });
+
+  it('the harness waits for the sessions that hold the watermark back (DR-TASKS 989)', async () => {
+    const recordId = crypto.randomUUID();
+    let release = () => {};
+    const held = db.transaction().execute(async (trx) => {
+      await sql`SELECT 1`.execute(trx);
+      await new Promise<void>((resolve) => {
+        release = resolve;
+        setTimeout(resolve, 700);
+      });
+    });
+    try {
+      await Bun.sleep(50);
+      await app.request(
+        '/api/sync/push',
+        json('/api/sync/push', {
+          operations: [
+            {
+              collection: COLLECTION,
+              recordId,
+              operation: 'create',
+              payload: { title: 'held' },
+              clientTimestamp: Date.now(),
+            },
+          ],
+        }),
+      );
+      const { body } = await syncPull(app, cookie, { collections: [COLLECTION] });
+      expect((body as { changes: { id: string }[] }).changes.map((c) => c.id)).toContain(recordId);
+    } finally {
+      release();
+      await held;
+    }
   });
 
   it('pull returns changes for the collection', async () => {

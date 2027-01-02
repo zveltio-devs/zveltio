@@ -178,6 +178,7 @@ const { providers } = await client.auth.providers(); // those installed extensio
 await client.auth.sendLoginLink('user@example.com', '/home');
 await client.auth.requestPasswordReset('user@example.com', '/new-password'); // ?token=…
 await client.auth.resetPassword(token, newPassword);
+await client.auth.sendVerificationEmail(user.email, '/account'); // the signed-in person's own address
 await client.auth.changePassword(currentPassword, newPassword);
 
 // Invitations: what one says, then the account; the person signs in afterwards
@@ -192,6 +193,9 @@ await client.auth.deleteMe(password);
 ```
 
 #### Second factor
+
+With a mail server set, the first factor of an account whose address is not confirmed
+(`user.emailVerified` is false) answers 403 `address_not_confirmed`: send the mail above first.
 
 ```typescript
 // Turn it on: show `totpURI` as a QR code, keep the backup codes
@@ -238,7 +242,8 @@ const result = await client.savedQueries.run(queries[0].id, { limit: 20 });
 ```typescript
 // For the tenant's administrators, signed in
 const { revisions } = await client.revisions.list({ collection: 'orders', recordId: id });
-await client.revisions.revert(revisions[1].id); // an ordinary update of the record
+// An ordinary update of the record; `skipped` names linked records deleted since
+const { skipped } = await client.revisions.revert(revisions[1].id);
 
 // For whoever may read the record
 await client.revisions.addComment('orders', id, 'Called the customer.');
@@ -260,7 +265,10 @@ if (applicationServerKey) {
   );
 }
 
-// In a native app
+// Is this browser on? After a password or factor reset, a ban or a sign-out everywhere it is not, although it kept its half.
+const { subscriptions } = await client.notifications.webPush.list();
+
+// In a native app, after each sign-in
 await client.notifications.devices.add({ token, platform: 'fcm', device_name: 'Pixel' });
 ```
 
@@ -313,6 +321,10 @@ const { url } = await client.storage.signedUrl(file.id);
 const thumb = await client.storage.image(file.id, { width: 200, format: 'webp' });
 img.src = client.storage.imageUrl(file.id, { width: 200 }); // a page signed in by cookie
 
+// The file a record owns: one address, whatever file it holds, for whoever may read the record,
+// where an administrator opened the field (the permit `open_file`)
+link.href = client.collection('documents').fileUrl(record.id, 'file');
+
 // Folders
 const { folder } = await client.storage.folders.create('Contracts');
 await client.storage.folders.update(folder.id, { name: 'Signed contracts' });
@@ -325,7 +337,10 @@ await client.storage.delete(file.id);
 
 `uploadInParts(send, file, options)` of `@zveltio/sdk/upload` is the same upload
 where requests go out some other way than the client's: `send(path, init)` makes
-one and answers the `Response`.
+one and answers the `Response`. `file` is a `Blob`, or any `{ size, type, slice }` whose
+ranges are read as they are sent. `options.onOpened(id)` is called, and waited for, before
+the first byte: `id` is the upload's, and the file's once it is whole. Keep it, and a later
+run that passes it as `options.resume` goes on from what the engine has (for 24 hours).
 
 ### Time Travel (Point-in-Time Queries)
 
@@ -573,9 +588,16 @@ around the page; the host passes its block renderer as the `sections` snippet
 for the layout's sections.
 
 Since 2.17.0 the page also has `alternates`: where it is in each language it is
-published in, for `<link rel="alternate" hreflang>` in its head. When `loadPage`
-answers `null`, ask `movedTo(fetch, slug, { site })` before you answer 404: it
-gives the present address of a page that used to be at `slug`, for a 301.
+published in, for `<link rel="alternate" hreflang>` in its head. Since 2.20.0 a
+host asks `loadAddress(fetch, path, { site })` with the whole path after the
+site's root: it answers `{ page }` (what `loadPage` gives, a record page with its
+record at `<slug>/<key>` included), `{ moved }`, the path to answer a 301 with,
+or `null`, a 404.
+
+A host that draws pages on a server calls `useServerSanitizer` once, from a
+module only its server loads (the App's `hooks.server.ts`), with a sanitizer that
+takes the extension's `HTML_RULES` (`sanitize-html`). Authored text then has its
+headings and links in the first answer; without it, only its words.
 
 #### Reusable sections (ADR 0078)
 
@@ -997,6 +1019,11 @@ tried `maxRetries` times (5), each wait twice the last, and stays `pending` with
 reason in `store.getPendingOps()`; editing the record sends it again, corrected.
 `onConflict(local, server)` picks the record to keep when the server already holds
 another one with the id of a create; without it, the server's.
+
+An application that reads from the server, and only wants its writes to survive a lost connection, queues them with
+`sync.keep({ collection, id, operation, data })`; `mayHaveLanded: true` says that a create was sent under that id and not
+answered. `sync.waiting()` lists what is not sent yet, one entry for each record, with the server's `error` when it refused
+it; `sync.retry(collection, id)` sends that one again and `sync.discard(collection, id)` gives it up. The App works this way.
 
 Once started, the manager also brings what the server holds: a collection somebody
 subscribes to is pulled at the subscription, at every `syncInterval`, after each

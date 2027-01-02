@@ -440,6 +440,9 @@ async function deployExtensions(local: Local, own: OwnExtension[]): Promise<void
       console.log(`  extension ${x.name}: no changes`);
       continue;
     }
+    // Until the engine has taken it, what is there is neither version: a refused
+    // one must not pass for the old one when its files are put back.
+    if (before[x.name]) local.extensions = { ...local.extensions, [x.name]: 'copied' };
     const path = `/data/extensions/${x.name}`;
     // `cp` into a directory that exists would nest the copy in it.
     const fresh = `rm -rf '${path}' && mkdir -p "$(dirname '${path}')"`;

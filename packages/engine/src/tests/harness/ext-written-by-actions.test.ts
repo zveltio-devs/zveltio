@@ -257,7 +257,7 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
       EXT_CODE,
       {
         permissions: ['data:write', 'data:system'],
-        resources: [RES, RES3],
+        collections: [RES, RES3],
         dependencies: [{ name: OTHER }],
         actions: [
           ...['setStatus', 'addF', 'addW', 'delW', 'queueStatus', 'put', 'delAny'].map((n) =>
@@ -273,7 +273,7 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
     );
     await fx.load(OTHER, OTHER_CODE, {
       permissions: ['data:write'],
-      resources: [RES2],
+      collections: [RES2],
       dependencies: [{ name: EXT }],
       actions: [
         ...['poke', 'put', 'delAny'].map((n) => action(n, RES2)),
@@ -293,7 +293,7 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
           actions: { ping: async () => 'pong' },
           async register() { throw new Error('register failed'); },
         };`,
-        { resources: [RES2], actions: [action('ping', RES2)] },
+        { collections: [RES2], actions: [action('ping', RES2)] },
       )
       .then(
         () => 'loaded',
@@ -307,7 +307,7 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
         async register() {},
       };`,
       {
-        resources: [RES2],
+        collections: [RES2],
         dependencies: [{ name: BROKEN }],
         actions: [{ ...action('relay', RES2), calls: [`${BROKEN}.ping`] }],
       },
@@ -515,7 +515,7 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
     expect(() =>
       ManifestSchema.parse({
         name: 'wba-probe',
-        resources: ['wba_probe'],
+        collections: ['wba_probe'],
         actions: [{ ...actionEntry, calls: [`${EXT}.setStatus`] }],
       }),
     ).toThrow(/not in dependencies/);
@@ -523,7 +523,7 @@ d('writtenBy: "actions" — only the owning extension’s actions and jobs write
     expect(() =>
       ManifestSchema.parse({
         name: 'wba-probe',
-        resources: ['wba_probe'],
+        collections: ['wba_probe'],
         optionalDependencies: [{ name: EXT }],
         actions: [{ ...actionEntry, calls: [`${EXT}.setStatus`] }],
       }),

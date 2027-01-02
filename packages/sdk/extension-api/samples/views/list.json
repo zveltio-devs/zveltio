@@ -1,0 +1,306 @@
+{
+  "spec": "zveltio.view/2",
+  "type": "list",
+  "id": "services.repairs",
+  "title": "Repairs",
+  "collection": "repairs",
+  "fields": [
+    "title",
+    {
+      "field": "status",
+      "label": "Status",
+      "display": "badge",
+      "tones": {
+        "open": "info",
+        "waiting": "warning",
+        "done": "success",
+        "lost": "danger",
+        "new": "neutral",
+        "old": "muted"
+      }
+    },
+    {
+      "field": "paid",
+      "display": "flag"
+    },
+    {
+      "field": "device",
+      "display": "mono"
+    },
+    {
+      "field": "received_on",
+      "display": "elapsed",
+      "fallback": "due_on"
+    }
+  ],
+  "filter": [
+    {
+      "field": "status",
+      "op": "neq",
+      "value": "done"
+    },
+    {
+      "field": "title",
+      "op": "ilike",
+      "value": "a"
+    },
+    {
+      "field": "title",
+      "op": "like",
+      "value": "b"
+    },
+    {
+      "field": "title",
+      "op": "not_contains",
+      "value": "c"
+    },
+    {
+      "field": "title",
+      "op": "starts_with",
+      "value": "d"
+    },
+    {
+      "field": "title",
+      "op": "ends_with",
+      "value": "e"
+    },
+    {
+      "field": "total",
+      "op": "lt",
+      "value": 9000
+    },
+    {
+      "field": "total",
+      "op": "lte",
+      "value": 8000
+    },
+    {
+      "field": "total",
+      "op": "gt",
+      "value": 1
+    },
+    {
+      "field": "total",
+      "op": "gte",
+      "value": 2
+    },
+    {
+      "field": "status",
+      "op": "in",
+      "value": [
+        "open",
+        {
+          "$param": "status"
+        }
+      ]
+    },
+    {
+      "field": "status",
+      "op": "not_in",
+      "value": {
+        "$param": "hidden"
+      }
+    },
+    {
+      "field": "place",
+      "op": "near",
+      "value": {
+        "$param": "near"
+      }
+    },
+    {
+      "field": "place",
+      "op": "within",
+      "value": {
+        "$param": "area"
+      }
+    },
+    {
+      "field": "due_on",
+      "op": "not_null"
+    },
+    {
+      "any": [
+        {
+          "field": "technician",
+          "op": "null"
+        },
+        {
+          "field": "technician.email",
+          "op": "eq",
+          "value": {
+            "$user": "id"
+          }
+        }
+      ]
+    }
+  ],
+  "facets": ["device"],
+  "sort": ["-due_on", "title"],
+  "search": true,
+  "present": "table",
+  "pageSize": 50,
+  "emphasisWhen": [
+    {
+      "field": "title",
+      "op": "neq",
+      "value": "x"
+    },
+    {
+      "field": "total",
+      "op": "lte",
+      "value": 9000
+    },
+    {
+      "field": "total",
+      "op": "gt",
+      "value": 1
+    },
+    {
+      "field": "total",
+      "op": "gte",
+      "value": 2
+    },
+    {
+      "field": "title",
+      "op": "like",
+      "value": "a"
+    },
+    {
+      "field": "title",
+      "op": "ilike",
+      "value": "b"
+    },
+    {
+      "field": "title",
+      "op": "not_contains",
+      "value": "c"
+    },
+    {
+      "field": "title",
+      "op": "starts_with",
+      "value": "d"
+    },
+    {
+      "field": "title",
+      "op": "ends_with",
+      "value": "e"
+    },
+    {
+      "field": "place",
+      "op": "near",
+      "value": {
+        "$param": "near"
+      }
+    },
+    {
+      "field": "place",
+      "op": "within",
+      "value": {
+        "$param": "area"
+      }
+    },
+    {
+      "field": "status",
+      "op": "in",
+      "value": ["open", "waiting"]
+    },
+    {
+      "field": "status",
+      "op": "not_in",
+      "value": {
+        "$param": "hidden"
+      }
+    },
+    {
+      "field": "due_on",
+      "op": "lt",
+      "value": {
+        "$today": true
+      }
+    },
+    {
+      "any": [
+        {
+          "field": "paid",
+          "op": "eq",
+          "value": false
+        },
+        {
+          "field": "total",
+          "op": "null"
+        }
+      ]
+    }
+  ],
+  "selectable": true,
+  "actions": [
+    {
+      "navigate": "services.repair-new",
+      "label": "New repair",
+      "params": {
+        "status": "open"
+      },
+      "when": [
+        {
+          "field": "status",
+          "op": "eq",
+          "value": "open"
+        }
+      ]
+    }
+  ],
+  "rowActions": [
+    {
+      "action": "finish",
+      "label": "Finish",
+      "tone": "success",
+      "input": {
+        "id": {
+          "$record": "id"
+        }
+      },
+      "prompt": ["total"],
+      "prefill": {
+        "total": {
+          "$record": "total"
+        }
+      },
+      "confirm": "Finish it?",
+      "when": [
+        {
+          "field": "status",
+          "op": "neq",
+          "value": "done"
+        }
+      ],
+      "busyWhen": [
+        {
+          "field": "status",
+          "op": "eq",
+          "value": "waiting"
+        }
+      ]
+    }
+  ],
+  "bulkActions": [
+    {
+      "action": "attachReport",
+      "input": {
+        "id": {
+          "$selection": "id"
+        }
+      }
+    }
+  ],
+  "open": "services.repair",
+  "create": true,
+  "edit": true,
+  "delete": true,
+  "realtime": true,
+  "fallback": {
+    "type": "list",
+    "collection": "repairs",
+    "present": "cards"
+  }
+}

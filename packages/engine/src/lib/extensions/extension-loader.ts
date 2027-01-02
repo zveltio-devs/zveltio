@@ -8,7 +8,7 @@ import type { FieldTypeRegistry } from '../data/index.js';
 // Bun deliberately exposes node:fs as the native install-time API — there
 // is no synchronous Bun.file equivalent for mkdir/symlink/writeFile. The
 // explicit `node:` prefix makes that intent visible.
-import { existsSync, mkdirSync, symlinkSync, unlinkSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EventBus } from '../runtime/index.js';
 import { auth } from '../auth.js';
@@ -37,13 +37,13 @@ import {
   extensionFilesPresentCached,
   invalidateFilesPresent,
 } from './extension-paths.js';
-import { ensureExtensionCoreDeps } from './extension-deps.js';
+import { runScheduledJobNow } from './jobs.js';
 import { REGISTRY_URL, downloadExtension, sweepUpdateLeftovers } from './extension-download.js';
 import { registerMarketplaceRoutes } from './extension-marketplace-routes.js';
 import { DEFAULT_QUOTAS, QuotaExceededError, DownMissingError } from './extension-errors.js';
 import { timeoutSetting } from '../../db/migrations/index.js';
 import { purgeExtensionData } from './migration-runner.js';
-import { registerRegisteredSensitiveResources } from '../tenancy/index.js';
+import { syncManifestsFromDisk } from '../tenancy/index.js';
 import type { ManifestMeta } from './manifest-schema.js';
 import type { ServiceDeps } from '../service-registry.js';
 import { isSupportedLocaleName, loadExtensionMessages } from './manifest-schema.js';
@@ -185,15 +185,10 @@ async function triggerReload(reason: string): Promise<void> {
 }
 
 // ── Engine-internal access for extensions ────────────────────────────────────
-// Extensions receive engine internals (`auth`, `checkPermission`, `DDLManager`,
+// Extensions receive engine internals (`auth`, `DDLManager`,
 // `aiProviderManager`, etc.) via the `ctx.*` object passed into `register()`.
 // They never import these directly — the SDK type `ExtensionContext` is the
 // authoritative public surface. See `EXTENSION-AUTHORING.md`.
-//
-// Core npm packages (`hono`, `zod`, `kysely`, `@hono/zod-validator`) are
-// installed into `<EXTENSIONS_DIR>/node_modules/` by `ensureExtensionCoreDeps()`
-// at first startup.  A CWD-level symlink (maybeSymlinkNodeModules) makes them
-// visible to the compiled binary's module resolver, which walks from CWD upward.
 
 export type { EventBus };
 
@@ -263,10 +258,8 @@ interface LoadedExtension {
   /** True when no consent was ever recorded (install predating the column), so
    * the declared set is honoured as-is. */
   capabilitiesGrandfathered?: boolean;
-  /** Manifest `publicRoutes` — re-registered with the `/ext/*` auth gate on a
+  /** Manifest `apiKeyRoutes` — re-registered with the `/ext/*` auth gate on a
    * hot-reload so fail-closed enforcement survives a rebuild. */
-  publicRoutes?: string[];
-  /** Manifest `apiKeyRoutes` — re-registered with the gate alongside `publicRoutes`. */
   apiKeyRoutes?: string[];
   /**
    * Set when it runs as a worker (every extension does, ADR 0062 d1). Persisted for the same
@@ -372,19 +365,16 @@ export class ExtensionLoader {
   }
 
   async loadAll(app: Hono, ctx: ExtensionContext): Promise<void> {
-    // ctx must be set FIRST — ensureExtensionCoreDeps may throw and loadAll() is
-    // called inside Promise.all() with a .catch(); if ctx is set late it stays null.
+    // First: loadAll() is called inside Promise.all() with a .catch(), and a throw
+    // before this left ctx null.
     this.ctx = ctx;
 
     const extBase = resolveExtensionsBase();
     await sweepUpdateLeftovers(ctx.db, extBase);
-    // Before any load grants defaults on its resources: a name another extension
-    // with a registry row (disabled, soft uninstalled) keeps closed stays closed.
-    await registerRegisteredSensitiveResources(ctx.db, extBase).catch((err: Error) => {
-      console.warn('[extensions] sensitive resources not read before load:', err.message);
-    });
-    await ensureExtensionCoreDeps(extBase).catch((err: Error) => {
-      console.warn('[extensions] Core dep install failed (non-fatal):', err.message);
+    // Before any load grants: what a record withholds (`loadWithheldCollections`)
+    // is read from every row, a disabled or soft-uninstalled extension's too.
+    await syncManifestsFromDisk(ctx.db, extBase).catch((err: Error) => {
+      console.warn('[extensions] manifests not recorded before load:', err.message);
     });
 
     // ZVELTIO_EXTENSIONS, the registry's enabled rows and ZVELTIO_EXTENSIONS_PATH
@@ -623,9 +613,8 @@ export class ExtensionLoader {
    * Unloads an extension from memory.
    *
    * Limitations:
-   * - HTTP routes registered via `extension.register(app)` cannot be removed
-   *   at runtime because Hono does not support route de-registration.
-   *   If the extension registered routes, a process restart is required for
+   * - The extension's HTTP routes cannot be removed at runtime because Hono
+   *   does not support route de-registration. If it has routes, a process restart is required for
    *   those routes to disappear. `needs_restart` is set to true in that case.
    */
   async unload(
@@ -703,6 +692,8 @@ export class ExtensionLoader {
    * `zveltio extension dev` watcher POSTs `{ name }` here to ask the engine
    * to re-import an extension's source. No auth — same trust boundary as
    * the dev server itself. Unset NODE_ENV is production: not mounted (ADR 0058).
+   * Beside it, for `zveltio extension run-job`: `{ name, job }` queues a
+   * scheduled job at once, as its clock would.
    */
   registerDevEndpoints(app: Hono): void {
     if (isProduction()) return;
@@ -717,6 +708,20 @@ export class ExtensionLoader {
       if (!name) return c.json({ error: 'name is required' }, 400);
       const result = await this.reloadExtensionFromDisk(name, app);
       return c.json(result, result.ok ? 200 : 500);
+    });
+    app.post('/__zveltio_dev_run_job', async (c) => {
+      const body = (await c.req.json().catch(() => null)) as {
+        name?: unknown;
+        job?: unknown;
+      } | null;
+      if (typeof body?.name !== 'string' || typeof body.job !== 'string') {
+        return c.json({ ok: false, error: 'body must be JSON with name and job' }, 400);
+      }
+      try {
+        return c.json({ ok: true, queued: await runScheduledJobNow(body.name, body.job) });
+      } catch (err) {
+        return c.json({ ok: false, error: (err as Error).message }, 409);
+      }
     });
     console.log(
       `🛠️  Dev reload endpoint mounted at POST /__zveltio_dev_reload (NODE_ENV=${nodeEnv()})`,

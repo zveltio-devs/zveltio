@@ -36,6 +36,7 @@ import {
 } from '../../lib/auth-sso.js';
 import { rowId, signInOrigin } from '../../lib/step-up.js';
 import { betterAuthKey } from '../../lib/security/auth-secret.js';
+import { _setTuningForTests } from '../../lib/tuning.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import {
   asEveryTenant,
@@ -144,6 +145,21 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
       ((await r.json().catch(() => null)) as { user?: { id: string } } | null)?.user?.id ?? null
     );
   };
+  /** Run a sign-in with `hours` as the length a session has. */
+  const withSessionsOf = async <T>(hours: number, run: () => Promise<T>): Promise<T> => {
+    _setTuningForTests({ session_expiry_hours: hours });
+    try {
+      return await run();
+    } finally {
+      _setTuningForTests({});
+    }
+  };
+  const hoursLeft = async (userId: string) =>
+    (
+      await sql<{ h: number }>`
+        SELECT round(extract(epoch FROM "expiresAt" - now()) / 360)::int / 10.0 AS h
+          FROM session WHERE "userId" = ${userId}`.execute(db)
+    ).rows.map((r) => Number(r.h));
   const secondFactors = async (userId: string) =>
     (
       await sql<{ secondFactor: boolean | null }>`
@@ -509,7 +525,8 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
         metadataUrl: `${ORIGIN}/api/auth/sso/saml2/sp/metadata?providerId=${providers.a}`,
       },
     };
-    const { res } = await samlSignIn(p, alice.email);
+    const { res } = await withSessionsOf(2, () => samlSignIn(p, alice.email));
+    expect(await hoursLeft(alice.id)).toEqual([2]);
     expect(res.status, res.headers.get('location') ?? '').toBe(302);
     expect(new URL(res.headers.get('location')!, ORIGIN).searchParams.get('error')).toBeNull();
     expect(await sessionUser(res)).toBe(alice.id);
@@ -955,10 +972,13 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
       email: erin.email,
       nonce: authorize.searchParams.get('nonce') ?? undefined,
     });
-    const back = await ba(
-      `/sso/callback/${providers.o}?code=c1&state=${encodeURIComponent(authorize.searchParams.get('state')!)}`,
-      { headers: { cookie: cookiesOf(begin) } },
+    const state = encodeURIComponent(authorize.searchParams.get('state')!);
+    const back = await withSessionsOf(2, () =>
+      ba(`/sso/callback/${providers.o}?code=c1&state=${state}`, {
+        headers: { cookie: cookiesOf(begin) },
+      }),
     );
+    expect(await hoursLeft(erin.id)).toEqual([2]);
     expect(back.status).toBe(302);
     expect(new URL(back.headers.get('location')!, ORIGIN).searchParams.get('error')).toBeNull();
     expect(await sessionUser(back)).toBe(erin.id);
@@ -983,6 +1003,75 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
     expect((row!.metadata as Rec).subject_hash).toBe(
       idpIdentifierHash(`oidc-${RUN}`, DEFAULT_TENANT_ID),
     );
+  });
+
+  // ADR 0087, amendment 2026-12-29: whoever made the account keeps nothing in it
+  // that its owner would share.
+  it('neither protocol joins an account whose address is not confirmed; confirmed, both do', async () => {
+    const saml = {
+      id: providers.a!,
+      serviceProvider: {
+        metadataUrl: `${ORIGIN}/api/auth/sso/saml2/sp/metadata?providerId=${providers.a}`,
+      },
+    };
+    const oidc = async (email: string) => {
+      const begin = await ba('/sign-in/sso', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ providerId: providers.o, callbackURL: '/after' }),
+      });
+      const authorize = new URL(((await begin.json()) as { url: string }).url).searchParams;
+      Object.assign(oidcNext, {
+        sub: `oidc-${email}`,
+        email,
+        nonce: authorize.get('nonce') ?? undefined,
+      });
+      return ba(
+        `/sso/callback/${providers.o}?code=c1&state=${encodeURIComponent(authorize.get('state')!)}`,
+        { headers: { cookie: cookiesOf(begin) } },
+      );
+    };
+    for (const [tag, enter] of [
+      ['squat-saml', async (email: string) => (await samlSignIn(saml, email)).res],
+      ['squat-oidc', oidc],
+    ] as const) {
+      const who = await person(tag);
+      const links = async () =>
+        (await sql`SELECT 1 FROM account WHERE "userId" = ${who.id}`.execute(db)).rows.length;
+      const confirm = (on: boolean) =>
+        sql`UPDATE "user" SET "emailVerified" = ${on} WHERE id = ${who.id}`.execute(db);
+      await confirm(false);
+      expect(refusedWith(await enter(who.email)), tag).toMatch(/^account[ _]not[ _]linked:/);
+      expect(await links()).toBe(0);
+      await confirm(true);
+      expect(await sessionUser(await enter(who.email)), tag).toBe(who.id);
+      expect(await links()).toBe(1);
+    }
+  });
+
+  it('an account a provider makes starts confirmed in its proven domain only', async () => {
+    const saml = {
+      id: providers.a!,
+      serviceProvider: {
+        metadataUrl: `${ORIGIN}/api/auth/sso/saml2/sp/metadata?providerId=${providers.a}`,
+      },
+    };
+    const made: Record<string, boolean> = {};
+    for (const host of [DOMAIN, `eu.${DOMAIN}`, `x${DOMAIN}`, 'elsewhere.test']) {
+      const email = `new-${RUN}@${host}`;
+      const { res } = await samlSignIn(saml, email);
+      const id = await sessionUser(res);
+      const row = await sql<{ id: string; yes: boolean }>`
+        DELETE FROM "user" WHERE email = ${email} RETURNING id, "emailVerified" AS yes`.execute(db);
+      expect(row.rows.map((r) => r.id)).toEqual([id!]);
+      made[host] = row.rows[0]!.yes;
+    }
+    expect(made).toEqual({
+      [DOMAIN]: true,
+      [`eu.${DOMAIN}`]: true,
+      [`x${DOMAIN}`]: false,
+      'elsewhere.test': false,
+    });
   });
 
   it('deleting a provider removes the accounts it linked, and it signs nobody in', async () => {

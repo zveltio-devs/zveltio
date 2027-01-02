@@ -10,11 +10,9 @@
  *      cached module + scoped state and rebuilds its Hono app — the next
  *      request hits the new code without restarting the engine process.
  *
- *   2. **Studio**: tier-3 pages and slot contributions are compile-time copies
- *      into the monorepo Studio (`sync-extensions.ts`), not a per-extension
- *      Vite bundle. If `studio/package.json` exists (legacy scaffold only),
- *      forwards to `bun run dev` there; otherwise prints how to preview via
- *      `packages/studio` dev + sync.
+ *   2. **Studio**: nothing to build: a page is a view document the engine
+ *      serves (ADR 0109). If `studio/package.json` exists (legacy scaffold
+ *      only), forwards to `bun run dev` there.
  *
  * Designed for the local-development loop: an extension author edits a
  * route handler, sees the change live within ~1s, no engine restart.
@@ -157,26 +155,34 @@ function collectEngineFiles(engineDir: string): string[] {
   return out;
 }
 
-/** What the reload endpoint answered; `body` is null when the answer was not the endpoint's. */
-export interface ReloadAnswer {
+/** What a development endpoint answered; `body` is null when the answer was not the endpoint's. */
+export interface DevAnswer {
   ok: boolean;
   /** 0: the engine could not be reached. */
   status: number;
-  body: { ok?: unknown; error?: unknown } | null;
+  body: { ok?: unknown; error?: unknown; queued?: unknown } | null;
 }
 
+/** Ask the engine to reload `name`. */
+export const postReload = (url: string, name: string): Promise<DevAnswer> =>
+  postDev(url, 'reload', { name });
+
 /**
- * Ask the engine to reload `name`. Only the endpoint's own `{ ok: true }` is a
- * reload: a server in front that answers every path with a page answers 200 too.
+ * One of the engine's development endpoints. Only its own `{ ok: true }` is a
+ * yes: a server in front that answers every path with a page answers 200 too.
  */
-export async function postReload(url: string, name: string): Promise<ReloadAnswer> {
-  const endpoint = `${url.replace(/\/$/, '')}/__zveltio_dev_reload`;
+export async function postDev(
+  url: string,
+  what: 'reload' | 'run_job',
+  payload: Record<string, string>,
+): Promise<DevAnswer> {
+  const endpoint = `${url.replace(/\/$/, '')}/__zveltio_dev_${what}`;
   let res: Response;
   try {
     res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify(payload),
     });
   } catch (e) {
     return { ok: false, status: 0, body: { error: (e as Error).message } };
@@ -226,8 +232,8 @@ export async function extensionDevCommand(opts: ExtensionDevOptions = {}): Promi
     process.exit(1);
   }
 
-  // Legacy per-extension Studio vite (v1 scaffold only). v2 extensions use
-  // compile-time sync into packages/studio — no studio/package.json.
+  // Legacy per-extension Studio vite (v1 scaffold only): a v2 extension has
+  // views, which the engine serves, and no studio/package.json.
   let studioProc: ReturnType<typeof Bun.spawn> | null = null;
   const studioPkg = join(dir, 'studio', 'package.json');
   if (opts.studio !== false && existsSync(studioPkg)) {
@@ -239,7 +245,7 @@ export async function extensionDevCommand(opts: ExtensionDevOptions = {}): Promi
     console.log(`  Studio:     ${c.green('watching (legacy studio/package.json vite dev)')}`);
   } else if (opts.studio !== false && existsSync(join(dir, 'studio'))) {
     console.log(
-      `  Studio:     ${c.dim('tier-3 pages — run packages/studio dev after sync-extensions (see dev guide §2)')}`,
+      `  Studio:     ${c.dim('views — nothing to build; refresh the page after a change')}`,
     );
   } else {
     console.log(
@@ -323,5 +329,32 @@ export async function extensionDevCommand(opts: ExtensionDevOptions = {}): Promi
     await new Promise<void>(() => {
       /* never resolves */
     });
+  }
+}
+
+/** `zveltio extension run-job <job>`: queue a scheduled job now, as its clock would. */
+export async function extensionRunJobCommand(
+  job: string,
+  opts: { dir?: string; url?: string; name?: string } = {},
+): Promise<void> {
+  const url = engineUrlOf(opts.url);
+  try {
+    const name = readManifestName(resolve(opts.dir ?? process.cwd()), opts.name);
+    const { ok, status, body } = await postDev(url, 'run_job', { name, job });
+    if (status === 0) throw new Error(`Cannot reach engine at ${url}: ${body?.error}`);
+    if (body === null) {
+      throw new Error(
+        `The engine does not run jobs on request (HTTP ${status}): it does so only under NODE_ENV=development or test (unset is production), from the version that has this command.`,
+      );
+    }
+    if (!ok) throw new Error(String(body.error));
+    console.log(
+      body.queued === 0
+        ? `${name}: nothing queued. The extension is on in no active organization, or the job serves nobody yet.`
+        : `${name}: job "${job}" queued, runs: ${body.queued}. See them in Studio, in the job queue's list.`,
+    );
+  } catch (e) {
+    console.error(c.red((e as Error).message));
+    process.exit(1);
   }
 }

@@ -2,24 +2,17 @@
 // object is configuration: without the session's step-up window it is refused
 // exactly as an `/api/*` configuration mutation is (step_up_required).
 //
-// A worker is declared model only (RFC v3 phase D slice 4), so the engine
-// decides its declared actions: one gated on `admin` is configuration, one on a
-// collection is not. Inline hosting, where the extension's own
-// `checkPermission` decided, is gone (ADR 0062 d4).
+// An action names a collection of its own extension, so no manifest that ships
+// a file for each of its collections can gate one on `admin`; the fixture skips
+// that step and pins the fence itself.
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth, passkeyRelyingParty } from '../../lib/auth.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { revokeExtensionDbRoles } from '../../lib/extensions/ext-db-role.js';
-import { extensionLoader } from '../../lib/extensions/extension-loader.js';
-import { buildExtensionInternals } from '../../lib/extensions/internals.js';
-import { engineEvents } from '../../lib/runtime/index.js';
-import { _resetWorkerHostForTests, getWorkerHost } from '../../lib/worker-extension-host.js';
+import { closeStepUps } from '../../lib/step-up.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
 import { sessionPrefetch } from '../../middleware/session-prefetch.js';
 import { tenantMiddleware } from '../../middleware/tenant.js';
@@ -31,45 +24,30 @@ import {
   harnessAvailable,
 } from '../../testing/app-harness.js';
 import { newSoftPasskey, passkeyStepUp, registerSoftPasskey } from '../../testing/step-up.js';
-import { signAsOperator } from '../../testing/operator-signed.js';
+import { type WorkerFixtures, workerFixtures } from '../../testing/worker-fixture.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const SFX = String(Date.now()).slice(-7);
-// Inline hosting is gone (ADR 0062 d4): a worker's declared actions only.
-const MODES = ['process'] as const;
-type Mode = (typeof MODES)[number];
-const extName = (m: Mode) => `cfgwin${m[0]}${SFX}`;
+const EXT = `cfgwin${SFX}`;
 const COLL = `cfgwin_${SFX}`;
 const TABLE = `zvd_${COLL}`;
 
-// A route on the global app (inline only): an extension request all the same.
-const publicRoute = `ctx.registerPublicRoute({
-      method: 'POST',
-      path: '/cfgwin-pub-${SFX}',
-      handler: async (c) => {
-        const s = await ctx.auth.api.getSession({ headers: c.req.raw.headers });
-        return s && (await ctx.checkPermission(s.user.id, 'admin', '*'))
-          ? c.json({ admin: true })
-          : c.json({ error: 'no' }, 403);
-      },
-    });`;
-
 /** A worker's actions: the engine checks `permission` before either runs. */
-const workerEntry = (name: string) => `
+const entry = `
 const save = (title) => async (_input, host) => {
   await host.collections.insert('${COLL}', { title });
   return { saved: true };
 };
 export default {
-  name: '${name}',
+  name: '${EXT}',
   actions: { settings: save('worker-settings'), item: save('worker-item') },
   async register() {},
 };
 `;
 
-const workerManifest = {
+const manifest = {
   permissions: ['data:write'],
-  resources: ['admin'],
+  collections: ['admin', COLL],
   actions: [
     {
       name: 'settings',
@@ -81,76 +59,19 @@ const workerManifest = {
   ],
 };
 
-const entry = (name: string) => `
-export default {
-  name: '${name}',
-  mountStrategy: 'subapp',
-  async register(app, ctx) {
-    const may = (c, obj, act) => ctx.checkPermission(c.get('user').id, obj, act);
-    const write = (title) => ctx.db.insertInto('${TABLE}').values({ title }).execute();
-    const save = async (c, label) => {
-      await write(label);
-      return c.json({ saved: true });
-    };
-    app.get('/settings', async (c) => c.json({ admin: await may(c, 'admin', '*') }));
-    // Writes before it checks, so a refusal must also undo the write.
-    app.post('/settings', async (c) => {
-      await write('early');
-      return (await may(c, 'admin', '*')) ? save(c, 'settings') : c.json({ error: 'no' }, 403);
-    });
-    // Swallows whatever the check throws, as several extensions do — after a
-    // write, so the refusal it swallowed must still undo that write.
-    app.post('/swallow', async (c) => {
-      await write('early-swallow');
-      return (await may(c, 'admin', '*').catch(() => false)) ? save(c, 'swallow') : c.json({ error: 'Forbidden' }, 403);
-    });
-    app.post('/items', async (c) =>
-      (await may(c, '${COLL}', 'create')) ? save(c, 'item') : c.json({ error: 'no' }, 403));
-    ${publicRoute}
-    app.post('/tenant-admin', async (c) =>
-      ctx.internals && (await ctx.internals.isTenantAdmin(c.get('user').id))
-        ? save(c, 'tenant-admin')
-        : c.json({ error: 'no' }, 403));
-  },
-};
-`;
-
-async function writeExt(base: string, name: string, worker: boolean) {
-  const dir = join(base, name);
-  mkdirSync(join(dir, 'engine'), { recursive: true });
-  writeFileSync(
-    join(dir, 'manifest.json'),
-    JSON.stringify({
-      name,
-      version: '1.0.0',
-      ...(worker ? workerManifest : {}),
-      engine: {
-        entry: 'engine/index.js',
-        bundled: true,
-        ...(worker ? { isolation: 'worker' } : {}),
-      },
-    }),
-  );
-  writeFileSync(join(dir, 'engine', 'index.js'), worker ? workerEntry(name) : entry(name));
-  // A worker is signed, as in production; the inline one rides the test override.
-  if (worker) await signAsOperator(dir, name);
-}
-
 d('an extension mutation authorized against admin needs the configuration window', () => {
   let db: Database;
   let engine: Hono;
-  let base = '';
+  let fx: WorkerFixtures | undefined;
   let cookie = '';
   let stepUp: () => Promise<unknown> = async () => undefined;
   const app = new Hono();
-  const loadErrors: Record<string, string | undefined> = {};
-  const saved = { transport: process.env.ZVELTIO_EXT_TRANSPORT, ctx: extensionLoader.ctx };
 
-  const call = async (mode: Mode, method: string, path: string) => {
-    const r = await app.request(`/ext/${extName(mode)}${path}`, {
-      method,
+  const call = async (path: string) => {
+    const r = await app.request(`/ext/${EXT}${path}`, {
+      method: 'POST',
       headers: { cookie, 'content-type': 'application/json' },
-      body: method === 'GET' ? undefined : '{}',
+      body: '{}',
     });
     const text = await r.text();
     try {
@@ -173,7 +94,7 @@ d('an extension mutation authorized against admin needs the configuration window
       name: COLL,
       fields: [{ name: 'title', type: 'text', required: false, unique: false, indexed: false }],
     } as never);
-    // A god with a passkey and no step-up yet.
+    // A god with a passkey whose window, opened by adding it, has closed again.
     cookie = await createGodSession(engine, db, { factor: false });
     const pk = await newSoftPasskey();
     const { origin } = passkeyRelyingParty();
@@ -182,64 +103,36 @@ d('an extension mutation authorized against admin needs the configuration window
       (await registerSoftPasskey(req, cookie, pk, origin, { password: 'Plum-4821-orchard' }))
         .status,
     ).toBe(200);
+    const me = (await (await req('/api/me', { headers: { cookie } })).json()) as {
+      user: { id: string };
+    };
+    await closeStepUps(me.user.id);
     stepUp = () => passkeyStepUp(req, cookie, pk, 'config', origin);
 
     app.use('/ext/*', sessionPrefetch(getAuth(), db));
     app.use('/ext/*', tenantMiddleware);
     app.use('/ext/*', extensionAuthGate(getAuth() as never, db));
-    _resetWorkerHostForTests();
-    getWorkerHost(app);
-    const ctx = {
-      ...(extensionLoader.ctx ?? {}),
-      db,
-      auth: getAuth(),
-      events: engineEvents,
-      fieldTypeRegistry: { register() {} },
-      internals: buildExtensionInternals(),
-    } as never;
-    extensionLoader.ctx = ctx;
-    base = mkdtempSync(join(tmpdir(), 'cfg-win-'));
-    for (const mode of MODES) {
-      const name = extName(mode);
-      await sql`DELETE FROM zv_extension_registry WHERE name = ${name}`.execute(db);
-      await sql`INSERT INTO zv_extension_registry
-                  (name, display_name, tenant_id, is_installed, is_enabled)
-                VALUES (${name}, ${name}, NULL, true, true)`.execute(db);
-      await writeExt(base, name, true);
-      process.env.ZVELTIO_EXT_TRANSPORT = mode;
-      await extensionLoader.loadExtension(name, app, ctx, base);
-      loadErrors[name] = extensionLoader.getLastLoadError(name);
-    }
+    fx = workerFixtures(db, app);
+    await fx.load(EXT, entry, manifest, { granted: ['data:write'] });
   }, 180_000);
 
   afterAll(async () => {
-    await getWorkerHost(app).stopAll();
-    if (saved.transport === undefined) delete process.env.ZVELTIO_EXT_TRANSPORT;
-    else process.env.ZVELTIO_EXT_TRANSPORT = saved.transport;
-    extensionLoader.ctx = saved.ctx;
-    _resetWorkerHostForTests();
-    for (const m of MODES) {
-      await sql`DELETE FROM zv_extension_registry WHERE name = ${extName(m)}`.execute(db);
-      await revokeExtensionDbRoles(db, extName(m), true).catch(() => undefined);
-    }
+    await fx?.stop();
+    await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db);
+    await revokeExtensionDbRoles(db, EXT, true).catch(() => undefined);
     await dropTestCollection(db, COLL);
-    if (base) rmSync(base, { recursive: true, force: true });
   });
 
-  it('loads in both modes', () => {
-    for (const m of MODES) expect(loadErrors[extName(m)]).toBeUndefined();
-  });
-
-  it('process: without the window, an action gated on admin is refused as step_up_required', async () => {
-    expect(await call('process', 'POST', '/actions/settings')).toMatchObject({
+  it('without the window, an action gated on admin is refused as step_up_required', async () => {
+    expect(await call('/actions/settings')).toMatchObject({
       status: 403,
       body: { code: 'step_up_required', errors: { action: 'config' } },
     });
     expect(await titles()).toEqual([]);
   });
 
-  it('process: an action gated on a collection is not configuration', async () => {
-    expect(await call('process', 'POST', '/actions/item')).toEqual({
+  it('an action gated on a collection is not configuration', async () => {
+    expect(await call('/actions/item')).toEqual({
       status: 200,
       body: { result: { saved: true } },
     });
@@ -249,7 +142,7 @@ d('an extension mutation authorized against admin needs the configuration window
 
   it('with the window open, the admin mutation passes', async () => {
     await stepUp();
-    expect(await call('process', 'POST', '/actions/settings')).toEqual({
+    expect(await call('/actions/settings')).toEqual({
       status: 200,
       body: { result: { saved: true } },
     });

@@ -41,7 +41,7 @@ describe('checkCollectionFiles', () => {
       writtenBy: 'actions',
       defaultGrants: false,
       fields: [field],
-      validation: [{ field: 'code', rule: 'regex', config: { pattern: '^a' } }],
+      validation: [{ field: 'code', message: 'No', rule: 'regex', config: { pattern: '^a' } }],
     });
     ship('fine', {
       name: 'fine',
@@ -51,14 +51,40 @@ describe('checkCollectionFiles', () => {
     ship('typo', {
       name: 'typo',
       fields: [{ ...field, requierd: true }],
-      validation: [{ field: 'code', rule: 'custom', config: { expression: 'value != ""' } }],
+      validation: [
+        { field: 'code', message: 'No', rule: 'custom', config: { expression: 'value != ""' } },
+      ],
     });
     const typo = checkCollectionFiles(dir, { collections: ['typo'] });
     expect(typo.map((e) => [e.severity, e.message])).toEqual([
-      ['warning', 'typo.code: the engine does not read requierd'],
+      [undefined, 'typo.code: the engine does not read requierd'],
     ]);
     const out = checkCollectionFiles(dir, { collections: ['rules', 'fine', 'absent'] });
     expect(out.map((e) => e.file)).toEqual(['schema/collections/rules.json']);
     expect(out[0]?.message).toContain('There is no rule "regex"');
+  });
+
+  it('refuses what only the instance may say, as the engine does at load', () => {
+    const fields = [{ name: 'code', type: 'text' }];
+    const own = { role: 'tenant_member', field: 'created_by', op: 'eq', value: 'user_id' };
+    ship('mine', { name: 'mine', fields, rowRules: [own] });
+    ship('theirs', {
+      name: 'theirs',
+      readReach: 'tree',
+      fields,
+      rowRules: [{ ...own, field: 'code', op: 'neq', value: 'static:x' }],
+      fieldPermits: [{ field: 'code', permit: 'link_unreadable' }],
+      relations: [{ name: 'r', type: 'o2m', field: 'kids', target: 'elsewhere' }],
+    });
+    expect(checkCollectionFiles(dir, { collections: ['mine'] })).toEqual([]);
+    const out = checkCollectionFiles(dir, { collections: ['theirs'] }).map((e) => e.message);
+    for (const named of [
+      'readReach is the instance',
+      'fieldPermits is the instance',
+      'row rule tenant_member: code neq static:x',
+      'would add a column to elsewhere',
+    ]) {
+      expect(out.some((m) => m.includes(named))).toBe(true);
+    }
   });
 });

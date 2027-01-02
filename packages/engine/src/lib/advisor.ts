@@ -5,6 +5,8 @@
  */
 import { type RawBuilder, sql } from 'kysely';
 import type { Database } from '../db/index.js';
+import { stoppedChains } from './audit.js';
+import { isProduction } from './operational-modes.js';
 import { withEveryTenant } from './tenancy/index.js';
 
 export type AdvisorLevel = 'critical' | 'warning' | 'info';
@@ -111,6 +113,25 @@ const CHECKS: Check[] = [
              AND (SELECT min("createdAt") FROM "user") < now() - interval '7 days'`,
       ),
   },
+  {
+    // The retention purge stops there, and only somebody past the append-only trigger deletes one.
+    check: 'audit_row_missing',
+    level: 'critical',
+    run: async (db) => {
+      const names = new Map(
+        (await db.selectFrom('zv_tenants').select(['id', 'name']).execute()).map((t) => [
+          t.id,
+          t.name,
+        ]),
+      );
+      return (await stoppedChains(db)).map((s) => ({
+        id: s.audit_id,
+        label: s.audit_id,
+        detail: { entry: s.seq },
+        ...(s.tenant_id ? { tenant: names.get(s.tenant_id) ?? s.tenant_id } : {}),
+      }));
+    },
+  },
   { check: 'public_create', level: 'warning', run: (db) => openTo(db, ['create']) },
   {
     check: 'backup_failed',
@@ -209,6 +230,14 @@ const CHECKS: Check[] = [
       const { isRegistrationEnabled } = await import('../routes/settings.js');
       return (await isRegistrationEnabled(db)) ? [{ id: 'instance', label: '' }] : [];
     },
+  },
+  {
+    // The Console and the App on one host share a session: a script that gets into
+    // a page of the App can act as the administrator who is signed in (ADR 0006).
+    check: 'console_shares_host',
+    level: 'info',
+    run: async () =>
+      isProduction() && !process.env.ZVELTIO_CONSOLE_HOST ? [{ id: 'instance', label: '' }] : [],
   },
   { check: 'public_read', level: 'info', run: (db) => openTo(db, ['read']) },
   {

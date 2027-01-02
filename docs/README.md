@@ -34,8 +34,8 @@ an [organization administrator](guides/organization-administrator.md).
 Supporting material:
 
 - [`legal/`](legal/) — terms of service and privacy policy (published to the website).
-- [`manifest-v2.schema.json`](manifest-v2.schema.json) — JSON Schema for the
-  extension manifest.
+- [`extension-manifest.schema.json`](../packages/sdk/schemas/extension-manifest.schema.json) — JSON Schema
+  for the extension manifest, generated from the engine's own.
 
 This directory is the product specification. Internal engineering material —
 plans, decision records, defect backlogs, review state, and the project's own

@@ -411,6 +411,7 @@ function actionHost(timezone: string): unknown {
     },
     files: {
       read: (id: string) => call('files.read', id),
+      share: (id: string) => call('files.share', id),
       put: (bytes: Uint8Array, options?: unknown) =>
         call('files.put', bytes, ...(options === undefined ? [] : [options])),
     },
@@ -433,7 +434,7 @@ function actionFailure(err: unknown): Partial<ActionInvokeResponse> {
   if (typeof e.callId === 'string') return { hostError: e.callId };
   if (e[ACTION_REFUSAL] === true) {
     const message = typeof e.message === 'string' ? e.message : undefined;
-    return { refusal: { status: e.status, code: e.code, message } };
+    return { refusal: { status: e.status, code: e.code, message, errors: e.errors } };
   }
   return {};
 }

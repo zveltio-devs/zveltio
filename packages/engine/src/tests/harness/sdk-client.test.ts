@@ -104,6 +104,8 @@ const OTHER_GROUPS: Record<string, string> = {
 const NOT_IN_CLIENT: Record<string, string> = {
   'GET /api/data': 'the list of collections, for tools that read the schema',
   'PUT /api/data/:collection/:id': 'the same update as PATCH',
+  'GET /api/data/:collection/:id/files/:field':
+    'collection().fileUrl gives its address (data-record-file.test.ts)',
   'POST /api/notifications/broadcast': ADMIN,
   'GET /api/realtime/stream': 'server-sent events; ZveltioRealtime uses the socket',
   'POST /api/realtime/broadcast/:channel': ADMIN,
@@ -228,7 +230,7 @@ d('the SDK client against the engine', () => {
         async register() {},
       };`,
       {
-        resources: [RES],
+        collections: [RES],
         actions: [{ name: 'greet', permission: { resource: RES }, input: { type: 'object' } }],
       },
     );
@@ -429,6 +431,8 @@ d('the SDK client against the engine', () => {
       auth: Buffer.from(new Uint8Array(16)).toString('base64url'),
     };
     await client.notifications.webPush.subscribe({ toJSON: () => ({ endpoint, keys }) });
+    const mine = await client.notifications.webPush.list();
+    expect(mine.subscriptions).toMatchObject([{ endpoint }]);
     await client.notifications.webPush.unsubscribe(endpoint);
 
     const { devices } = client.notifications;
@@ -535,6 +539,7 @@ d('the SDK client against the engine', () => {
       sso: await answer(c.auth.loginWithSso('none', '/')),
       link: await answer(c.auth.sendLoginLink(me.email, '/')),
       forgot: await answer(c.auth.requestPasswordReset(me.email, '/reset')),
+      confirm: await answer(c.auth.sendVerificationEmail(me.email, '/')),
       reset: await answer(c.auth.resetPassword('no-such-token', 'Whatever-123')),
       backup: await answer(c.auth.twoFactor.verifyBackupCode('x')),
       totp: await answer(c.auth.twoFactor.verifyTotp('000000')),
@@ -543,6 +548,7 @@ d('the SDK client against the engine', () => {
       sso: '404 not_found',
       link: '503 email_not_configured',
       forgot: '503 email_not_configured',
+      confirm: '503 email_not_configured',
       reset: '400 INVALID_TOKEN',
       backup: '401 INVALID_TWO_FACTOR_COOKIE',
       totp: '401 INVALID_TWO_FACTOR_COOKIE',
@@ -559,7 +565,8 @@ d('the SDK client against the engine', () => {
           role: 'member',
           token: hashInvitationToken(raw),
           expires_at: new Date(Date.now() + 60_000),
-          invited_by: me.userId,
+          // An invitation is worth what its author is (ADR 0105).
+          invited_by: sql`(SELECT id FROM "user" WHERE role = 'god' LIMIT 1)`,
           tenant_id: DEFAULT_TENANT_ID,
         } as never)
         .execute(),

@@ -10,7 +10,6 @@ import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth } from '../../lib/auth.js';
 import { DDLManager, processInput } from '../../lib/data/index.js';
-import { runFieldPipeline } from '../../lib/extensions/extension-context.js';
 import { invalidateActivationCache } from '../../lib/extensions/activation.js';
 import { extensionPrincipal, jobData } from '../../lib/extensions/jobs.js';
 import { executeFlow } from '../../lib/flows/index.js';
@@ -26,6 +25,7 @@ import {
   keyIssuerRowActor,
   publishApiKeyActor,
   rowActor,
+  roleSubject,
   withTenantIsolation,
 } from '../../lib/tenancy/index.js';
 import { extensionAuthGate } from '../../middleware/extension-auth-gate.js';
@@ -1003,15 +1003,6 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
     }
   });
 
-  it("an inline extension's own insert asks an m2a link for existence only", async () => {
-    const shape = (id: string) =>
-      withTenantIsolation(DEFAULT_TENANT_ID, (trx) =>
-        runFieldPipeline(trx, `zvd_${ITEM}`, 'ltr', { about: [to(id)] }, false),
-      );
-    expect(await shape(ghost)).toMatchObject({ about: [to(ghost)] });
-    await expect(shape(crypto.randomUUID())).rejects.toThrow(/no record with this id exists/);
-  });
-
   it('a flow writes as its role: existence only', async () => {
     const role = `ltr_role_${TAG}`;
     const e = await getEnforcer();
@@ -1040,6 +1031,52 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
     }
   });
 
+  it('a relation with no foreign key behind it refuses what is not there', async () => {
+    const [far, near] = [`ltr_far_${TAG}`, `ltr_near_${TAG}`];
+    const field = (name: string, options?: object) => ({
+      name,
+      type: options ? 'm2o' : 'text',
+      required: false,
+      unique: false,
+      indexed: false,
+      ...(options ? { options } : {}),
+    });
+    const make = (name: string, ...fields: object[]) =>
+      DDLManager.createCollection(db, { name, fields } as never);
+    const role = `ltr_far_role_${TAG}`;
+    const e = await getEnforcer();
+    const write = async (user: object, to: string) =>
+      withTenantIsolation(
+        DEFAULT_TENANT_ID,
+        async (trx) =>
+          (
+            await jobData(user as never, trx, DEFAULT_TENANT_ID, undefined).create(near, {
+              far: to,
+            })
+          ).status,
+      );
+    const flow = { id: roleSubject(role), name: role, role: 'member' };
+    try {
+      await make(far, field('label'));
+      await make(near, field('far', { related_collection: far }));
+      // The key goes with its target; the field and its column stay.
+      await DDLManager.dropCollection(db, far, { force: true });
+      for (const a of ['read', 'create']) await e.addPolicy(role, '*', near, a);
+      await invalidateAllPermissionCaches();
+      expect(await write(flow, crypto.randomUUID())).toBe(422);
+      await make(far, field('label'));
+      const there = await asDefaultTenant(db, (trx) =>
+        sql<{ id: string }>`INSERT INTO ${sql.table(`zvd_${far}`)} (label) VALUES ('x')
+                            RETURNING id::text AS id`.execute(trx),
+      );
+      expect(await write(flow, crypto.randomUUID())).toBe(422);
+      expect(await write(flow, there.rows[0]!.id)).toBe(201);
+    } finally {
+      await e.removeFilteredPolicy(0, role);
+      for (const c of [near, far]) await dropTestCollection(db, c).catch(() => {});
+    }
+  }, 60_000);
+
   it('an action a person calls writes as that person', async () => {
     const actions = new Hono();
     actions.use('/ext/*', sessionPrefetch(getAuth(), db));
@@ -1059,7 +1096,7 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
              catch (e) { return { refused: e.message }; } } } };`,
         {
           permissions: ['data:write'],
-          resources: [res],
+          collections: [res],
           actions: ['link', 'insist'].map((name) => ({
             name,
             permission: { resource: res },

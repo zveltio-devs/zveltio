@@ -7,9 +7,10 @@ import {
   findApiKey,
   type RequestUser,
   requestApiKey,
+  stillAuthenticated,
 } from './data/index.js';
 import { tenantId } from './route-db.js';
-import { apiKeyActsIn } from './tenancy/index.js';
+import { apiKeyActsIn, onAfterCommit } from './tenancy/index.js';
 
 /** The user a guarded route publishes as `c.set('user', …)`. */
 type SessionUser = ContextVariableMap['user'];
@@ -78,8 +79,8 @@ export async function refuseWithoutSession(
  *   at once. Collections through `checkAccess`; a `$` surface through
  *   `apiKeyHoldsScope`, which a `*` collection does not reach, plus whatever
  *   that surface asks a session (`$schema`: `requireInstanceAdmin`; `$rpc`: the
- *   function's `required_role`; `$ext:<name>`: the extension's own
- *   `ctx.checkPermission`; `$storage`: nothing beyond signing in). Casbin holds
+ *   function's `required_role`; `$ext:<name>`: the
+ *   action's own permission; `$storage`: nothing beyond signing in). Casbin holds
  *   no policy for the key itself.
  * - Ownership: the key owns nothing — owner rules compare `apikey:<uuid>`.
  *   Storage is the one exception: a key owns its own uploads through
@@ -146,4 +147,31 @@ export async function presentsUsableKey(c: Context): Promise<boolean> {
     }
   }
   return !!key && (await apiKeyActsIn(key, tenantId(c)));
+}
+
+/**
+ * Take what a session just added to its account (a device, an API key) back out if
+ * that session has ended.
+ *
+ * What ends the sessions deletes such things after them, and misses one whose
+ * request passed the session check before and commits after. Asked once this one is
+ * committed, there is no such gap: either the session is gone here, or it ends
+ * later and the deletion finds the row.
+ */
+export async function keepOnlyIfSignedIn(
+  c: Context,
+  auth: SessionSource,
+  db: Database,
+  remove: () => Promise<unknown>,
+): Promise<void> {
+  const own = await requestSession(c, auth);
+  const session = {
+    kind: 'session' as const,
+    token: own?.session.token ?? '',
+    userId: own?.user.id ?? '',
+  };
+  onAfterCommit(async () => {
+    const { live } = await stillAuthenticated(db, [session]);
+    if (!live.has(session)) await remove();
+  });
 }

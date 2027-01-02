@@ -308,7 +308,8 @@ Each collection becomes two interfaces: `<Name>Input`, its declared fields
 (optional and nullable unless `required`: the API answers `null` for a field
 with no value, and a write empties it with `null`; optional when the field has a `defaultValue`,
 which a create that leaves the field out stores; an `enum` is the union of its
-`options.values`; `options.multiple` makes a list), and `<Name>`, which
+`options.values`; an `m2a` field takes only its `options.related_collections`;
+`options.multiple` makes a list; a field's `description` is its comment), and `<Name>`, which
 re-declares a required field with a default as always set and adds the columns
 the engine writes (`id`, `created_at`, `updated_at`,
 `created_by`, `updated_by`, `tenant_id`; a `status` is a field you declare). `<Name>` is the collection name with
@@ -374,14 +375,14 @@ unknown files and keys, the format version, duplicate fields and roles, a
 field or collection the collection API refuses (name, system column,
 `ownsFile`, `on_delete`), relations, indexes, validation groups, a required
 key whose relation sets it NULL, row rules (operator, value source such as
-`user_id` or `static:…`), column permissions, validation entries,
+`user_id` or `static:…`), column permissions, validation entries
+(an expression of `custom`, `transition` or `nlp` is compiled as the engine does),
 `revokedDefaults` that are no default grant, migration files and their ops
 (an op on a collection or field the files never name: no collection file has
 it and no later migration names it),
 and `writtenBy` or `defaultGrants`, which only an extension's file carries.
 What only an instance answers is a `warning` and does not fail: a field type
-that is not a core type (an extension may register it), a validation
-expression (`custom`, `transition`, `nlp`: the engine compiles it), a grant on
+that is not a core type (an extension may register it), a grant on
 a collection the files do not declare, a virtual collection (apply cannot
 create one), a role name apply would not create (the roles API accepts it, so a
 pull may hold one). Not checked offline: a name another collection or table already
@@ -419,12 +420,43 @@ random uuid; and, from PostgreSQL, a text column's `CHECK (status IN ('a', 'b'))
 report by name: any other default (an insert must then send a value, when the column is required) and any other CHECK, to write as a
 validation rule.
 
+`users` makes one account for each address. Two source users with the same address are one account when they have the same password hash, or
+when one has no password (single sign-on) and the source confirmed the address of both; any other second one is refused, by source id. A
+user the source bars comes in banned; where their address is an active account's already, their rows become that account's and, with
+`--tenant`, they get no membership. Someone who is a member already keeps their role.
+
 `schema` stops while `plan.json` holds a column whose type would change and that you have not accepted. Policies, triggers, functions and
 views are listed in the report, not translated. `users`, `data`, `files` and `sync` need the `developer/byod` extension, which keeps the
 map from old keys to new ones, so each may be run again. `data`, `files` and `sync` read an administrator's API key from `ZVELTIO_API_KEY`.
 
+The data API takes 60 writes a minute, and the commands wait when they reach it. `sync` makes one for each group of rows it finds changed (at most
+4096 a table), so the first one is slow: an administrator can raise the key's limit with
+[`PUT /api/api-keys/:id/rate-limit`](./api-reference.md#put-apiapi-keysidrate-limit).
+
 Until the last `sync` the source is the one that decides: `sync` writes the whole row again when any of its columns changed, over what was
-edited in Zveltio since. The collections are yours, not an extension's. An extension may link to one with an `m2o`, and read and write it once its
+edited in Zveltio since.
+
+**Files.** `files` puts each file in its folder: of a Supabase object, its bucket and the folders in its name; of a Directus file, its
+folder. A file of a public Supabase bucket stays public, at an address anyone can open. Any other file is private, seen in the library by
+its owner and the administrators; `--visibility tenant` shows each to everyone in its tenant (the API key then needs `update` on `$storage`).
+Directus keeps who may open a file in its permissions, which are not read: its files arrive private. Bytes are read and sent a part at a
+time, so a file's size is limited only by the largest upload set in Settings. A run that is stopped goes on where it was, in the middle of a
+large file too, if the next one starts within 24 hours; no file is stored twice.
+
+**Into an extension's collection.** To bring a table into a collection that is there already, one of an extension you enabled for example,
+change its `"collection"` in `plan.json` before `adopt schema`; `"field"` on a column names the field it fills, when the names differ:
+
+```json
+"tables": [{ "name": "car", "collection": "fleet_vehicles", "notes": [] }],
+"columns": [{ "table": "car", "column": "km", "field": "odometer", "...": "..." }]
+```
+
+No collection is made for that table, and the links of the other adopted tables point to the one you named. The report lists every column with
+no field to fill. Nothing of the table is copied when a required field would stay empty, or when only the extension's actions write the
+collection. A link is copied when the table it leads to goes into the collection the field links to. `sync` changes and deletes only the
+records it brought. Running `adopt plan` again writes `plan.json` anew, without these changes.
+
+The other collections `adopt` makes are yours, not an extension's. An extension may link to one with an `m2o`, and read and write it once its
 actions or jobs list it in `reads` and `writes`; it cannot declare it or show it in a view. `users` needs a `zveltio login` session of an instance administrator; `files`
 also an API key of one, with `rls_bypass`, in `ZVELTIO_API_KEY`. For Supabase see
 [coming from Supabase](../platform/coming-from-supabase.md).

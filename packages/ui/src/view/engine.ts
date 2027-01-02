@@ -22,7 +22,7 @@ import {
   type ViewScope,
   valueType,
 } from '@zveltio/sdk/view';
-import type { FormField } from '@zveltio/sdk/extension';
+import type { FormField } from '@zveltio/sdk/studio';
 import { api, dataApi, formatSettings, i18n, instantOf, localToday, m } from './host.js';
 import { toWallClock } from '../dates.js';
 import { fromInput, inputKind } from '../fields.js';
@@ -542,6 +542,12 @@ export function fieldHints(
     typeof f === 'string' ? { name: f, hint: null } : { name: f.field, hint: f },
   );
 }
+
+type Hint = Exclude<Field, string>;
+/** A `richtext` field's `remote`: whose remote images are shown without asking. */
+export type RemoteHint = NonNullable<Hint['remote']>;
+/** A text field's `suggest`. */
+export type SuggestHint = NonNullable<Hint['suggest']>;
 
 /** What the components of one drawn view share: set up by `ViewPage.svelte`. */
 export interface ViewHost {

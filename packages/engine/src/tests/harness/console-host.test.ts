@@ -68,7 +68,7 @@ d('ZVELTIO_CONSOLE_HOST fences the Console and configuration by host', () => {
     extApp.use('/ext/*', extensionAuthGate(getAuth() as never, db));
     fx = workerFixtures(db, extApp);
     await fx.load(EXT, entry, {
-      resources: ['admin'],
+      collections: ['admin'],
       actions: [{ name: 'settings', permission: { resource: 'admin' }, input: { type: 'object' } }],
     });
   }, 120_000);

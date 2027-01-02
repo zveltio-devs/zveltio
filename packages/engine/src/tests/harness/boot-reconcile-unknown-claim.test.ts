@@ -3,9 +3,8 @@
  * no manifest on record: what it keeps closed is unknown.
  *
  * Before: it still granted the defaults on every collection, a name that
- * extension declared sensitive included. On a settled install the one-time
- * repair of such defaults has already run, so once the manifest was back the
- * grant stayed for good.
+ * extension declared sensitive (v1 `sensitiveResources`) included, and the
+ * grant stayed for good once the manifest was back.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,15 +13,10 @@ import { join } from 'node:path';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
-import {
-  forgetSensitiveResources,
-  getEnforcer,
-  isSensitiveResource,
-} from '../../lib/tenancy/permissions.js';
+import { getEnforcer, isSensitiveResource } from '../../lib/tenancy/permissions.js';
 import {
   materializeDefaultGrants,
   reconcileDefaultGrants,
-  SENSITIVE_DEFAULTS_REPAIRED,
 } from '../../lib/tenancy/resource-grants.js';
 import { dropTestCollection, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
@@ -68,9 +62,6 @@ d('boot reconcile with an extension whose claim is unknown', () => {
       } as never);
       await strip(name);
     }
-    // A settled install: the one-time repair has run.
-    await sql`INSERT INTO zv_settings (key, value) VALUES (${SENSITIVE_DEFAULTS_REPAIRED}, 'true'::jsonb)
-              ON CONFLICT (key) DO NOTHING`.execute(db);
     // Installed, no manifest on record, none on disk.
     await sql`INSERT INTO zv_extension_registry (name, display_name, tenant_id, is_installed, is_enabled)
               VALUES (${EXT}, ${EXT}, NULL, true, false)`.execute(db);
@@ -80,7 +71,6 @@ d('boot reconcile with an extension whose claim is unknown', () => {
     if (extRoot) rmSync(extRoot, { recursive: true, force: true });
     if (!db) return;
     await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT}`.execute(db);
-    forgetSensitiveResources(EXT);
     for (const name of [SECRET, PLAIN]) {
       await dropTestCollection(db, name).catch(() => {});
       await strip(name);
@@ -95,9 +85,7 @@ d('boot reconcile with an extension whose claim is unknown', () => {
 
   // An extension loading meanwhile, and a collection created, take the same call.
   it('an extension load grants nothing on its resources either', async () => {
-    await expect(materializeDefaultGrants(db, [SECRET], { extension: true })).rejects.toThrow(
-      /no manifest on record/,
-    );
+    await expect(materializeDefaultGrants(db, [SECRET])).rejects.toThrow(/no manifest on record/);
     expect(await held(SECRET)).toBe(false);
   });
 

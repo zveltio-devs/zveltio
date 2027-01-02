@@ -27,18 +27,9 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { type Database } from '../../db/index.js';
 import { auditLog } from '../audit.js';
-import {
-  checkPermission,
-  materializeDefaultGrants,
-  registerSensitiveResources,
-  actionCollections,
-  existingCollections,
-} from '../tenancy/index.js';
+import { listActionCollections, materializeDefaultGrants } from '../tenancy/index.js';
 import type { ServiceDeps } from '../service-registry.js';
-import {
-  keyAwareCheckPermission,
-  registerExtensionPublicRoutes,
-} from '../../middleware/extension-auth-gate.js';
+import { registerExtensionPublicRoutes } from '../../middleware/extension-auth-gate.js';
 import { problemOnError } from '../problem.js';
 import type { ZveltioExtension } from '@zveltio/sdk/extension';
 import {
@@ -79,8 +70,8 @@ import type { ExtensionLoader } from './extension-loader.js';
  * Build the per-extension context its actions and route host run in.
  *
  * Every extension is a worker (ADR 0062 step 6), so only what the engine still
- * answers on its behalf is built: the key-aware permission check, the
- * capability-gated internals and the caller-scoped route host.
+ * answers on its behalf is built: the capability-gated internals and the
+ * caller-scoped route host.
  */
 export function buildRestrictedContext(
   ctx: ExtensionContext,
@@ -96,7 +87,6 @@ export function buildRestrictedContext(
   // boundary.
   const internals = gateInternals(extName, ctx.internals, capabilities, pendingCapabilities);
   return {
-    checkPermission: keyAwareCheckPermission(extName, ctx.checkPermission ?? checkPermission),
     internals,
     // ADR 0025: as the caller.
     host: (c) => routeHost(c, extName, routes, internals),
@@ -104,8 +94,7 @@ export function buildRestrictedContext(
 }
 
 /**
- * Mount an extension's routes according to its `mountStrategy` / worker
- * isolation. Shared by first-load and hot-reload.
+ * Mount an extension's declared routes and actions. Shared by first-load and hot-reload.
  *
  * `isolation` is resolved from the manifest on first load and from the
  * persisted `loaded` record on hot-reload. It used to be derived from the
@@ -334,53 +323,25 @@ export async function finalizeExtensionLoad(
     );
   }
 
-  // The resources this extension guards, and which of them are confidential.
-  //
-  // Both halves were documented and neither was wired. `registerSensitiveResources`
-  // was exported with a comment saying "extensions may add their own" and had no
-  // caller anywhere outside its own test — so a third-party extension holding
-  // medical records or disciplinary files had no way to say so, and the only
-  // route was editing the engine's source. And the CI gate that requires
-  // `manifest.resources` tells authors that "grants for a resource are created
-  // from this declaration", which nothing read at runtime: an extension arriving
-  // after migration 034 got no default grants at all, so under deny-by-default
-  // every one of its routes answered 403 to everyone but an administrator.
-  //
-  // Sensitive first, then materialize, because the order decides the outcome:
-  // `materializeDefaultGrants` skips what `isSensitiveResource` withholds, and
-  // doing it the other way round would hand out read access to exactly the data
-  // the extension asked to keep closed.
-  // Replaced, empty or not: the version loading now decides, one that drops a name drops it.
-  registerSensitiveResources(extName, manifest?.sensitiveResources ?? []);
-  // And the collections its actions are gated on (extension model v3), once they exist:
-  // one created later gets `execute` from `DDLManager.createCollection`.
-  const gatedCollections = manifest ? actionCollections(manifest) : [];
-  const declaredResources = manifest?.resources ?? [];
-  if (declaredResources.length > 0 || gatedCollections.length > 0) {
-    try {
-      // A rule names an existing object (migration 116): a v1 resource that is
-      // no collection gets none.
-      const targets = await existingCollections(ctx.db, [
-        ...declaredResources,
-        ...gatedCollections,
-      ]);
-      const written = await materializeDefaultGrants(ctx.db, targets, {
-        extension: true,
-      });
-      if (written > 0) {
-        console.log(`   🔑 ${extName}: default access granted on ${written} permission(s)`);
-      }
-    } catch (err) {
-      console.warn(
-        `   ⚠  ${extName}: could not grant default access to its resources — ` +
-          `they stay administrator-only until the boot reconcile grants them:`,
-        (err as Error).message,
-      );
+  // `execute` on its own collections its actions are gated on, for a version that
+  // gates a new action on a collection already there. One created by this load
+  // got it from `DDLManager.grantDefaults`.
+  try {
+    const gated = await listActionCollections(ctx.db, extName);
+    const written = gated.length > 0 ? await materializeDefaultGrants(ctx.db, gated) : 0;
+    if (written > 0) {
+      console.log(`   🔑 ${extName}: default access granted on ${written} permission(s)`);
     }
+  } catch (err) {
+    console.warn(
+      `   ⚠  ${extName}: could not grant default access to its collections — ` +
+        `they stay administrator-only until the boot reconcile grants them:`,
+      (err as Error).message,
+    );
   }
 
   // Pass a RestrictedDb proxy — extensions cannot query zv_* system tables.
-  // Also inject the full public API (checkPermission, auth, DDLManager…) and
+  // Also inject the full public API (auth, DDLManager…) and
   // ctx.internals.* so extensions never have to relative-import engine modules.
   const dependencies = (manifest?.dependencies ?? []).map((d) => d.name);
   // An optional dependency not loaded, or too old to use, is declared but absent:
@@ -411,16 +372,8 @@ export async function finalizeExtensionLoad(
   // still mark the extension as loaded. triggerReload() will rebuild a fresh
   // Hono app where routes register correctly.
   //
-  // S3-01: extensions with `mountStrategy: 'subapp'` get a fresh per-extension
-  // Hono instance; the engine mounts it at `/ext/<name>`. Disable simply
-  // drops the sub-app on the next app rebuild — no orphan routes.
-  // The default 'global' path remains unchanged for backward compatibility.
-  //
-  // Worker isolation (ADR 0062 d1):
-  // delegate register() to WorkerExtensionHost. The worker spawns,
-  // re-imports the SAME bundle, and runs register() in its own thread.
-  // Migrations + field types + services etc. already ran in this main
-  // thread above. Worker is responsible only for serving routes.
+  // The extension's code runs in its worker (ADR 0062 d1): the worker imports
+  // the bundle there. This process mounts the declared routes and the actions.
   try {
     await registerExtensionRoutes(
       extension,
@@ -437,25 +390,12 @@ export async function finalizeExtensionLoad(
     if (!(regErr as Error)?.message?.includes('matcher is already built')) throw regErr;
   }
 
-  // Register the extension's declared public routes with the `/ext/*` auth gate.
+  // Register the extension's declared routes, each with its access (ADR 0039), with the `/ext/*` auth gate.
   // Anything NOT listed here is fail-closed (401 for anonymous callers) — see
   // middleware/extension-auth-gate.ts.
-  // And the declared routes, each with its access (ADR 0039); `publicRoutes` is deprecated.
-  const publicRoutes = manifest?.publicRoutes ?? [];
-  if (publicRoutes.length > 0) {
-    console.warn(
-      `[extensions] "${extName}" declares publicRoutes, deprecated by ADR 0039: declare each in "routes" with access "public".`,
-    );
-  }
   const apiKeyRoutes = (manifest as { apiKeyRoutes?: string[] } | null)?.apiKeyRoutes ?? [];
   const manifestRoutes = manifest?.routes ?? [];
-  registerExtensionPublicRoutes(
-    extName,
-    publicRoutes,
-    apiKeyRoutes,
-    actions.values(),
-    manifestRoutes,
-  );
+  registerExtensionPublicRoutes(extName, manifestRoutes, apiKeyRoutes, actions.values());
   registerSignInProviders(extName, manifest?.signInProviders ?? []);
 
   // With the effective capabilities: an unapproved `data:system` runs no job.
@@ -470,7 +410,6 @@ export async function finalizeExtensionLoad(
     declaredCapabilities: [...declared],
     pendingCapabilities: pending,
     capabilitiesGrandfathered: grandfathered,
-    publicRoutes,
     apiKeyRoutes,
     workerIsolation,
     serviceDeps,
@@ -514,10 +453,9 @@ export async function reRegisterExtension(
   // -global, but this keeps it correct if the module map was rebuilt).
   registerExtensionPublicRoutes(
     name,
-    loaded?.publicRoutes ?? [],
-    loaded?.apiKeyRoutes ?? [],
-    loaded?.actions?.values(),
     loaded?.manifestRoutes,
+    loaded?.apiKeyRoutes,
+    loaded?.actions?.values(),
   );
   const restrictedCtx = buildRestrictedContext(
     loader.ctx,

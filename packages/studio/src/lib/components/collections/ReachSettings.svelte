@@ -1,31 +1,31 @@
 <script lang="ts">
 /**
  * ADR 0074: which units of the tenant tree read a collection's rows
- * (`readReach`) and update them in place (`writeReach`). The engine refuses
- * `writeReach: "tree"` without `readReach: "tree"`, so the second choice is
- * offered only once the first is `tree`, and going back to `member` takes both
- * back. Shown only for a collection the instance's schema owns: an extension's
- * collection and a system collection cannot carry a reach.
+ * (`readReach`) and update them in place (`writeReach`), and what a wider reach
+ * brings with it. Shown only for a collection the instance's schema owns: an
+ * extension's collection and a system collection cannot carry a reach.
  */
 import { m } from '#lib/i18n.svelte.js';
-
-type Reach = 'member' | 'tree';
+import ReachFields from './ReachFields.svelte';
+import type { Reach, ReachKey } from './types.js';
 
 interface Props {
   readReach?: Reach;
   writeReach?: Reach;
   /** File fields without `ownsFile`: their files stay with the uploading unit. */
   unownedFileFields?: string[];
+  /** The unique keys a tree read makes instance-wide, and the records that repeat a value. */
+  loadKeys?: () => Promise<ReachKey[]>;
   onsave: (reach: { readReach: Reach; writeReach: Reach }) => Promise<void>;
 }
 let {
   readReach = 'member',
   writeReach = 'member',
   unownedFileFields = [],
+  loadKeys,
   onsave,
 }: Props = $props();
 
-const uid = $props.id();
 let read = $state<Reach>('member');
 let write = $state<Reach>('member');
 let saving = $state(false);
@@ -40,10 +40,18 @@ $effect(() => {
 
 const changed = $derived(read !== readReach || write !== writeReach);
 
-function setRead(v: Reach) {
-  read = v;
-  if (v === 'member') write = 'member';
+// Asked when the wider read is chosen, and again after a refusal: until then
+// nothing is about to change. A failure shows nothing, and saving still answers.
+let keys = $state<ReachKey[]>([]);
+const widens = $derived(read === 'tree' && readReach === 'member');
+async function askKeys() {
+  keys = (await loadKeys?.().catch(() => [])) ?? [];
 }
+$effect(() => {
+  if (widens) void askKeys();
+  else keys = [];
+});
+const nameOf = (k: ReachKey) => k.fields.join(', ');
 
 async function save() {
   saving = true;
@@ -52,6 +60,7 @@ async function save() {
     await onsave({ readReach: read, writeReach: read === 'tree' ? write : 'member' });
   } catch (e) {
     error = (e as Error).message || m['col.reach.saveFailed']();
+    if (widens) void askKeys();
   } finally {
     saving = false;
   }
@@ -63,41 +72,30 @@ async function save() {
     <h2 class="font-semibold text-sm">{m['col.reach.title']()}</h2>
     <p class="text-xs text-base-content/65">{m['col.reach.hint']()}</p>
 
-    <label class="flex flex-col gap-1 text-sm">
-      <span>{m['col.reach.read']()}</span>
-      <select
-        class="select select-sm"
-        value={read}
-        onchange={(e) => setRead((e.currentTarget as HTMLSelectElement).value as Reach)}
-      >
-        <option value="member">{m['col.reach.read.member']()}</option>
-        <option value="tree">{m['col.reach.read.tree']()}</option>
-      </select>
-    </label>
-
-    <label class="flex flex-col gap-1 text-sm">
-      <span>{m['col.reach.write']()}</span>
-      <select
-        class="select select-sm"
-        bind:value={write}
-        disabled={read !== 'tree'}
-        aria-describedby={read !== 'tree' ? `${uid}-write-hint` : undefined}
-      >
-        <option value="member">{m['col.reach.write.member']()}</option>
-        <option value="tree">{m['col.reach.write.tree']()}</option>
-      </select>
-    </label>
-    {#if read !== 'tree'}
-      <p id="{uid}-write-hint" class="-mt-2 text-xs text-base-content/65">
-        {m['col.reach.write.needsRead']()}
-      </p>
-    {/if}
+    <ReachFields bind:read bind:write />
 
     {#if read === 'tree'}
       <div class="alert alert-warning py-2 px-3 text-xs items-start" role="note">
         <ul class="list-disc pl-4 space-y-1">
           <li>{m['col.reach.warn.read']()}</li>
           <li>{m['col.reach.warn.unique']()}</li>
+          {#if keys.length}
+            <li>{m['col.reach.keys']({ fields: keys.map(nameOf).join('; ') })}</li>
+          {/if}
+          {#each keys as key (nameOf(key))}
+            {#if key.repeated === null}
+              <li>{m['col.reach.keyUnchecked']({ fields: nameOf(key) })}</li>
+            {:else if key.repeated > 0}
+              <li>
+                {m['col.reach.keyRepeats']({ fields: nameOf(key), count: key.repeated })}
+                <ul class="mt-1 space-y-0.5">
+                  {#each key.records as r (r.id)}
+                    <li><code>{r.id}</code> · {r.tenant_name ?? r.tenant_id}</li>
+                  {/each}
+                </ul>
+              </li>
+            {/if}
+          {/each}
           <li>{m['col.reach.warn.files']()}</li>
           {#if unownedFileFields.length}
             <li>{m['col.reach.warn.unownedFiles']({ fields: unownedFileFields.join(', ') })}</li>

@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
 import { onMount } from 'svelte';
+import type { FirstFactor } from '@zveltio/ui/step-up';
 import StepUpDialog from '@zveltio/ui/StepUpDialog.svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
@@ -23,7 +24,7 @@ const auth = useAuth();
 let step = $state<'loading' | 'enroll' | 'confirm'>('loading');
 let phase = $state<'start' | 'verify' | 'saved'>('start');
 /** What confirms the first factor: the password, or a sign-in just made. */
-let first = $state<'password' | 'recent_sign_in' | 'sign_in_again'>('password');
+let first = $state<FirstFactor>('password');
 let totp = $state(false);
 let code = $state('');
 let problem = $state<string | null>(null);

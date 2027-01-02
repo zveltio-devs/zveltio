@@ -160,6 +160,24 @@ A Casbin rule covers a whole collection. What it lets through is narrowed elsewh
 | The fields a role reads or writes | A [column permission](#column-read-permissions-in-the-database) |
 | The units a person works in | Their unit assignment ([multi-tenancy.md](../platform/multi-tenancy.md)) |
 
+### Who manages the people of a unit
+
+A unit's owner or administrator invites into that unit, changes a member's role and
+ends a membership, through `/api/tenants/current/members` and
+`/api/tenants/current/invitations`
+([api-reference.md](api-reference.md#members-and-invitations-of-a-unit-apitenantscurrent)).
+They act in the unit the request runs in and nowhere else, not in the units below it,
+and give roles up to their own. An invitation gives no access beyond the unit.
+
+They also create units directly below it, as many as the installation's administrator
+allows (`child_limit`, 0 unless set), and invite the first administrator of each
+([api-reference.md](api-reference.md#units-below-a-unit-apitenantscurrentchildren)). That
+gives them nothing in the child, and no say in it once someone joined.
+
+Accounts belong to the installation: `/api/users` and `/api/tenants/:id/members` stay
+with its administrator. An invitation makes a new account also where self-registration
+is off. To approve each account yourself, give nobody the administrator's role in a unit.
+
 ### Role Assignment
 
 Assign Casbin roles and policies via the API:
@@ -487,6 +505,10 @@ who reads it there. A target they may not read answers exactly as one that does 
   writer who may read that row and field; the update then leaves that field alone. Of an `m2m` or `m2a` list, only the
   links the row does not hold yet are asked about, and `remove` never is. A writer who may update the row but not read it is asked
   about every link they send, since an answer that passed would tell them what the row holds.
+- **What a run of an extension's action created itself** may be linked by that run, whoever may read it: an order and
+  its lines, a form's answer sent by who may only send. Nothing else opens: the caller still cannot read the new record, nor link it in another
+  run or through the data API, nor link one that somebody else made. A record the run deleted again is not one of them,
+  nor is one that an action of another extension, run by this one, created.
 - **A key that may only create** sets no link, until it holds `read` on the target's collection or an administrator
   permits the field (below).
 - **A write with no person behind it** is asked only that the target exists: a flow or a trigger as its role, a
@@ -495,8 +517,12 @@ who reads it there. A target they may not read answers exactly as one that does 
 - **A job that a public route queued** writes for whoever sent the request, so its new links are asked as the `public`
   role: a target that `public` may read links, and so does a record the same run created; any other needs the permit
   below. The job's own reads are not changed. This holds for each of its retries and for jobs that were in the queue when the engine was updated.
-- An extension's own SQL (`ctx.db`, `ctx.internals`) and an SQL function meet the foreign key alone. So do a virtual collection's records,
-  which only their source checks, and a relation that points at one. An `m2a` field has no foreign key: there, and in a write with no
+  It holds as well for what the job's writes start: a flow on the new record, an action that flow runs, a job they queue, a flow
+  started by the flow. Each may link the record that started it and what the runs before it created (the last 100). A flow run
+  from its dead letter is asked the same.
+- An SQL function meets the foreign key alone; an extension has no SQL of its own, and its `host` calls are asked as above. So do a virtual collection's records,
+  which only their source checks. A relation whose target is not there, or is virtual, links nothing: each new link is refused.
+  A relation whose target was dropped and made again has no foreign key, so the engine looks for the record. An `m2a` field has no foreign key: there, and in a write with no
   person behind it, the engine looks for the record itself, past the row rules, among the rows of the units the write reaches.
 
 #### Permit a field to link records its writer cannot read
@@ -515,7 +541,8 @@ it for one field: the button on the field in the collection's **Schema** tab, `P
 - It is a rule about a field, as a column rule is: no role, no Casbin object. It follows the field when it is renamed, goes
   when the field or the collection it points at is dropped, and giving or taking it back is in the audit log.
 - An extension cannot give it to itself: `fieldPermits` in an extension's collection file is refused. An administrator may give it
-  on an extension's collection, and an update of the extension keeps it.
+  on an extension's collection, and an update of the extension keeps it, unless the update lets an `m2a` field point at more
+  collections: the permit was given for the old ones, so it is removed and the engine's log says so.
 
 ### Several writes in one request are held one by one
 
@@ -563,6 +590,9 @@ cannot run under `SUM`, and the engine does not read the rows to approximate it.
 A caller with no id or no email (an anonymous request, a key or job with no
 author) owns no row through `user_id` / `user_email`: the rule hides every
 row it covers, on every operator, in the engine and in the database policy.
+
+A number field is compared as a number, on a virtual collection too: `static:5.0` names the
+rows that hold 5. A text field is compared as text. An integer field takes whole numbers only.
 
 A key principal is its author to a row rule, so `* created_by eq user_id` keeps
 a member's rows private to them through the UI, their API keys and the jobs
@@ -732,7 +762,7 @@ Remove `RECOVERY_TOKEN` from `.env` after recovery.
 A god who lost every passkey and authenticator app cannot step up, so cannot
 install or change extensions. Send `"clear_factors": true` in the same request to
 remove that account's factors. That also signs the account out everywhere — a lost
-device may still hold a session — so sign in again, then add a passkey from the account
+device may still hold a session — and stops its push notifications on every device, so sign in again, then add a passkey from the account
 page.
 
 ### Session issues

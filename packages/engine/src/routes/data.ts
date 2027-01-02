@@ -13,6 +13,7 @@ import { listReadableCollections } from '../lib/data/handlers/collections.js';
 import { writeBatch } from '../lib/data/handlers/batch.js';
 import { bulkUpsert, upsertRecord } from '../lib/data/handlers/upsert.js';
 import { bulkCreate, bulkUpdate, bulkDelete } from '../lib/data/handlers/bulk.js';
+import { recordFile } from '../lib/data/handlers/record-file.js';
 import {
   getRecord,
   createRecord,
@@ -97,6 +98,7 @@ export function dataRoutes(db: Database, auth: any): Hono {
 
   // Single-record routes
   app.get('/:collection/:id', (c) => getRecord(c, db));
+  app.get('/:collection/:id/files/:field', (c) => recordFile(c, db));
   app.post('/:collection', (c) =>
     c.req.query('on') === undefined ? createRecord(c, db) : upsertRecord(c, db),
   );

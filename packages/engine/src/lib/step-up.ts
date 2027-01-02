@@ -24,6 +24,7 @@ import {
   verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
 import { auth, authPool, passkeyRelyingParty } from './auth.js';
+import { isEmailConfigured } from './email.js';
 import { type RequestSession, requestSession } from '../middleware/session-prefetch.js';
 import { refuseWithoutSession } from './admin-guard.js';
 import { isTooManyAttempts, tooManyAttempts } from './sign-in-attempts.js';
@@ -166,6 +167,23 @@ export async function firstFactorRule(userId: string, sessionToken: string): Pro
   return (await signInOrigin(sessionToken)) ? 'recent_sign_in' : 'sign_in_again';
 }
 
+/**
+ * Must this account confirm its address before it adds a first factor (ADR 0087,
+ * amendment 2026-12-29)? Whoever registers another person's address could
+ * otherwise put their own factor on it. Only where a mail server is set, or
+ * nobody could confirm; never for god, whose address counts as confirmed: a mail
+ * server that does not answer is repaired in Settings, behind a step-up.
+ */
+export async function addressFirst(userId: string): Promise<boolean> {
+  if (!isEmailConfigured()) return false;
+  const r = await sql`SELECT 1 FROM "user"
+     WHERE id = ${userId} AND "emailVerified" IS NOT TRUE AND role <> 'god'`.execute(authPool());
+  return r.rows.length > 0 && !(await hasStepUpFactor(userId));
+}
+
+/** `errors.first_factor` of a refusal whose account confirms its address before anything else. */
+export const CONFIRM_ADDRESS = 'confirm_address';
+
 /** Store a row; false when one with this id is already there (a replayed TOTP code). */
 export async function put(
   id: string,
@@ -225,17 +243,32 @@ export async function take(id: string): Promise<string | null> {
   return r.rows[0]?.value ?? null;
 }
 
-/** `first_factor` rides in `errors`, the one extra member the problem+json envelope keeps. */
-const enrollmentRequired = (c: Context, firstFactor?: FirstFactor) =>
-  c.json(
+/**
+ * The refusal of an account with no factor for `action`, and what adds its first one:
+ * `first_factor` rides in `errors`, the one extra member the problem+json envelope keeps.
+ */
+async function enrollmentRequired(
+  c: Context,
+  session: RequestSession,
+  action: string,
+): Promise<Response> {
+  const userId = session.user.id;
+  return c.json(
     {
       error:
         'This action needs a passkey or an authenticator app on your account. Add one in your security settings first.',
       code: 'step_up_enrollment_required',
-      ...(firstFactor ? { errors: { first_factor: firstFactor } } : {}),
+      errors: {
+        first_factor:
+          // Erasing the account adds no factor: `reauthenticate` asks for the password.
+          action !== 'account.delete' && (await addressFirst(userId))
+            ? CONFIRM_ADDRESS
+            : await firstFactorRule(userId, session.session.token),
+      },
     },
     403,
   );
+}
 
 /** POST /api/auth/step-up/options — what the client must present for `action`. */
 export async function stepUpOptions(c: Context): Promise<Response> {
@@ -264,7 +297,7 @@ export async function stepUpOptions(c: Context): Promise<Response> {
     return c.json({ method: 'passkey', action: body.action, options, totp });
   }
   if (totp) return c.json({ method: 'totp', action: body.action });
-  return enrollmentRequired(c, await firstFactorRule(session.user.id, session.session.token));
+  return enrollmentRequired(c, session, body.action);
 }
 
 /** POST /api/auth/step-up/verify — a passkey assertion or TOTP code in, a token out. */
@@ -372,7 +405,7 @@ export async function stepUpVerify(c: Context): Promise<Response> {
     }
     method = 'totp';
   } else {
-    return enrollmentRequired(c);
+    return enrollmentRequired(c, session, action);
   }
 
   const token = await mintStepUpToken(sessionId, userId, action, method);
@@ -410,7 +443,11 @@ export const CONFIG_WINDOW_SECONDS = 300;
 /** The action a configuration refusal names: the client steps up for it and retries. */
 export const CONFIG_ACTION = 'config';
 
-async function openConfigWindow(
+/**
+ * Also when a factor is added: who adds it has just used it, and proved the password
+ * or an older factor before (ADR 0010, amendment 2027-01-01).
+ */
+export async function openConfigWindow(
   sessionId: string,
   userId: string,
   method: StepUpMethod,
@@ -454,7 +491,9 @@ export async function requireConfigWindow(
     c.set('stepUpMethod', method);
     return null;
   }
-  if (!(await hasStepUpFactor(session.user.id))) return enrollmentRequired(c);
+  if (!(await hasStepUpFactor(session.user.id))) {
+    return enrollmentRequired(c, session, CONFIG_ACTION);
+  }
   return c.json(
     {
       error: 'Configuration changes need a fresh step-up confirmation',
@@ -480,7 +519,7 @@ export async function requireStepUp(c: Context, action: string): Promise<StepUpM
       return method;
     }
   }
-  if (!(await hasStepUpFactor(session.user.id))) return enrollmentRequired(c);
+  if (!(await hasStepUpFactor(session.user.id))) return enrollmentRequired(c, session, action);
   return c.json(
     // `action` rides in `errors`, the one extra member problem+json keeps: the
     // client steps up for it and retries (Studio lib/api.ts).

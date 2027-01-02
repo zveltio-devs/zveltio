@@ -15,7 +15,13 @@ import QRCode from 'qrcode';
 import { api } from '#lib/api.js';
 import { auth } from '#lib/auth.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
-import { refusalText, stepUp, stepUpAborted, stepUpHeaders } from '#lib/step-up.svelte.js';
+import {
+  type FirstFactor,
+  refusalText,
+  stepUp,
+  stepUpAborted,
+  stepUpHeaders,
+} from '#lib/step-up.svelte.js';
 
 type Step = 'idle' | 'enable-password' | 'enable-verify' | 'backup' | 'disable-password';
 
@@ -27,7 +33,7 @@ let qr = $state('');
 let secret = $state('');
 let backupCodes = $state<string[]>([]);
 /** null: the account has a factor to step up with (the password is then optional). */
-let first = $state<'password' | 'recent_sign_in' | 'sign_in_again' | null>(null);
+let first = $state<FirstFactor | null>(null);
 
 const enabled = $derived(auth.user?.twoFactorEnabled === true);
 

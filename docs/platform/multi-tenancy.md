@@ -378,7 +378,7 @@ owned files are released there, and its revision and change events go to the
 row's unit with `actor_tenant_id` naming the writer's. This holds for `PATCH`,
 `PUT` and `DELETE /api/data/:collection/:id`, `POST /api/data/:collection` and
 the bulk insert, update and delete, and for an extension route's
-`host.collections.update` and `.delete` as the caller, inline or from a worker
+`host.collections.update` and `.delete` as the caller
 (they reach the same handlers on the request's transaction). An insert names its unit in the body's
 `tenant_id`; a unit outside the set answers 403 `unit_not_writable` (in a bulk
 insert, the batch is refused). A row of another unit of the set owns only a
@@ -393,7 +393,8 @@ on `GET /api/storage`, `GET /api/storage/:id` (and its `/signed-url`,
 `/transform`) and `DELETE /api/storage/:id` (the writer's own
 uploads in that unit only; its media library stays the unit's). A file of the
 writer's own unit, or of any other unit, is refused (`file_not_claimable`): a
-claim never moves a file across units. Without write scope, naming any unit but the own one is
+claim never moves a file across units. For a row of a shared collection (a live
+`read_write` share), the same routes take `collection` beside `tenant_id`. Without write scope, naming any unit but the own one is
 refused the same way (before 2026-12-12 it was ignored and the row landed in
 the own unit, where its writer did not ask for it).
 A row of a unit outside the set (a sibling, or the rest of the org
@@ -585,7 +586,7 @@ A person's reach is `zv_tenant_users.read_scope`, with four values:
 | `self` | Only their own tenant |
 | `list` | An explicit list of tenants |
 | `subtree` | Their own tenant and everything below it |
-| `org` | The whole organisation |
+| `org` | Every tenant of the instance, other trees too; only `god` grants it |
 
 These are **grants, not filters**: someone with both `self` and `subtree` has
 `subtree`. The ordering is in `zveltio_tenant_reach()` (migration 057). It is
@@ -751,7 +752,10 @@ placing a tenant under a parent needs the tenant's and the parent's
 administrator (attaching widens the parent's `subtree` readers), detaching the
 tenant's alone (it only takes the old parent's view away); `subtree` needs every
 tenant below, `list` each listed one, `org` god. Administering a parent does not
-administer its children — the data belong to the subordinate. Contract and
+administer its children — the data belong to the subordinate. The parent's own
+administrator creates children through `/api/tenants/current/children`, within
+the `child_limit` the installation's administrator sets, and gets nothing in them
+(ADR 0110). Contract and
 error codes: [API reference § The tree](../engine/api-reference.md#the-tree-parent_id-read_scope-scope_list);
 `zveltio tenant create|list` in the [CLI](../engine/cli.md).
 

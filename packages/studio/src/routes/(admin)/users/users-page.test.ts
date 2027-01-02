@@ -7,7 +7,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
  * nothing at all, and its link, which the engine shows once, was dropped.
  */
 const { usersApi } = vi.hoisted(() => {
-  const user = (n: number) => ({ id: `u${n}`, email: `u${n}@test.invalid`, name: `User ${n}` });
+  const user = (n: number) => ({
+    id: `u${n}`,
+    email: `u${n}@test.invalid`,
+    name: `User ${n}`,
+    emailVerified: n !== 2,
+  });
   return {
     usersApi: {
       list: vi.fn(async (q: { search?: string }) =>
@@ -23,6 +28,17 @@ const { usersApi } = vi.hoisted(() => {
         expires_at: '2026-12-26T10:00:00Z',
       })),
       delete: vi.fn(),
+      get: vi.fn(async () => ({
+        user: {
+          holds: {
+            password: true,
+            passkeys: 2,
+            totp: false,
+            api_keys: 1,
+            external_accounts: ['google'],
+          },
+        },
+      })),
       update: vi.fn(),
     },
   };
@@ -61,6 +77,16 @@ describe('users page', () => {
     const link = await waitFor(() => getByLabelText('Invitation link') as HTMLInputElement);
     expect(link.value).toBe('https://app.test/accept-invite?token=abc');
     getByText('No email was sent to ana@test.invalid. Send them this link yourself.');
+  });
+
+  it('shows what an account holds before its address is confirmed by hand', async () => {
+    const { getByText, getByLabelText, queryByLabelText } = render(Page);
+    await waitFor(() => getByText('u2@test.invalid'));
+    expect(queryByLabelText('Confirm the address u1@test.invalid')).toBeNull();
+    await fireEvent.click(getByLabelText('Confirm the address u2@test.invalid'));
+    await waitFor(() =>
+      getByText(/The account holds: Password, Passkeys \(2\), API Keys \(1\), google\./),
+    );
   });
 
   it('offers no delete for your own account, which the engine refuses', async () => {

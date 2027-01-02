@@ -85,7 +85,7 @@ const declare = (name: string, reads: string[]) => ({
 });
 const manifest = {
   permissions: ['data:write'],
-  resources: [RES],
+  collections: [RES],
   actions: [declare('catalog', ['*']), declare('catalogListed', [SEEN])],
   routes: [{ method: 'GET', path: '/route/catalog', access: 'caller', handler: 'catalogRoute' }],
 };

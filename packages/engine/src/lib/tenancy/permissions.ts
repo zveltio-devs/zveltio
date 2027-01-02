@@ -735,44 +735,9 @@ export const ENGINE_CASBIN_OBJECTS: readonly string[] = ['admin', 'data'];
  *
  * The engine names no business data itself (owner, 2026-10-29: the hard-coded
  * list of 2026-08-07 is gone). Only the extension knows it stores salaries or
- * medical records, so it declares them: `defaultGrants: false` on a declared
- * collection (ADR 0012), or v1 `sensitiveResources` until the extension wave.
- */
-/**
- * Each extension's `manifest.sensitiveResources`, by extension. They follow its
- * data: registered for every extension with a registry row, installed or soft
- * uninstalled (its tables stay), and forgotten when the row goes with a purge
- * (`forgetSensitiveResources`).
- */
-const EXTENSION_SENSITIVE = new Map<string, ReadonlySet<string>>();
-
-/**
- * `extension`'s sensitive resources. Replaces what it registered before, so a
- * version that drops a name drops it — for the loaded version, under its lock.
- * `merge` only adds: for a read of its manifest that may race a load of another
- * version, which must never take a name away.
- */
-export function registerSensitiveResources(
-  extension: string,
-  resources: readonly string[],
-  opts: { merge?: boolean } = {},
-): void {
-  const names = new Set(opts.merge ? EXTENSION_SENSITIVE.get(extension) : []);
-  for (const r of resources) {
-    const name = r.trim();
-    if (name) names.add(name);
-  }
-  EXTENSION_SENSITIVE.set(extension, names);
-}
-
-/** `extension` and its data are gone (purged): its names are ordinary again, unless another declares them. */
-export function forgetSensitiveResources(extension: string): void {
-  EXTENSION_SENSITIVE.delete(extension);
-}
-
-/**
- * The collections whose extension's file says `defaultGrants: false` (ADR 0012),
- * and the virtual ones, as `zvd_collections` read them last (`loadWithheldCollections`).
+ * medical records, so it says so: `defaultGrants: false` in the collection's
+ * file (ADR 0012). The set also holds the virtual collections, and is what
+ * `zvd_collections` said last (`loadWithheldCollections`).
  */
 let WITHHELD_COLLECTIONS = new Set<string>();
 
@@ -782,16 +747,12 @@ export function setWithheldCollections(names: Iterable<string>): void {
 
 /** Test seam + introspection for the settings UI. */
 export function listSensitiveResources(): string[] {
-  const all = new Set(WITHHELD_COLLECTIONS);
-  for (const names of EXTENSION_SENSITIVE.values()) for (const n of names) all.add(n);
-  return [...all].sort();
+  return [...WITHHELD_COLLECTIONS].sort();
 }
 
 /** Whether a resource is withheld from default grants. */
 export function isSensitiveResource(name: string): boolean {
-  if (WITHHELD_COLLECTIONS.has(name)) return true;
-  for (const names of EXTENSION_SENSITIVE.values()) if (names.has(name)) return true;
-  return false;
+  return WITHHELD_COLLECTIONS.has(name);
 }
 
 /**
@@ -808,11 +769,11 @@ export const DEFAULT_ROLE_GRANTS: ReadonlyArray<{ role: string; actions: readonl
 ];
 
 /**
- * What a resource an extension declares gets on top of `DEFAULT_ROLE_GRANTS`:
+ * What a collection gets on top of `DEFAULT_ROLE_GRANTS` when an action of the
+ * installed extension that owns it is gated on it (`listActionCollections`):
  * `execute`, the action an extension action's `permission` asks for unless its
  * manifest names another. Without it every action was administrator-only out of
- * the box. A collection gets it only when an installed extension's action is
- * gated on it (extension model v3) — no data handler asks `execute` — and viewers never do.
+ * the box. No data handler asks `execute`, and viewers never get it.
  */
 export const EXTENSION_RESOURCE_GRANTS: ReadonlyArray<{
   role: string;
@@ -825,9 +786,9 @@ export const EXTENSION_RESOURCE_GRANTS: ReadonlyArray<{
  * on every boot — unless an operator revoked it (`zv_default_grant_revocations`).
  */
 export function isDefaultGrant(role: string, resource: string, action: string): boolean {
-  // ponytail: `execute` counts as default on any resource, collections included —
-  // only extension resources and action-gated collections get it, but this cannot
-  // tell them apart; on any other collection it does nothing (no data handler asks it).
+  // ponytail: `execute` counts as default on any collection — only the
+  // action-gated ones get it, but this cannot tell them apart; on any other it
+  // does nothing (no data handler asks it).
   return (
     !isSensitiveResource(resource) &&
     [...DEFAULT_ROLE_GRANTS, ...EXTENSION_RESOURCE_GRANTS].some(

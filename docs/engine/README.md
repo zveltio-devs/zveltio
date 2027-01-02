@@ -105,12 +105,12 @@ A write to a collection goes through the **write pipeline**
    commit.
 
 Reads go through `query-parse.ts` (filters, sorting, pagination) and
-`query-alter.ts` (extension query rewriting), then row-level checks:
+`query-alter.ts` (the engine's own query rewriting), then row-level checks:
 `entityAccessRegistry` on both single reads and lists, and column filtering to
 remove `hidden` columns from the response.
 
-**Table prefixes:** `zv_*` is engine core, `zvd_*` is dynamic (collections and
-extension tables), `zv_<ext>_*` is an extension's private namespace.
+**Table prefixes:** `zv_*` is engine core, `zvd_*` is dynamic: collections,
+those an extension declares included. An extension has no tables of its own.
 
 ---
 

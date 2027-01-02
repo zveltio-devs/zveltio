@@ -12,13 +12,36 @@ belongs to the installation says so if you reach it by a link.
 | You, for your organization | Whoever administers the installation |
 |---|---|
 | Time zone, colours and look, request limits | Name of the site, e-mail server, sign-in rules |
-| API keys, flows, webhooks | Accounts, invitations and roles |
+| API keys, flows, webhooks | Extensions, backups, audit log |
 | Validation rules, edge functions | Which role sees which collection, row and column |
+| Your members, their roles and invitations | Accounts and what each role may do |
 | Files and folders | Collections and their fields |
-| The source of each virtual collection that asks for yours | Extensions, backups, audit log |
+| The source of each virtual collection that asks for yours | |
 
-To bring in a colleague or change what a role may do, write to them with the
-person's e-mail address and the role.
+To change what a role may do, write to them.
+
+## Your colleagues
+
+**Members** lists the people of your organization.
+
+- **Invite a colleague**: their e-mail address and a role. They get a link, valid for
+  48 hours, and join when they accept. Someone who already has an account signs in and
+  accepts; the others choose a password. Studio does not tell you which it is.
+- **Invitations waiting for an answer** are listed below. **Withdraw** stops the link.
+  A new invitation to the same address replaces the one before.
+- Pick another **role** next to a name to change it. Only an owner gives or changes the
+  owner's role.
+- **Remove** ends a person's access at once. Their account stays, with the other
+  organizations they belong to. The last administrator cannot be removed.
+
+An invitation stops working when the person who sent it is no longer an administrator.
+If Studio says that no mail server is set, whoever administers the installation has to
+set one, or invite the person themselves.
+
+**Organizations below this one** is there when whoever administers the installation lets
+you have some. **New organization** takes a name, a slug and the e-mail address of its
+first administrator, who gets a link like any colleague. You do not see its records. While
+nobody has joined, **Invite again** sends a new link, also to another address.
 
 ## The first day
 

@@ -18,8 +18,7 @@ import { getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 import {
   DEFAULT_TENANT_ID,
   describeDenial,
-  forgetSensitiveResources,
-  registerSensitiveResources,
+  setWithheldCollections,
   whoCanGrant,
 } from '../../lib/tenancy/index.js';
 import { enrichDenial } from '../../middleware/enrich-denial.js';
@@ -121,12 +120,12 @@ d('who a refusal points at', () => {
   it('separates a confidential resource from a missing grant', async () => {
     const { db } = await getTestApp();
     // The engine names no business data itself; an extension declares it.
-    registerSensitiveResources('denial-fixture', ['payroll']);
+    setWithheldCollections(['payroll']);
     try {
       const secret = await describeDenial(db, 'payroll', 'read', TENANT);
       expect(secret.confidential).toBe(true);
     } finally {
-      forgetSensitiveResources('denial-fixture');
+      setWithheldCollections([]);
     }
 
     const ordinary = await describeDenial(db, 'contacts', 'read', TENANT);

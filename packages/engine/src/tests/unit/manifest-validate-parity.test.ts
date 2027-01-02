@@ -5,17 +5,19 @@
  * must accept or refuse alike.
  */
 import { describe, expect, it } from 'bun:test';
-import { validateManifest } from '@zveltio/sdk/validate';
+import { PERMISSIONS, REMOVED_KEYS, validateManifest } from '@zveltio/sdk/validate';
 import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
 
 type M = Record<string, any>;
 const base = (): M => ({
+  $schema: './node_modules/@zveltio/sdk/schemas/extension-manifest.schema.json',
   name: 'acme',
   displayName: 'Acme',
   category: 'developer',
   description: 'd',
   version: '1.0.0',
   permissions: ['data:system'],
+  collections: ['things'],
   actions: [
     {
       name: 'doIt',
@@ -25,7 +27,27 @@ const base = (): M => ({
     },
   ],
   jobs: [{ name: 'tick', input: { type: 'object' }, reads: ['things'] }],
+  engine: { entry: 'engine/index.js', format: 'esm', target: 'bun', bundled: true },
 });
+// ADR 0108.
+const REMOVED = [
+  'db:admin',
+  'tenant:enter',
+  'ddl',
+  'secrets',
+  'auth:users',
+  'audit:read',
+  'notifications',
+  'edge-functions',
+  'introspection',
+  'cron',
+  'field-types',
+  'database',
+  'settings',
+  'network',
+  'storage',
+  'net:api.stripe.com',
+];
 const job = (patch: M) => (m: M) => Object.assign(m.jobs[0], patch);
 
 // [the engine refuses it, the edit]
@@ -68,6 +90,79 @@ const cases: Record<string, [boolean, (m: M) => void]> = {
       m.actions[0].input = { type: 'nonsense' };
     },
   ],
+  'an unknown key': [
+    true,
+    (m) => {
+      m.permision = [];
+    },
+  ],
+  'an unknown key in a job': [true, job({ cron: '* * * * *' })],
+  'an unknown key in a tcp slot': [true, job({ egressSlots: [{ name: 'mail', port: 993 }] })],
+  ...Object.fromEntries(
+    Object.entries({
+      plain: [false, {}],
+      'with a view': [false, { icon: 'Check', schema: 'schemas/x.json', home: true }],
+      'home without a view': [true, { home: true }],
+      'home not a boolean': [true, { schema: 'schemas/x.json', home: 'yes' }],
+      console: [false, { surface: 'console' }],
+      'app outside /app': [true, { surface: 'app' }],
+      app: [false, { surface: 'app', path: '/app/acme/x' }],
+      'an unknown surface': [true, { surface: 'portal' }],
+      'without a label': [true, { label: undefined }],
+      'an unknown key': [true, { titel: 'X' }],
+    } as Record<string, [boolean, M]>).map(([label, [refused, patch]]) => [
+      `page: ${label}`,
+      [
+        refused,
+        (m: M) => {
+          m.studio = { pages: [{ path: '/admin/x', label: 'X', ...patch }] };
+        },
+      ] as [boolean, (m: M) => void],
+    ]),
+  ),
+  ...Object.fromEntries(
+    Object.keys(REMOVED_KEYS).map((path) => [
+      `the removed ${path}, empty`,
+      [
+        true,
+        (m: M) => {
+          const [key = '', inner] = path.split('.');
+          const block = key === 'engine' ? m.engine : key === 'contributes' ? { engine: true } : {};
+          m[key] = inner ? { ...block, [inner]: [] } : [];
+        },
+      ] as [boolean, (m: M) => void],
+    ]),
+  ),
+  ...Object.fromEntries(
+    REMOVED.map((p) => [
+      `the removed permission ${p}`,
+      [
+        true,
+        (m: M) => {
+          m.permissions.push(p);
+        },
+      ] as [boolean, (m: M) => void],
+    ]),
+  ),
+  'a permission that never was': [
+    true,
+    (m) => {
+      m.permissions.push('data-write');
+    },
+  ],
+  'every permission there is': [
+    false,
+    (m) => {
+      m.permissions = [...PERMISSIONS];
+    },
+  ],
+  'action gated on a collection it writes but does not declare': [
+    true,
+    (m) => {
+      m.actions[0].permission.resource = 'others';
+      m.actions[0].writes = ['others'];
+    },
+  ],
   'job input not a schema': [true, job({ input: { type: 'nonsense' } })],
 };
 
@@ -84,6 +179,14 @@ describe('SDK validateManifest refuses what the engine ManifestSchema refuses', 
       expect({ sdk: sdk.map((e) => e.message) }).toEqual(
         refused ? { sdk: expect.arrayContaining([expect.any(String)]) } : { sdk: [] },
       );
+      // What was removed is refused in the same words, by name, with what to do.
+      const removed = label.match(/^the removed (?:permission )?(\S+?)(?:, empty)?$/)?.[1];
+      if (removed) {
+        const said = sdk.map((e) => e.message);
+        expect(engine.error?.issues.map((i) => i.message)).toEqual(said);
+        expect(said).toEqual([expect.stringContaining(`"${removed}" was removed: `)]);
+        expect(said[0]).toMatch(/take it out/i);
+      }
     });
   }
 });

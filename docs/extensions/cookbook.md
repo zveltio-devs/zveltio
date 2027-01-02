@@ -140,6 +140,51 @@ as the caller, in the request transaction. `ActionRefusal` answers that 4xx;
 any other throw answers 500; both roll back. To make the action the only way
 to write a field, flag it `"writtenBy": "actions"` in the collection file.
 
+### A rule over several rows
+
+"No two bookings of a room overlap" is about rows that `expect` cannot name: two
+requests at once both look, both find the hour free, and both insert. Give the
+parent row a counter and take a turn on it first. The update holds the parent until
+the transaction ends, so the next request waits, then fails its `expect` and looks
+again. The parent collection has `"turn"`, an `integer` field with
+`"defaultValue": 0` and `"writtenBy": "actions"`; the action lists it in `reads`
+and `writes`:
+
+```ts
+import { type ActionHost, ActionRefusal, type ExtensionAction } from '@zveltio/sdk/extension';
+
+type Room = { id: string; turn: number };
+
+async function takeTurn(host: ActionHost, id: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    const room = await host.collections.read<Room>('rooms', id);
+    if (!room) throw new ActionRefusal(404, 'room_not_found', 'No such room.');
+    try {
+      await host.collections.update('rooms', id, { turn: Number(room.turn) + 1 }, { expect: { turn: [room.turn] } });
+      return;
+    } catch (err) {
+      if ((err as { code?: string }).code !== 'precondition_failed' || attempt === 10) throw err;
+    }
+  }
+}
+
+const book: ExtensionAction = async (input, host) => {
+  const b = input as { room_id: string; starts_at: string; ends_at: string };
+  await takeTurn(host, b.room_id); // from here on this request is alone with the room
+  const { records } = await host.collections.list('bookings', {
+    filter: { room_id: b.room_id, starts_at: { lt: b.ends_at }, ends_at: { gt: b.starts_at } },
+    limit: 1,
+  });
+  if (records.length > 0) throw new ActionRefusal(409, 'taken', 'The room is already booked then.');
+  return host.collections.insert('bookings', b);
+};
+```
+
+Take the turn before you look, never after. The same shape keeps a total under a
+limit or hands out numbers. `operations/appointments` and `operations/pos` use it.
+`read<T>` and `list<T>` take the record's type, which nothing checks when the
+action runs; `zveltio generate types --from schema` writes one per collection.
+
 ---
 
 ## 5. Do slow work after the write (email, PDF, a remote call)
@@ -233,6 +278,33 @@ export default { pushOrder };
 POST /api/marketplace/<name>/approve-capabilities
 { "capabilities": ["data:system", "egress:api.example.com"] }
 ```
+
+### Write under a lock, then send
+
+A job with `egress` or `mail` has no transaction, so it cannot write several
+records together. Split it: one job writes, and queues the one that sends
+(ADR 0107).
+
+```json
+"jobs": [
+  { "name": "closeDay", "input": { "type": "object" }, "schedule": "0 20 * * *",
+    "reads": ["shifts"], "writes": ["shifts", "reports"], "enqueues": ["mailReport"] },
+  { "name": "mailReport", "input": { "type": "object" }, "mail": true,
+    "reads": ["reports"], "writes": ["reports"] }
+]
+```
+
+```ts
+const closeDay: ExtensionJob = async (_input, host) => {
+  const report = await host.collections.insert('reports', { status: 'due' });
+  // ... close each shift ...
+  await host.enqueue('mailReport', { id: report.id });
+};
+```
+
+`closeDay` is one transaction: when it fails, its writes and the queued job are
+both gone. The other way round, a job with `egress` or `mail` queues at once,
+and a retry queues again.
 
 **When the operator chooses the host** (a bank, a mail provider, a server of
 their own), declare a slot instead of a host:
@@ -356,7 +428,7 @@ job; see [authoring.md](authoring.md#inbound-webhooks-a-public-route-enqueues-a-
 
 ## 9. Test an action
 
-`testHost` keeps records in memory and reads your manifest and your collections, so the test meets what the engine would say:
+`testHost` keeps records in memory and reads your manifest and your collections, so the test meets what the engine would say. A numeric field is a number in what it answers, as in the data API's answers, and text only where a number would lose a digit (past about 15 of them); `t.rows(...)` shows it as your code wrote it:
 
 ```ts
 import { expect, it } from 'bun:test';

@@ -1,7 +1,7 @@
 {
   "name": "@zveltio/cli",
   "license": "MIT",
-  "version": "3.0.0-beta.155",
+  "version": "3.0.0-beta.158",
   "type": "module",
   "bin": {
     "zveltio": "./dist/index.js"
@@ -16,9 +16,10 @@
     "dev": "bun run --watch src/index.ts"
   },
   "dependencies": {
+    "@bufbuild/cel": "0.6.1",
     "@zveltio/sdk": "workspace:*",
     "commander": "^12.1.0",
-    "tedious": "20.5.0"
+    "tedious": "20.6.0"
   },
   "devDependencies": {
     "bun-types": "1.4.4",

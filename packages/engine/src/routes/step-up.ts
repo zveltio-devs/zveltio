@@ -10,7 +10,9 @@
  * - the FIRST factor needs the password (TOTP enable already demands it; the
  *   passkey path is gated here), since there is nothing stronger to ask for. An
  *   account with no password (OAuth only) instead needs a session that an OAuth
- *   sign-in created at most five minutes ago: the provider just checked the person;
+ *   sign-in created at most five minutes ago: the provider just checked the person.
+ *   Where a mail server is set, only once the account's address is confirmed
+ *   (`addressFirst`), asked before the password;
  * - once one exists, adding a passkey or TOTP, deleting a passkey, disabling
  *   TOTP, reading its secret back or regenerating backup codes needs a step-up
  *   token earned with an existing factor.
@@ -31,6 +33,7 @@ import { refuseWithoutSession } from '../lib/admin-guard.js';
 import { clientIpForAudit } from '../lib/security/index.js';
 import { isTooManyAttempts, tooManyAttempts } from '../lib/sign-in-attempts.js';
 import {
+  addressFirst,
   firstFactorRule,
   hasStepUpFactor,
   requireStepUp,
@@ -94,6 +97,17 @@ async function passwordMatches(c: Context): Promise<boolean | Response> {
   }
 }
 
+/** The refusal of a first factor on an account whose address nobody has confirmed. */
+const confirmAddressFirst = (c: Context) =>
+  c.json(
+    {
+      error:
+        'Confirm your e-mail address first: ask for the mail, then open its link in this browser.',
+      code: 'address_not_confirmed',
+    },
+    403,
+  );
+
 /**
  * What confirms `change`, or the refusal: a step-up from an existing factor; for
  * the first one, the password — or, on an account that has none, a fresh OAuth,
@@ -106,6 +120,7 @@ async function confirmChange(
 ): Promise<string | Response> {
   const userId = session.user.id;
   if (await hasStepUpFactor(userId)) return requireStepUp(c, `factor.${change}`);
+  if (await addressFirst(userId)) return confirmAddressFirst(c);
   const rule = await firstFactorRule(userId, session.session.token);
   if (rule === 'password') {
     // Better Auth checks it on its two-factor routes; its passkey route asks for none.
@@ -171,6 +186,7 @@ export function registerStepUpRoutes(app: Hono, poolDb: Database): void {
   app.post('/api/auth/step-up/check-password', async (c) => {
     const session = await requestSession(c, auth);
     if (!session) return refuseWithoutSession(c);
+    if (await addressFirst(session.user.id)) return confirmAddressFirst(c);
     if (
       (await hasStepUpFactor(session.user.id)) ||
       (await firstFactorRule(session.user.id, session.session.token)) !== 'password'
@@ -205,6 +221,8 @@ export function registerStepUpRoutes(app: Hono, poolDb: Database): void {
   // there. Not in the plugin's own options: those hold for its sign-in too, where a
   // touch is enough.
   app.get('/api/auth/passkey/generate-register-options', async (c, next) => {
+    const session = await requestSession(c, auth);
+    if (session && (await addressFirst(session.user.id))) return confirmAddressFirst(c);
     await next();
     if (!c.res.ok) return;
     const options = (await c.res.json()) as { authenticatorSelection?: object };
@@ -235,6 +253,8 @@ export function registerStepUpRoutes(app: Hono, poolDb: Database): void {
     if (session && !enrolling) {
       return c.json({ error: 'TOTP is already enabled', code: 'totp_already_enabled' }, 400);
     }
+    // One begun before the mail server was set.
+    if (session && (await addressFirst(session.user.id))) return confirmAddressFirst(c);
     await next();
     if (session && enrolling && c.res.status < 400 && (await totpActive(session.user.id))) {
       recordFactorChange(c, poolDb, session.user, 'totp.add', 'totp');

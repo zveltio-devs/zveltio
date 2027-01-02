@@ -111,12 +111,7 @@ const SECTIONS: Section[] = [
     focus:
       'Destination copies of extension UI. Editing them here is erased by the next sync — ' +
       'they are reviewed in the sibling repository, against its own checklist.',
-    match: [
-      `${S}lib/ext/`,
-      'packages/client/src/lib/ext/',
-      `${S}routes/(admin)/ai/`,
-      `${S}routes/(admin)/developer/`,
-    ],
+    match: [`${S}lib/ext/`, 'packages/client/src/lib/ext/'],
   },
   {
     id: 'X02',
@@ -132,7 +127,6 @@ const SECTIONS: Section[] = [
       `${E}db/migrations/baseline/062_ga_baseline.sql`,
       `${E}lib/worker-extension-runtime-source.generated.ts`,
       `${E}studio-embed/index.ts`,
-      `${S}lib/ext/.contributions.generated.ts`,
     ],
   },
   {
@@ -296,6 +290,7 @@ const SECTIONS: Section[] = [
       `${E}lib/email-code.ts`,
       `${E}lib/account-mail.ts`,
       `${E}lib/account-mail-texts.ts`,
+      `${E}lib/address-proof.ts`,
       `${E}lib/security/loggable-request.ts`,
       `${E}lib/secret-files.ts`,
       `${E}lib/session-expiry.ts`,
@@ -383,6 +378,7 @@ const SECTIONS: Section[] = [
       `${E}lib/data/handlers/list.ts`,
       `${E}lib/data/handlers/aggregate.ts`,
       `${E}lib/data/handlers/collections.ts`,
+      `${E}lib/data/handlers/record-file.ts`,
       `${E}lib/data/query-parse.ts`,
       `${E}lib/data/projection.ts`,
       `${E}lib/data/vector-near.ts`,
@@ -459,7 +455,14 @@ const SECTIONS: Section[] = [
     title: 'Tenant and admin routes',
     focus:
       'The privileged surface: a guard on every route, an audit entry on every privileged write.',
-    match: [`${E}routes/tenants.ts`, `${E}routes/admin.ts`, `${E}routes/admin/`],
+    match: [
+      `${E}routes/tenants.ts`,
+      `${E}routes/unit-members.ts`,
+      `${E}routes/unit-children.ts`,
+      `${E}lib/unit-members.ts`,
+      `${E}routes/admin.ts`,
+      `${E}routes/admin/`,
+    ],
   },
   {
     id: 'A17',
@@ -469,6 +472,8 @@ const SECTIONS: Section[] = [
     match: [
       `${E}lib/audit.ts`,
       `${E}lib/audit-anchor.ts`,
+      `${E}lib/audit-retry.ts`,
+      `${E}lib/audit-window.ts`,
       `${E}routes/settings.ts`,
       `${E}lib/tuning.ts`,
       // The theme validator behind the public settings and the tenant theme route.
@@ -507,7 +512,6 @@ const SECTIONS: Section[] = [
     focus:
       'The handle handed to an extension: what it can reach, versus what the type says it can.',
     match: [
-      `${E}lib/extensions/extension-context.ts`,
       `${E}lib/extensions/internals.ts`,
       `${E}lib/extensions/register.ts`,
       `${E}lib/extensions/capabilities.ts`,
@@ -572,9 +576,6 @@ const SECTIONS: Section[] = [
       `${E}lib/extensions/extension-utils.ts`,
       `${E}lib/extensions/extension-errors.ts`,
       `${E}lib/extensions/migration-runner.ts`,
-      `${E}lib/extensions/extension-deps.ts`,
-      `${E}lib/extensions/npm-install.ts`,
-      `${E}lib/peer-deps-allowlist.ts`,
     ],
   },
   {
@@ -599,6 +600,7 @@ const SECTIONS: Section[] = [
     match: [
       `${E}lib/flows/`,
       `${E}lib/flow-chain.ts`,
+      `${E}lib/numeric-fields.ts`,
       `${E}lib/runtime/cron-runner.ts`,
       `${E}routes/flows.ts`,
     ],
@@ -814,9 +816,7 @@ const SECTIONS: Section[] = [
       `${S}lib/stores/`,
       `${S}lib/utils/`,
       `${S}lib/clipboard.ts`,
-      `${S}lib/extension-api.svelte.ts`,
       `${S}lib/extensions.svelte.ts`,
-      `${S}lib/load-extension-contributions.ts`,
     ],
   },
   {
@@ -1059,7 +1059,6 @@ const SECTIONS: Section[] = [
       'scripts/generate-vapid-keys.ts',
       'scripts/generate-versions-json.sh',
       'scripts/install.sh',
-      'scripts/probe-ext-auth.ts',
       'scripts/probe-extension-views.ts',
       'scripts/report-slow-in-transaction.ts',
       'scripts/setup-test-db.sh',

@@ -169,9 +169,8 @@ describe('gates that went around requireSibling', () => {
 });
 
 /**
- * Studio's `sync-extensions.ts` (run by `prebuild`) over an empty sibling: it
- * found no extension, then pruned every directory `.synced.json` named and
- * printed "Done — 0 extension page(s) synced", exit 0. E05 review, 2026-11-19.
+ * Studio's `sync-extensions.ts` (run by `prebuild`) over a half-cloned sibling
+ * removed what it had copied before and exited 0. E05 review, 2026-11-19.
  */
 it('sync-extensions refuses an empty sibling and removes nothing', async () => {
   const base = mkdtempSync(join(tmpdir(), 'e05-sync-'));
@@ -179,15 +178,11 @@ it('sync-extensions refuses an empty sibling and removes nothing', async () => {
     const studio = join(base, 'zveltio', 'packages', 'studio');
     const lib = join(studio, 'src', 'lib', 'ext');
     mkdirSync(join(studio, 'scripts'), { recursive: true });
-    mkdirSync(join(lib, 'kept'), { recursive: true });
+    mkdirSync(join(lib, 'content', 'pages', 'client'), { recursive: true });
     mkdirSync(join(base, 'zveltio-extensions', 'half', 'cloned'), { recursive: true });
     copyFileSync(
       join(REPO, 'packages', 'studio', 'scripts', 'sync-extensions.ts'),
       join(studio, 'scripts', 'sync-extensions.ts'),
-    );
-    writeFileSync(
-      join(lib, '.synced.json'),
-      JSON.stringify({ routes: [], libs: ['kept'], contributions: [] }),
     );
     const proc = Bun.spawn(['bun', 'run', join(studio, 'scripts', 'sync-extensions.ts')], {
       cwd: studio,
@@ -197,8 +192,8 @@ it('sync-extensions refuses an empty sibling and removes nothing', async () => {
     });
     const out = (await new Response(proc.stdout).text()) + (await new Response(proc.stderr).text());
     expect(await proc.exited).toBe(1);
-    expect(out).toContain('holds no extension manifest');
-    expect(existsSync(join(lib, 'kept'))).toBe(true);
+    expect(out).toContain('nothing copied or removed');
+    expect(existsSync(join(lib, 'content', 'pages', 'client'))).toBe(true);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

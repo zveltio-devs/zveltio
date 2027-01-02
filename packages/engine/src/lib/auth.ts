@@ -14,6 +14,15 @@ import { parseCookies } from 'better-auth/cookies';
 import { bearer, twoFactor } from 'better-auth/plugins';
 import { magicLink } from 'better-auth/plugins';
 import { passkey } from '@better-auth/passkey';
+import {
+  emptyUnconfirmed,
+  recoverAccount,
+  refuseEnded,
+  refuseReplacedPassword,
+  refuseUnlessSignedIn,
+  TAKES_OVER,
+  takingOver,
+} from './address-proof.js';
 import { signInAudit } from './auth-sign-in-audit.js';
 import { mailInBackground, sendAccountMail } from './account-mail.js';
 import { MAIL_LANGUAGES } from './account-mail-texts.js';
@@ -32,6 +41,7 @@ import { BunSqlDialect } from '../db/bun-sql-dialect.js';
 import { auditLog } from './audit.js';
 import { withStoredEmailLookup } from './auth-email.js';
 import {
+  authRequestIp,
   type SsoHookCtx,
   ssoAdmitAccountCreation,
   ssoAdmitLink,
@@ -279,52 +289,52 @@ export async function revokeAllUserSessions(
    */
   exceptToken?: string,
 ): Promise<void> {
-  const { getCache } = await import('./runtime/index.js');
+  const { getCache, swapCached } = await import('./runtime/index.js');
   const cache = getCache();
   if (cache) {
     try {
-      const raw = await cache.get(`active-sessions-${userId}`);
-      const kept: unknown[] = [];
-      if (raw) {
-        let list: unknown = raw;
-        for (let i = 0; i < 2 && typeof list === 'string'; i++) {
-          try {
-            list = JSON.parse(list);
-          } catch {
-            break;
-          }
-        }
-        if (Array.isArray(list)) {
-          for (const entry of list) {
-            const token = (entry as { token?: string })?.token;
-            if (!token) continue;
-            if (token === exceptToken) {
-              kept.push(entry);
-              continue;
+      const listKey = `active-sessions-${userId}`;
+      const revoke = async (raw: string | null): Promise<void> => {
+        const kept: unknown[] = [];
+        if (raw) {
+          let list: unknown = raw;
+          for (let i = 0; i < 2 && typeof list === 'string'; i++) {
+            try {
+              list = JSON.parse(list);
+            } catch {
+              break;
             }
-            await cache.del(token).catch(() => {});
+          }
+          if (Array.isArray(list)) {
+            for (const entry of list) {
+              const token = (entry as { token?: string })?.token;
+              if (!token) continue;
+              if (token === exceptToken) {
+                kept.push(entry);
+                continue;
+              }
+              await cache.del(token).catch(() => {});
+            }
           }
         }
-      }
 
-      // One decision, taken once, whatever the index turned out to be.
-      //
-      // This was two branches and an unparseable index fell between them: not an
-      // array, so nothing rewrote it, and not absent, so nothing deleted it —
-      // the malformed entry survived a revocation whose whole job is to leave
-      // nothing behind. Rewriting when a session is spared keeps it visible to
-      // `listSessions`, and present-but-unlistable is its own kind of broken.
-      // Double-encoded on the way in, matching how the adapter stores what
-      // better-auth already stringified.
-      // KEEPTTL: the adapter wrote this key with SETEX; a plain SET dropped the
-      // expiry and left the index in Valkey for good.
-      if (kept.length > 0) {
-        await cache
-          .set(`active-sessions-${userId}`, JSON.stringify(JSON.stringify(kept)), 'KEEPTTL')
-          .catch(() => {});
-      } else {
-        await cache.del(`active-sessions-${userId}`).catch(() => {});
-      }
+        // One decision, taken once, whatever the index turned out to be.
+        //
+        // This was two branches and an unparseable index fell between them: not an
+        // array, so nothing rewrote it, and not absent, so nothing deleted it —
+        // the malformed entry survived a revocation whose whole job is to leave
+        // nothing behind. Rewriting when a session is spared keeps it visible to
+        // `listSessions`, and present-but-unlistable is its own kind of broken.
+        // Double-encoded on the way in, matching how the adapter stores what
+        // better-auth already stringified.
+        // KEEPTTL: the adapter wrote this key with SETEX; a plain SET dropped the
+        // expiry and left the index in Valkey for good.
+        // A sign-in may have joined the list since it was read: its session goes too.
+        const next = kept.length > 0 ? JSON.stringify(JSON.stringify(kept)) : null;
+        const now = await swapCached(cache, listKey, raw, next);
+        if (now !== null) await revoke(now || null);
+      };
+      await revoke(await cache.get(listKey));
     } catch (err) {
       console.error(`[auth] could not purge cached sessions for ${userId}:`, err);
     }
@@ -371,14 +381,14 @@ export async function revokeAllUserSessions(
  * user revoked them, and a ban merely hid them (`apiKeyUsable`) until it was
  * lifted.
  */
-export async function revokeUserApiKeys(db: Database, userId: string): Promise<void> {
+export async function revokeUserApiKeys(db: Database, userId: string): Promise<number> {
   // SECURITY DEFINER (migration 065): under the request role a plain UPDATE
   // reaches only the acting tenant's keys.
   const r = await sql<{ n: number }>`SELECT zveltio_revoke_user_api_keys(${userId}) AS n`.execute(
     db,
   );
   const count = r.rows[0]?.n ?? 0;
-  if (count === 0) return;
+  if (count === 0) return 0;
   await auditLog(db, {
     type: 'api_key.revoked',
     tenantId: null,
@@ -386,6 +396,7 @@ export async function revokeUserApiKeys(db: Database, userId: string): Promise<v
     resourceType: 'user',
     metadata: { count },
   });
+  return count;
 }
 
 export async function countLegacyScryptHashes(db: Database): Promise<number> {
@@ -679,6 +690,9 @@ export async function initAuth(db: Database) {
             message: 'This instance has no mail server configured, so it cannot send this mail.',
           });
         }
+        if (TAKES_OVER.has(ctx.path)) {
+          ctx.context.internalAdapter = takingOver(ctx.context.internalAdapter);
+        }
         const field = PASSWORD_SETTING_PATHS.get(ctx.path);
         if (!field) return;
         let resets: string | null = null;
@@ -703,6 +717,14 @@ export async function initAuth(db: Database) {
             account?.email ?? ctx.body?.email,
             account?.name ?? ctx.body?.name,
           ]);
+          // Not for a password Better Auth refuses next: the reset would not happen.
+          if (
+            resets &&
+            account &&
+            password.length <= ctx.context.password.config.maxPasswordLength
+          ) {
+            await emptyUnconfirmed(account, ctx.request ? authRequestIp(ctx.request) : null);
+          }
         }
         // A password reset ends the account's API keys (ADR 0010). Before the
         // reset, for a token that names a user: a failure refuses the reset, and
@@ -725,6 +747,12 @@ export async function initAuth(db: Database) {
           !(ctx.context.returned instanceof APIError)
         ) {
           await revokeUserApiKeys(db, ended);
+          // Not on "everywhere else": a device belongs to no session, so the browser
+          // in use would go quiet too.
+          if (ctx.path === '/revoke-sessions') {
+            const { forgetDevices } = await import('./users.js');
+            await forgetDevices(db, ended);
+          }
         }
         if (SESSION_ENDING_PATHS.has(ctx.path)) revalidatePrincipalsEverywhere();
         // A step-up proved the factors the account had; one is gone or the
@@ -749,9 +777,11 @@ export async function initAuth(db: Database) {
             if (authorizedUserCreation.getStore()) return { data: user };
             // A sign-in through an SSO provider creates an account only where
             // the provider's tenant admits it (lib/auth-sso.ts).
-            await ssoAdmitAccountCreation(db, user, ctx);
+            const confirmed = await ssoAdmitAccountCreation(db, user, ctx);
             const { isRegistrationEnabled } = await import('../routes/settings.js');
-            if (await isRegistrationEnabled(db)) return { data: user };
+            if (await isRegistrationEnabled(db)) {
+              return { data: confirmed ? { ...user, emailVerified: true } : user };
+            }
             console.warn(
               `[auth] refused to create an account for ${user.email ?? 'unknown'}: ` +
                 `self-registration is disabled on this instance`,
@@ -838,7 +868,9 @@ export async function initAuth(db: Database) {
               data: { ...withinSetting(session), ...(await secondFactorMarks(session, ctx)) },
             };
           },
-          after: async (session: { userId: string }, ctx: SsoHookCtx) => {
+          after: async (session: { userId: string; token: string }, ctx: SsoHookCtx) => {
+            await refuseReplacedPassword(session, ctx);
+            await refuseEnded(ctx, session);
             await ssoAuditSignIn(db, session.userId, ctx);
           },
         },
@@ -856,6 +888,11 @@ export async function initAuth(db: Database) {
       // signed in. Better-Auth deletes the user's sessions itself when this is
       // set — see `revokeSessionsOnPasswordReset` in its reset-password route.
       revokeSessionsOnPasswordReset: true,
+      // Awaited: a failure fails the call, and leaves the address unconfirmed.
+      onPasswordReset: async (
+        { user }: { user: { id: string; email: string; emailVerified: boolean } },
+        request?: Request,
+      ) => recoverAccount(user, request ? authRequestIp(request) : null),
       sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) =>
         mailInBackground('reset_password', user.email, { link: url }),
       // argon2id via Bun.password (`argonMemoryCost`) instead of better-auth's
@@ -929,6 +966,7 @@ export async function initAuth(db: Database) {
 
     // Sent when asked for, never by itself: `sendOnSignUp` and `sendOnSignIn` stay off.
     emailVerification: {
+      beforeEmailVerification: refuseUnlessSignedIn,
       sendVerificationEmail: async ({ user, url }: { user: { email: string }; url: string }) =>
         mailInBackground('verify_email', user.email, { link: url }),
     },
@@ -1022,6 +1060,23 @@ export async function initAuth(db: Database) {
 
   const context = await authInstance.$context;
   followSessionSetting(context);
+  const { keepingOthersWrites } = await import('./runtime/index.js');
+  const store = context.internalAdapter as unknown as Record<string, (...a: unknown[]) => unknown>;
+  // Everything there that changes a session held in Valkey, for the engine's own
+  // calls; a request to Better Auth is one piece of work whole.
+  for (const method of [
+    'createSession',
+    'updateSession',
+    'deleteSession',
+    'deleteUserSessions',
+    'updateUser',
+    'updateUserByEmail',
+  ]) {
+    const run = store[method]!;
+    store[method] = (...args) => keepingOthersWrites(() => run(...args));
+  }
+  const handle = authInstance.handler;
+  authInstance.handler = (request: Request) => keepingOthersWrites(() => handle(request));
 
   // Patch getSession to return null only for the expected "no/expired/
   // malformed cookie" cases that better-auth surfaces as APIError. A

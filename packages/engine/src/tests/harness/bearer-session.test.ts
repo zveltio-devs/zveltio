@@ -94,7 +94,8 @@ d('bearer session tokens', () => {
     const pk = await newSoftPasskey();
     const reg = await registerSoftPasskey(bearer, '', pk, origin, { password: PASSWORD });
     expect(reg.status).toBe(200);
-    expect(((await (await invalidate()).json()) as { code: string }).code).toBe('step_up_required');
+    // The first factor, added with the password just proved, opens the window itself.
+    expect((await invalidate()).status).toBe(200);
 
     await passkeyStepUp(bearer, '', pk, 'config', origin);
     expect((await invalidate()).status).toBe(200);

@@ -228,10 +228,7 @@ Minimal valid manifest (v2 — what `zveltio extension pack` produces):
   "zveltioMinVersion": "3.0.0-beta.155",
   "package": "@yourorg/zveltio-ext-my-feature",
   "permissions": [],
-  "contributes": {
-    "engine": true,
-    "studio": true
-  },
+  "contributes": { "engine": true },
   "engine": {
     "entry": "engine/index.js",
     "format": "esm",
@@ -265,33 +262,37 @@ computes the SHA-256, and patches these blocks in place.
 | `author` | string | no | "Your Name <email>". |
 | `homepage` | string | no | URL. |
 | `permissions` | string[] | no | **Enforced capabilities.** See §Capabilities below. Validated at load — an unknown value fails the manifest. |
-| `publicRoutes` | string[] | no | Deprecated: declare the route in `routes` with `"access": "public"`. Still read, relative to the `/ext/<name>` mount. |
-| `signInProviders` | object[] | no | The ways to sign in you offer: `[{ id, label, kind, route }]`, `kind` `credentials` (`route` is a declared public `POST` taking `{ "username", "password" }` as JSON) or `redirect` (a declared public `GET` the browser is sent to). Listed at `GET /api/sign-in/providers`. See §5 "Signing a person in". |
-| `apiKeyRoutes` | string[] | no | Routes an API key may call as well as a session: `"<GET\|POST\|PUT\|PATCH\|DELETE> <pattern>"`, patterns as in `publicRoutes` (e.g. `["GET /invoices", "POST /invoices"]`). The key needs the scope `$ext:<name>` with the method's action. Undeclared routes stay session-only. See §5 "Authentication". |
+| `signInProviders` | object[] | no | **Experimental:** may change in a new version of Zveltio ([why](authoring.md#what-stays-stable-extension-api-v2)). The ways to sign in you offer: `[{ id, label, kind, route }]`, `kind` `credentials` (`route` is a declared public `POST` taking `{ "username", "password" }` as JSON) or `redirect` (a declared public `GET` the browser is sent to). Listed at `GET /api/sign-in/providers`. See §5 "Signing a person in". |
+| `apiKeyRoutes` | string[] | no | Routes an API key may call as well as a session: `"<GET\|POST\|PUT\|PATCH\|DELETE> <pattern>"`, where `*` in the pattern matches any run of characters (e.g. `["GET /invoices", "POST /invoices"]`). The key needs the scope `$ext:<name>` with the method's action. Undeclared routes stay session-only. See §5 "Authentication". |
 | `routes[].forwardCredentials` | string[] | no | Worker-isolated extensions only, on a declared route with `access: "public"`. The engine strips the caller's `Cookie`, `Authorization`, `Proxy-Authorization` and `X-API-Key` from every request it hands a worker (signature headers such as `Stripe-Signature` pass); its `host` calls are answered as the caller whatever it is handed. A public route that authenticates on its own names the ones it needs back on its own entry, so they reach that method only: `{ "method": "POST", "path": "/scim/Users", "access": "public", "handler": "createUser", "forwardCredentials": ["authorization"] }`. Any other header name, or the list on a `caller` route, fails the manifest. A request, not a grant: nothing is forwarded until an operator approves the whole map, keyed by method and path — `POST /api/marketplace/<name>/install` or `/approve-forward-credentials` with `{ "forward_credentials": { "POST /scim/Users": ["authorization"] } }` — and a version that asks for one header more forwards nothing until approved again. The top-level path-keyed `forwardCredentials` map of earlier betas is refused ([v2-candidates 7](v2-candidates.md#7-forwardcredentials-matches-a-path-for-every-method--narrowing)). |
 | `peerDependencies` | object | no | Bundled INTO `engine/index.js` when `engine.bundlePeers: true`. The "install at enable time" model was retired in alpha.113 — bundling is the only path that works on the compiled binary. |
 | `dependencies` | object[] | no | `[{ name: "other/extension", minVersion: "1.0.0" }]`. Must be enabled for this one to load; loads first. |
 | `optionalDependencies` | object[] | no | Same shape. Integrations used when present: not installed is not a load error (its services read as `null`); installed, it loads first. |
 | `contributes.engine` | bool | no | `false` for UI-only extensions. |
-| `contributes.studio` | bool | no | |
-| `contributes.client` | bool | no | |
-| `contributes.stepTypes` | string[] | no | For workflow steps. |
 | `i18nPrefixes` | string[] | yes, if you ship `studio/messages/` | The message-key namespaces you own, e.g. `["invoicing", "finance.invoicing"]`. See §10. |
 | `studio.navGroup` | string | no | Sidebar group: `business`, `finance`, `hr`, `compliance`, … |
 | `studio.pages` | object[] | no | `[{ path, label, icon, schema? }]`. One entry per Studio page. The first page's `label` names the extension in Studio's side menu: a message key of yours is shown in the reader's language, any other text as written. Its `icon` is drawn beside it: a Lucide name (`Truck`, `scan-search`) from the list in `packages/ui/src/view/icons.ts`; any other name shows a puzzle piece. |
 | `studio.pages[].schema` | string | no | Path to a declarative page schema (e.g. `schemas/crm.json`), relative to the extension root. Present → the page renders from JSON (no `+page.svelte`, no per-host build). Absent → the page is a code `+page.svelte`. See §10. |
 | `quotas.bundleSizeKbMax` | number | no | Default 50000. |
-| `quotas.nodeModulesSizeMbMax` | number | no | Default 200. |
+| `quotas.nodeModulesSizeMbMax` | number | no | Accepted and without effect: no package is installed on the server. |
 | `engine.entry` | string | yes (v2) | Path to bundled JS. Default `engine/index.js`. |
 | `engine.format` | `"esm"` | no | Always `esm`. |
 | `engine.target` | `"bun" \| "node" \| "*"` | no | Default `"bun"`. |
 | `engine.bundled` | bool | yes (v2) | Always `true` post-alpha.111. Bun compiled binary can't resolve bare specifiers at runtime, so deps must be bundled at pack time. A bundle the engine imports in its own process (its inline list, ADR 0062) that still imports a bare package, or a path outside its directory, is refused at load: that code would come from a `node_modules` no signature covers. |
 | `engine.bundlePeers` | bool | no | Default `false`. Set `true` to inline the `peerDependencies` into the bundle. Required when the extension uses any peer dep — external peers don't work on the binary install. See alpha.113 in CHANGELOG. |
-| `engine.isolation` | | removed | Removed (extension-api v2 entry 14): where an extension runs is the engine's choice (ADR 0062). `zveltio extension validate` refuses a manifest that declares it; an installed pack that still carries it loads, the field ignored. See §13.5 below. |
+| `engine.isolation` | | removed | Where an extension runs is the engine's choice (ADR 0062). See §13.5 below. |
 | `integrity.engineSha256` | hex64 | yes (v2) | SHA-256 of `engine/index.js`. Filled by pack; engine refuses to load a bundle whose bytes don't match. |
 | `integrity.schemaSha256` | hex64 | with `collections` | Digest of every `.json` under `schema/`, sorted by path. Filled by pack; the engine refuses declared collections whose files don't match, or a manifest that declares collections without it. |
-| `integrity.archiveSha256` | hex64 | no | SHA-256 of the `.zvext` archive. Optional; the registry computes and stores this on upload. Engine verifies it against the `X-Archive-Sha256` response header at install time. |
-| `signature` | object | no | Filled by `zveltio extension publish`. Do not edit by hand. |
+| `integrity.sourceSha256` | hex64 | no | Hash of the source the bundle was built from. Filled by pack; `extension validate` reports a bundle that is older than its source. |
+| `$schema` | string | no | For your editor: where the manifest's JSON Schema is. |
+| `author` | string | no | Shown in the Marketplace for an extension you sign with your own key. |
+
+**Any other key is refused** (ADR 0108), at every level of the manifest, and so
+is a key that was removed: `extension pack` and `extension validate` stop, and
+the engine does not load the extension. The error names the key and what to do:
+`unknown key "permision": take it out, or correct its spelling`. Only what is
+inside an action's or a job's `input`, and the package names in
+`peerDependencies`, are yours to choose.
 
 ### Capabilities
 
@@ -301,7 +302,7 @@ calls `host`, not inside your own code.
 
 | Capability | Grants |
 | --- | --- |
-| `auth:session` | `host.identity` on a declared public route — say who signed in at your provider; the engine finds or creates the account, refuses a disabled one, opens the session and audits it. It creates accounts **even while self-registration is off**: approving this capability is the operator's authorisation (engine SSO providers, which a tenant administrator configures, do not create accounts past the registration gate — ADR 0064). See §5 "Signing a person in". |
+| `auth:session` | **Experimental.** `host.identity` on a declared public route — say who signed in at your provider; the engine finds or creates the account, refuses a disabled one, opens the session and audits it. It creates accounts **even while self-registration is off**: approving this capability is the operator's authorisation (engine SSO providers, which a tenant administrator configures, do not create accounts past the registration gate — ADR 0064). See §5 "Signing a person in". |
 | `identity:provision` | `host.identity`'s directory on a declared route (a `caller` one answers only a tenant administrator or a key one issued, ADR 0045) — `provision`, `update`, `setActive`, `remove`, `list`, `get` over the accounts your extension provisioned in the request's tenant, keyed by your own id for each (`subject`); `provision` creates accounts even while self-registration is off — approving this capability is the operator's authorisation. See §5 "Provisioning a directory". `isSingleTenantInstance` is ungated. |
 | `data:write` | The writes of an action's and a `caller` route's `host.collections`, through the data API's own handlers (access check, column permissions, row policies, revisions, webhooks, flows, realtime) as the caller the engine authenticated. There is no identity parameter. An action whose `writes` is not empty asks for it without listing it (ADR 0081, derived like `egress:` and `"*"`); until it is approved each write answers 500. A job's writes need no capability. |
 | `data:system` | A job's run as the system inside its tenant for the collections it declares, and a declared `public` route's `host.own` and `host.enqueue` (ADR 0062, no-caller ingress). |
@@ -309,14 +310,13 @@ calls `host`, not inside your own code.
 | `files:expire` | A job's `host.files.expire` — delete the tenant's stored files by folder and age, whoever uploaded them (ADR 0091, below). Separate from `files`, which never reaches a file nobody handed over. |
 | `mail:send` | `host.mail.send` of a job that declares `"mail": true` — a message to any address, through the engine's own mail server and from its configured sender (ADR 0092, §9). |
 | `documents` | An action's and a job's `host.pdf.render(html, { pageSize?, orientation?, margin? })` — the engine's renderer, the PDF's bytes back to the action (below; engines from 3.0.0-beta.147). |
-| `net:<host>` | One outbound destination, e.g. `net:api.stripe.com`. |
 
+These are all of them. A name that opened nothing was removed (v2 entry 24):
 `db:admin`, `tenant:enter`, `ddl`, `secrets`, `auth:users`, `audit:read`,
-`notifications`, `edge-functions`, `introspection`, `cron` and `field-types`
-unlock nothing: they gated members of the `ctx` that is gone (v2 entry 20).
-`database`, `settings` and `network` grant nothing either. All of these names
-stay declarable, so a manifest that lists one loads. Prefer `net:<host>` over `network`: it makes the egress list
-reviewable instead of a blanket claim.
+`notifications`, `edge-functions`, `introspection`, `cron`, `field-types`,
+`database`, `settings`, `network`, `storage` and `net:<host>`. `pack` and `validate` refuse
+a manifest that lists one, and the engine does not load it; the error says what
+to take out. A job's hosts are its `egress`.
 
 Using an undeclared capability throws at the call site, naming what to add.
 
@@ -470,6 +470,10 @@ const out = await host.files.put(bytes, { contentType: 'text/csv' }); // under w
 return { file: out.id };
 ```
 
+`await host.files.share(fileId)` lets everyone in the tenant read a handed file, and answers its name, type and size, for an action such as "Publish": only its
+uploader or a tenant administrator may, else 403 `file_refused`. A record that owns the file then opens it to whoever may read
+the record, a visitor included, where an administrator opened that field ([API](../engine/api-reference.md#get-apidatacollectionidfilesfield)). Engines after 3.0.0-beta.155.
+
 `read` takes only an id of `read` (any other throws 403 `file_not_granted`, even
 your caller's own file). The engine holds the bytes whole: one action reads at most
 the `max_upload_size_mb` setting (one upload's worth, 50 MB by default) in all, 413
@@ -504,8 +508,9 @@ is bold as a `th` or when all of it is in `b` or `strong`, and `align="right"` o
 cell is drawn as text. Other CSS, images and the `<head>` are left out. Its font has the Latin, Greek and Cyrillic letters; a
 character it cannot draw, such as a Chinese one, fails the render with `pdf_failed`
 and is named in it, rather than leaving a gap in the document. Options are
-`pageSize` (`A4`, `A3`, `A5`, `Letter`, `Legal`), `orientation` (`portrait`,
-`landscape`) and `margin` (points, 0 to 200); any other key is 400
+`pageSize` (`A4`, `A3`, `A5`, `Letter`, `Legal`, or `80mm`: a till printer's roll, one
+page as long as its text, always portrait, from the version after 3.0.0-beta.156), `orientation` (`portrait`,
+`landscape`) and `margin` (points, 0 to 200; left out, 60, on the roll 12); any other key is 400
 `invalid_input`, more than 5 MB of HTML 413, a failed render 502 `pdf_failed`,
 no `documents` 403 `capability_required`. Engines from 3.0.0-beta.147.
 
@@ -538,13 +543,12 @@ each a function by the name the manifest gives it. Jobs are the default export o
 `engine/jobs.ts`, by name too. The name, the category and
 the capabilities are the manifest's. Actions, jobs and declared routes, with
 their manifest entries and every rule of `host`, are specified in
-[authoring.md](authoring.md#actions-and-jobs--extension-api-v1) and
+[authoring.md](authoring.md#actions-and-jobs) and
 [authoring.md](authoring.md#declared-routes); [cookbook.md](cookbook.md)
 has worked recipes.
 
-An engine up to 3.0.0-beta.154 refuses a module without `register`. If your
-`zveltioMinVersion` admits one, add `async register() {}` to the object; a
-newer engine ignores what it does.
+An engine up to 3.0.0-beta.154 refuses a module without `register`, a member that
+no longer exists: set `zveltioMinVersion` to 3.0.0-beta.155 or newer.
 
 ### Authentication — the fail-closed `/ext/*` gate
 
@@ -621,11 +625,6 @@ a handler change also needs a repack.
 and the column permissions bind each `host.collections` call (ADR 0002). The
 gate cannot be switched off.
 
-**CI enforces this.** `scripts/probe-ext-auth.ts` boots a live engine and asserts
-every declared public route is actually reachable anonymously and that a
-non-declared path is `401`. A forgotten declaration or a regressed gate fails the
-`runtime-probe` job.
-
 ### A webhook: read your own settings, enqueue the work
 
 A webhook (a payment provider, an SMS carrier, a SAML assertion) reaches a
@@ -648,9 +647,9 @@ the collections **your extension declares** as the extension itself, through
 - Every read, and every refused collection, is audited
   (`extension.route.read`: the declared route pattern, never the URL sent; the
   collection; the outcome; the ids returned, never a value). The row is written
-  after the request settles, so it survives a failed request, and it is best
-  effort, as the enqueue's audit is: a failed audit write does not fail the
-  request.
+  after the request settles, so it survives a failed request. If it cannot be
+  written then, a job writes it later, with the time of the read in
+  `metadata.occurred_at`; the request does not fail for it.
 - `host.collections` on a public route still reads as the tenant's `public`
   role (ADR 0020): use it for what an anonymous visitor may see (a sitemap).
 
@@ -671,6 +670,10 @@ Replay is yours to stop: the job skips an event id it has already stored.
 On engines after 3.0.0-beta.134.
 
 ### Signing a person in
+
+> **Experimental.** `signIn`, `signInRefused` and `signInProviders` are outside
+> what extension-api v2 keeps stable, and may change in a new version of Zveltio
+> ([what stays stable](authoring.md#what-stays-stable-extension-api-v2)).
 
 An identity provider (a directory, an SSO service) proves who someone is; the engine
 signs them in (ADR 0039). Declare the provider and the public route that starts
@@ -710,7 +713,10 @@ export const login: RouteHandler = async (request, { host }) => {
   `account_exists` (403); a disabled one `account_disabled` (403); a person the
   tenant does not admit — a withdrawn member, or outside the default tenant
   anyone who is not its member, whom no account is created for —
-  `not_a_member` (403). The engine
+  `not_a_member` (403). An account whose address nobody confirmed yet may be a
+  stranger's: your sign-in confirms it and ends its password, linked providers and
+  API keys, or, where it has a passkey or TOTP, asks for that factor first
+  ([authentication](../engine/authentication.md#an-address-somebody-else-registered-first)). The engine
   opens the session, ends the person's other sessions once the request commits,
   and writes `auth.login_success` with the provider and a keyed hash of the
   subject (`subject_hash`), never the subject itself.
@@ -778,11 +784,12 @@ export const createUser: RouteHandler = async (request, { host }) => {
   an account — whoever holds it — is `account_exists` (409): an existing
   account joins a tenant by invitation, which proves control of the address.
 - **`setActive(subject, false)`**: on a single-tenant instance it blocks sign-in
-  by every method and ends the sessions; on a multi-tenant one it ends the
+  by every method, ends the sessions and stops push notifications on every
+  device; on a multi-tenant one it ends the
   membership here, and blocks sign-in only when no tenant is left in force.
   `true` undoes what your `false` did, never an administrator's block or end
-  date. **`remove`** removes the membership, ends the sessions when no tenant
-  is left in force, and deletes the account when nothing else holds it.
+  date. **`remove`** removes the membership, ends the sessions and stops push
+  notifications when no tenant is left in force, and deletes the account when nothing else holds it.
 - A membership the business ended (or that has not started) is read and
   removed, not changed: `update` and `setActive` throw `not_in_force` (403). An
   account that is no longer this tenant's alone (a member elsewhere, an instance
@@ -899,12 +906,27 @@ UTC (ADR 0048 decision 1, from 3.0.0-beta.126).
 - Several replicas enqueue each occurrence once. After downtime the job runs
   once to catch up, not once per missed occurrence; a schedule written in the
   middle of a minute runs that minute's occurrence at once.
+- An occurrence that comes while the database cannot answer, or on a replica
+  that has not loaded the extension yet, is tried again for about five minutes,
+  on any replica, and still queues each run once. Of several occurrences waiting
+  for the extension, only the latest is made.
 - The load refuses an expression it cannot read, a scheduled job without
   `data:system`, and an input schema that refuses `{}`; `extension validate`
   checks the first two.
 - A disabled, uninstalled or removed extension's schedule is dropped at its
   next occurrence. A job the clock queued and the extension then turned off
   for a tenant still runs, as any queued job does.
+
+**Run it now** while you write it, instead of waiting for the clock:
+
+```bash
+zveltio extension run-job syncAll                    # from the extension's folder
+```
+
+It makes one occurrence: one run per tenant (or per person, with `scheduleFor`),
+input `{}`, the same `enqueuedBy`. The schedule itself does not move. Like
+`extension dev`, it needs an engine started with `NODE_ENV=development`, and
+takes `--url`, `--name` and `--dir`.
 
 **A job may send mail** (ADR 0092), so what the clock did reaches someone
 outside: an invoice it issued, with its PDF. Declare `"mail": true` on the job
@@ -940,7 +962,7 @@ step does, where the engine's URL is a public address.
 
 A page is a `zveltio.view/2` document under `studio/schemas/`, named by
 `manifest.studio.pages[].schema`. It names collections, fields and actions;
-Studio, `@zveltio/react` and any other front end draw it, and nothing is
+Studio, `@zveltio/react`, `@zveltio/vue` and any other front end draw it, and nothing is
 built (ADR 0042). The format, the kinds, navigation and what
 `extension validate` checks: [ui-model.md](ui-model.md). No extension code
 runs in a browser; a screen that needs code is a front-end package outside
@@ -1145,10 +1167,9 @@ Two concurrent loops:
 
 1. **Engine watch** — per-file `fs.watch` over `engine/**/*.{ts,js}`,
    debounced 250ms. On change, POSTs `{ name }` to
-   `<engine>/__zveltio_dev_reload`. The engine clears the cached module +
-   scoped state (services, queryAlter, entityAccess, cron schedules) and
-   re-imports via the existing cache-buster query string. Next request
-   hits the new code; no engine restart.
+   `<engine>/__zveltio_dev_reload`. The engine forgets what
+   it holds for the extension (its actions, capabilities and messages) and
+   loads it again from disk. Next request hits the new code; no engine restart.
 2. **Studio watch** — runs `bun run dev` inside `studio/`. Vite handles
    browser HMR; the CLI just keeps the process alive. Skip with
    `--no-studio` when you're only touching backend code.
@@ -1359,11 +1380,10 @@ Republishing the same version is forbidden.
 
 ## 13.5. Isolation tiers (be honest about what you ship)
 
-Every extension runs as a worker (ADR 0062); Zveltio offers two runtime tiers. Pick based on
-**who wrote the code** and **what they're trusted with**, not based on
-performance hopes.
+Every extension runs as a worker, in a process of its own (ADR 0062). There is
+nothing to pick; this section says what that gives and what it does not.
 
-### Tier 1 — `worker` (every extension, ADR 0062)
+### `worker` — every extension (ADR 0062)
 
 The extension runs in a process of its own — on the extension runner in
 production, a child of the engine elsewhere. It is declared model only: the
@@ -1481,7 +1501,7 @@ Inspect runtime state at `GET /api/admin/extensions/health`:
   "engine_rss_mb": 412,
   "engine_heap_used_mb": 187,
   "extensions": [
-    { "name": "crm", "isolation": "inline", "status": "running" },
+    { "name": "my-views-only-extension", "isolation": "none", "status": "running" },
     {
       "name": "third-party-thing",
       "isolation": "worker",
@@ -1499,19 +1519,21 @@ Inspect runtime state at `GET /api/admin/extensions/health`:
 }
 ```
 
-`status` is `running`, `crashed` (between a crash and its respawn) or
+`isolation` is `none` for an active extension that has no code to run
+(`contributes.engine: false`) and `worker` for every other.
+
+`status` is `running`, `idle` (no process until its next call), `crashed` (between a crash and its respawn) or
 `disabled` (with `disabledReason`); `recentCrashes` counts the last ten
 minutes; `inFlightRequests` and `totalRequests` count routes, actions and
 service calls made in a request. A disabled extension also fails the
 `extensions` check of `GET /api/health/deep`.
 
-### How the tier is decided
+### What the publisher tier decides
 
 Where an extension runs is the engine's choice (ADR 0062 d1): every extension
 runs as a worker, whatever the tier. There is
-no manifest field for it: `engine.isolation` was removed, `zveltio extension
-validate` refuses a manifest that declares it, and the registry ignores it
-from an older CLI. Your **publisher tier** decides what an extension may use
+no manifest field for it: `engine.isolation` was removed, and a manifest that
+has it is refused. Your **publisher tier** decides what an extension may use
 (level 0 may list `"*"`), never where it runs.
 
 | Publisher tier | How you get it |
@@ -1533,7 +1555,7 @@ zveltio keys export <keyId>   # → marketplace@zveltio.com
 
 # 2. Check what tier you've been granted
 curl -H "Authorization: Bearer $ZVELTIO_REGISTRY_TOKEN" \
-  https://registry.zveltio.com/api/dev/publisher/self   # → { "tier": "...", "allows_inline": ... }
+  https://registry.zveltio.com/api/dev/publisher/self   # → { "tier": "...", ... }
 
 # 3. Pack
 zveltio extension pack
@@ -1542,21 +1564,13 @@ zveltio extension pack
 ZVELTIO_REGISTRY_TOKEN=zvt_… zveltio extension publish
 ```
 
-### Tier 2 — subprocess / WASM (not implemented)
+### What it is not
 
-True OS-level RSS isolation, OOM-kill per extension, sandboxed
-filesystem and network would require either subprocess workers
-(`Bun.spawn` with stdin/stdout JSON-RPC) or WASM extensions. Both
-are large investments: subprocess adds fork + serialization cost
-to every query (estimated 5–10× slower for chatty workloads); WASM
-needs a complete ABI redesign (~6 months of work) before existing
-extensions could migrate.
-
-The honest position: until there's evidence of a third-party
-extension actively abusing memory or trying to exfiltrate
-credentials, Tier 2 stays a "future if needed" item. Don't
-oversell Tier 1 as a sandbox — `worker` mode is crash isolation +
-credential separation, not OS sandboxing.
+The runner is an operating-system boundary (a uid, a cgroup and no network, of
+the extension's own), not a sandbox anyone has attacked. The signature and the
+publisher tier decide *whether* code runs; the runner constrains it once it
+does. What the boundary covers, and what it does not, is in
+[security-model.md](../platform/security-model.md#extension-isolation--what-it-does-and-does-not-guarantee).
 
 ---
 
@@ -1603,8 +1617,7 @@ the first time.
 
 **The allow-list is a real gate, not a formality.** A dependency the platform has
 not accepted fails with `PEERDEP_NOT_ALLOWED`. Adding one is a pull request
-against `packages/engine/src/lib/peer-deps-allowlist.ts` — and against the CLI's
-inline copy, which a drift test keeps in step with it.
+against `PEER_DEPS_ALLOWLIST` in `packages/cli/src/commands/extension-validate.ts`.
 
 ### Choosing a dependency
 
@@ -1641,8 +1654,8 @@ Ask, in this order:
 
 ### Don't
 
-- **Don't check permissions in code**, invent verbs, or declare `resources`.
-  The engine's grants, row and column rules decide (ADR 0002).
+- **Don't check permissions in code** or invent verbs. The engine's grants, row
+  and column rules decide (ADR 0002).
 - **Don't write SQL or reach a table.** `host.collections` is the only data
   path.
 - **Don't add a route a Zveltio client calls.** A front end calls the data
@@ -1657,11 +1670,11 @@ Ask, in this order:
 
 ### "Extension failed to load: cannot find module 'X'"
 
-Cause: a `peerDependency` you forgot to declare, or the engine's shim list
-doesn't include the package.
+Cause: the bundle imports a package it does not hold. Nothing is installed on
+the server, and the runner sees no `node_modules`.
 
-Fix: add the package to `manifest.peerDependencies`. Re-install via the
-marketplace UI or `POST /api/marketplace/<name>/install`.
+Fix: name the package in `manifest.peerDependencies`, with
+`engine.bundlePeers: true`, and pack again.
 
 ### "Route returns 404 after enable"
 

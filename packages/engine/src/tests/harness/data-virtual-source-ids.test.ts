@@ -178,7 +178,11 @@ d('virtual collection ids and credential (in-process)', () => {
       expect(res.status).toBe(400);
       expect(await res.text()).toContain('virtual collection');
     }
-    expect((await call('GET', '/1042?as_of=2026-01-01T00:00:00Z')).status).toBe(404);
+    for (const path of ['/1042', '']) {
+      const past = await call('GET', `${path}?as_of=2026-01-01T00:00:00Z`);
+      expect(past.status).toBe(400);
+      expect(await past.text()).toContain('as_of');
+    }
     expect(calls).toEqual([]);
   });
 

@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   PanelsTopLeft,
   Database,
+  UserCheck,
   Users,
   Shield,
   Webhook,
@@ -120,6 +121,7 @@ const RAW_NAV: NavGroup[] = [
   {
     labelKey: 'nav.group.security',
     items: [
+      { href: resolve(`members`), icon: UserCheck, labelKey: 'nav.members' },
       { href: resolve(`users`), icon: Users, labelKey: 'nav.users', instance: true },
       {
         href: resolve(`permissions`),

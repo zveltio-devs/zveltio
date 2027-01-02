@@ -4,9 +4,9 @@
  * form, a `pick` input of an action): search the related collection's records
  * through the data API as the user, show their labels (as `recordLabels` does
  * for matrix axes), store the id. A value the caller cannot read stays its id.
- * `onchange('')` clears the value.
+ * `onchange('')` clears the value. `among` narrows what is offered.
  */
-import { recordLabel } from '@zveltio/sdk/view';
+import { type Filter, recordLabel, toFilter, type ViewScope } from '@zveltio/sdk/view';
 import { m } from './host.js';
 import { listRecords, recordLabels } from './engine.js';
 
@@ -15,8 +15,11 @@ interface Props {
   value: unknown;
   id: string;
   onchange: (id: string) => void;
+  /** Only the records that meet this, its references read from `scope`. */
+  among?: Filter;
+  scope?: ViewScope;
 }
-const { collection, value, id, onchange }: Props = $props();
+const { collection, value, id, onchange, among, scope = {} }: Props = $props();
 
 let query = $state('');
 let options = $state<{ id: string; label: string }[]>([]);
@@ -46,7 +49,18 @@ function search(q: string) {
   query = q;
   open = true;
   const mine = ++seq;
-  listRecords(collection, { page: 1, limit: 20, ...(q.trim() ? { search: q.trim() } : {}) }).then(
+  const filter = among && toFilter(among, scope);
+  // A reference with no value yet: nothing to choose among.
+  if (filter === null) {
+    options = [];
+    return;
+  }
+  listRecords(collection, {
+    page: 1,
+    limit: 20,
+    ...(q.trim() ? { search: q.trim() } : {}),
+    ...(filter ? { filter: JSON.stringify(filter) } : {}),
+  }).then(
     (res) => {
       if (mine === seq)
         options = res.records.map((r) => ({ id: String(r.id), label: recordLabel(r) }));

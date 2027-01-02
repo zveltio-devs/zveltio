@@ -19,17 +19,14 @@
  */
 
 /**
- * Both trees are checked. `packages/studio/src/routes/(admin)/**` is a
- * generated snapshot — `sync-extensions.ts` copies each extension's
- * `studio/pages/` into it at prebuild — so an edit made only there is silently
- * reverted by the next build. Scanning both means the gate fires whether the
- * mistake was made at the source or in the copy, and the message says which.
+ * Both trees are checked: Studio, and the extensions, whose `client/` code is
+ * copied into the front ends.
  */
 import { SIBLING_ROOT, requireSibling } from './lib/require-sibling.js';
 
 const ROOTS = [
   { path: 'packages/studio/src', label: 'Studio', sibling: false },
-  { path: SIBLING_ROOT, label: 'extensions (source of the generated pages)', sibling: true },
+  { path: SIBLING_ROOT, label: 'extensions', sibling: true },
 ];
 
 /**
@@ -110,8 +107,6 @@ for (const h of hits) {
 }
 console.error(
   `\nThe engine mounts extensions at /ext/<name>. Replace /extensions/ with /ext/.\n` +
-    `If the file lives under packages/studio/src/routes/(admin)/, it is GENERATED —\n` +
-    `fix it in zveltio-extensions/<ext>/studio/pages/ instead, or the next build\n` +
-    `overwrites the fix and the defect returns without a commit.\n`,
+    `packages/studio/src/lib/ext/ is a copy: fix it in zveltio-extensions.\n`,
 );
 process.exit(1);

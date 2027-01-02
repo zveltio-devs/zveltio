@@ -19,9 +19,10 @@
 import type { BetterAuthPlugin } from 'better-auth';
 import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { sql } from 'kysely';
+import { dropSingleUse, refuseEnded } from './address-proof.js';
 import { authPool, getAuth } from './auth.js';
 import { secondFactorRequired } from './service-settings.js';
-import { hasStepUpFactor, isSsoSignIn, userVerified } from './step-up.js';
+import { hasStepUpFactor, isSsoSignIn, openConfigWindow, userVerified } from './step-up.js';
 import { revalidatePrincipalsEverywhere } from './tenancy/index.js';
 
 export const SECOND_FACTOR_FIELD = {
@@ -133,12 +134,18 @@ async function mark(
   await store.updateSession(s.token, { ...marks, updatedAt: s.updatedAt });
 }
 
-/** The session `sessionId` of `userId` proved a second factor: a step-up, a backup code, a first enrollment. */
+/**
+ * The session `sessionId` of `userId` proved a second factor: a step-up, a backup
+ * code, a first enrollment. One that owed it was opened from the mailbox, so the
+ * account's address is confirmed too (lib/address-proof.ts).
+ */
 export async function confirmSecondFactor(userId: string, sessionId: string): Promise<void> {
   const store = (await getAuth().$context).internalAdapter;
   const s = (await store.listSessions(userId)).find((row) => row.id === sessionId);
-  if (s && (s as { secondFactor?: boolean | null }).secondFactor !== true) {
-    await mark(store, s, { secondFactor: true });
+  if (!s || (s as SecondFactorMarks).secondFactor === true) return;
+  await mark(store, s, { secondFactor: true });
+  if ((s as SecondFactorMarks).secondFactorOwed === true) {
+    await store.updateUser(userId, { emailVerified: true });
   }
 }
 
@@ -175,6 +182,8 @@ export function secondFactorProof(): BetterAuthPlugin {
           matcher: (ctx) =>
             ctx.path === '/sign-in/email' ||
             FACTOR_SHOWN.has(ctx.path ?? '') ||
+            ctx.path === '/two-factor/enable' ||
+            ctx.path === '/two-factor/verify-totp' ||
             FACTOR_REMOVED.has(ctx.path ?? ''),
           // Awaited, and a failure fails the call: a proof is never left standing
           // after its factor, nor a person told they are in who is not.
@@ -185,11 +194,31 @@ export function secondFactorProof(): BetterAuthPlugin {
               if (s?.user.twoFactorEnabled) await confirmSecondFactor(s.user.id, s.session.id);
               return;
             }
+            if (ctx.path === '/two-factor/verify-totp') {
+              // The code that turns the authenticator on, in the session that replaces this one.
+              const s = ctx.context.newSession;
+              if (s) await openConfigWindow(s.session.id, s.user.id, 'totp');
+              return;
+            }
+            await refuseEnded(ctx);
+            if (ctx.path === '/two-factor/enable') {
+              // A device trusted with the authenticator before this one gave no code of
+              // this one: its cookie names a record that goes, with every other link
+              // and code already sent for the account.
+              const user = ctx.context.session?.user;
+              if (user) await dropSingleUse(user);
+              return;
+            }
             // Without a live session the code was a sign-in, and the create hook's.
             const live = ctx.context.session;
             if (!live?.session) return;
             if (FACTOR_REMOVED.has(ctx.path)) return withdrawIfNoneLeft(live.user.id);
+            // A backup code of a TOTP nobody finished setting up proves no factor.
+            if (!(await hasStepUpFactor(live.user.id))) return;
             await confirmSecondFactor(live.user.id, live.session.id);
+            if (ctx.path === '/passkey/verify-registration') {
+              await openConfigWindow(live.session.id, live.user.id, 'passkey');
+            }
           }),
         },
       ],

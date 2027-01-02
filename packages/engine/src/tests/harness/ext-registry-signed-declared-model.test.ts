@@ -69,7 +69,7 @@ d('a registry-signed worker extension is declared model only (level 2)', () => {
       JSON.stringify({
         name,
         version: '1.0.0',
-        engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+        engine: { entry: 'engine/index.js', bundled: true },
       }),
     );
     writeFileSync(

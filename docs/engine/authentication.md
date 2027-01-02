@@ -356,7 +356,7 @@ Content-Type: application/json
 
 Opening the reset link leads to `redirectTo` with `?token=…`; the page there sends
 `POST /api/auth/reset-password` with `{ token, newPassword }`, which ends every session
-and API key of the account. Opening a sign-in link signs in and leads to `callbackURL`.
+and API key of the account and confirms its address. Opening a sign-in link signs in and leads to `callbackURL`.
 Nothing is sent by itself: a sign-up sends no verification mail.
 
 **They need a mail server**, in the environment or in Settings
@@ -371,6 +371,84 @@ so its request waits for the mail server and answers 500 when that fails.
 
 The links start with `BETTER_AUTH_URL`, the engine's own address. `site_url` is the App's,
 used by invitations.
+
+### An address somebody else registered first
+
+With self-registration on, anybody can make an account with another person's address. Until the
+address is confirmed (`"user"."emailVerified"`), nothing on the account is known to belong to the
+owner of the mailbox, so what proves the mailbox does not keep it:
+
+| What happens on an account not confirmed yet | Password, linked providers, sessions, API keys, push devices | Second factors | Address |
+|---|---|---|---|
+| The verification link, opened where the account is signed in | stay | stay | confirmed |
+| The verification link, opened anywhere else | stay | stay | **not** confirmed |
+| A password reset by mail | go; the new password is the only way in | **go** | confirmed |
+| A sign-in link, an e-mailed code, or an extension's sign-in provider | go | stay, and are [asked for](#after-a-sign-in-link-or-an-e-mailed-code) | confirmed; with a factor, once it is proved |
+| A social sign-in, SAML or OpenID Connect | refused, `error=account_not_linked` (`account not linked` from single sign-on) | | |
+
+On a confirmed account a reset deletes no factor: it is still asked for. It ends the sessions, the API keys
+and the push notifications.
+
+**Push notifications stop on every device** of the account, browsers and phones, when its password is reset
+by mail, when its factors are reset (by an administrator, or by recovery with `clear_factors`), when it is
+banned or deactivated, and when the person signs out everywhere (`POST /api/auth/revoke-sessions`): a lost or
+stolen device would go on showing them. After signing in, the person turns them on again on each device.
+"Sign out everywhere else" (`POST /api/auth/revoke-other-sessions`) leaves them on: a device is not tied to a
+session, so the browser in use would stop too. To stop one device, delete it
+([push tokens](api-reference.md#push-notifications), [browsers](api-reference.md#web-push-browser-notifications)).
+
+**Accounts from before 3.0.0-beta.157.** Accepting an invitation did not confirm the address then, so the
+update confirms the accounts invitations made, unless their address was changed since, and the instance
+owner's. Those that people registered themselves, that were imported without `email_verified`, or that
+single sign-on made, stay as they were.
+
+**The verification link counts only where its account is signed in**: the session cookie, or the
+bearer token of a native client, of that account. A session that still owes a factor does not count.
+Anywhere else it answers 403 `sign_in_to_verify`. A browser gets a page instead of the JSON, with or
+without a `callbackURL`, in its own language: sign in and open the link again, or, for somebody who
+did not make the account, reset its password.
+
+**Whoever finds a stranger's account on their address** asks for a password reset. That leaves them the
+only one in it. The audit log says what was removed: `user.recovered_by_mail`, with the
+number of `passkeys`, `totp`, `api_keys`, `external_accounts` and `push_devices`. What the stranger wrote, and any membership somebody gave
+them, stays; look at both.
+
+**Accounts an administrator imported** are not confirmed unless the import says `email_verified: true`.
+Their first sign-in through an extension's provider (LDAP, for example) works and confirms them, and ends the imported
+password. Through SAML, OpenID Connect or a social provider they are refused until the address is
+confirmed; import them with `email_verified: true` when the old system had confirmed it.
+
+### The first factor waits for a confirmed address
+
+Where a [mail server](../platform/configuration.md#mail-server) is set, an account whose address is not
+confirmed cannot add its **first** passkey or authenticator app: `403 address_not_confirmed`. Otherwise
+a stranger could put their own factor on another person's address. It holds for
+`passkey/generate-register-options`, `passkey/verify-registration`, `two-factor/enable`,
+`two-factor/verify-totp` and `step-up/check-password`.
+
+1. Read `emailVerified` from `get-session` or `GET /api/me`. `POST /api/auth/step-up/options` says the
+   same thing: `errors.first_factor` is `confirm_address`.
+2. `POST /api/auth/send-verification-email` with `{ email, callbackURL }`. `email` is the signed-in
+   account's own: any other is refused with 400, the same for all.
+3. The person opens the link in the browser they are signed in with, then adds the factor.
+
+Without a mail server nothing changes: the factor is added at once. An account that has a factor is not
+concerned, and neither is the instance owner (`god`).
+
+What confirms an address without that mail:
+
+| How | Confirms |
+|---|---|
+| An invitation accepted through the link **in the mail**, by a new account or by one signed in | yes. With a factor on the account, only in a session that proved it |
+| An invitation accepted through `invite_url`, the link the administrator was shown | no: whoever hands it over has not proved the mailbox |
+| An account made by single sign-on | when the address is in the provider's proven domain, or in one under it; elsewhere no |
+| An import | with `email_verified: true` |
+| An account provisioned by an extension (SCIM) | yes |
+| `zveltio create-god`, and recovery with `RECOVERY_TOKEN` | yes |
+| An administrator, in Studio or with [`POST /api/users/:id/confirm-address`](api-reference.md#post-apiusersidconfirm-address) | yes |
+
+An account an administrator imported unconfirmed signs in with its password and confirms its address by mail
+before it adds a factor.
 
 ---
 
@@ -540,9 +618,10 @@ POST /api/auth/two-factor/disable
 An account that has a second factor is asked for it after a sign-in link or an e-mailed code too,
 whatever the instance demands: whoever can read its mail is not in yet. Such a sign-in opens
 a session that answers 403 `second_factor_required` until its owner confirms, exactly as under the setting
-below. An account without a factor signs in by the mail alone.
+below. An account without a factor signs in by the mail alone. If the factor is not yours, somebody else
+[registered your address first](#an-address-somebody-else-registered-first): reset the password.
 
-A password set by a reset link counts the same way: on an account that had a second factor, each sign-in with that
+A password set by a reset link counts the same way: on an account that had a second factor and a confirmed address, each sign-in with that
 password is asked for the factor, until its owner changes the password from inside the account.
 
 ### Make a second factor mandatory
@@ -574,14 +653,19 @@ without the proof with 403, and its live connections are closed:
 - `second_factor_enrollment_required`: the account has no factor. Add an authenticator app
   (`/api/auth/two-factor/enable`, then `verify-totp`) or a passkey, with the password. A
   passkey must check its user (PIN, fingerprint or face): one that only feels a touch is
-  refused with 403 `step_up_user_verification_required`.
+  refused with 403 `step_up_user_verification_required`. With `errors.first_factor`
+  `confirm_address`, [the address comes first](#the-first-factor-waits-for-a-confirmed-address).
 - `second_factor_required`: confirm the one it has, with `/api/auth/step-up/options` and
   `verify` (any action) or `/api/auth/two-factor/verify-backup-code`.
 
-Such a session can also read itself (`get-session`), sign out, sign in again and read
-`GET /api/settings/public`. Studio and the App take the person to the page for it. An account
+Such a session can also read itself (`get-session`), sign out, sign in again, ask for the mail that
+confirms its address and open its link, and read `GET /api/settings/public`. Studio and the App take the person to the page for it. An account
 without a password that has no factor adds its first one within five minutes of signing in.
 [API keys](#api-key-authentication) are not asked: a key is its own credential.
+
+If the mail does not arrive, an administrator confirms the person's address by hand
+([the mail server is down](../platform/troubleshooting.md#the-mail-server-is-down-and-a-second-factor-is-mandatory)).
+The first administrator never waits for a mail.
 
 Someone who lost their only factor needs an administrator's reset, and enrolls again. For the
 last administrator, see

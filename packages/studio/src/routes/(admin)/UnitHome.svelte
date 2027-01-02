@@ -23,7 +23,7 @@ import EmptyState from '#lib/components/common/EmptyState.svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
 import PageSpinner from '#lib/components/common/PageSpinner.svelte';
 import SectionCard from '#lib/components/common/SectionCard.svelte';
-import Slot from '#lib/components/common/Slot.svelte';
+import HomeViews from '#lib/components/common/HomeViews.svelte';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { ago } from '#lib/utils/ago.js';
 import { eventLabel } from '#lib/utils/audit-events.js';
@@ -52,6 +52,7 @@ const figures = $derived(
 );
 
 const ACTIONS = [
+  { href: resolve(`members`), icon: Users, label: () => m['nav.members']() },
   { href: resolve(`settings`), icon: Settings, label: () => m['nav.settings']() },
   { href: resolve(`api-keys`), icon: Key, label: () => m['nav.apiKeys']() },
   { href: resolve(`flows`), icon: Workflow, label: () => m['nav.flows']() },
@@ -94,9 +95,6 @@ onMount(load);
   {:else if error}
     <div class="alert alert-error" role="alert">{error}</div>
   {:else if overview}
-    <Slot name="dashboard.hero" ctx={{ user: auth.user }} />
-    <Slot name="dashboard.widgets" ctx={{ user: auth.user }} />
-
     <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
       {#each figures as f (f.label)}
         <div class="card bg-base-100 shadow-z1">
@@ -110,6 +108,8 @@ onMount(load);
         </div>
       {/each}
     </dl>
+
+    <HomeViews />
 
     <div class="grid gap-4 lg:grid-cols-2">
       <SectionCard title={m['nav.collections']()}>

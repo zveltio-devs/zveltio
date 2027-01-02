@@ -1,4 +1,9 @@
-export { ActionRefusal, ACTION_REFUSAL, type RefusalStatus } from './action-refusal.js';
+export {
+  ActionRefusal,
+  ACTION_REFUSAL,
+  type RefusalReason,
+  type RefusalStatus,
+} from './action-refusal.js';
 export { todayIn } from './dates.js';
 export { RESERVED_PATH_SEGMENTS, isReservedPath } from './reserved-paths.js';
 
@@ -115,15 +120,6 @@ export interface ZveltioExtension {
    * not exist.
    */
   routes?: Record<string, RouteHandler>;
-  /**
-   * What an extension written for v1 also had. The engine takes these and reads
-   * none: name and category are the manifest's, and a `register` that uses its
-   * arguments refuses the load. They go when v1 does.
-   */
-  name?: string;
-  category?: string;
-  mountStrategy?: 'global' | 'subapp';
-  register?: () => Promise<void>;
 }
 
 /**
@@ -201,6 +197,8 @@ export interface RouteIdentity {
    * member, or outside the default tenant an account that is not its member) or
    * `invalid_input` (400), with `status` set; the engine has audited it.
    * Without an approved `auth:session` it throws `capability_required` (403).
+   *
+   * @experimental Outside extension-api v2: may change in a new version (ADR 0108).
    */
   signIn(input: SignInInput): Promise<SignInResult>;
   /**
@@ -210,6 +208,8 @@ export interface RouteIdentity {
    * trail keeps only a keyed hash of it (`identifier_hash`), the same for every
    * attempt with that identifier in the tenant, never the value (engines after
    * 3.0.0-beta.134; `reason` is kept as given, so name no person in it).
+   *
+   * @experimental Outside extension-api v2: may change in a new version (ADR 0108).
    */
   signInRefused(input: { provider: string; identifier: string; reason: string }): Promise<void>;
   /*
@@ -291,6 +291,7 @@ export interface DirectoryAccount {
   updatedAt: string;
 }
 
+/** @experimental What `RouteIdentity.signIn` takes; outside extension-api v2 (ADR 0108). */
 export interface SignInInput {
   /** A `signInProviders` id of this extension. */
   provider: string;
@@ -304,6 +305,7 @@ export interface SignInInput {
   name?: string;
 }
 
+/** @experimental What `RouteIdentity.signIn` answers; outside extension-api v2 (ADR 0108). */
 export interface SignInResult {
   user: { id: string; email: string; name: string };
   headers: Headers;
@@ -384,9 +386,10 @@ export interface ActionHostPdf {
   render(html: string, options?: PdfRenderOptions): Promise<Uint8Array>;
 }
 
-/** Page settings of `host.pdf.render`; every field optional (A4, portrait, 60 pt). */
+/** Page settings of `host.pdf.render`; every field optional (A4, portrait, 60 pt; 12 pt on `80mm`). */
 export interface PdfRenderOptions {
-  pageSize?: 'A4' | 'A3' | 'A5' | 'Letter' | 'Legal';
+  /** `80mm`: a till printer's roll, one page as long as its text, always portrait. */
+  pageSize?: 'A4' | 'A3' | 'A5' | 'Letter' | 'Legal' | '80mm';
   orientation?: 'portrait' | 'landscape';
   /** Points, 0 to 200. */
   margin?: number;
@@ -402,6 +405,16 @@ export interface ActionHostFiles {
    * `file_not_granted`; a handed file the caller can no longer read, 404.
    */
   read(id: string): Promise<HostFile & { bytes: Uint8Array }>;
+  /**
+   * Let everyone in the tenant read a file of `ActionFiles.read`, as `PATCH
+   * /api/storage/:id` with `visibility: "tenant"` does for the same caller: its
+   * uploader or a tenant admin, else 403. A record that owns the file then opens
+   * it to whoever may read the record, a visitor included, from a field an
+   * administrator opened (`GET /api/data/:collection/:id/files/:field`). In the request transaction. Resolves
+   * to the file without its bytes: its name and size, which `read` gives only with them. Engines after
+   * 3.0.0-beta.155.
+   */
+  share(id: string): Promise<HostFile>;
   /**
    * Store the one file of `ActionFiles.write`: under its name, private, the
    * caller's own upload, counted against their quota. `contentType` is used
@@ -427,9 +440,18 @@ export interface HostCollections {
    * collection this extension owns, its `secret` fields come decrypted (as in
    * `list`); no other read path serves them.
    */
-  read(collection: string, id: string): Promise<Record<string, unknown> | null>;
-  /** `GET /api/data/:collection`'s body: `{ records, … }`. */
-  list(collection: string, query?: DataApiReadQuery): Promise<Record<string, unknown>>;
+  read<T extends { [K in keyof T]: unknown } = Record<string, unknown>>(
+    collection: string,
+    id: string,
+  ): Promise<T | null>;
+  /**
+   * `GET /api/data/:collection`'s body: `{ records, … }`. `T` is the record as
+   * the caller declares it; nothing checks it when it runs.
+   */
+  list<T extends { [K in keyof T]: unknown } = Record<string, unknown>>(
+    collection: string,
+    query?: DataApiReadQuery,
+  ): Promise<RecordList<T>>;
   insert(collection: string, data: Record<string, unknown>): Promise<Record<string, unknown>>;
   /**
    * With `expect`, the update happens only if the row's current value of each
@@ -454,6 +476,12 @@ export interface HostCollections {
    * Absent on engines before 3.0.0-beta.135.
    */
   catalog?(): Promise<{ collections: CatalogCollection[] }>;
+}
+
+/** What `HostCollections.list` answers: the page of records, and the rest of the route's body. */
+export interface RecordList<T extends { [K in keyof T]: unknown } = Record<string, unknown>> {
+  records: T[];
+  [member: string]: unknown;
 }
 
 /** One collection of `HostCollections.catalog`, as `GET /api/data` describes it. */
@@ -490,7 +518,7 @@ export type ExtensionJob = (input: unknown, host: JobHost) => Promise<void>;
  * exactly the job's declared `reads` (read) and `writes` (create, update,
  * delete) — the data API's checks, as for an API key holding those scopes — in
  * the tenant it was enqueued in, in a transaction of its own. Rows it writes are
- * authored by the user whose action enqueued it.
+ * authored by the user whose action enqueued it, or enqueued the job that did.
  *
  * A worker-isolated extension's jobs run in the engine's job runner (ADR 0022,
  * ADR 0062 d6): a fresh process per run that the kernel lets open no socket,
@@ -547,6 +575,16 @@ export interface JobHost {
   pdf: ActionHostPdf;
   /** For a job that declares `mail` (ADR 0092). */
   mail: JobMail;
+  /**
+   * Queue another job of this extension, one this job's manifest entry lists in
+   * `enqueues`, with an `input` its schema accepts (ADR 0107); anything else
+   * throws. It runs as whoever enqueued this job, with the same author, and
+   * without this job's `$files`. Written in this job's transaction, so it exists
+   * only if the job commits; a job with `egress` or `mail` has none, so there it
+   * is queued at once and a retry queues it again: claim the record first.
+   * Resolves to the queued job's id.
+   */
+  enqueue(job: string, input: unknown): Promise<string>;
 }
 
 /** The engine's own mail server, as a job reaches it through `host.mail`. */
@@ -665,7 +703,7 @@ export type OwnCollections = Pick<HostCollections, 'read' | 'list'>;
  * actions and jobs read or write — `read`/`list` on the readable ones,
  * `insert`/`update`/`delete` on the writable ones. As the request's caller,
  * through the data API: the signed-in user or API key, or on one of the
- * extension's `publicRoutes` the tenant's `public` role, which reads only
+ * extension's public routes the tenant's `public` role, which reads only
  * (ADR 0020). Writes as the caller need `data:write`, and carry no action mark.
  *
  * Inline only: inside `ctx.internals.asSystem(collections, fn)` (needs
@@ -692,7 +730,7 @@ export interface RouteHost {
  * user or API key do (a key needs `$storage` `create` / `delete`), through the
  * same checks, in the request's transaction. A throw from the route rolls back
  * a `put` with its bytes; a `delete`'s bytes go only once the request commits.
- * On one of the extension's `publicRoutes` there is no caller, and every call
+ * On one of the extension's public routes there is no caller, and every call
  * throws 403. A refusal throws with `/api/storage`'s status.
  */
 export interface CallerFiles {
@@ -714,117 +752,4 @@ export interface CallerFiles {
    * delete.
    */
   delete(id: string): Promise<void>;
-}
-
-// ─── Studio extension API (available via window.__zveltio in IIFE bundles) ───
-
-export interface StudioExtensionAPI {
-  registerRoute(route: StudioRoute): void;
-  registerFieldType(ft: StudioFieldType): void;
-  registerAssetPreview(handler: AssetPreviewHandler): void;
-  /**
-   * Register a component into a named slot in core Studio (S3-03).
-   * Slot names are stable strings declared by core (e.g. `dashboard.widgets`,
-   * `collections.list.toolbar`). See the developer guide for the full list.
-   */
-  registerSlot(name: string, contribution: SlotContribution): void;
-  /**
-   * Drupal-style `hook_form_alter` for Studio forms (S3-02). The hook
-   * receives a `form` object with `addField`, `hideField`, `reorder`,
-   * `addValidator`. Form IDs are stable strings (e.g. `core:user-edit`,
-   * `collection:zvd_contacts:edit`).
-   */
-  registerFormAlter(formId: string, hook: FormAlterHook): void;
-  engineUrl: string;
-}
-
-/** S3-03: a single slot contribution. */
-export interface SlotContribution {
-  /** Svelte component to render. */
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  component: any;
-  /**
-   * Lower runs first. Default 100. Two contributions with the same
-   * priority render in registration order.
-   */
-  priority?: number;
-  /**
-   * Optional predicate. If returns false, the contribution is skipped.
-   * `ctx` carries whatever the slot host passes (typically `{ user }`).
-   */
-  visible?: (ctx: Record<string, unknown>) => boolean;
-  /** Optional props passed to the component. */
-  props?: Record<string, unknown>;
-}
-
-/** S3-02: signature of a form-alter hook. */
-export type FormAlterHook = (form: FormAlterAPI, ctx: Record<string, unknown>) => void;
-
-/** S3-02: the surface form-alter hooks operate on. */
-export interface FormAlterAPI {
-  addField(spec: { after?: string; before?: string; field: FormField }): void;
-  hideField(name: string): void;
-  reorder(order: string[]): void;
-  addValidator(fieldName: string, validator: (value: unknown) => string | null): void;
-  readonly fields: ReadonlyArray<FormField>;
-}
-
-/** S3-02: minimal form schema shape consumed by alters + renderers. */
-export interface FormSchema {
-  /** Stable form id; matched by `registerFormAlter`. */
-  id: string;
-  /** Fields in render order. */
-  fields: FormField[];
-  /** Free-form metadata renderers may inspect. */
-  meta?: Record<string, unknown>;
-}
-
-/** S3-02: a single form field as seen by alters. */
-export interface FormField {
-  name: string;
-  type: string;
-  label?: string;
-  required?: boolean;
-  hidden?: boolean;
-  options?: Array<string | { value: string; label: string }>;
-  validators?: Array<(value: unknown) => string | null>;
-  /** Anything else the renderer needs. Renderers + alters share this loosely. */
-  [k: string]: unknown;
-}
-
-export interface StudioRoute {
-  path: string;
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  component: any; // Svelte component
-  /** Sidebar label. Optional — when omitted, the route exists for routing
-   *  but doesn't surface in the nav (use together with `hidden` for purely
-   *  programmatic child routes). */
-  label?: string;
-  icon?: string;
-  /** Sidebar group key. Optional; extensions that don't care about
-   *  grouping can leave it off. */
-  category?: string;
-  children?: StudioRoute[];
-  /** Display under a custom heading instead of the default category. Used
-   *  by extensions that want a localized group label (e.g. "Trasabilitate"). */
-  parent?: string;
-  /** Hide from the sidebar even when label is set. Useful for detail
-   *  pages (`/items/:id`) that are reachable via in-app navigation. */
-  hidden?: boolean;
-}
-
-export interface StudioFieldType {
-  type: string;
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  editor: () => Promise<{ default: any }>;
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  display: () => Promise<{ default: any }>;
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  filter?: () => Promise<{ default: any }>;
-}
-
-export interface AssetPreviewHandler {
-  match: (asset: { url: string; name?: string; mimeType?: string }) => boolean;
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  component: any; // Svelte component
 }

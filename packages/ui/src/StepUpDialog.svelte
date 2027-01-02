@@ -57,7 +57,7 @@ function cancel() {
     </label>
   {/if}
   {#if error}
-    <div class="alert alert-error mt-4 text-sm"><span>{error}</span></div>
+    <div role="alert" class="alert alert-error mt-4 text-sm"><span>{error}</span></div>
   {/if}
   <div class="modal-action">
     <button type="button" class="btn btn-ghost btn-sm" onclick={cancel}>{labels.cancel}</button>

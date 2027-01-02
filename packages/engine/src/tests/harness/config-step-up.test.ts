@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Database } from '../../db/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { passkeyRelyingParty } from '../../lib/auth.js';
+import { closeStepUps } from '../../lib/step-up.js';
 import { isConfigMutation } from '../../middleware/config-routes.js';
 import {
   createGodSession,
@@ -18,7 +19,12 @@ import {
   getTestApp,
   harnessAvailable,
 } from '../../testing/app-harness.js';
-import { newSoftPasskey, passkeyStepUp, registerSoftPasskey } from '../../testing/step-up.js';
+import {
+  enrollTotp,
+  newSoftPasskey,
+  passkeyStepUp,
+  registerSoftPasskey,
+} from '../../testing/step-up.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
 const COLL = `hcfgstep_${Date.now()}`;
@@ -51,7 +57,10 @@ d('configuration mutations need the step-up window', () => {
   it('a god with no factor is sent to enroll one, and still writes data', async () => {
     const res = await send('POST', '/api/permissions/cache/invalidate', {});
     expect(res.status).toBe(403);
-    expect(((await res.json()) as { code: string }).code).toBe('step_up_enrollment_required');
+    expect(await res.json()).toMatchObject({
+      code: 'step_up_enrollment_required',
+      errors: { first_factor: 'password' },
+    });
     expect((await send('POST', `/api/data/${COLL}`, { title: 'a' })).status).toBe(201);
   });
 
@@ -63,6 +72,9 @@ d('configuration mutations need the step-up window', () => {
         .status,
     ).toBe(200);
 
+    // Adding it opened the window; five minutes later it is closed.
+    const me = (await (await send('GET', '/api/me')).json()) as { user: { id: string } };
+    await closeStepUps(me.user.id);
     for (const [method, path, body] of [
       ['POST', '/api/permissions/cache/invalidate', {}],
       ['PUT', '/api/settings/site_name', { value: 'x' }],
@@ -123,5 +135,23 @@ d('configuration mutations need the step-up window', () => {
     expect(isConfigMutation('DELETE', '/api/rpc/abc')).toBe(true);
     expect(isConfigMutation('GET', '/api/collections')).toBe(false);
     expect(isConfigMutation('POST', '/api/collectionsx')).toBe(false);
+  });
+
+  // Last: each god made here takes the place of the one above.
+  it('adding a factor opens the window: what was waiting for it goes on', async () => {
+    const { origin } = passkeyRelyingParty();
+    const change = (c: string) => send('POST', '/api/permissions/cache/invalidate', {}, c);
+    for (const add of [
+      async (c: string) => {
+        const pk = await newSoftPasskey();
+        await registerSoftPasskey(req, c, pk, origin, { password: 'Plum-4821-orchard' });
+        return c;
+      },
+      async (c: string) => (await enrollTotp(req, c, 'Plum-4821-orchard')).cookie,
+    ]) {
+      const own = await createGodSession(app, db, { factor: false });
+      expect((await change(own)).status).toBe(403);
+      expect((await change(await add(own))).status).toBe(200);
+    }
   });
 });

@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFi
 import { dirname, join, resolve, sep } from 'path';
 import { checkedValues, fieldDefault, readDefault, type SrcDefault } from './adopt-defaults.js';
 import { type Mapped, mapMssqlType, mapMysqlType, mapPgType, mapSqliteType } from './adopt-map.js';
+import { engineFetch, engineUrlOf, errorOf } from '../lib/engine-session.js';
 import { schemaApplyCommand, schemaPullCommand } from './schema.js';
 
 /**
@@ -11,13 +12,15 @@ import { schemaApplyCommand, schemaPullCommand } from './schema.js';
  * existing `schema apply` flow. `plan` reads the catalog only.
  */
 
-const SECRET_COLUMN =
+export const SECRET_COLUMN =
   /^(password|password_hash|passwd|encrypted_password|hashed_password|.*_password_hash)$/i;
 const NAME = /^[a-z][a-z0-9_]*$/; // the engine's collection/field name rule
 
 export interface SrcColumn {
   name: string;
   sourceType: string;
+  /** PostgreSQL: the type under a domain. What a value is read as; `sourceType` is what a person reads. */
+  baseType?: string;
   mapped: Mapped;
   nullable: boolean;
   generated: boolean;
@@ -85,6 +88,13 @@ export interface FilesTable {
   pathExpr: string;
   nameExpr: string;
   ownerExpr: string | null;
+  /** SQL for "anyone with the address may read it"; null when the source records no such thing. */
+  publicExpr: string | null;
+  /**
+   * Where a file's folder is written: `path`, in `pathExpr` (Supabase: the bucket, then the name's
+   * own parts), or a folders table its `folder` column points at (Directus).
+   */
+  folders: 'path' | 'directus_folders' | null;
   /** The table lives in the schema the plan reads, so it would otherwise be adopted as a collection. */
   local: boolean;
   /** Null when the table cannot be read with this login. */
@@ -107,6 +117,8 @@ export interface PlanColumn {
   changes_type: boolean;
   accepted: boolean;
   note: string;
+  /** Hand-written, for a table copied into an existing collection: the field the column fills. Absent: the one of its name. */
+  field?: string;
 }
 export interface Plan {
   source: { kind: string; schema?: string };
@@ -114,6 +126,11 @@ export interface Plan {
   files?: { kind: string; table: string; count: number | null } | null;
   tables: {
     name: string;
+    /**
+     * The table's name, or null when none is written. Changed by hand to the name of
+     * an existing collection, an extension's for example: the rows go there
+     * (`copiedInto`).
+     */
     collection: string | null;
     notes: string[];
     /** Hand-written: each row goes to the tenant its column holds, or to one tenant (id or slug). */
@@ -231,12 +248,19 @@ async function readPgCatalog(sql: Bun.SQL, schema: string): Promise<Introspectio
              CASE WHEN a.attidentity <> '' THEN 'generated as identity'
                   ELSE pg_get_expr(d.adbin, d.adrelid) END AS dflt, t.typname::text AS udt, t.typtype::text AS typtype,
              t.oid::int AS typ_oid, format_type(a.atttypid, a.atttypmod) AS ft,
-             bt.typname::text AS base_udt, format_type(t.typbasetype, t.typtypmod) AS base_ft
+             bt.typname::text AS base_udt, format_type(dom.oid, dom.mod) AS base_ft
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
         JOIN pg_type t ON t.oid = a.atttypid
-        LEFT JOIN pg_type bt ON bt.oid = t.typbasetype AND t.typtype = 'd'
+        LEFT JOIN LATERAL (
+          WITH RECURSIVE d(oid, mod, depth) AS (
+            SELECT t.typbasetype, t.typtypmod, 1 WHERE t.typtype = 'd'
+            UNION ALL
+            SELECT x.typbasetype, CASE WHEN d.mod = -1 THEN x.typtypmod ELSE d.mod END, d.depth + 1
+              FROM d JOIN pg_type x ON x.oid = d.oid WHERE x.typtype = 'd')
+          SELECT d.oid, d.mod FROM d ORDER BY d.depth DESC LIMIT 1) dom ON true
+        LEFT JOIN pg_type bt ON bt.oid = dom.oid
         LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
        WHERE n.nspname = ${schema} AND c.relkind IN ('r', 'p')
        ORDER BY c.relname, a.attnum`;
@@ -283,6 +307,7 @@ async function readPgCatalog(sql: Bun.SQL, schema: string): Promise<Introspectio
       t.columns.push({
         name: r.col,
         sourceType: r.ft,
+        ...(r.base_ft ? { baseType: r.base_ft } : {}),
         nullable: r.nullable,
         generated: r.gen,
         default: readDefault(r.dflt),
@@ -493,6 +518,16 @@ async function detectFiles(sql: Bun.SQL, schema: string): Promise<FilesTable | n
     can_read: boolean;
     cols: string[];
   }[];
+  /** Whether the table beside the files one can be read, with these columns. */
+  const beside = async (table: string, cols: string[]) => {
+    const [r] = (await sql`
+      SELECT count(*)::int AS n FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = ${table === 'buckets' ? 'storage' : schema} AND c.relname = ${table}
+         AND a.attnum > 0 AND NOT a.attisdropped AND a.attname = ANY(${sql.array(cols, 'TEXT')})
+         AND has_table_privilege(c.oid, 'SELECT')`) as unknown as { n: number }[];
+    return r!.n === cols.length;
+  };
   for (const shape of FILE_SHAPES) {
     const r = rows.find((x) => x.t === shape.table && x.s === (shape.schema ?? schema));
     if (!r || !shape.need.every((c) => r.cols.includes(c))) continue;
@@ -515,6 +550,16 @@ async function detectFiles(sql: Bun.SQL, schema: string): Promise<FilesTable | n
       pathExpr: shape.path(),
       nameExpr: shape.name(has),
       ownerExpr: shape.owner(has),
+      publicExpr:
+        shape.kind === 'supabase' && (await beside('buckets', ['id', 'public']))
+          ? `coalesce((SELECT b."public" FROM "storage"."buckets" b WHERE b."id" = "bucket_id"), false)`
+          : null,
+      folders:
+        shape.kind === 'supabase'
+          ? 'path'
+          : has.has('folder') && (await beside('directus_folders', ['id', 'name', 'parent']))
+            ? 'directus_folders'
+            : null,
       local: r.s === schema,
       count,
     };
@@ -1553,9 +1598,32 @@ export async function adoptPlanCommand(opts: { source?: string; schema?: string;
 
 /** `table.column` of every changes_type column the admin has not accepted. */
 export function unacceptedChanges(plan: Plan): string[] {
+  const into = copiedInto(plan);
   return plan.columns
-    .filter((c) => c.changes_type && !c.accepted)
+    .filter((c) => c.changes_type && !c.accepted && !into.has(c.table))
     .map((c) => `${c.table}.${c.column} (${c.source_type} -> ${c.field_type})`);
+}
+
+/** The tables whose rows go into an existing collection: table -> collection (`plan.json`, `collection` changed by hand). */
+export const copiedInto = (plan: Plan): Map<string, string> =>
+  new Map(
+    (plan.tables ?? []).flatMap((t) =>
+      t.collection && t.collection !== t.name ? [[t.name, t.collection] as const] : [],
+    ),
+  );
+
+/** An adopted collection file with its relations to a table copied elsewhere pointed there. */
+function retarget(text: string, into: ReadonlyMap<string, string>): string {
+  const file = JSON.parse(text) as {
+    fields?: { options?: { related_collection?: string } }[];
+    relations?: { target?: string }[];
+  };
+  for (const f of file.fields ?? []) {
+    const to = into.get(f.options?.related_collection ?? '');
+    if (to) f.options!.related_collection = to;
+  }
+  for (const r of file.relations ?? []) r.target = into.get(r.target ?? '') ?? r.target;
+  return `${JSON.stringify(file, null, 2)}\n`;
 }
 
 export async function adoptSchemaCommand(opts: { out?: string; url?: string; yes?: boolean }) {
@@ -1565,7 +1633,8 @@ export async function adoptSchemaCommand(opts: { out?: string; url?: string; yes
     console.error(`No ${planPath}: run \`zveltio adopt plan\` first.`);
     process.exit(1);
   }
-  const refused = unacceptedChanges(JSON.parse(readFileSync(planPath, 'utf8')) as Plan);
+  const plan = JSON.parse(readFileSync(planPath, 'utf8')) as Plan;
+  const refused = unacceptedChanges(plan);
   if (refused.length) {
     console.error('These columns change type and are not accepted; nothing was applied:');
     for (const r of refused) console.error(`  ${r}`);
@@ -1579,8 +1648,34 @@ export async function adoptSchemaCommand(opts: { out?: string; url?: string; yes
   await schemaPullCommand({ dir: applyDir, url: opts.url });
   const adopted = join(out, 'schema', 'collections');
   mkdirSync(join(applyDir, 'collections'), { recursive: true });
+  const into = copiedInto(plan);
+  for (const [table, collection] of into) {
+    // Asked by name: an extension's collections are not in what `schema pull` writes.
+    const res = await engineFetch(
+      { url: engineUrlOf(opts.url) },
+      `/api/collections/${encodeURIComponent(collection)}`,
+    );
+    if (!res.ok) {
+      console.error(
+        res.status === 404
+          ? `${planPath} sends ${table} into "${collection}", and the engine has no such collection: enable the extension that declares it, or correct the name. Nothing was applied.`
+          : `Cannot read the collection "${collection}" (${await errorOf(res)}). Nothing was applied.`,
+      );
+      process.exit(1);
+    }
+    const c = ((await res.json()) as { collection: Record<string, unknown> }).collection;
+    // What `adopt data` fits the rows to: it runs with an API key, which need not read schemas.
+    mkdirSync(join(out, 'into'), { recursive: true });
+    writeFileSync(
+      join(out, 'into', `${collection}.json`),
+      `${JSON.stringify({ name: collection, writtenBy: c.written_by ?? undefined, fields: c.fields }, null, 2)}\n`,
+    );
+  }
   for (const f of readdirSync(adopted).filter((f) => f.endsWith('.json'))) {
-    copyFileSync(join(adopted, f), join(applyDir, 'collections', f));
+    if (into.has(f.slice(0, -'.json'.length))) continue; // its rows go into a collection there is
+    const target = join(applyDir, 'collections', f);
+    if (into.size) writeFileSync(target, retarget(readFileSync(join(adopted, f), 'utf8'), into));
+    else copyFileSync(join(adopted, f), target);
   }
   await schemaApplyCommand({ dir: applyDir, url: opts.url, yes: opts.yes });
 }

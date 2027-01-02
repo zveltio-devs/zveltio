@@ -147,6 +147,8 @@ export interface Account {
   email: string;
   name: string;
   image: string | null;
+  /** False: with a mail server set, the first passkey or authenticator app waits for `sendVerificationEmail`. */
+  emailVerified: boolean;
   [key: string]: unknown;
 }
 
@@ -244,11 +246,14 @@ const onQuery = (on: string | string[]) =>
 /** The id of the record an earlier operation of the batch wrote `as` this name. */
 export interface BatchRef {
   $ref: string;
+  /** Which record, from 0, when that operation wrote a list. */
+  index?: number;
 }
 
 /** One write of `client.batch`. */
 export type BatchOperation =
   | { op: 'create'; collection: string; data: Record<string, unknown>; as?: string }
+  | { op: 'create'; collection: string; records: Record<string, unknown>[]; as?: string }
   | {
       op: 'upsert';
       collection: string;
@@ -265,10 +270,14 @@ export type BatchOperation =
     }
   | { op: 'delete'; collection: string; id: string | BatchRef };
 
-/** What the operation would answer on its own; a delete's `record` is `{ success, id }`. */
+/**
+ * What the operation would answer on its own; a delete's `record` is `{ success, id }`.
+ * A create of `records` answers `records`, in the order sent, and no `record`.
+ */
 export interface BatchResult {
   status: number;
   record: Record<string, unknown> & { id: string };
+  records?: Array<Record<string, unknown> & { id: string }>;
 }
 
 /**
@@ -380,6 +389,19 @@ class CollectionRef<T extends Record<string, any>> {
 
   getOne(id: string, params?: RecordParams): Promise<T> {
     return this.get(id, params);
+  }
+
+  /**
+   * The address of the file the record owns in `field`, for a link or an `<img>`:
+   * it stays the same when the file is replaced, and answers whoever may read the
+   * record, a visitor too where `public` may. The field is one declared `ownsFile`
+   * that an administrator opened (the permit `open_file`). `fileId` names one of several;
+   * without it, the first.
+   */
+  fileUrl(id: string, field: string, fileId?: string): string {
+    const one = fileId === undefined ? '' : `?file=${encodeURIComponent(fileId)}`;
+    const record = `${this.path}/${encodeURIComponent(id)}`;
+    return `${this.client['baseUrl']}${record}/files/${encodeURIComponent(field)}${one}`;
   }
 
   /** One record as it was at `when`, an ISO 8601 date and time. */
@@ -681,6 +703,12 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
           code,
         })
       ).token,
+    /**
+     * Mail the link that confirms the signed-in person's own address, `email`. Opened in
+     * the browser they are signed in with, it returns to `callbackURL`, a page of the app.
+     */
+    sendVerificationEmail: (email: string, callbackURL?: string) =>
+      this.request('POST', '/api/auth/send-verification-email', { email, callbackURL }),
     /** Mail a link to `redirectTo`, a page of the app, which gets `?token=…`. */
     requestPasswordReset: (email: string, redirectTo?: string) =>
       this.request('POST', '/api/auth/request-password-reset', { email, redirectTo }),
@@ -704,12 +732,22 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
     },
     /** What an invitation says, by the token in its link. Public. */
     invitation: (token: string) =>
-      this.request<{ email: string; name: string | null; role: string; expires_at: string }>(
-        'GET',
-        `/api/invitations/${encodeURIComponent(token)}`,
-      ),
-    /** Make the invited account. It is not signed in: `login` follows. */
-    acceptInvitation: (input: { token: string; password: string; name?: string }) =>
+      this.request<{
+        email: string;
+        name: string | null;
+        role: string;
+        expires_at: string;
+        /** The unit it opens. */
+        unit: string;
+        /** The address has an account: that person signs in and accepts with the token alone. */
+        has_account: boolean;
+      }>('GET', `/api/invitations/${encodeURIComponent(token)}`),
+    /**
+     * With a password, make the invited account; it is not signed in: `login`
+     * follows. With the token alone, join as the person signed in, whose address
+     * must be the invited one.
+     */
+    acceptInvitation: (input: { token: string; password?: string; name?: string }) =>
       this.request('POST', '/api/invitations/accept', input),
     /**
      * The API key this client was made with: its scopes, tenant, expiry and RLS
@@ -875,12 +913,16 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
     },
     get: (id: string) =>
       this.request<{ revision: Revision }>('GET', `/api/revisions/${encodeURIComponent(id)}`),
-    /** Write a revision's values back, as an ordinary update of the record. */
+    /**
+     * Write a revision's values back, as an ordinary update of the record.
+     * `skipped` names, by field, the linked records that are deleted since.
+     */
     revert: (id: string) =>
-      this.request<{ success: true; record: Record<string, unknown> }>(
-        'POST',
-        `/api/revisions/${encodeURIComponent(id)}/revert`,
-      ),
+      this.request<{
+        success: true;
+        record: Record<string, unknown>;
+        skipped: { field: string; ids: string[] }[];
+      }>('POST', `/api/revisions/${encodeURIComponent(id)}/revert`),
     comments: (collection: string, recordId: string) =>
       this.request<{ comments: RecordComment[] }>('GET', commentsPath(collection, recordId)),
     addComment: (collection: string, recordId: string, comment: string) =>
@@ -932,6 +974,14 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
             '/api/notifications/push/vapid-public-key',
           )
         ).publicKey,
+      /**
+       * The person's browsers. A password or factor reset empties it while each browser
+       * keeps its half, so whether one is on is asked here, not of `getSubscription()`.
+       */
+      list: () =>
+        this.request<{
+          subscriptions: Array<{ endpoint: string; user_agent: string | null; created_at: string }>;
+        }>('GET', '/api/notifications/push/subscriptions'),
       /** What the browser's `pushManager.subscribe()` gave. */
       subscribe: (subscription: Pick<PushSubscription, 'toJSON'>) => {
         const { endpoint, keys } = subscription.toJSON();
@@ -986,7 +1036,10 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
       file: File,
       folder?: string,
       options?: {
+        /** The unit the file lands in: one of those the person writes. */
         tenantId?: string;
+        /** The collection that `tenantId` shares with this unit to write: the file is for its rows. */
+        collection?: string;
         onProgress?: (sent: number, total: number) => void;
         signal?: AbortSignal;
       },
@@ -1010,6 +1063,7 @@ export class ZveltioClient<Schema extends Record<string, any> = Record<string, a
       // lands in the root.
       if (folder) fd.append('folder_id', folder);
       if (options?.tenantId) fd.append('tenant_id', options.tenantId);
+      if (options?.collection) fd.append('collection', options.collection);
       return this.upload('/api/storage/upload', fd);
     },
     list: (folder?: string) =>

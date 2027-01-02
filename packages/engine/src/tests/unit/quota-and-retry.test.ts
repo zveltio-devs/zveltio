@@ -87,8 +87,6 @@ describe('DownMissingError', () => {
 describe('DEFAULT_QUOTAS', () => {
   it('exposes the expected defaults', () => {
     expect(DEFAULT_QUOTAS.bundleSizeKbMax).toBe(50_000);
-    expect(DEFAULT_QUOTAS.nodeModulesSizeMbMax).toBe(200);
-    expect(DEFAULT_QUOTAS.migrationsMax).toBe(100);
   });
 });
 

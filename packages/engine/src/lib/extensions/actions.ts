@@ -25,7 +25,7 @@ import type {
 import type { DataApiAnswer } from './host-types.js';
 import { getDb } from '../../db/index.js';
 import { auditLog } from '../audit.js';
-import { problem, ProblemException, toFieldErrors } from '../problem.js';
+import { type FieldError, problem, ProblemException, toFieldErrors } from '../problem.js';
 import { egressAllows } from '../edge-functions/egress.js';
 import {
   declaredCapabilities,
@@ -38,6 +38,7 @@ import {
   asGatePrincipal,
   gateAdmitsAction,
   gatePrincipal,
+  keyAwareCheckPermission,
   publicRouteRequest,
 } from '../../middleware/extension-auth-gate.js';
 import { afterRequestSettles } from '../../middleware/tenant.js';
@@ -55,6 +56,7 @@ import { admitFileGrant, type FileGrant } from './file-grants.js';
 import { callerFiles, grantedFiles, type HandedFiles } from './caller-files.js';
 import {
   asIdentityOn,
+  checkPermission,
   DEFAULT_TENANT_ID,
   effectiveTimeZone,
   encodeApiKeyScopes,
@@ -171,7 +173,7 @@ export function mountActions(
     // Without the request transaction each write would commit on its own, and a
     // throw half-way would keep the first half.
     if (!p.trx) throw new Error(`action ${extName}/${def.name}: this request holds no transaction`);
-    if (!(await mayRunAction(p.user, extName, def, ctx))) {
+    if (!(await mayRunAction(p.user, extName, def))) {
       const { resource, action } = def.permission;
       return c.json({ error: 'Forbidden', code: 'permission_required', resource, action }, 403);
     }
@@ -265,7 +267,7 @@ export function redirectAllowed(
 }
 
 /** What an extension's actions and route host run on: the engine's answers, nothing else. */
-export type WorkerContext = Pick<ExtensionContext, 'checkPermission' | 'internals'> & {
+export type WorkerContext = Pick<ExtensionContext, 'internals'> & {
   host: (c: unknown) => RouteHost;
 };
 
@@ -285,7 +287,7 @@ export function forgetActions(extName: string): void {
 /**
  * May `user` run `extName`'s action `def`: the extension gate admits them to its
  * route (for a key, `$ext:<extName>` for the action's permission action or naming
- * the action, `actionKeyActions`) and `ctx.checkPermission` grants
+ * the action, `actionKeyActions`) and `keyAwareCheckPermission` grants
  * `def.permission` to them (for a key, to its issuer). THE one answer — the
  * action route, a called action and `GET /api/actions` all ask this, so the list
  * cannot drift from what the route admits (ADR 0029).
@@ -294,7 +296,6 @@ export async function mayRunAction(
   user: RequestUser,
   extName: string,
   def: Pick<CompiledAction, 'name' | 'permission'>,
-  ctx: Pick<ExtensionContext, 'checkPermission'>,
 ): Promise<boolean> {
   if (!gateAdmitsAction(extName, def.name, user)) return false;
   const { resource, action } = def.permission;
@@ -304,7 +305,8 @@ export async function mayRunAction(
   // without the permission action; what is left is its issuer's permission now,
   // as `keyAwareCheckPermission` asks it — a key never exceeds its issuer.
   const who = isApiKeyPrincipal(user) ? user.authorUserId : user.id;
-  const granted = !!who && (await ctx.checkPermission(who, resource, action));
+  const granted =
+    !!who && (await keyAwareCheckPermission(extName, checkPermission)(who, resource, action));
   // On the route, `fenceAdminGrant` throws first: an `admin` grant needs a
   // session's step-up window, which a key never has. Off it, refuse the key here.
   return granted && !(resource === 'admin' && isApiKeyPrincipal(user));
@@ -317,11 +319,11 @@ export async function listRunnableActions(
   db: Database,
 ): Promise<{ extension: string; name: string; input: Record<string, unknown> }[]> {
   const out: { extension: string; name: string; input: Record<string, unknown> }[] = [];
-  for (const [extension, { actions, ctx }] of served) {
+  for (const [extension, { actions }] of served) {
     // A switched-off extension answers 404 on the route, as one never installed.
     if (!(await activeForRequest(c, extension, db))) continue;
     for (const def of actions.values()) {
-      if (await mayRunAction(user, extension, def, ctx)) {
+      if (await mayRunAction(user, extension, def)) {
         out.push({ extension, name: def.name, input: def.inputSchema });
       }
     }
@@ -461,7 +463,7 @@ async function callAction(
   // The same checks as `POST /ext/<extension>/actions/<action>`, for the same
   // caller, through the called extension's own context.
   const { resource, action: verb } = called.permission;
-  if (!(await mayRunAction(p.user, extension, called, target.ctx))) {
+  if (!(await mayRunAction(p.user, extension, called))) {
     throw problem(
       'permission_required',
       403,
@@ -578,6 +580,7 @@ function withoutFiles(body: { $files: unknown }): Record<string, unknown> {
 
 // The SDK's `ACTION_REFUSAL`, by its registered key: the engine imports only
 // types from the SDK, and the compiled binary does not resolve it at runtime.
+const REFUSAL_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 const ACTION_REFUSAL = Symbol.for('zveltio.extension.action-refusal');
 /** The SDK's `RefusalStatus` — the record's keys must be exactly that union, so the two cannot drift. */
 const REFUSAL_STATUSES: ReadonlySet<number> = new Set(
@@ -608,13 +611,33 @@ export function refusalProblem(err: unknown): Error | null {
     status?: unknown;
     code?: unknown;
     message?: unknown;
+    errors?: unknown;
   };
   if (r[ACTION_REFUSAL] !== true) return null;
   const { status } = r;
   if (typeof status !== 'number' || !REFUSAL_STATUSES.has(status)) return null;
-  const code =
-    typeof r.code === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(r.code) ? r.code : 'action_refused';
-  return problem(code, status, typeof r.message === 'string' ? r.message.slice(0, 500) : undefined);
+  const code = typeof r.code === 'string' && REFUSAL_CODE.test(r.code) ? r.code : 'action_refused';
+  return problem(
+    code,
+    status,
+    typeof r.message === 'string' ? r.message.slice(0, 500) : undefined,
+    refusalReasons(r.errors),
+  );
+}
+
+/** What an action may name in one refusal: as many as an import names rows. */
+const MAX_REASONS = 100;
+
+/** The reasons of a refusal as the envelope's `errors`; anything not of that shape is left out. */
+function refusalReasons(errors: unknown): FieldError[] | undefined {
+  if (!Array.isArray(errors)) return undefined;
+  const reasons = errors.slice(0, MAX_REASONS).flatMap((e: Partial<FieldError> | null) => {
+    if (typeof e?.pointer !== 'string' || typeof e.detail !== 'string') return [];
+    const reason: FieldError = { pointer: e.pointer.slice(0, 500), detail: e.detail.slice(0, 500) };
+    if (typeof e.code === 'string' && REFUSAL_CODE.test(e.code)) reason.code = e.code;
+    return [reason];
+  });
+  return reasons.length > 0 ? reasons : undefined;
 }
 
 /**
@@ -622,11 +645,17 @@ export function refusalProblem(err: unknown): Error | null {
  * marked again, so `refusalProblem` decides it exactly as an inline one, and a
  * calling action catches it as it would inline.
  */
-export function crossedRefusal(r: { status?: unknown; code?: unknown; message?: string }): Error {
+export function crossedRefusal(r: {
+  status?: unknown;
+  code?: unknown;
+  message?: string;
+  errors?: unknown;
+}): Error {
   return Object.assign(new Error(r.message ?? 'action refused'), {
     [ACTION_REFUSAL]: true,
     status: r.status,
     code: r.code,
+    errors: r.errors,
   });
 }
 
@@ -661,6 +690,9 @@ export async function actionHostCall(
     case 'files.read':
       if (!host.files) throw new Error('host.files is not available');
       return host.files.read(str(a, 'id'));
+    case 'files.share':
+      if (!host.files) throw new Error('host.files is not available');
+      return host.files.share(str(a, 'id'));
     case 'files.put':
       if (!host.files) throw new Error('host.files is not available');
       if (!(a instanceof Uint8Array)) throw new Error('host.files.put: bytes must be bytes');
@@ -677,7 +709,7 @@ export async function actionHostCall(
 
 /** HTML past this is refused before it reaches a render worker. */
 const PDF_MAX_HTML = 5 * 1024 * 1024;
-const PDF_PAGE_SIZES = new Set(['A4', 'A3', 'A5', 'Letter', 'Legal']);
+const PDF_PAGE_SIZES = new Set(['A4', 'A3', 'A5', 'Letter', 'Legal', '80mm']);
 
 /**
  * `host.pdf` (ADR 0062 step 5): the engine's renderer, for an extension holding
@@ -713,7 +745,7 @@ export function hostPdf(extName: string): NonNullable<ActionHost['pdf']> {
         if (k !== 'pageSize' && k !== 'orientation' && k !== 'margin') bad(`unknown option "${k}"`);
       }
       if (o.pageSize !== undefined && !PDF_PAGE_SIZES.has(o.pageSize as string))
-        bad('pageSize is A4, A3, A5, Letter or Legal');
+        bad('pageSize is A4, A3, A5, Letter, Legal or 80mm');
       if (
         o.orientation !== undefined &&
         o.orientation !== 'portrait' &&
@@ -906,6 +938,7 @@ export function hostCollections(
       toFieldErrors(a.body.errors),
     );
   };
+  // The record's type is the caller's word (`list<T>`): nothing here checks it, hence the `as never`.
   return {
     read: async (collection, id) => {
       declared('reads', collection);
@@ -913,7 +946,7 @@ export function hostCollections(
       if (a.status === 404) return null;
       const record = ok(a);
       await reveal(collection, [record]);
-      return record;
+      return record as never;
     },
     list: async (collection, query) => {
       declared('reads', collection);
@@ -922,7 +955,7 @@ export function hostCollections(
       if (Array.isArray(body.records) && body.time_travel === undefined) {
         await reveal(collection, body.records as Record<string, unknown>[]);
       }
-      return body;
+      return body as never;
     },
     insert: async (collection, data) => {
       declared('writes', collection);
@@ -1065,8 +1098,8 @@ function extensionIo(
  * 0018). Never another extension's collection nor an engine table. Needs
  * `data:system`, as `asSystem` did. Each read, and each refused collection, is
  * audited with the declared route pattern and ids only (ADR 0060), on the pool
- * once the request settles (best effort, as the enqueue audit), so a
- * rolled-back request keeps it.
+ * once the request settles, so a rolled-back request keeps it; one that cannot
+ * be written then goes to the job queue (`audit-retry.ts`).
  */
 export function ownCollections(
   c: unknown,
@@ -1112,8 +1145,13 @@ export function ownCollections(
           tenantId,
         }),
       );
-    const def = await DDLManager.getCollection(trx, collection);
-    if (!def || def.owner_extension !== extName) {
+    // From the table: the definition's cache answers up to 30 s old, and this is who may read.
+    const own = await trx
+      .selectFrom('zvd_collections')
+      .select('owner_extension')
+      .where('name', '=', collection)
+      .executeTakeFirst();
+    if (own?.owner_extension !== extName) {
       audit('refused', []);
       throw problem(
         'ext_not_own_collection',
@@ -1166,7 +1204,7 @@ export function ownCollections(
       reading(
         collection,
         (io) => io.read(collection, id),
-        (r) => (r ? idOf(r) : null),
+        (r) => (r ? idOf(r as Record<string, unknown>) : null),
       ),
     list: (collection, query) =>
       reading(

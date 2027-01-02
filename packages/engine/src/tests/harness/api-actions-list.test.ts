@@ -96,7 +96,7 @@ d('GET /api/actions lists exactly the actions the caller may run', () => {
         async register() {},
       };`,
       {
-        resources: [RES],
+        collections: [RES],
         actions: [
           { name: 'ping', permission: { resource: RES }, input: PING_INPUT },
           { name: 'approve', permission: { resource: RES, action: 'approve' }, input: {} },

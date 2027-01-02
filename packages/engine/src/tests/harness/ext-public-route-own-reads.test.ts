@@ -146,7 +146,7 @@ d('a public declared route reads its own collections as the extension (ADR 0062)
       name,
       version: '1.0.0',
       ...manifest,
-      engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+      engine: { entry: 'engine/index.js', bundled: true },
     });
     mkdirSync(join(base, name, 'engine'), { recursive: true });
     writeFileSync(join(base, name, 'engine', 'index.js'), code);
@@ -172,7 +172,7 @@ d('a public declared route reads its own collections as the extension (ADR 0062)
     } as unknown as ExtensionLoader;
     await finalizeExtensionLoad(
       loader,
-      { name, category: 'custom', mountStrategy: 'global', async register() {} },
+      {},
       name,
       join(base, name),
       app,
@@ -364,6 +364,15 @@ d('a public declared route reads its own collections as the extension (ADR 0062)
     expect(mine.metadata).toMatchObject({ collection: S, outcome: 'success', ids: [row] });
     // Ids only: no value read crosses into the trail.
     expect(JSON.stringify(mine.metadata)).not.toContain(TOKEN);
+  }, 30_000);
+
+  it('an input its job does not take is refused with a status, for the sender', async () => {
+    const r = await call(EXT, '/hook', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ label: 7 }),
+    });
+    expect((r.json as { status: number }).status).toBe(400);
   }, 30_000);
 
   it('an enqueue rolls back with the request; the read stays audited', async () => {

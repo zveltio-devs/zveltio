@@ -324,7 +324,7 @@ async function testWebhook(id: string) {
 >
   {#snippet list()}
     {#if loadError}
-      <div class="alert alert-error mb-4">
+      <div role="alert" class="alert alert-error mb-4">
         <span>{loadError}</span>
         <button class="btn btn-sm btn-ghost" onclick={load}>{m['common.retry']()}</button>
       </div>

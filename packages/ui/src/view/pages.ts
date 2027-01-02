@@ -17,6 +17,8 @@ export function reachable(
 ): boolean {
   if (view.type === 'split') return view.panes.some((v) => reachable(v, reads, runs));
   if (view.type === 'tabs') return view.items.some((v) => reachable(v, reads, runs));
+  // Everyone signed in has stored files.
+  if (view.type === 'files') return true;
   const source = view.type === 'stat' ? view.source : view;
   return 'collection' in source ? reads(source.collection) : runs(source.action);
 }
@@ -41,7 +43,7 @@ export type ExtensionMeta = {
   displayName?: string;
   description?: string;
   category?: string;
-  contributes?: { engine?: boolean; studio?: boolean; client?: boolean };
+  contributes?: { engine?: boolean };
   /** The collections the extension declares (ADR 0012). */
   collections?: string[];
   studio?: {
@@ -56,7 +58,7 @@ export type ExtensionMeta = {
       render?: 'schema';
       /** `app` pages mount in the App, not here (ADR 0006). */
       surface?: 'console' | 'app';
-      /** The App's home draws it too. */
+      /** The home draws it too. */
       home?: boolean;
     }>;
   };
@@ -113,8 +115,8 @@ export function appPath(page: ExtensionPage): string | null {
 
 /**
  * The page the menu opens for an extension: its first one without a `:name`
- * segment that this person can use. A page that is no view says nothing about
- * what it reads, so it counts. `runs` is asked for `<extension>.<action>`.
+ * segment that this person can use; a page that is no view has nothing to open.
+ * `runs` is asked for `<extension>.<action>`.
  */
 export function menuPage(
   meta: ExtensionMeta,
@@ -124,12 +126,14 @@ export function menuPage(
   const mine = (a: string) => runs(a.includes('.') ? a : `${meta.name}.${a}`);
   return meta.studio?.pages?.find(
     (p) =>
-      !p.path.includes(':') &&
-      (!isViewDocument(p.schema) || reachable(p.schema as View, reads, mine)),
+      !p.path.includes(':') && isViewDocument(p.schema) && reachable(p.schema as View, reads, mine),
   );
 }
 
-/** The views the App's home draws for this person: each extension's `home` pages they can use. */
+/**
+ * The views a home draws for this person: each extension's `home` pages they can
+ * use, without a title of their own, because the home writes the page's label.
+ */
 export function homePages<T extends ExtensionMeta>(
   metas: readonly T[],
   reads: (collection: string) => boolean,
@@ -141,10 +145,40 @@ export function homePages<T extends ExtensionMeta>(
       const checked = validateView(page.schema);
       const mine = (a: string) => runs(a.includes('.') ? a : `${extension.name}.${a}`);
       return checked.ok && reachable(checked.view, reads, mine)
-        ? [{ extension, page, view: checked.view }]
+        ? [{ extension, page, view: { ...checked.view, title: undefined } }]
         : [];
     }),
   );
+}
+
+/** A chat this person can read and write in, in the view or in a part of it. */
+const talks = (
+  view: View,
+  reads: (collection: string) => boolean,
+  runs: (action: string) => boolean,
+): boolean =>
+  view.type === 'split'
+    ? view.panes.some((v) => talks(v, reads, runs))
+    : view.type === 'tabs'
+      ? view.items.some((v) => talks(v, reads, runs))
+      : view.type === 'chat' && reads(view.collection) && runs(view.send.action);
+
+/** The pages where this person can write in a chat: where a front end sends what was typed (`$param` `text`). */
+export function chatPages<T extends ExtensionMeta>(
+  metas: readonly T[],
+  reads: (collection: string) => boolean,
+  runs: (action: string) => boolean,
+): { extension: T; page: ExtensionPage }[] {
+  return metas.flatMap((extension) => {
+    const mine = (a: string) => runs(a.includes('.') ? a : `${extension.name}.${a}`);
+    return (extension.studio?.pages ?? [])
+      .filter((p) => !p.path.includes(':'))
+      .filter((p) => {
+        const checked = validateView(p.schema);
+        return checked.ok && talks(checked.view, reads, mine);
+      })
+      .map((page) => ({ extension, page }));
+  });
 }
 
 const segments = (path: string) => path.split('/').filter(Boolean);

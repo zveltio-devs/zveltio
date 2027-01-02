@@ -57,7 +57,16 @@ d('POST /api/users/invite — invitation email', () => {
     expect(sendMailMock).toHaveBeenCalledTimes(1);
     const msg = sendMailMock.mock.calls[0][0];
     expect(msg.to).toBe(email);
-    expect(String(msg.html)).toContain(body.invite_url);
+    // The administrator's link opens the same invitation, and is not the mailed one:
+    // only that one proves the mailbox (first-factor-address.test.ts).
+    const mailed = /accept-invite\?token=([0-9a-f]{64})/.exec(String(msg.html))?.[1] ?? '';
+    const shown = new URL(body.invite_url).searchParams.get('token') ?? '';
+    expect(mailed).not.toBe(shown);
+    const { app } = await getTestApp();
+    for (const token of [mailed, shown]) {
+      const opened = await app.request(`/api/invitations/${token}`);
+      expect(((await opened.json()) as { email: string }).email).toBe(email);
+    }
   });
 
   it('reports email_sent:false when delivery fails, and still returns the invite url', async () => {

@@ -154,7 +154,7 @@ function applyFilters() {
   {#if loading}
     <PageSpinner size={24} />
   {:else if loadError}
-    <div class="alert alert-error">
+    <div role="alert" class="alert alert-error">
       <span>{loadError}</span>
       <button class="btn btn-sm btn-ghost" onclick={load}>{m['common.retry']()}</button>
     </div>

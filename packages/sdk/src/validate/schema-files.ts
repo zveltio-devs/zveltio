@@ -331,6 +331,25 @@ export const SCHEMA_FILE_RULES = {
     'fields',
     ...LIST_KEYS,
   ],
+  /** plan.ts `LIST_ENTRY_KEYS`. */
+  listEntryKeys: {
+    indexes: ['fields', 'unique'],
+    relations: [
+      'name',
+      'type',
+      'field',
+      'target',
+      'targetField',
+      'onDelete',
+      'onUpdate',
+      'metadata',
+    ],
+    rowRules: ['role', 'field', 'op', 'value', 'enabled', 'description'],
+    columnPermissions: ['role', 'column', 'read', 'write'],
+    fieldPermits: ['field', 'permit'],
+    validation: ['field', 'rule', 'config', 'message', 'description', 'active'],
+    validationGroups: ['name', 'field', 'logic', 'description', 'active', 'rules'],
+  } as Readonly<Record<string, readonly string[]>>,
   /** plan.ts `MIGRATION_OPS`. */
   migrationOps: {
     renameField: ['collection', 'from', 'to'],
@@ -355,7 +374,7 @@ export const SCHEMA_FILE_RULES = {
     'transition',
   ],
   /** data/field-permits.ts `FIELD_PERMITS`. */
-  fieldPermits: ['link_unreadable'],
+  fieldPermits: ['link_unreadable', 'open_file'],
   /** data/ddl-manager.ts `RESERVED_FIELD_NAMES`. */
   systemColumns: [
     'id',
@@ -423,8 +442,8 @@ const ENTRY_KEYS = {
   columnPermissions: { needs: ['role', 'column'], may: { read: 'boolean', write: 'boolean' } },
   fieldPermits: { needs: ['field', 'permit'], may: {} },
   validation: {
-    needs: ['field', 'rule'],
-    may: { message: 'string', description: 'string', active: 'boolean' },
+    needs: ['field', 'rule', 'message'],
+    may: { description: 'string', active: 'boolean' },
   },
 } as const;
 
@@ -520,8 +539,17 @@ const relationDefaults = (collection: string, e: Obj): Obj => ({
   metadata: e.metadata ?? {},
 });
 
-/** Validates a schema directory's files, `{ path: content }` as `zveltio schema diff` sends them. */
-export function validateSchemaFiles(files: Record<string, string>): SchemaValidation {
+/**
+ * Validates a schema directory's files, `{ path: content }` as `zveltio schema diff` sends them.
+ * `expressionRefusal` says why a `custom`, `nlp` or `transition` rule's CEL expression cannot be
+ * stored, or null (the CLI has one); without it such a rule is a warning.
+ */
+export function validateSchemaFiles(
+  files: Record<string, string>,
+  {
+    expressionRefusal,
+  }: { expressionRefusal?: (expression: string, rule: string) => string | null } = {},
+): SchemaValidation {
   const errors: SchemaProblem[] = [];
   const warnings: SchemaProblem[] = [];
   const fail = (file: string, message: string) => errors.push({ file, message });
@@ -709,6 +737,12 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
     });
   }
 
+  /** plan.ts `refuseUnknownKeys`. */
+  function noUnknownKeys(path: string, what: string, e: Obj, keys: readonly string[]) {
+    const unknown = Object.keys(e).filter((k) => !keys.includes(k));
+    if (unknown.length) fail(path, `${what} has unknown key ${unknown.join(', ')}`);
+  }
+
   /**
    * plan.ts `read` for one collection file. False when its fields or lists are
    * malformed: the checks after it need them; any other problem is listed and
@@ -728,7 +762,11 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
       if (seen.has(f.name as string)) fail(path, `field ${f.name} twice`);
       seen.add(f.name as string);
     }
-    for (const key of LIST_KEYS) list(path, file[key], key);
+    for (const key of LIST_KEYS) {
+      for (const e of list(path, file[key], key)) {
+        noUnknownKeys(path, key, e, R.listEntryKeys[key] ?? []);
+      }
+    }
     if (errors.length > before) return false;
     // plan.ts `read` refuses a translation before the create's own checks.
     const translations = fileTranslations.safeParse(file);
@@ -805,12 +843,12 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
         fail(path, `${where}: logic must be AND or OR`);
       }
       for (const m of list(path, g.rules, `${g.name}.rules`)) {
-        if (!rules.has(`${g.field} ${memberKey(m)}`)) {
+        noUnknownKeys(path, `${where}: a rule`, m, ['rule', 'config']);
+        if (!rules.has(`${g.field} ${memberKey(m)}`))
           fail(
             path,
             `${where} names rule ${memberKey(m)} on ${g.field}, which no validation entry in this file is`,
           );
-        }
       }
     }
   }
@@ -960,24 +998,32 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
         if (problem) {
           fail(file, `${name} validation: ${problem}`);
         } else if (v.rule === 'nlp' || v.rule === 'custom' || v.rule === 'transition') {
-          warn(
-            file,
-            `${name} validation ${v.field} ${v.rule}: the expression is compiled by the engine (CEL) at apply, not here`,
-          );
+          const at = `${name} validation ${v.field} ${v.rule}: the expression`;
+          const refused = expressionRefusal?.(String((v.config as Obj).expression), v.rule);
+          if (refused) fail(file, `${at} ${refused}`);
+          else if (!expressionRefusal) {
+            warn(file, `${at} is compiled by the engine (CEL) at apply, not here`);
+          }
         }
       }
     }
   }
 
-  /** data/field-permits.ts `fieldPermitRefusal`: a known permit, on a relation of these files. */
+  /** data/field-permits.ts `fieldPermitRefusal`: a known permit, on a field it applies to. */
   function permitProblem(name: string, p: Obj): string | null {
     if (!R.fieldPermits.includes(p.permit as string)) {
       return `there is no permit "${p.permit}"; it is one of ${R.fieldPermits.join(', ')}`;
     }
-    const type = (collections.get(name)?.c.fields as Obj[] | undefined)?.find(
-      (f) => f.name === p.field,
-    )?.type;
+    const f = (collections.get(name)?.c.fields as Obj[] | undefined)?.find(
+      (x) => x.name === p.field,
+    );
+    const type = f?.type;
     if (type === undefined) return `"${name}" has no field "${p.field}"`;
+    if (p.permit === 'open_file') {
+      return type === 'file' && f?.ownsFile === true
+        ? null
+        : `"${p.field}" does not own its files (ownsFile), so its records cannot open them`;
+    }
     const keyed = () =>
       [...collections].some(([source, { c }]) =>
         ((c.relations as Obj[] | undefined) ?? []).some((r) =>

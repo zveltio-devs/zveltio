@@ -7,9 +7,7 @@ import { auth } from '#lib/auth.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
 import PasswordSection from '#lib/components/common/PasswordSection.svelte';
-import PasskeysSection from '#lib/components/common/PasskeysSection.svelte';
-import TotpSection from '#lib/components/common/TotpSection.svelte';
-import Slot from '#lib/components/common/Slot.svelte';
+import FactorSections from '#lib/components/common/FactorSections.svelte';
 import { Download, User as UserIcon, Save } from '@lucide/svelte';
 
 let name = $state('');
@@ -100,11 +98,7 @@ async function saveProfile(): Promise<void> {
 
   <PasswordSection />
 
-  <!-- Passkeys -->
-  <PasskeysSection />
-
-  <!-- Authenticator app: the only second factor that works without a domain. -->
-  <TotpSection />
+  <FactorSections />
 
   <section class="card bg-base-100">
     <div class="card-body">
@@ -115,9 +109,4 @@ async function saveProfile(): Promise<void> {
       </div>
     </div>
   </section>
-
-  <!-- S3-03: slot for extensions to add account-page sections (e.g.
-       API keys, audit log, organization membership). Renders below the
-       built-in sections. ctx exposes the current user. -->
-  <Slot name="account.sections" ctx={{ user: auth.user }} />
 </div>

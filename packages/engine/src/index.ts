@@ -35,7 +35,6 @@ import { enrichDenial } from './middleware/enrich-denial.js';
 import { initAuth } from './lib/auth.js';
 import {
   initPermissions,
-  checkPermission,
   getUserRoles,
   startPolicyReconcile,
   stopPolicyReconcile,
@@ -62,6 +61,7 @@ import { registerCoreFieldTypes } from './field-types/index.js';
 import { registerCoreRoutes } from './routes/index.js';
 import { websocketHandler } from './routes/ws.js';
 import { realtimeBus } from './lib/runtime/index.js';
+import { startAuditRetryWorker } from './lib/audit-retry.js';
 import { startWebhookWorker, WEBHOOK_QUEUE, WebhookManager } from './lib/webhooks.js';
 import { getWorkerHostIfInitialized } from './lib/worker-extension-host.js';
 import { contractImportLogs } from './lib/data/index.js';
@@ -687,7 +687,7 @@ async function ensureDefaultExtensions(db: any): Promise<void> {
     }
 
     // With its manifest: a row without one stops every default grant
-    // (`claimsOfOthers`), so the boot would grant nothing to anyone. No
+    // (`refuseUnrecorded`), so the boot would grant nothing to anyone. No
     // manifest, no auto-activation.
     const manifest = await readManifestObject(join(extBase, def.name));
     if (!manifest) {
@@ -894,8 +894,8 @@ async function buildHonoApp(): Promise<Hono> {
   app.use('/api/*', maintenanceGate(auth), secondFactorGate(auth));
 
   // Fail-closed authentication for extension routes. `/ext/<name>/*` requires a
-  // valid session unless the extension's manifest declares the sub-path in
-  // `publicRoutes`. Registered BEFORE the extension subapps below so it wraps
+  // valid session unless the extension's manifest declares that route with
+  // `access: "public"`. Registered BEFORE the extension subapps below so it wraps
   // them. Inverts the old fail-open model where a forgotten in-extension guard
   // meant silent anonymous exposure. See middleware/extension-auth-gate.ts.
   app.use('/ext/*', extensionAuthGate(auth, db));
@@ -1460,6 +1460,9 @@ async function bootstrap() {
   // WebhookManager — init with db so trigger() can query webhooks
   WebhookManager.init(db);
 
+  const { warnRlsBypassKeys } = await import('./lib/data/index.js');
+  await warnRlsBypassKeys(db);
+
   // ═══ PARALLEL — independent services ═══
   const parallelStart = Date.now();
   // _tempApp receives extension routes during loadAll/loadFromDB (routes discarded
@@ -1476,7 +1479,6 @@ async function bootstrap() {
           auth,
           fieldTypeRegistry,
           events: engineEvents,
-          checkPermission,
           getUserRoles,
           DDLManager,
           // Each extension gets a scoped view via serviceRegistry.scope(extName) inside
@@ -1691,6 +1693,7 @@ async function bootstrap() {
 
   // ═══ Background workers (fire-and-forget) ═══
   startWebhookWorker();
+  startAuditRetryWorker();
   console.log('✅ Webhook worker started');
   startFlowTriggerWorker();
   console.log('✅ Flow trigger worker started');
@@ -1705,7 +1708,6 @@ async function bootstrap() {
       auth,
       fieldTypeRegistry,
       events: engineEvents,
-      checkPermission,
       getUserRoles,
       DDLManager,
       services: serviceRegistry.scope('engine'),

@@ -29,8 +29,10 @@ import { tenantMiddleware } from '../../middleware/tenant.js';
 import {
   asAuditOwner,
   asEveryTenant,
+  asTenant,
   createGodSession,
   createMemberSession,
+  drainFlowJobs,
   dropTestCollection,
   getTestApp,
   harnessAvailable,
@@ -399,6 +401,100 @@ d('a field permitted to link unreadable records (ADR 0102)', () => {
     });
   });
 
+  describe("an action's own new records (d5)", () => {
+    const EXT_A = `fpma-${TAG}`;
+    let door: Hono;
+    let fx: WorkerFixtures;
+    let sender = '';
+    const act = (name: string, input: unknown) =>
+      door.request(`/ext/${EXT_A}/actions/${name}`, {
+        method: 'POST',
+        headers: { cookie: sender, 'content-type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+
+    beforeAll(async () => {
+      door = new Hono();
+      door.use('/ext/*', sessionPrefetch(getAuth(), db));
+      door.use('/ext/*', tenantMiddleware);
+      door.use('/ext/*', extensionAuthGate(getAuth() as never, db));
+      fx = workerFixtures(db, door);
+      const both = {
+        permission: { resource: ITEM, action: 'create' },
+        input: { type: 'object' },
+        writes: [ITEM, BOX],
+      };
+      await fx.load(
+        EXT_A,
+        `const link = (field, id) =>
+          ({ [field]: field === 'tags' ? [id] : field === 'about' ? [{ collection: '${BOX}', id }] : id });
+        const box = async (host) => (await host.collections.insert('${BOX}', { label: 'own' })).id;
+        export default {
+          name: '${EXT_A}',
+          actions: {
+            both: async ({ field, id }, host) => {
+              const own = await box(host);
+              const item = await host.collections.insert('${ITEM}', link(field, id ?? own));
+              if (!id) await host.collections.update('${ITEM}', item.id, link(field, await box(host)));
+              return { own };
+            },
+            gone: async (_input, host) => {
+              const own = await box(host);
+              await host.collections.delete('${BOX}', own.toUpperCase());
+              await host.collections.insert('${ITEM}', link('about', own));
+            },
+          },
+          async register() {},
+        };`,
+        {
+          permissions: ['data:write'],
+          collections: [ITEM],
+          actions: [
+            { name: 'both', ...both },
+            { name: 'gone', ...both },
+          ],
+        },
+      );
+      invalidateActivationCache();
+      // May send, and read nothing of what it sends to.
+      sender = (
+        await createMemberSession(app, db, {
+          grants: [
+            { collection: BOX, actions: ['create', 'delete'] },
+            { collection: ITEM, actions: ['create', 'update'] },
+          ],
+        })
+      ).cookie;
+    }, 60_000);
+
+    afterAll(async () => {
+      invalidateActivationCache();
+      await fx?.stop();
+      if (db) await sql`DELETE FROM zv_extension_registry WHERE name = ${EXT_A}`.execute(db);
+    });
+
+    it('link in the run that made them; another record, or in another run, does not', async () => {
+      for (const field of Object.keys(LINKS)) {
+        const res = await act('both', { field });
+        const said = await res.text();
+        expect({ field, status: res.status, said }).toMatchObject({ field, status: 200 });
+        const { own } = (JSON.parse(said) as { result: { own: string } }).result;
+        for (const id of [own, ghost, seen, crypto.randomUUID()]) {
+          expect({ field, status: (await act('both', { field, id })).status }).toEqual({
+            field,
+            status: 422,
+          });
+        }
+        // Nor through the data API, by the same person.
+        expect((await item({ [field]: LINKS[field]!(own) }, sender)).status).toBe(422);
+      }
+    }, 60_000);
+
+    it('not once the run deleted them, though an m2a link has no foreign key', async () => {
+      expect((await act('gone', {})).status).toBe(422);
+    });
+  });
+
   describe('how long it lasts', () => {
     const OWN = `fpm_own_${TAG}`;
     const fresh = async () => {
@@ -646,6 +742,74 @@ d('a field permitted to link unreadable records (ADR 0102)', () => {
       const mine = await hook({}, { label: 'ghost' });
       expect(mine).toMatchObject([{ outcome: 'success' }]);
     }, 30_000);
+
+    it('a flow it starts is asked the same, and may link what the job wrote', async () => {
+      const role = `fpm_role_${TAG}`;
+      const e = await getEnforcer();
+      for (const a of ['read', 'create']) await e.addPolicy(role, '*', ITEM, a);
+      await invalidateAllPermissionCaches();
+      const flowRow = await asTenant(db, DEFAULT_TENANT_ID, (trx) =>
+        sql<{ id: string }>`
+          INSERT INTO zv_flows (tenant_id, name, trigger_type, trigger_config, is_active, run_as_role)
+          VALUES (${DEFAULT_TENANT_ID}, ${role}, 'on_create', ${{ collection: ITEM }}::jsonb, true, ${role})
+          RETURNING id::text AS id`.execute(trx),
+      );
+      const flow = flowRow.rows[0]!.id;
+      const copy = {
+        collection: ITEM,
+        data: {
+          name: 'copy',
+          box: '{{trigger.record.name}}',
+          about: [{ collection: ITEM, id: '{{trigger.record.id}}' }],
+        },
+      };
+      await sql`INSERT INTO zv_flow_steps (flow_id, step_order, name, type, config, on_error)
+                VALUES (${flow}, 0, 's0', 'create_record', ${copy}::jsonb, 'stop')`.execute(db);
+      const last = async () => {
+        await drainFlowJobs(db);
+        const { rows } = await sql<{ status: string; error: string | null }>`
+          SELECT status, error FROM zv_flow_runs WHERE flow_id = ${flow}
+           ORDER BY started_at DESC LIMIT 1`.execute(db);
+        return rows[0]!;
+      };
+      try {
+        expect(await hook({ name: seen })).toMatchObject([{ outcome: 'success' }]);
+        expect(await last()).toEqual({ status: 'success', error: null });
+        expect(await hook({ name: ghost })).toMatchObject([{ outcome: 'success' }]);
+        const hidden = await last();
+        expect(hidden).toMatchObject({
+          status: 'failed',
+          error: expect.stringMatching(missingOne),
+        });
+        await hook({ name: crypto.randomUUID() });
+        expect(await last()).toEqual(hidden);
+
+        // Run again from its dead letter, it is a stranger's still.
+        const dead = await sql<{ id: string }>`
+          SELECT id::text AS id FROM zv_flow_dlq WHERE flow_id = ${flow}
+           ORDER BY created_at LIMIT 1`.execute(db);
+        const again = await send(god, 'POST', `/api/flows/dlq/${dead.rows[0]!.id}/retry`);
+        expect(again.status).toBe(202);
+        const listed = async () =>
+          (
+            await sql<{ n: number; error: string }>`
+              SELECT max(attempt_count)::int AS n, max(error) AS error FROM zv_flow_dlq
+               WHERE flow_id = ${flow}`.execute(db)
+          ).rows[0]!;
+        for (let i = 0; i < 100 && (await listed()).n < 2; i++) await Bun.sleep(50);
+        expect(await listed()).toEqual({ n: 2, error: hidden.error! });
+
+        // A member's write starts it as before: existence only.
+        await made(item({ name: ghost }));
+        expect(await last()).toEqual({ status: 'success', error: null });
+      } finally {
+        for (const t of ['zv_flow_dlq', 'zv_flow_runs', 'zv_flow_steps'])
+          await sql`DELETE FROM ${sql.table(t)} WHERE flow_id = ${flow}`.execute(db);
+        await asEveryTenant(db, (trx) => sql`DELETE FROM zv_flows WHERE id = ${flow}`.execute(trx));
+        await e.removeFilteredPolicy(0, role);
+        await invalidateAllPermissionCaches();
+      }
+    }, 60_000);
 
     it('a job already in the queue when the engine was updated is judged alike', async () => {
       // What `sendJob` stored before ADR 0102 is what it stores now.

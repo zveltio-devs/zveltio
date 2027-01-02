@@ -102,13 +102,13 @@ jobs:
         # every panel on those pages 404'd on load for as long as the code shows.
         # Runnable locally: `bun run scripts/check-studio-api-prefix.ts`
         run: bun run scripts/check-studio-api-prefix.ts
-      - name: React draws every extension view (ADR 0042 acceptance)
+      - name: React and Vue draw every extension view, alike (ADR 0042 acceptance)
         # A front end without Svelte, importing only the SDK, lists the
         # extensions' pages and draws their views, fallbacks included.
         run: cd packages/sdk-react && bun run proof:views
 
       - name: Studio extension snapshot is not hand-edited
-        # `src/lib/ext/` and the synced `(admin)` pages are build outputs:
+        # `src/lib/ext/` is a build output:
         # `prebuild` overwrites them from the extensions repo. An edit made here
         # is reviewed, merged, and then deleted by the next build without a
         # word. It has happened four times; the last one reverted a WCAG AA
@@ -307,11 +307,12 @@ jobs:
         # A manual sweep fixed eleven of these and missed a twelfth, because it
         # enumerated variable names instead of matching the pattern.
         run: bun run check:raw-sql
-      - name: extension-api v1 stays backward compatible
-        # v1 is frozen (packages/sdk/extension-api/v1.d.ts). Fails when a change
-        # to the SDK's action/job types would stop a v1 extension compiling or
+      - name: extension-api v2 stays backward compatible
+        # packages/sdk/extension-api/v2.d.ts is what extensions rely on (ADR 0108).
+        # Fails when a change to the SDK's types would stop one compiling or
         # running: a host member removed, an argument made required, a union
-        # narrowed. Make the change additive instead.
+        # narrowed. Make the change additive instead. The sample manifests,
+        # collection files and views run in extension-api-v2.test.ts.
         run: bun run check:extension-api
       - name: view/2 types and JSON Schema match their source
         # packages/sdk/src/view/schema.ts is the single source of the view/2
@@ -320,7 +321,8 @@ jobs:
         run: bun run check:view-spec
       - name: Extension manifest JSON Schema matches the engine (DR-28)
         # @zveltio/sdk/manifest/schema.json is generated from the engine's
-        # ManifestSchema. Fails when it is stale.
+        # ManifestSchema, and so are the keys `extension validate` accepts. Fails
+        # when either is stale, or when a first-party manifest is refused.
         run: bun run check:manifest-schema
       - name: Operational modes have one reader and a generated docs table (ADR 0058)
         run: bun run check:modes
@@ -396,12 +398,29 @@ jobs:
       - name: The API answers what it did, or the changelog says otherwise
         # ADR 0097: api-answers.json against the base branch's. The harness holds
         # the engine to the file; this holds the file to what clients were promised.
+        #
+        # The base is the one this checkout was merged onto (its first parent), not
+        # the branch as it is by now: an answer another pull request added in the
+        # hours a run waits read as an answer this one took away.
         env:
-          BASE_REF: FETCH_HEAD
-          BASE: ${{ github.base_ref || 'master' }}
+          BASE_REF: HEAD^1
+        run: |
+          git fetch --quiet --deepen=1
+          bun run check:api-answers
+      - name: A release carries the catalogue of its extensions
+        # Only on the pull request that changes the version: extensions merge on
+        # their own, so between releases the bundled list lags by design. A release
+        # cut without `bun run sync-catalog` offered old versions to an instance
+        # that cannot reach the registry.
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
         run: |
           git fetch --quiet --depth=1 origin "$BASE"
-          bun run check:api-answers
+          was=$(git show FETCH_HEAD:packages/engine/package.json | jq -r .version)
+          now=$(jq -r .version packages/engine/package.json)
+          if [ "$was" = "$now" ]; then echo "Not a release ($now)"; exit 0; fi
+          bun run check:catalog
       - name: Environment reference is current and every variable classified
         # DR-26 step 1: docs/platform/environment-reference.md is generated from the
         # scan and scripts/env-classification.ts. A new variable without a class, or
@@ -594,10 +613,9 @@ jobs:
         # Blocks a merge that introduces a high/critical CVE. Moderates/lows are
         # reported (above) but not gated. The planned bumps have landed
         # (DOMPurify 3.4.11, nodemailer 6→9, kysely 0.27→0.29, hono 4.12.28,
-        # dropped dead @auth/kysely-adapter), so the gate is now at `high`. The
-        # highs that remain are triaged + ignored by GHSA id — a NEW high (not on
-        # this list) fails the build. Re-triage when deps move (drop an id once
-        # its advisory clears upstream):
+        # dropped dead @auth/kysely-adapter), so the gate is now at `high`,
+        # and nothing is ignored: any high fails the build. A high with no fix to
+        # pin is triaged here and ignored by its GHSA id until it has one.
         # (The three undici highs — GHSA-vmh5-mc38-953g / -vxpw-j846-p89q /
         # -hm92-r4w5-c3mj — are now actually fixed: the root `undici` override pins
         # 7.30.1 (also GHSA-xjj6-f33q-929c), which patches all of them, so their ignores were dropped. expr-eval
@@ -635,25 +653,12 @@ jobs:
         #     vulnerable 2.x copy back and bring the ignore back with it, which is
         #     the worse trade. Revisit if archiver ever moves to minimatch 10.
         #
-        #   GHSA-vfj7-8cjw-p6xm  braces <=3.0.3 stack-exhaustion DoS on deeply nested
-        #     patterns (published 2026-10-02). No patched release exists (3.0.3 is
-        #     the latest), so there is no override to pin. Every copy is build-time
-        #     only: micromatch 4 via fast-glob and via tailwindcss 3 (client,
-        #     @layerstack) / chokidar 3. The patterns come from repository config
-        #     files, never from a request, so no runtime path reaches it. Drop the
-        #     ignore when braces ships a fix (override it then) or those tools move
-        #     to picomatch-only matching.
-        #
-        #   GHSA-fc5q-39xc-vjpf  picomatch <=4.0.7 ReDoS on single-branch repeated
-        #     extglobs (published 2026-10-19). No patched release exists (4.0.7 is
-        #     the latest; fix pending upstream in micromatch/picomatch#254). Every copy is build or test tooling: vite, vitest and
-        #     @vitest/ui (the engine reaches it only through better-auth's optional
-        #     vitest peer), tinyglobby, fdir, unplugin, and picomatch 2
-        #     via micromatch / anymatch / readdirp (tailwindcss 3, chokidar). The
-        #     patterns come from repository config, never from a request. Accepted
-        #     by the owner 2026-11-17. Drop the ignore when picomatch ships a fix
-        #     (override it then).
-        run: bun audit --audit-level=high --ignore=GHSA-vfj7-8cjw-p6xm --ignore=GHSA-fc5q-39xc-vjpf
+        #   GHSA-vfj7-8cjw-p6xm (braces) and GHSA-fc5q-39xc-vjpf (picomatch) — dropped
+        #     2027-01-01: the advisory database no longer reports either id for the
+        #     versions in bun.lock, at any level, so the flags suppressed nothing.
+        #     Should one come back: every copy is build or test tooling, and its
+        #     patterns come from repository config, never from a request.
+        run: bun audit --audit-level=high
 
   ext-runner-isolation:
     name: Extension runner isolation
@@ -790,6 +795,8 @@ jobs:
           echo v0.0.0-old > /opt/zveltio/.version
           ZVELTIO_VERSION=v0.0.0-ci ZVELTIO_RELEASE_BASE=http://127.0.0.1:8765 \
             bash /opt/zveltio/update.sh | tee /tmp/update.log
+          # It ends when the engine answers, not when systemd started it.
+          curl -fsS -o /dev/null http://127.0.0.1:3000/api/health
           grep -q 'update.sh is now the one of v0.0.0-ci' /tmp/update.log
           cmp /src/install/update.sh /opt/zveltio/update.sh
           test "$(grep -c '^BACKUP_DB_' /opt/zveltio/.env)" = 2
@@ -1462,8 +1469,9 @@ jobs:
           ZVELTIO_REGISTRATION_ENABLED: '1'
         run: cd packages/engine && bun run test:harness:coverage
       - name: S3 round-trip
+        # Files, and the audit trail's anchor (ADR 0060 decision 5).
         # Its own step, with the credentials scoped to it: `S3_ENDPOINT` makes s3
-        # the driver of the whole process. The file skips itself without it, and
+        # the driver of the whole process. The files skip themselves without it, and
         # `bun test` exits 0 when every test skipped, so a skip is a failure.
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/zveltio_test
@@ -1480,7 +1488,8 @@ jobs:
         run: |
           set -o pipefail
           cd packages/engine
-          bun test src/tests/harness/storage-s3.test.ts 2>&1 | tee /tmp/s3-round-trip.log
+          bun test src/tests/harness/storage-s3.test.ts \
+            src/tests/harness/audit-anchor-s3.test.ts 2>&1 | tee /tmp/s3-round-trip.log
           if grep -qE '^ *[1-9][0-9]* skip' /tmp/s3-round-trip.log; then
             echo '::error::the S3 round-trip was skipped'
             exit 1

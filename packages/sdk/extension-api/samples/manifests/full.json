@@ -1,0 +1,282 @@
+{
+  "$schema": "https://zveltio.com/schemas/extension-manifest.schema.json",
+  "name": "services/repairs",
+  "package": "@example/ext-repairs",
+  "displayName": "Repairs",
+  "description": "Repair orders for a workshop.",
+  "author": "Example Ltd <hello@example.com>",
+  "category": "operations",
+  "maturity": "ready",
+  "version": "1.2.0",
+  "zveltioMinVersion": "3.0.0",
+  "zveltioMaxVersion": null,
+  "dependencies": [
+    {
+      "name": "operations/inventory",
+      "minVersion": "1.0.0"
+    }
+  ],
+  "optionalDependencies": [
+    {
+      "name": "finance/invoicing",
+      "minVersion": "1.0.0"
+    }
+  ],
+  "peerDependencies": {
+    "ldapts": "^7.0.0"
+  },
+  "requires": {
+    "postgres_extensions": ["vector"]
+  },
+  "permissions": [
+    "identity:provision",
+    "data:write",
+    "data:system",
+    "files",
+    "files:expire",
+    "mail:send",
+    "documents"
+  ],
+  "collections": [
+    "devices",
+    "every_field",
+    "repair_lines",
+    "repair_settings",
+    "repairs",
+    "technicians"
+  ],
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/webhooks/carrier",
+      "access": "public",
+      "handler": "carrierWebhook"
+    },
+    {
+      "method": "GET",
+      "path": "/directory/:id",
+      "access": "public",
+      "handler": "readAccount",
+      "forwardCredentials": ["authorization", "cookie", "proxy-authorization", "x-api-key"]
+    },
+    {
+      "method": "PUT",
+      "path": "/directory/:id",
+      "access": "caller",
+      "handler": "putAccount"
+    },
+    {
+      "method": "PATCH",
+      "path": "/directory/:id",
+      "access": "caller",
+      "handler": "patchAccount"
+    },
+    {
+      "method": "DELETE",
+      "path": "/directory/:id",
+      "access": "caller",
+      "handler": "removeAccount"
+    },
+    {
+      "method": "GET",
+      "path": "/",
+      "access": "public",
+      "handler": "statusPage"
+    }
+  ],
+  "apiKeyRoutes": ["PUT /directory/*", "DELETE /directory/*"],
+  "i18nPrefixes": ["repairs", "repairs.line"],
+  "actions": [
+    {
+      "name": "finish",
+      "permission": {
+        "resource": "repairs"
+      },
+      "input": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          }
+        }
+      },
+      "reads": ["repairs", "repair_lines"],
+      "writes": ["repairs"],
+      "enqueues": ["sendReceipt", "storeReceipt"],
+      "calls": ["operations/inventory.consume", "finance/invoicing.issue"]
+    },
+    {
+      "name": "attachReport",
+      "permission": {
+        "resource": "repairs",
+        "action": "execute"
+      },
+      "input": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          }
+        }
+      },
+      "reads": ["repairs"],
+      "writes": ["repairs"]
+    },
+    {
+      "name": "summary",
+      "permission": {
+        "resource": "repairs"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "technician": {
+            "type": "string"
+          },
+          "month": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "reads": ["repairs"]
+    },
+    {
+      "name": "findAnything",
+      "permission": {
+        "resource": "repair_settings"
+      },
+      "input": {
+        "type": "object"
+      },
+      "reads": ["*"],
+      "writes": ["*"]
+    }
+  ],
+  "jobs": [
+    {
+      "name": "sendReceipt",
+      "input": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "reads": ["repairs"],
+      "writes": ["repairs"],
+      "mail": true,
+      "timeoutSeconds": 300,
+      "retry": {
+        "limit": 5,
+        "backoff": false
+      }
+    },
+    {
+      "name": "storeReceipt",
+      "input": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "reads": ["repairs"],
+      "enqueues": ["sendReceipt"]
+    },
+    {
+      "name": "track",
+      "input": {
+        "type": "object"
+      },
+      "reads": ["repairs"],
+      "writes": ["repairs"],
+      "fromPublicRoutes": ["/webhooks/carrier"],
+      "egress": ["api.example.com", "api.example.com:8443"],
+      "egressSlots": [
+        "carrier",
+        {
+          "name": "ledger",
+          "kind": "http"
+        },
+        {
+          "name": "mailbox",
+          "kind": "tcp"
+        }
+      ],
+      "memoryMb": 256,
+      "timeoutSeconds": 900
+    },
+    {
+      "name": "remind",
+      "input": {
+        "type": "object"
+      },
+      "reads": ["technicians", "repairs"],
+      "schedule": "0 7 * * 1-5",
+      "scheduleFor": "technicians"
+    },
+    {
+      "name": "tidy",
+      "input": {
+        "type": "object"
+      },
+      "schedule": "*/30 * * * *"
+    }
+  ],
+  "studio": {
+    "navGroup": "operations",
+    "pages": [
+      {
+        "path": "/admin/repairs",
+        "label": "repairs.title",
+        "icon": "Wrench",
+        "schema": "schemas/repairs.json",
+        "surface": "console",
+        "home": true
+      },
+      {
+        "path": "/admin/repairs/:id",
+        "label": "repairs.one",
+        "schema": "schemas/repair.json"
+      },
+      {
+        "path": "/app/services/repairs",
+        "label": "repairs.mine",
+        "schema": "schemas/board.json",
+        "surface": "app"
+      }
+    ]
+  },
+  "contributes": {
+    "engine": true
+  },
+  "quotas": {
+    "bundleSizeKbMax": 2000,
+    "nodeModulesSizeMbMax": 50
+  },
+  "engine": {
+    "entry": "engine/index.js",
+    "format": "esm",
+    "target": "bun",
+    "bundled": true,
+    "bundlePeers": true
+  },
+  "integrity": {
+    "engineSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "schemaSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "jobsSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "sourceSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

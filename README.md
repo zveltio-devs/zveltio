@@ -54,7 +54,7 @@ The engine ships with everything every business application needs. Activate plug
 | **Automation flows** | Visual trigger → step builder with DLQ retry and idempotency. |
 | **Webhooks** | HMAC-signed outbound webhooks on data changes. |
 | **Multi-tenancy** | Isolated tenants with environment branching. |
-| **Plugin system** | Engine extensions + Studio extensions, Ed25519-signed. Community extensions run out of process — in production on the extension runner, under a uid of their own — and their SQL is restricted to user tables and their own. |
+| **Plugin system** | Collections, actions, jobs and pages as views, Ed25519-signed. Community extensions run out of process — in production on the extension runner, under a uid of their own — and their SQL is restricted to user tables and their own. |
 | **Offline sync** | CRDT-based local-first storage in the SDK (Electric SQL provider optional). |
 
 AI (OpenAI, Anthropic, Ollama, Azure; semantic search via pgvector, text-to-SQL, schema generation) is the `ai` extension, not the core.
@@ -105,14 +105,12 @@ Zveltio extensions are **plugins**, not forks. Two types ship together:
 - Signed with Ed25519 at publish time and **verified at install**: a missing or invalid signature fails the install, and an unsigned extension never runs. To trust an additional signer, add its key to `REGISTRY_PUBLIC_KEYS_JSON`; your own extensions are signed with a key on `OPERATOR_PUBLIC_KEYS_JSON`.
 - Community-tier extensions are **review-gated, signed, and worker-isolated**: their code is never imported into the engine process — the worker loads it — and no SQL crosses from it: it reaches its collections through `host.collections`, which the engine answers under the caller's rules. In production the worker is the extension runner: a process under a uid of its own, with none of the engine's files, environment or database credentials and no network until the operator allows one; without a reachable runner, production refuses the extension rather than run it in the engine's process.
 
-### Studio extensions
-- Svelte 5 components packaged at publish time, copied into the Studio route tree on enable.
-- Register slots, form-alter hooks, custom field types via typed SDK imports (`@zveltio/sdk/studio`).
+### Extension pages
+- Each page is a document that names collections, fields and actions (`zveltio.view/2`): Studio, the App, React and Vue draw it with their own components. No code of an extension runs in a browser. See [the model of views](docs/extensions/ui-model.md).
 
 ### Installation model
 - Engine downloads signed archives from the marketplace (registry verified by hardcoded pubkey).
-- Studio rebuilds itself with the new pages — bulletproof against Svelte runtime fragmentation (we tried dynamic component loading; it broke. Postmortem in `git log alpha.71..alpha.74`).
-- Both engine routes and Studio pages appear without engine restart for the API layer.
+- Its routes, actions and pages are there as soon as it is enabled: nothing is rebuilt and the engine does not restart.
 
 Build your own: `zveltio extension create <name>` scaffolds. `zveltio extension publish` signs + uploads. Full guide: [docs/extensions/developer-guide.md](docs/extensions/developer-guide.md).
 
@@ -120,16 +118,16 @@ Build your own: `zveltio extension create <name>` scaffolds. `zveltio extension 
 
 ## What you can install today
 
-57 first-party extensions, organized by domain, all at `preview` today. Browse the full catalog at `/admin/marketplace` after install, or read [docs/extensions/catalog.md](docs/extensions/catalog.md).
+59 first-party extensions, organized by domain, all at `preview` today. Browse the full catalog at `/admin/marketplace` after install, or read [docs/extensions/catalog.md](docs/extensions/catalog.md).
 
 Some capabilities are the engine itself rather than an extension — collections,
 storage, webhooks, realtime, audit, notifications, automation flows, backup,
-saved queries, tenants — so they are not in that 54.
+saved queries, tenants — so they are not in that 59.
 See [What is not an extension](docs/extensions/overview.md#what-is-not-an-extension).
 
 **Data & Content** · `content/pages` (block-based pages and sites, including authenticated portals) · `content/documents` · `content/document-templates` · `content/media` · `content/drafts` · `content/pdf-viewer` · `forms` · `data/import` · `data/export`
 
-**Customer & Business** · `crm` · `ecommerce/store` · `operations/pos` · `operations/inventory` · `operations/assets` · `operations/traceability` · `finance/invoicing` · `finance/purchases` · `finance/quotes` · `finance/expenses` · `finance/accounting` · `finance/banking` · `finance/subscriptions` · `billing`
+**Customer & Business** · `crm` · `ecommerce/store` · `operations/pos` · `operations/inventory` · `operations/assets` · `operations/traceability` · `operations/fleet` · `operations/appointments` · `finance/invoicing` · `finance/purchases` · `finance/quotes` · `finance/expenses` · `finance/accounting` · `finance/banking` · `finance/subscriptions` · `billing`
 
 **Workflow & Automation** · `workflow/approvals` · `workflow/checklists` · `projects/management` · `projects/helpdesk` _(automation `flows` live in engine core, not as a plugin)_
 
@@ -165,7 +163,7 @@ Country-specific compliance currently ships **Romanian** packs (e-Factura, SAF-T
 - **Beta.** The extension API and marketplace flow are stable; engine internals and the Studio still move. No SOC 2 or ISO 27001 certification.
 - **The extensions.** They are `preview`: not yet taken through their whole job by a person. The core comes first, then each one in turn.
 - **Requests a second.** On one machine Supabase answers a single request 1.3 to 3.3 times faster; Zveltio takes a fraction of the memory. [Measured](docs/platform/benchmarks.md#next-to-supabase-2026-12-27).
-- **Small ecosystem.** 57 first-party extensions; third-party submissions are reviewed by hand and the community is small.
+- **Small ecosystem.** 59 first-party extensions; third-party submissions are reviewed by hand and the community is small.
 
 ---
 
@@ -343,8 +341,8 @@ Honest about where we are: still beta. The current version is in [`packages/engi
 > now-3.x number. See the CHANGELOG `[3.0.0-beta.1]` entry.
 
 **What's API-stable in beta (will NOT break between beta.x and v1.0):**
-- Extension manifest v2 (`engine.bundled`, `engine.isolation`,
-  `integrity.engineSha256`, `bundlePeers`)
+- Extension manifest v2 (`engine.bundled`, `integrity.engineSha256`,
+  `bundlePeers`)
 - `ZveltioExtension` SDK interface + `@zveltio/sdk/extension` types
 - `@zveltio/sdk/build` plugin config (custom build pipelines)
 - Marketplace publish flow + review queue endpoints

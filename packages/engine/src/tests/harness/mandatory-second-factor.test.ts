@@ -21,6 +21,7 @@ import {
 } from '../../lib/extensions/sign-in.js';
 import { problemOnError } from '../../lib/problem.js';
 import { refreshServiceSettings } from '../../lib/service-settings.js';
+import { resetUserFactors } from '../../lib/users.js';
 import { __sweepIdle } from '../../lib/tenancy/index.js';
 import {
   extensionAuthGate,
@@ -207,6 +208,17 @@ d('a second factor the instance demands (ADR 0087)', () => {
         expect(await door(byBackup)).toBe('in');
         expect(await door(cookieOf(trusted))).toBe('in');
       });
+
+      // The authenticator is taken out and another set up: the device gave no code of it.
+      const { user } = (await trusted.clone().json()) as { user: { id: string } };
+      await resetUserFactors(db, db, user.id);
+      const plain = (await (await signIn(email, device)).json()) as { user?: unknown };
+      expect(plain.user).toBeDefined();
+      await enableTotp(cookieOf(await signIn(email)));
+      for (const kept of [device, cookieOf(trusted)]) {
+        const held = (await (await signIn(email, kept)).json()) as { twoFactorRedirect?: boolean };
+        expect(held.twoFactorRedirect).toBe(true);
+      }
     });
 
     it('a passkey that verified its user; one that only felt a touch does not', async () => {
@@ -297,6 +309,8 @@ d('a second factor the instance demands (ADR 0087)', () => {
       const mailed = 'Pear-4821-orchard';
 
       const { email, userId, pk } = await withPasskey();
+      // An address nobody confirmed is another case (squatted-address.test.ts).
+      await sql`UPDATE "user" SET "emailVerified" = true WHERE id = ${userId}`.execute(db);
       await reset(userId, mailed);
       const byPassword = await enter(email, mailed);
       expect(await door(byPassword)).toBe(CONFIRM);
@@ -617,7 +631,8 @@ d('a second factor the instance demands (ADR 0087)', () => {
     ext.all('/ext/*', (c) => c.text('in'));
     const names = ['test/mfasso', 'test/mfashop'];
     await markInstalled(db, ...names);
-    for (const name of names) registerExtensionPublicRoutes(name, ['/open/*']);
+    for (const name of names)
+      registerExtensionPublicRoutes(name, [{ method: 'GET', path: '/open/*', access: 'public' }]);
     registerSignInProviders('test/mfasso', [
       { id: 'sso', label: 'SSO', kind: 'redirect', route: '/open/start' },
     ]);

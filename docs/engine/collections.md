@@ -134,7 +134,9 @@ them (a value left out keeps the stored one), and `GET /api/collections[/:name]`
 returns them as `read_reach` and `write_reach` (`member` by default). A schema
 file carries `readReach` / `writeReach` (`member` is left out), `zveltio schema
 plan` says what a change widens or narrows, and an extension's collection
-cannot declare them. Studio sets both in the collection's Settings tab.
+cannot declare them. Studio sets both when it creates a collection and in the
+collection's Settings tab, which lists the unique fields that become
+instance-wide and the records that stand in the way.
 Casbin, row rules and column permissions still apply. The whole model, files and realtime included:
 [multi-tenancy § A collection that reads the whole tree](../platform/multi-tenancy.md#a-collection-that-reads-the-whole-tree-adr-0074).
 
@@ -269,6 +271,20 @@ Its value is a list of links, in order, written whole; `null` or `[]` empties it
 
 `PATCH /api/collections/:name/fields/:field` with `related_collections` changes what may be linked (`null`: any); the
 links already held stay. The field is not a relation: `POST /api/relations` makes `m2o`, `o2m` and `m2m` only.
+
+### Files a record opens
+
+A `file` field declared `"ownsFile": true` owns the files it holds. An administrator may also let its records open them, one
+field at a time: `GET /api/data/:collection/:id/files/:field` then answers with the file to whoever may read the record, a
+visitor too where the `public` role may read the collection ([API](api-reference.md#get-apidatacollectionidfilesfield)).
+
+- Off by default. An instance administrator turns it on with the button on the field in the collection's **Schema** tab, or with
+  the permit `open_file` ([`POST /api/admin/field-permits`](api-reference.md#field-permits), or `fieldPermits` in the schema
+  file). Giving it and taking it back are in the audit log, and the next request answers by it.
+- It is refused (422) on a field that does not own its files: anyone could name a stranger's file there.
+- On a collection an extension owns, the administrator gives it too. The extension's files cannot carry it, and its updates
+  leave it as it was. It follows the field when it is renamed, and goes when the field or the collection is dropped.
+- A file kept private (`visibility: "personal"`) stays its uploader's, and an API key needs `$storage` `read`.
 
 ## API Endpoints
 
@@ -575,15 +591,29 @@ source calls `id_field` is served, filtered and sorted as `id`. A create may nam
 the source is asked first, and an id it already holds is refused (`409`, `unique_violation`),
 since many sources would write over that record. So the source must answer for one record,
 with `404` or `410` when it has none: on any other error the create is refused and nothing is sent. They are written one at a
-time (`/bulk` answers 400), and keep no revisions. A write is held to the field types,
+time (`/bulk` answers 400). A write is held to the field types,
 `required` and the validation rules before the source is asked. It then starts the webhooks,
 flows and realtime events of the collection in the unit that wrote, with the declared fields
 the source answered; a change made at the source itself starts none. An event that cannot be
 queued is logged and the write still succeeds, because the source has already made it.
+
+Each write keeps a revision, in the unit that wrote, which `GET /api/revisions` lists and
+`POST /api/revisions/:id/revert` takes the record back to. A change made at the source itself
+leaves none, so `?as_of=` answers `400`. An administrator whose own row rules narrow the
+collection sees the history of one named record at a time (`record_id`), and only while the
+source still shows them that record.
+
+Where a row rule, an extension's check or a transition rule was judged on the record, only
+that version of it is written over. The engine sends the source its `ETag` back as
+`If-Match`, or, where it gives none, reads the record again just before the write and compares
+its declared fields, which leaves the time of one request. A record that changed meanwhile answers `409 record_changed`, and
+nothing is written.
+
 `PUT` changes only the fields it names, as `PATCH` does. The source's credential
 (`virtual_config.auth_value`) is sealed under `FIELD_ENCRYPTION_KEY`, never read back, and
-rewritten by `rotate-keys`. It is replaced by `***` where an error of the source repeats it,
-and is not sent on when the source redirects to another server.
+rewritten by `rotate-keys`. It is not sent on when the source redirects to another server. An
+error of the source answers `502 virtual_source_failed` with its status alone: the text a
+source sends with it may repeat the credential, so it is never passed on.
 
 ### A source per tenant
 

@@ -88,6 +88,8 @@ export interface TestHost {
   readonly mail: JobMailMessage[];
   /** What was stored through `host.files.put`. */
   readonly stored: (HostFile & { bytes: Uint8Array })[];
+  /** The ids of the files opened to the tenant through `host.files.share`. */
+  readonly shared: string[];
 }
 
 /** `$files`: the stored files the caller hands an action. */
@@ -117,6 +119,14 @@ export class TestDataRefusal extends Error {
 }
 
 const SYSTEM = new Set(['id', 'created_at', 'updated_at', 'created_by', 'updated_by', 'tenant_id']);
+const NUMERIC = new Set(['number', 'decimal', 'money', 'integer', 'float']);
+/** As the data API answers a stored number: a JSON number, or its digits as text where a double would lose one. */
+const exactNumber = (v: string): number | string => {
+  const n = Number(v);
+  if (v.trim() === '' || !Number.isFinite(n)) return v;
+  const plain = v.includes('.') ? v.replace(/\.?0+$/, '') : v;
+  return plain.replace(/\D/g, '').replace(/^0+/, '').length <= 15 || String(n) === plain ? n : v;
+};
 const refuse = (status: number, code: string, message: string): never => {
   throw new TestDataRefusal(status, code, message);
 };
@@ -200,6 +210,7 @@ export function testHost(options: TestHostOptions): TestHost {
   let queued: TestHost['queued'] = [];
   const mail: JobMailMessage[] = [];
   const stored: TestHost['stored'] = [];
+  const shared: string[] = [];
   let made = 0;
   const newId = () => `00000000-0000-4000-8000-${String(++made).padStart(12, '0')}`;
   const table = (c: string): TestRow[] => {
@@ -218,6 +229,16 @@ export function testHost(options: TestHostOptions): TestHost {
   };
   for (const [collection, rows] of Object.entries(options.rows ?? {}))
     for (const row of rows) table(collection).push(withDefaults(collection, row));
+
+  /** A record as the data API answers it: a number given as text is a number. */
+  const served = <T extends TestRow | null>(collection: string, row: T): T => {
+    const out = structuredClone(row);
+    if (out)
+      for (const f of fields.get(collection) ?? [])
+        if (NUMERIC.has(f.type ?? '') && typeof out[f.name] === 'string')
+          (out as TestRow)[f.name] = exactNumber(out[f.name] as string);
+    return out;
+  };
 
   const known = (collection: string, field: string) => {
     const declared = fields.get(collection);
@@ -295,9 +316,10 @@ export function testHost(options: TestHostOptions): TestHost {
     const names = only?.split(',').map((n) => n.trim());
     const records = found
       .slice(from, from + limit)
-      .map((r) => (names ? Object.fromEntries(['id', ...names].map((n) => [n, r[n]])) : { ...r }));
+      .map((r) => served(collection, r))
+      .map((r) => (names ? Object.fromEntries(['id', ...names].map((n) => [n, r[n]])) : r));
     return {
-      records: structuredClone(records),
+      records,
       pagination: {
         total: count === 'none' && more ? undefined : found.length,
         page,
@@ -350,11 +372,11 @@ export function testHost(options: TestHostOptions): TestHost {
     return {
       read: async (c, id) => {
         declared('reads', c);
-        return structuredClone(table(c).find((r) => r.id === id) ?? null);
+        return served(c, table(c).find((r) => r.id === id) ?? null) as never;
       },
       list: async (c, query) => {
         declared('reads', c);
-        return list(c, query);
+        return list(c, query) as never;
       },
       insert: async (c, data) => {
         declared('writes', c);
@@ -362,7 +384,7 @@ export function testHost(options: TestHostOptions): TestHost {
         const row = withDefaults(c, data);
         check(c, row, data);
         table(c).push(row);
-        return structuredClone(row);
+        return served(c, row);
       },
       update: async (c, id, data, o) => {
         declared('writes', c);
@@ -382,7 +404,7 @@ export function testHost(options: TestHostOptions): TestHost {
         const next = structuredClone({ ...row, ...sent, updated_at: now() });
         check(c, next, data);
         Object.assign(row, next);
-        return structuredClone(row);
+        return served(c, row);
       },
       delete: async (c, id) => {
         declared('writes', c);
@@ -426,6 +448,11 @@ export function testHost(options: TestHostOptions): TestHost {
         const f = granted?.read?.find((x) => x.id === id) ?? notGranted();
         return { ...f, size: f.bytes.length };
       },
+      share: async (id) => {
+        const { bytes, ...f } = granted?.read?.find((x) => x.id === id) ?? notGranted();
+        shared.push(id);
+        return { ...f, size: bytes.length };
+      },
       put: async (bytes, o) => {
         const grant = granted?.write ?? notGranted();
         if (put) refuse(409, 'file_already_put', 'One file a request');
@@ -453,6 +480,24 @@ export function testHost(options: TestHostOptions): TestHost {
     return { def, run };
   }
 
+  /** `host.enqueue` of an action or a job, held to its manifest entry. */
+  const enqueue =
+    (ext: Loaded, what: string, def: Entry) =>
+    async (job: string, jobInput: unknown): Promise<string> => {
+      if (!def.enqueues?.includes(job))
+        throw new Error(
+          `${what} could not enqueue job "${job}": its manifest does not list it in enqueues`,
+        );
+      const target = ext.declared.jobs.get(job);
+      if (!target)
+        throw new Error(
+          `${what} could not enqueue job "${job}": the manifest declares no such job`,
+        );
+      const id = newId();
+      queued.push({ id, job, input: structuredClone(parsed(`job "${job}"`, target, jobInput)) });
+      return id;
+    };
+
   async function runAction(
     ext: Loaded,
     name: string,
@@ -467,20 +512,7 @@ export function testHost(options: TestHostOptions): TestHost {
       pdf,
       collections: collections(what, def),
       files: files(handed),
-      enqueue: async (job, jobInput) => {
-        if (!def.enqueues?.includes(job))
-          throw new Error(
-            `${what} could not enqueue job "${job}": its manifest does not list it in enqueues`,
-          );
-        const target = ext.declared.jobs.get(job);
-        if (!target)
-          throw new Error(
-            `${what} could not enqueue job "${job}": the manifest declares no such job`,
-          );
-        const id = newId();
-        queued.push({ id, job, input: structuredClone(parsed(`job "${job}"`, target, jobInput)) });
-        return id;
-      },
+      enqueue: enqueue(ext, what, def),
       actions: {
         run: async (extension, action, otherInput) => {
           const call = `${extension}.${action}`;
@@ -511,6 +543,7 @@ export function testHost(options: TestHostOptions): TestHost {
           mail.push(message);
         },
       },
+      enqueue: enqueue(own, what, def),
       ...(outward && {
         fetch:
           options.fetch ??
@@ -528,19 +561,22 @@ export function testHost(options: TestHostOptions): TestHost {
     const before = structuredClone(tables);
     const queue = [...queued];
     const files = stored.length;
+    const opened = shared.length;
     try {
       return await work();
     } catch (err) {
       tables = before;
       queued = queue;
       stored.length = files;
+      shared.length = opened;
       throw err;
     }
   }
 
   const job = (name: string, input: unknown = {}) => {
     const def = own.declared.jobs.get(name);
-    const outward = !!(def?.egress?.length || def?.egressSlots?.length);
+    // No transaction of its own, as in the engine: what it did before a throw stays.
+    const outward = !!(def?.egress?.length || def?.egressSlots?.length || def?.mail);
     return outward ? runJob(name, input) : undone(() => runJob(name, input));
   };
 
@@ -556,5 +592,6 @@ export function testHost(options: TestHostOptions): TestHost {
     },
     mail,
     stored,
+    shared,
   };
 }

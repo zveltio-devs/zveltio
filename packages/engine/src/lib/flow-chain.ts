@@ -27,3 +27,32 @@ export async function readFlowChain(trx: Database): Promise<string[]> {
 export async function publishFlowChain(trx: Database, chain: readonly string[]): Promise<void> {
   await sql`SELECT set_config('zveltio.flow_chain', ${chain.join(',')}, true)`.execute(trx);
 }
+
+/**
+ * In a chain: a public route's job wrote first, so a stranger's words may be in
+ * every record the chain goes on with (ADR 0102 decision 5). No flow has this id.
+ */
+export const PUBLIC_ORIGIN = 'public';
+
+export const startedByStranger = (chain: readonly string[]): boolean =>
+  chain.includes(PUBLIC_ORIGIN);
+
+/**
+ * The records a run that a stranger set off may link whoever may read them, by
+ * the transaction it writes on: what it created, what started it (`<collection>:<id>`).
+ */
+const strangersRuns = new WeakMap<Database, Set<string>>();
+
+export const markStrangersRun = (trx: Database, linkable: Set<string>): void =>
+  void strangersRuns.set(trx, linkable);
+
+/** Undefined: `trx` is no such run's. */
+export const strangersRunOf = (trx: Database | undefined): Set<string> | undefined =>
+  trx && strangersRuns.get(trx);
+
+/**
+ * What a run hands on to the job or the flow it starts.
+ * ponytail: the last 100, since each event carries them; a later flow that links
+ * an older one asks for the field's permit.
+ */
+export const handedOn = (linkable: ReadonlySet<string>): string[] => [...linkable].slice(-100);

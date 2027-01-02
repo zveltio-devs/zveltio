@@ -24,6 +24,8 @@
  */
 
 import { z } from 'zod';
+import { keyProblem, permissionProblem } from '../manifest/index.js';
+import { MANIFEST_KEYS } from './manifest-keys.js';
 
 export {
   bracketed,
@@ -37,6 +39,7 @@ export {
   textsOf,
   wordProblems,
 } from './messages.js';
+export { PERMISSIONS, permissionProblem, REMOVED_KEYS } from '../manifest/index.js';
 export { SHARED_MESSAGE_KEYS } from './shared-message-keys.js';
 export {
   SCHEMA_FILE_RULES,
@@ -275,9 +278,6 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
   declaredRoutes.forEach((r, i) => {
     const ok =
       isObject(r) &&
-      Object.keys(r).every((k) =>
-        ['method', 'path', 'access', 'handler', 'forwardCredentials'].includes(k),
-      ) &&
       ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method as string) &&
       typeof r.path === 'string' &&
       ROUTE_PATH.test(r.path) &&
@@ -330,7 +330,6 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
     const method = isObject(p) && p.kind === 'credentials' ? 'POST' : 'GET';
     const ok =
       isObject(p) &&
-      Object.keys(p).every((k) => ['id', 'label', 'kind', 'route'].includes(k)) &&
       typeof p.id === 'string' &&
       /^[a-z][a-z0-9-]{0,63}$/.test(p.id) &&
       typeof p.label === 'string' &&
@@ -359,11 +358,10 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
     }
     if (isObject(p) && typeof p.id === 'string') providerIds.add(p.id);
   });
-  // `publicRoutes` (deprecated) and the declared public routes: what a job may name.
-  const publicPaths = [
-    ...(Array.isArray(obj.publicRoutes) ? obj.publicRoutes : []),
-    ...declaredRoutes.filter((r) => isObject(r) && r.access === 'public').map((r) => r.path),
-  ];
+  // The declared public routes: what a job may name.
+  const publicPaths = declaredRoutes
+    .filter((r) => isObject(r) && r.access === 'public')
+    .map((r) => r.path);
   // Declared collections (ADR 0012): names; the CLI checks each one's schema file.
   if (obj.collections !== undefined) {
     const names = Array.isArray(obj.collections) ? obj.collections : [];
@@ -392,26 +390,15 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
       }
     }
   }
-  const resources = Array.isArray(obj.resources) ? obj.resources : [];
   const actions = entries('actions', 'MANIFEST_BAD_ACTION');
-  // A collection the actions or jobs read or write may gate an action too (extension
-  // model v3); `"*"` names none.
-  const collections = [...actions, ...jobs]
-    .flatMap((e) =>
-      ['reads', 'writes'].flatMap((k) => (Array.isArray(e[k]) ? (e[k] as unknown[]) : [])),
-    )
-    .filter((c) => c !== '*');
+  const collections = Array.isArray(obj.collections) ? obj.collections : [];
   for (const a of actions) {
     const p = a.permission;
-    if (
-      !isObject(p) ||
-      typeof p.resource !== 'string' ||
-      !(resources.includes(p.resource) || collections.includes(p.resource))
-    ) {
+    if (!isObject(p) || typeof p.resource !== 'string' || !collections.includes(p.resource)) {
       out.push(
         err(
           'MANIFEST_BAD_ACTION',
-          `action "${a.name}": "permission.resource" must be in resources or a collection the actions or jobs read or write`,
+          `action "${a.name}": "permission.resource" must be one of the extension's "collections"`,
         ),
       );
     } else if (p.action !== undefined && (typeof p.action !== 'string' || !p.action)) {
@@ -466,7 +453,7 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
         out.push(
           err(
             'MANIFEST_BAD_JOB',
-            `job "${j.name}" names "${route}" in fromPublicRoutes, which is not a publicRoutes entry`,
+            `job "${j.name}" names "${route}" in fromPublicRoutes, which is not a declared public route`,
           ),
         );
       }
@@ -509,9 +496,8 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
       if (typeof s === 'string') return s;
       if (s === null || typeof s !== 'object' || Array.isArray(s)) return null;
       const o = s as Record<string, unknown>;
-      const keysOk = Object.keys(o).every((k) => k === 'name' || k === 'kind');
       const kindOk = o.kind === undefined || o.kind === 'http' || o.kind === 'tcp';
-      return keysOk && kindOk && typeof o.name === 'string' ? o.name : null;
+      return kindOk && typeof o.name === 'string' ? o.name : null;
     };
     const names = Array.isArray(slots) ? slots.map(slotName) : [];
     const slotsOk =
@@ -580,6 +566,19 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
               : null;
       if (why) out.push(err('MANIFEST_BAD_JOB', `job "${j.name}": scheduleFor ${why}`));
     }
+    // ADR 0107: the jobs it may queue, never in a circle.
+    for (const job of Array.isArray(j.enqueues) ? j.enqueues : []) {
+      if (!jobs.some((x) => x.name === job)) {
+        out.push(
+          err('MANIFEST_BAD_JOB', `job "${j.name}" enqueues "${job}", which is not in jobs`),
+        );
+      }
+    }
+    if (enqueuesItself(jobs, String(j.name))) {
+      out.push(
+        err('MANIFEST_BAD_JOB', `job "${j.name}" enqueues itself, directly or through another job`),
+      );
+    }
     // ADR 0092: it sends mail through the engine, behind its own capability.
     if (j.mail !== undefined && typeof j.mail !== 'boolean') {
       out.push(err('MANIFEST_BAD_JOB', `job "${j.name}": "mail" is true or false`));
@@ -608,14 +607,91 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
     }
   }
 
-  // v2 entry 7: keyed by a path, an approved header reached every method on it.
-  if (obj.forwardCredentials !== undefined) {
-    out.push(
-      err(
-        'MANIFEST_BAD_FORWARD_CREDENTIALS',
-        '"forwardCredentials" moved onto the declared route: routes[].forwardCredentials',
-      ),
-    );
+  // The pages, as the engine's manifest schema takes them (ADR 0006, ADR 0042).
+  const studio = obj.studio;
+  const pages = isObject(studio) ? studio.pages : undefined;
+  if (
+    (studio !== undefined && !isObject(studio)) ||
+    (pages !== undefined && !Array.isArray(pages)) ||
+    (isObject(studio) && !['string', 'undefined'].includes(typeof studio.navGroup))
+  ) {
+    out.push(err('MANIFEST_BAD_PAGE', '"studio" is { navGroup?: string, pages?: array }'));
+  }
+  (Array.isArray(pages) ? pages : []).forEach((p, i) => {
+    const text = (v: unknown) => v === undefined || typeof v === 'string';
+    if (
+      !isObject(p) ||
+      typeof p.path !== 'string' ||
+      typeof p.label !== 'string' ||
+      !text(p.icon) ||
+      !text(p.schema)
+    ) {
+      out.push(
+        err(
+          'MANIFEST_BAD_PAGE',
+          `studio.pages[${i}] needs a path and a label; icon and schema are strings`,
+        ),
+      );
+      return;
+    }
+    if (
+      p.home !== undefined &&
+      p.home !== false &&
+      !(p.home === true && p.schema && !p.path.includes(':'))
+    ) {
+      out.push(
+        err(
+          'MANIFEST_BAD_PAGE',
+          `studio.pages[${i}]: "home" is true on a page with a "schema" and no ":name" in its path`,
+        ),
+      );
+    }
+    const inside =
+      p.surface === 'app'
+        ? p.path === `/app/${name}` || p.path.startsWith(`/app/${name}/`)
+        : p.surface === undefined || (p.surface === 'console' && p.path.startsWith('/admin/'));
+    if (!inside) {
+      out.push(
+        err(
+          'MANIFEST_BAD_PAGE',
+          `studio.pages[${i}]: "surface" is "console", with a path under /admin/, or "app", with one under /app/${name}`,
+        ),
+      );
+    }
+  });
+
+  // ADR 0108: a key that was removed, or that never was one, is refused, not ignored.
+  const checkKeys = (value: unknown, path: (string | number)[]) => {
+    if (Array.isArray(value)) {
+      value.forEach((v, i) => {
+        checkKeys(v, [...path, i]);
+      });
+      return;
+    }
+    const known = MANIFEST_KEYS[path.filter((s) => typeof s === 'string').join('.')];
+    if (!known || !isObject(value)) return;
+    for (const [key, inner] of Object.entries(value)) {
+      if (known.includes(key)) {
+        checkKeys(inner, [...path, key]);
+        continue;
+      }
+      const message = keyProblem(path, key);
+      out.push(
+        err(
+          message.startsWith('unknown') ? 'MANIFEST_UNKNOWN_KEY' : 'MANIFEST_REMOVED_KEY',
+          message,
+        ),
+      );
+    }
+  };
+  checkKeys(obj, []);
+  if (obj.permissions !== undefined && !Array.isArray(obj.permissions)) {
+    out.push(err('MANIFEST_BAD_PERMISSION', '"permissions" must be an array of names'));
+  }
+  for (const p of Array.isArray(obj.permissions) ? obj.permissions : []) {
+    const problem =
+      typeof p === 'string' ? permissionProblem(p) : '"permissions" must be an array of names';
+    if (problem) out.push(err('MANIFEST_BAD_PERMISSION', problem));
   }
 
   if (typeof obj.category === 'string' && !KNOWN_CATEGORIES.has(obj.category)) {
@@ -638,7 +714,7 @@ export function validateManifest(input: ManifestValidationInput): ValidationErro
 export interface PeerDepsValidationInput {
   /** From manifest.json: `{ "lodash": "^4.0.0", ... }` (or undefined). */
   peerDependencies: Record<string, string> | undefined;
-  /** The platform allow-list (caller supplies it — see peer-deps-allowlist.ts). */
+  /** The platform allow-list (the caller supplies it). */
   allowedPackages: ReadonlySet<string>;
 }
 
@@ -677,7 +753,7 @@ export function validatePeerDependencies(input: PeerDepsValidationInput): Valida
       out.push(
         err(
           'PEERDEP_NOT_ALLOWED',
-          `peerDependency "${pkg}" is not on the platform allow-list — open a PR to peer-deps-allowlist.ts to request inclusion`,
+          `peerDependency "${pkg}" is not on the platform allow-list — open a PR to the CLI's extension-validate.ts to request inclusion`,
         ),
       );
     }
@@ -820,6 +896,27 @@ function cronField(raw: string, min: number, max: number): Set<number> | null {
     for (let v = lo; v <= hi; v += step) out.add(v);
   }
   return out;
+}
+
+/** Whether the job `name` can queue itself through the jobs' `enqueues` (ADR 0107), as the engine's manifest schema reads it. */
+function enqueuesItself(
+  jobs: readonly { name?: unknown; enqueues?: unknown }[],
+  name: string,
+): boolean {
+  const next = (of: unknown): unknown[] => {
+    const listed = jobs.find((j) => j.name === of)?.enqueues;
+    return Array.isArray(listed) ? listed : [];
+  };
+  const seen = new Set<unknown>();
+  const todo = [...next(name)];
+  for (let job = todo.pop(); job !== undefined; job = todo.pop()) {
+    if (job === name) return true;
+    if (!seen.has(job)) {
+      seen.add(job);
+      todo.push(...next(job));
+    }
+  }
+  return false;
 }
 
 /**

@@ -293,26 +293,95 @@ const LISTS: {
 ];
 
 /**
- * An extension's collection file as its load plans it (ADR 0012): of its row
- * rules, column permissions and validation, only the entries `declared` (its
- * file as its last apply wrote it) holds, by natural key. The others are an
- * operator's, which a load neither changes nor removes; so are the fields
- * named with the operator prefix and their relations (amendment 2).
+ * The keys an entry of each list has, as `exportSchema` writes them. Any other is
+ * refused: nothing reads it, and the diff would find it new again at every load.
  */
-export function declaredEntriesOnly(current: string, declared: unknown): string {
+export const LIST_ENTRY_KEYS: Readonly<Record<string, readonly string[]>> = {
+  indexes: ['fields', 'unique'],
+  relations: ['name', 'type', 'field', 'target', 'targetField', 'onDelete', 'onUpdate', 'metadata'],
+  rowRules: ['role', 'field', 'op', 'value', 'enabled', 'description'],
+  columnPermissions: ['role', 'column', 'read', 'write'],
+  fieldPermits: ['field', 'permit'],
+  validation: ['field', 'rule', 'config', 'message', 'description', 'active'],
+  validationGroups: ['name', 'field', 'logic', 'description', 'active', 'rules'],
+};
+/** A member of a validation group's `rules`. */
+const GROUP_MEMBER_KEYS = ['rule', 'config'];
+
+function refuseUnknownKeys(where: string, e: Obj, keys: readonly string[]) {
+  const unknown = Object.keys(e).filter((k) => !keys.includes(k));
+  if (unknown.length) throw new SchemaFileError(`${where} has unknown key ${unknown.join(', ')}`);
+}
+
+/** The lists an extension declares entries in and an administrator adds entries to. */
+const SHARED_LISTS = LISTS.filter(
+  (l) => l.entries && l.key !== 'indexes' && l.key !== 'fieldPermits',
+);
+
+/**
+ * An extension's collection as its load plans it (ADR 0012): `current` and the
+ * new version's file `wanted`, without what is an administrator's. In the lists
+ * both write (row rules, column permissions, validation and its groups) the
+ * extension's entries are those its loads wrote and nobody changed since
+ * (`own`: the same export, of those rows alone). Out of its plan, so a load
+ * neither changes, removes nor makes them:
+ *
+ * - an entry an administrator wrote or changed, also where the file declares it;
+ * - an entry `declared` (its file as its last apply wrote it) holds and the
+ *   collection no longer has: an administrator removed it.
+ *
+ * So are the fields named with the operator prefix and their relations
+ * (amendment 2).
+ */
+export function extensionEntriesOnly(
+  current: string,
+  own: string,
+  declared: unknown,
+  wanted: unknown,
+): { current: string; wanted: unknown } {
   const file = JSON.parse(current) as Obj;
+  const ours = JSON.parse(own) as Obj;
   const had = (declared ?? {}) as Obj;
-  const theirs = (name: unknown) => !isOperatorField(String(name));
-  file.fields = list(String(file.name), file.fields, 'fields').filter((f) => theirs(f.name));
-  file.relations = list(String(file.name), file.relations, 'relations').filter((r) =>
-    theirs(r.field),
-  );
-  for (const { key, entries, id } of LISTS) {
-    if (!entries || key === 'indexes') continue;
-    const ids = new Set(list('declared', had[key], key).map(id));
-    file[key] = list(String(file.name), file[key], key).filter((e) => ids.has(id(e)));
+  let want: Obj | undefined;
+  try {
+    want = JSON.parse(String(wanted)) as Obj;
+  } catch {
+    // The plan refuses it, naming the file.
   }
-  return serialize(file);
+  if (typeof want !== 'object' || want === null || Array.isArray(want)) want = undefined;
+  const theirs = (name: unknown) => !isOperatorField(String(name));
+  const where = String(file.name);
+  file.fields = list(where, file.fields, 'fields').filter((f) => theirs(f.name));
+  file.relations = list(where, file.relations, 'relations').filter((r) => theirs(r.field));
+  delete file.fieldPermits;
+  // Validation rules the plan leaves out: a group cannot name them as members.
+  const dropped = new Set<string>();
+  const ruleKey = (field: unknown, m: Obj) => `${field} ${memberKey(m)}`;
+  const withoutDropped = (g: Obj): Obj => ({
+    ...g,
+    rules: list(where, g.rules, 'rules').filter((m) => !dropped.has(ruleKey(g.field, m))),
+  });
+  for (const { key, id } of SHARED_LISTS) {
+    const keyed = (from: Obj) => new Map(list(where, from[key], key).map((e) => [id(e), e]));
+    const present = keyed(file);
+    const mine = keyed(ours);
+    const before = keyed(had);
+    const isGroups = key === 'validationGroups';
+    file[key] = [...mine.values()].map((e) => (isGroups ? withoutDropped(e) : e));
+    if (key === 'validation') {
+      for (const [k, e] of present) if (!mine.has(k)) dropped.add(ruleKey(e.field, e));
+    }
+    if (!want || want[key] === undefined) continue;
+    want[key] = list(where, want[key], key).flatMap((e) => {
+      const k = id(e);
+      if (mine.has(k) || (!present.has(k) && !before.has(k))) {
+        return [isGroups ? withoutDropped(e) : e];
+      }
+      if (key === 'validation') dropped.add(ruleKey(e.field, e));
+      return [];
+    });
+  }
+  return { current: serialize(file), wanted: want ? JSON.stringify(want) : wanted };
 }
 
 /**
@@ -336,6 +405,7 @@ function checkGroups(path: string, file: Obj) {
       throw new SchemaFileError(`${where}: logic must be AND or OR`);
     }
     for (const m of list(path, g.rules, `${g.name}.rules`)) {
+      refuseUnknownKeys(`${where}: a rule`, m, GROUP_MEMBER_KEYS);
       if (!rules.has(`${g.field} ${memberKey(m)}`)) {
         throw new SchemaFileError(
           `${where} names rule ${memberKey(m)} on ${g.field}, which no validation entry in this file is`,
@@ -405,7 +475,7 @@ function checkRequiredSetNull(collections: Map<string, Obj>) {
   }
 }
 
-/** A permit is one the engine knows, on a relation of the same files. */
+/** A permit is one the engine knows, on a field it applies to. */
 function checkFieldPermits(collections: Map<string, Obj>) {
   const relations = [...collections].flatMap(([name, file]) =>
     list(name, file.relations, 'relations').map((r) => ({
@@ -566,7 +636,11 @@ function read(files: Record<string, unknown>): Parsed {
         if (seen.has(f.name)) throw new SchemaFileError(`${path}: field ${f.name} twice`);
         seen.add(f.name);
       }
-      for (const { key } of LISTS) list(path, file[key], key);
+      for (const { key } of LISTS) {
+        for (const e of list(path, file[key], key)) {
+          refuseUnknownKeys(`${path}: ${key}`, e, LIST_ENTRY_KEYS[key]);
+        }
+      }
       // ADR 0073 decision 2: refused at plan, not first at apply.
       const translations = FileTranslationsSchema.safeParse(file);
       if (!translations.success) {
@@ -635,6 +709,42 @@ const relationDefaults = (collection: string, e: Obj): Obj => ({
   metadata: e.metadata ?? {},
 });
 
+const LINK_TYPES = new Set(['m2o', 'reference', 'o2m', 'm2m']);
+
+/**
+ * The collection file with a `relations` entry for each link written on its field
+ * alone (`options.related_collection`): creating the collection registers that
+ * relation, so left out it read as one to remove, and a target created later or
+ * missing left the field without its column, unsaid. `heldOnly`: only for a
+ * relation the instance has already.
+ */
+export function withFieldLinks(cur: Obj | undefined, file: Obj, heldOnly = false): Obj {
+  if (!Array.isArray(file.fields)) return file;
+  const name = String(file.name);
+  const written = list(name, file.relations, 'relations');
+  const held = list(name, cur?.relations, 'relations');
+  const added = list(name, file.fields, 'fields').flatMap((f): Obj[] => {
+    const o = (f.options ?? {}) as Obj;
+    if (!LINK_TYPES.has(String(f.type)) || typeof o.related_collection !== 'string') return [];
+    if (written.some((r) => r.field === f.name)) return [];
+    const was = held.find((r) => r.field === f.name);
+    if (heldOnly && !was) return [];
+    const action = (v: unknown) => (typeof v === 'string' ? v.toUpperCase() : undefined);
+    return [
+      {
+        name: was?.name ?? `${name}_${f.name}`,
+        type: f.type === 'reference' ? 'm2o' : f.type,
+        field: f.name,
+        target: o.related_collection,
+        ...(f.type === 'o2m' ? { targetField: o.related_field ?? `${name}_id` } : {}),
+        ...(o.on_delete ? { onDelete: action(o.on_delete) } : {}),
+        ...(o.on_update ? { onUpdate: action(o.on_update) } : {}),
+      },
+    ];
+  });
+  return added.length ? { ...file, relations: [...written, ...added] } : file;
+}
+
 function diffCollection(name: string, cur: Obj, des: Obj, sink: Sink) {
   const owned = sink.owned.get(name) ?? new Set<string>();
   const step = (
@@ -673,14 +783,16 @@ function diffCollection(name: string, cur: Obj, des: Obj, sink: Sink) {
     ) {
       continue;
     }
-    const op: ApplyOp | undefined = canSet(key, want)
-      ? {
-          kind: 'setCollection',
-          collection: name,
-          key,
-          value: want ?? (key === 'translations' ? {} : null),
-        }
-      : undefined;
+    // An extension may withhold the default grants later; giving them is not its to do.
+    const op: ApplyOp | undefined =
+      canSet(key, want) || (key === 'defaultGrants' && want === false)
+        ? {
+            kind: 'setCollection',
+            collection: name,
+            key,
+            value: want ?? (key === 'translations' ? {} : null),
+          }
+        : undefined;
     step('~', `set ${key} ${show(cur[key])} → ${show(want)}`, false, op);
   }
 
@@ -1021,6 +1133,12 @@ export function planSchema(
 ): PlanStep[] {
   const cur = read(current);
   const des = read(desired);
+  for (const [name, file] of des.collections) {
+    des.collections.set(
+      name,
+      withFieldLinks(cur.collections.get(name), file, opts.intoSecret !== true),
+    );
+  }
   checkRequiredSetNull(des.collections);
   checkFieldPermits(des.collections);
   const steps: PlanStep[] = [];

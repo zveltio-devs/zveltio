@@ -1,25 +1,27 @@
 # extension-api v2 candidates
 
-extension-api v1 is frozen ([authoring.md](authoring.md#the-v1-contract-is-frozen)):
-it grows additively; a breaking entry below lands on master as its own breaking
-change, first-party extensions ported first (ADR 0063). v2 is cut before GA and
-v1 removed.
+extension-api v2 is written down in `packages/sdk/extension-api/v2.d.ts` and the
+samples beside it, and CI checks both
+([what stays stable](authoring.md#what-stays-stable-extension-api-v2)). v1 is
+gone. This page is how v2 came to be: what v1 taught us, so that v2 was designed
+from it rather than from memory. **v2 is frozen since 2027-01-01**, as published in
+3.0.0-beta.158 (ADR 0108). A finding that needs a breaking change is still
+written here, marked for v3, and is not made before the owner decides on a v3.
+Two kinds of entry:
 
-This page collects what v1 taught us, so v2 is designed from it rather than
-from memory. Two kinds of entry:
-
-- **Breaking** — a change v1's freeze forbids; it waits for v2.
+- **Breaking** — a change v1's freeze forbade.
 - **Stopgap** — something added to v1 additively because it was needed now,
   in a shape v2 should replace or own properly.
 
-Each entry says what happened, what v1 does now, and what v2 should do.
+Each entry says what happened, what v1 did, and what v2 should do.
 
-**When v2 freezes.** On evidence, not on a date. Three proof apps are built
+**How v2 froze.** On evidence, not on a date. Three proof apps were built
 from the public documentation and the published packages only, with no access
 to engine or extension source: one on a database adopted with `byod`, one with
 a job that makes an external call, and one free choice. Every detour is a
-finding, and every finding that needs a breaking change becomes an entry here.
-v2 freezes when the last run adds no breaking entry.
+finding, and every finding that needed a breaking change became an entry here.
+v2 froze when the last run, on the published 3.0.0-beta.158, added no breaking
+entry.
 
 ## 1. Cross-replica broadcast — stopgap (3.0.0-beta.90), removed
 
@@ -96,7 +98,7 @@ action's permission. A name spelled like a key verb (`read`, `create`,
 minted before its extension is installed. Proof:
 `tests/harness/ext-actions-api-key.test.ts`.
 
-## 3. Free-string extension objects — breaking
+## 3. Free-string extension objects — breaking, shipped (ADR 0063)
 
 **What happened.** Collections and extension objects share one bare Casbin
 namespace. Manifest `resources` let an extension invent object names, so a
@@ -133,15 +135,17 @@ manifest to collections and actions. Ownership then becomes a column the
 engine writes when it creates a declared collection, so nothing has to infer
 it from a manifest. Entry 4 ships with it.
 
-**Status 2026-11-10.** The wave is done. The engine refuses a rule on
-anything that is not `*`, an engine object, a registered extension's
+**Shipped (ADR 0063).** First the rules (ADR 0002 step 5): the engine refuses
+a rule on anything that is not `*`, an engine object, a registered extension's
 `$ext:<name>` or an existing collection (migration 116), a drop deletes all of
 the collection's rules, and `since`, `keepGrants`, `nonCollectionObjects` and
-`adopt_rules` are deleted (ADR 0002 step 5). Still open: the manifest schema
-still accepts `resources` and `sensitiveResources` (a `resources` entry that is
-no collection now gets no grant), and entry 4's refusal.
+`adopt_rules` are deleted. Then the surface: a manifest with `resources` or
+`sensitiveResources`, empty too, does not load, and the refusal says what
+replaces the key; `ctx.checkPermission` is gone. A collection that a manifest
+already on record lists in `sensitiveResources` still gets no default grant,
+so an engine upgrade opens nothing.
 
-## 4. An action gated on a collection the extension does not own — breaking
+## 4. An action gated on a collection the extension does not own — breaking, shipped (ADR 0063)
 
 **What happened.** Entry 3's additive rule lets an action's
 `permission.resource` name any collection the manifest's actions or jobs read
@@ -162,6 +166,12 @@ collections through schema-as-code and the engine creates them, so the engine
 knows the owner. Require an action's `permission.resource` to be a collection
 the extension declares, refuse the manifest otherwise, and grant the default
 `execute` only there.
+
+**Shipped (ADR 0063).** A manifest with an action gated on a name outside its
+`collections` does not load. The default `execute` goes only to a collection
+the extension owns (`zvd_collections.owner_extension`), whatever the manifest
+on record says: a collection of the same name that an operator or another
+extension made gets none.
 
 ## 5. `storage` hands an extension the instance's S3 keys — breaking, shipped
 
@@ -394,7 +404,8 @@ packs from the registry got `"worker"` injected), the key ignored. `extension
 pack` neither injects nor clears it, `extension validate` refuses a manifest
 that declares it, and the registry stopped enforcing the §2 isolation check and
 ignores the field from old CLIs. `--first-party` on pack, validate and publish
-is accepted and ignored so existing scripts keep working.
+is accepted and ignored so existing scripts keep working. Since entry 28 the
+engine refuses the key too.
 
 ## 15. Six `ctx.internals` tenant facts leave with `analytics/dashboard` — narrowing, shipped (ADR 0065)
 
@@ -512,11 +523,9 @@ from `@zveltio/sdk/extension`: `ExtensionContext`, `ExtensionInternals`,
 `toJsonb`, and every type only they used; `@zveltio/sdk/ddl`; the mock `ctx`,
 `createTestApp` and `withTestDb` of `@zveltio/sdk/testing` (`testHost` stays);
 and `zveltio extension types`. The old capability names stay declarable and
-unlock nothing. `register`, `name`, `category` and `mountStrategy` stay as
-optional members nobody needs, because engines up to 3.0.0-beta.154 refuse a
-module without `register`: the engine takes a module without one, and still
-fails the load of one whose `register` uses what it is handed. They leave when
-no supported engine asks for them.
+unlock nothing. `register`, `name`, `category` and `mountStrategy` stayed as
+optional members, because engines up to 3.0.0-beta.154 refuse a module without
+`register`; entry 26 removed them.
 
 ## 21. A `date` field reads as an instant — breaking, shipped
 
@@ -548,3 +557,110 @@ ignores them. Four pages of the documentation taught the wrong place, and
 `extension validate` refuse a manifest that declares jobs beside no
 `engine/jobs.ts`, and say what to write. An extension already packed keeps
 running: the engine never read the member.
+
+## 23. Manifest keys that nothing reads — narrowing, shipped
+
+**What happens.** `publicRoutes` opened a path at the `/ext/*` gate, but only
+declared `routes` are mounted, so it opened nothing. `globalRoutes` and
+`globalRoutesDynamic` described `ctx.registerPublicRoute`, gone with entry 20.
+`capabilityContract` promised that a wrong version refuses the load, and nothing
+checked it: 999 passed. `contributes.stepTypes` and `contributes.collections`
+had no reader.
+
+**What v1 does.** Accepts all six.
+
+**What v2 should do.** Remove them. Frozen, a key that does nothing has to be
+kept, and one that starts to do something is a breaking change.
+
+**Shipped** (ADR 0108). `extension pack` and `extension validate` refuse a
+manifest that has one, and so does the engine: that extension does not load, and
+the engine and the other extensions start as usual. The error names the
+extension, the key and what to take out. This differs from entry 14, where the
+engine loads the package and ignores the key. No first-party manifest had one.
+
+## 24. Permissions that open nothing — narrowing, shipped
+
+**What happens.** `db:admin`, `tenant:enter`, `ddl`, `secrets`, `auth:users`,
+`audit:read`, `notifications`, `edge-functions`, `introspection`, `cron` and
+`field-types` gated members of the `ctx` that entry 20 removed. `database`,
+`settings` and `network` were labels. `net:<host>` was documented as granting a
+destination, and no code read it: a job's network is its `egress`. An
+administrator was asked to approve names that meant nothing.
+
+**What v1 does.** Accepts them all in `permissions`.
+
+**What v2 should do.** Take only the names that open something: `auth:session`,
+`identity:provision`, `data:write`, `data:system`, `files`, `files:expire`,
+`mail:send` and `documents`.
+
+**Shipped** (ADR 0108), and refused as in entry 23. `extension validate` now
+also refuses a name that never existed, which only the engine did. The list is
+`PERMISSIONS` in `@zveltio/sdk/manifest`. No first-party manifest had one of the
+removed names.
+
+## 25. A link to a collection that does not exist refuses the enable — narrowing, shipped
+
+**What happened.** An extension's collection file could name a link target that
+did not exist: the enable succeeded and the field was missing, and nobody was
+told.
+
+**What v1 did.** Enabled the extension without the field.
+
+**Shipped** (3.0.0-beta.157, zveltio #2640). The enable is refused, and the
+error names the field and the target.
+
+## 26. Module members that did nothing, and Studio's types in `/extension` — breaking, shipped
+
+**What happened.** `ZveltioExtension` kept `name`, `category`, `mountStrategy`
+and `register` as optional members (entry 20), and the engine read none of them.
+`@zveltio/sdk/extension` also exported the types of Studio's own registries
+(`StudioExtensionAPI`, `StudioRoute`, `StudioFieldType`, `AssetPreviewHandler`,
+`SlotContribution`, `FormAlterHook`, `FormAlterAPI`, `FormSchema`, `FormField`),
+though no extension code runs in a browser (ADR 0042).
+
+**What v1 did.** Kept them all.
+
+**What v2 should do.** Leave `@zveltio/sdk/extension` with what an extension's
+engine code uses.
+
+**Shipped** (ADR 0108). The four members are gone from `ZveltioExtension`, which
+is `actions` and `routes`. Of the Studio types, `FormSchema` and `FormField` are in
+`@zveltio/sdk/studio`; the others left the SDK with the registries they described
+(ADR 0109). A packed bundle that still has the members loads as
+before: the engine ignores them, and refuses a `register` that uses what it is
+handed.
+
+## 27. Collection files said nothing about a key nobody reads — narrowing, shipped
+
+**What happened.** Writing the samples of v2 showed two gaps. A validation rule
+without a `message` passed `extension validate`, and the load then failed on a
+database constraint. An unknown key in a rule, a relation, an index or a field
+was accepted and did nothing, and in a list entry the next load planned the same
+change again.
+
+**What v1 did.** Accepted both.
+
+**What v2 should do.** Refuse them by name, at `validate` and at load.
+
+**Shipped** (zveltio #2654). `message` is required in a `validation` entry. An
+unknown key is refused in every list entry, in a validation group's rules, and
+in a field of an extension's collection file. No file in the catalogue had one.
+
+## 28. A manifest key that nothing reads, and any unknown key — narrowing, shipped
+
+**What happened.** The engine kept every key it did not know, so `permision`
+passed without a word. `contributes.studio`, `client`, `fieldTypes`, `slots`,
+`clientComponents`, `studioComponents`, `quotas.migrationsMax`, `runtime` and
+`integrity.archiveSha256` were read by nothing. `engine.routes` was read in one
+place, to tell whether the files are on disk, and was documented nowhere.
+
+**What v1 did.** Loaded the extension and ignored the key.
+
+**What v2 should do.** Refuse the key, at every level of the manifest.
+
+**Shipped** (ADR 0108, owner 2026-12-31), and refused as in entry 23, with
+`engine.isolation` (entry 14). `$schema`, `displayName`, `description`,
+`author`, `package`, `studio` and `integrity.sourceSha256` were in use and are
+now declared. The keys inside an action's or a job's `input` and in
+`peerDependencies` stay free. Every first-party version from before 2026-12-31
+has `contributes.studio` and must be updated.

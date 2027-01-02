@@ -78,6 +78,23 @@ d('API keys end with the lockout events (ADR 0010 item 5)', () => {
     await sql`DELETE FROM zv_api_keys WHERE name = ${NAME}`.execute(db).catch(() => {});
   });
 
+  const addDevices = async (userId: string) => {
+    await sql`INSERT INTO zv_push_subscriptions (user_id, endpoint, p256dh, auth)
+              VALUES (${userId}, ${`https://push.example.com/${crypto.randomUUID()}`}, 'x', 'x')`.execute(
+      db,
+    );
+    await sql`INSERT INTO zvd_push_tokens (user_id, token, platform)
+              VALUES (${userId}, ${crypto.randomUUID()}, 'fcm')`.execute(db);
+  };
+  const devicesOf = async (userId: string) =>
+    (
+      await sql<{ n: number }>`
+        SELECT ((SELECT count(*) FROM zv_push_subscriptions WHERE user_id = ${userId})
+              + (SELECT count(*) FROM zvd_push_tokens WHERE user_id = ${userId}))::int AS n`.execute(
+        db,
+      )
+    ).rows[0]?.n;
+
   it('password reset', async () => {
     const m = await memberWithKey();
     const token = crypto.randomUUID().replaceAll('-', '');
@@ -120,6 +137,7 @@ d('API keys end with the lockout events (ADR 0010 item 5)', () => {
 
   it('revoke all sessions — the user, and an extension', async () => {
     const own = await memberWithKey();
+    await addDevices(own.userId);
     const res = await app.request('/api/auth/revoke-sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', cookie: own.cookie },
@@ -127,6 +145,7 @@ d('API keys end with the lockout events (ADR 0010 item 5)', () => {
     });
     expect(res.status).toBe(200);
     expect(await own.status()).toBe(401);
+    expect(await devicesOf(own.userId)).toBe(0);
 
     const ext = await memberWithKey();
     await asRequest(() => internals.revokeUserSessions(ext.userId));
@@ -135,6 +154,7 @@ d('API keys end with the lockout events (ADR 0010 item 5)', () => {
 
   it('sign out everywhere else', async () => {
     const m = await memberWithKey();
+    await addDevices(m.userId);
     const res = await app.request('/api/auth/revoke-other-sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', cookie: m.cookie },
@@ -142,6 +162,8 @@ d('API keys end with the lockout events (ADR 0010 item 5)', () => {
     });
     expect(res.status).toBe(200);
     expect(await m.status()).toBe(401);
+    // The browser in use is one of them, and nothing says which.
+    expect(await devicesOf(m.userId)).toBe(2);
   });
 
   it('not a password change, even one that signs out the other sessions', async () => {

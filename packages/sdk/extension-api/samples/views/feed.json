@@ -1,0 +1,7 @@
+{
+  "spec": "zveltio.view/2",
+  "type": "list",
+  "collection": "devices",
+  "present": "feed",
+  "sort": "-serial"
+}
