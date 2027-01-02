@@ -16,6 +16,10 @@
 --
 -- 3. A many-to-many relation records CASCADE, what its junction's keys do
 --    (ADR 0079 d8). Every write path did it; now the table refuses any other.
+--
+-- squawk-ignore-file ban-drop-table, constraint-missing-not-valid
+-- The six tables have had no reader or writer since their route left. And
+-- `zvd_relations` has one row for each relation: the check reads them at once.
 
 DROP TABLE IF EXISTS zvd_panel_cache, zvd_dashboard_shares, zvd_dashboard_subscriptions,
   zvd_insight_saved_queries, zv_panels, zv_dashboards;
@@ -36,7 +40,6 @@ $retire$;
 UPDATE zvd_relations SET on_delete = 'CASCADE'
  WHERE type = 'm2m' AND on_delete IS DISTINCT FROM 'CASCADE';
 
-ALTER TABLE zvd_relations DROP CONSTRAINT IF EXISTS zvd_relations_m2m_cascade;
 ALTER TABLE zvd_relations ADD CONSTRAINT zvd_relations_m2m_cascade
   CHECK (type <> 'm2m' OR on_delete IS NOT DISTINCT FROM 'CASCADE');
 
