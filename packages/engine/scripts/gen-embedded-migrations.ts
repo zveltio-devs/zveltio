@@ -34,8 +34,8 @@ export function migrationFiles(
   sqlDir: string = SQL_DIR,
   baselineDir: string = BASELINE_DIR,
 ): string[] {
-  // The baseline shares the chain's numbering (it is version 062, after the
-  // 061 it replaces), so a clash is checked across both directories.
+  // The baseline shares the chain's numbering (it is the number after the
+  // last file it replaces), so a clash is checked across both directories.
   const list = (dir: string, sub: string) =>
     existsSync(dir)
       ? readdirSync(dir)

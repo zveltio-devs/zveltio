@@ -265,6 +265,31 @@ fi
 # ── Setup director ────────────────────────────────────────────
 section "📁 Setting Up Directory"
 
+# >>> through beta.160 (the same in install/install.sh, install/update.sh and scripts/install.sh: each is downloaded on its own)
+# A version after 3.0.0-beta.160 starts from one file in place of the beta's
+# migrations, and refuses a database that did not run them all. Said here, while
+# the old version still runs, and not by `migrate` once it is stopped.
+THROUGH_VERSION="3.0.0-beta.160"
+
+# older_than <a> <b>: `~` sorts before the end, so 3.0.0-rc.1 comes before 3.0.0.
+older_than() {
+  local a="${1#v}" b="${2#v}"
+  a="${a//-/\~}"; b="${b//-/\~}"
+  [[ "$a" != "$b" && "$(printf '%s\n' "$a" "$b" | sort -V | head -1)" == "$a" ]]
+}
+
+# require_through_version <installed> <target>: a name that is no version
+# (`unknown`, a branch) is left to the engine, which checks the database itself.
+require_through_version() {
+  [[ "${1#v}" =~ ^[0-9]+\.[0-9]+\.[0-9]+ && "${2#v}" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || return 0
+  if older_than "$1" "$THROUGH_VERSION" && older_than "$THROUGH_VERSION" "$2"; then
+    echo "Version ${2#v} installs only over ${THROUGH_VERSION} or newer, and this is ${1#v}." >&2
+    echo "Nothing was changed. Update to ${THROUGH_VERSION} first, then to ${2#v}." >&2
+    return 1
+  fi
+}
+# <<< through beta.160
+
 IS_UPDATE=false
 # A real completed install writes .zveltio-install.json at the very end.
 # If only .env exists (e.g. a previous failed install), treat as fresh install
@@ -273,6 +298,8 @@ if [[ -f "${INSTALL_DIR}/.env" && -f "${INSTALL_DIR}/.zveltio-install.json" ]]; 
   IS_UPDATE=true
   EXISTING_VERSION=$(grep "^ZVELTIO_VERSION=" "${INSTALL_DIR}/.env" 2>/dev/null \
     | cut -d= -f2 || echo "unknown")
+  require_through_version "$EXISTING_VERSION" "$VERSION" \
+    || error "Run this installer again with --version ${THROUGH_VERSION}"
   warn "Existing installation detected (v${EXISTING_VERSION})"
   warn "This will UPGRADE to v${VERSION}"
 

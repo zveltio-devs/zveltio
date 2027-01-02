@@ -159,18 +159,28 @@ function adapt(dump: string, dumpingUser: string): string[] {
   return out;
 }
 
-/** The roles and memberships the chain creates, as statements that cannot fail the baseline. */
-function rolesOf(chainUp: string): string[] {
+/**
+ * The roles and memberships the chain creates, as statements that cannot fail the
+ * baseline. Only the roles the finished schema still grants to (`schema`, its
+ * dump): later migrations retire some of those the earlier ones create.
+ *
+ * Roles belong to the cluster, so two databases migrated at once may both find a
+ * role missing; the second CREATE fails on pg_authid's unique index, and the role
+ * it wanted is there.
+ */
+function rolesOf(chainUp: string, schema: string): string[] {
+  const live = (role: string) => new RegExp(`^GRANT .* TO ${role};$`, 'm').test(schema);
   const roles = new Map<string, string>();
   for (const m of chainUp.matchAll(/\bCREATE ROLE (\w+)((?:\s+[A-Z]+)*)\s*;/g)) {
     const attrs = m[2].trim();
+    if (!live(m[1])) continue;
     if (roles.has(m[1]) && roles.get(m[1]) !== attrs) {
       throw new Error(`the chain creates role ${m[1]} twice with different attributes`);
     }
     roles.set(m[1], attrs);
   }
   const members = new Set(
-    [...chainUp.matchAll(/GRANT (\w+) TO %I', current_user\)/g)].map((m) => m[1]),
+    [...chainUp.matchAll(/GRANT (\w+) TO %I', current_user\)/g)].map((m) => m[1]).filter(live),
   );
   const out: string[] = [];
   for (const [role, attrs] of roles) {
@@ -179,7 +189,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = '${role}') THEN
     CREATE ROLE ${role}${attrs ? ` ${attrs}` : ''};
   END IF;
-EXCEPTION WHEN insufficient_privilege THEN
+EXCEPTION WHEN insufficient_privilege OR duplicate_object OR unique_violation THEN
   RAISE NOTICE 'zveltio: role ${role} not created (%)', SQLERRM;
 END
 $$`);
@@ -266,10 +276,11 @@ async function main(): Promise<void> {
     const seedA = seeds(await readData(a), replaced);
     const volatile = volatileColumns(seedA, seeds(await readData(b), replaced));
 
+    const preData = await pgDump(a, ['--section=pre-data']);
     const statements = [
       BOOT_LEFTOVER,
-      ...rolesOf(chainUp),
-      ...adapt(await pgDump(a, ['--section=pre-data']), user),
+      ...rolesOf(chainUp, preData),
+      ...adapt(preData, user),
       ...seedInserts(seedA, volatile),
       ...adapt(await pgDump(a, ['--section=post-data']), user),
       ...(await databaseSettings(a)).map(dbSettingStatement),

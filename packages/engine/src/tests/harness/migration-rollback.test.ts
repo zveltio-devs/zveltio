@@ -34,14 +34,23 @@ d('migration rollback', () => {
 
   it('rolls the latest migration back once, and the next run re-applies it', async () => {
     const { db } = await getTestApp();
-    const latest = await getLastAppliedMigration(db);
-    expect(latest).toBeGreaterThan(62);
+    // The newest one with a DOWN: the baseline has none.
+    const latest = Number(
+      (await getAppliedMigrations(db))
+        .filter((m) => !m.filename.endsWith('_ga_baseline.sql'))
+        .at(-1)?.version,
+    );
+    expect(latest).toBeGreaterThan(176);
 
     try {
-      expect(await rollbackMigration(db, latest - 1)).toEqual({ success: true });
+      expect(await rollbackMigration(db, latest - 1, { ignoreBaseline: true })).toEqual({
+        success: true,
+      });
       expect((await getAppliedMigrations(db)).map((m) => Number(m.version))).not.toContain(latest);
       // Already rolled back: nothing left above the target to undo.
-      expect((await rollbackMigration(db, latest - 1)).success).toBe(false);
+      expect((await rollbackMigration(db, latest - 1, { ignoreBaseline: true })).success).toBe(
+        false,
+      );
 
       // Editing a rolled-back migration is the point of rolling back: the boot
       // guard must not read the stale row's checksum as a divergence.
@@ -70,7 +79,7 @@ d('migration rollback', () => {
     const warn = spyOn(console, 'warn');
     let tx: Awaited<ReturnType<typeof holder.reserve>> | undefined;
     try {
-      expect(await rollbackMigration(db, 127)).toEqual({ success: true });
+      expect(await rollbackMigration(db, 127, { ignoreBaseline: true })).toEqual({ success: true });
       tx = await holder.reserve();
       await tx`BEGIN`;
       await tx`LOCK TABLE zv_audit_log IN SHARE UPDATE EXCLUSIVE MODE`;

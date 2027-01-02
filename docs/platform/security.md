@@ -721,7 +721,7 @@ auth_type = "scram"
 
 Do not create the engine's role by hand. A bare `CREATE USER` lacks the grants
 the migrations need (`SET` on `zveltio.current_tenant`, the `zveltio_*` roles,
-`CREATEROLE`), and migration 062 fails with `permission denied to set
+`CREATEROLE`), and the first migration fails with `permission denied to set
 parameter`. Run `scripts/bootstrap-db-role.sh` once as a superuser; it makes a
 `NOSUPERUSER NOBYPASSRLS` owner that row level security binds. The native
 installer runs it for you; the script ships with every release as

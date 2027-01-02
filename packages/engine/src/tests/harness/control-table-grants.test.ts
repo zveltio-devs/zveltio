@@ -106,7 +106,7 @@ d('control tables are read-only to the request roles', () => {
   // rolled back and re-applied a migration left it for every file after it.
   it('a migration applied on a running engine does not hand one back', async () => {
     const { rollbackMigration, runMigrations } = await import('../../db/migrations/index.js');
-    expect((await rollbackMigration(db, 85)).success).toBe(true);
+    expect((await rollbackMigration(db, 85, { ignoreBaseline: true })).success).toBe(true);
     await runMigrations(db);
     expect(await writeGrants()).toEqual([]);
   }, 120_000);
