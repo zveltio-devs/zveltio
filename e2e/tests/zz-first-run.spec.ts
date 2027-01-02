@@ -48,20 +48,20 @@ test('a new administrator sets up a collection, and an invited colleague works i
   await enroll.getByRole('button', { name: 'Enable' }).click();
   const secret = (await enroll.locator('code').innerText()).trim();
   const code = (step = 0) => totpCode(`otpauth://totp/x?secret=${secret}`, step);
-  await enroll.locator('#totp-code').fill(code());
+  // A code is taken once: each proof uses one of the three the engine accepts now.
+  const used = new Set([code()]);
+  await enroll.locator('#totp-code').fill([...used][0]);
   await enroll.getByRole('button', { name: 'Confirm' }).click();
   await enroll.getByRole('button', { name: 'Done' }).click();
   await enroll.getByRole('button', { name: 'Continue' }).click();
   const confirm = page.getByRole('dialog', { name: 'Confirm it is you' });
-  // A code is taken once: each proof uses one of the three the engine accepts now.
-  const used = new Set<string>();
   const prove = async () => {
     const next = [0, 1, -1].map(code).find((c) => !used.has(c)) as string;
     used.add(next);
     await confirm.getByRole('textbox').fill(next);
     await confirm.getByRole('button', { name: 'Verify code' }).click();
   };
-  await prove();
+  // Adding the factor confirmed the change that waited: nothing else is asked.
   await expect(page.locator('main').getByText('Lucrări în curs').first()).toBeVisible();
 
   // What every account may do has its place in the matrix.

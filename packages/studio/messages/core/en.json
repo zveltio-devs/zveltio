@@ -1913,6 +1913,7 @@
   "tenants.environments": "Environments",
   "tenants.memberAdded": "Member added",
   "tenants.memberRemoved": "Member removed",
+  "tenants.memberUnconfirmed": "{email} was added, but nobody has confirmed that address. Make sure the account is theirs.",
   "tenants.membersRoles": "Members & roles",
   "tenants.reachKeep": "Reach: keep",
   "tenants.reachSelf": "Reads own unit",

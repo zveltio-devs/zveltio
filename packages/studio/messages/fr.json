@@ -4048,6 +4048,7 @@
   "tenants.environments": "Environnements",
   "tenants.memberAdded": "Membre ajouté",
   "tenants.memberRemoved": "Membre retiré",
+  "tenants.memberUnconfirmed": "{email} a été ajouté, mais personne n'a confirmé cette adresse. Vérifiez que le compte lui appartient.",
   "tenants.membersRoles": "Membres et rôles",
   "tenants.mustExist": "Doit déjà exister",
   "tenants.newTenant": "Nouveau locataire",

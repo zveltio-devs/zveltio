@@ -4067,6 +4067,7 @@
   "tenants.environments": "Środowiska",
   "tenants.memberAdded": "Dodano członka",
   "tenants.memberRemoved": "Usunięto członka",
+  "tenants.memberUnconfirmed": "Dodano {email}, ale nikt nie potwierdził tego adresu. Upewnij się, że konto należy do tej osoby.",
   "tenants.membersRoles": "Członkowie i role",
   "tenants.mustExist": "Musi już istnieć",
   "tenants.newTenant": "Nowy najemca",

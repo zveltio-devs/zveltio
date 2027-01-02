@@ -4048,6 +4048,7 @@
   "tenants.environments": "Umgebungen",
   "tenants.memberAdded": "Mitglied hinzugefügt",
   "tenants.memberRemoved": "Mitglied entfernt",
+  "tenants.memberUnconfirmed": "{email} wurde hinzugefügt, aber niemand hat diese Adresse bestätigt. Prüfen Sie, ob das Konto der Person gehört.",
   "tenants.membersRoles": "Mitglieder & Rollen",
   "tenants.mustExist": "Muss bereits existieren",
   "tenants.newTenant": "Neuer Mandant",

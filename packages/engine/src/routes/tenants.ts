@@ -324,7 +324,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
 
         const adminUser = await trx
           .selectFrom('user')
-          .select('id')
+          .select(['id', 'emailVerified'])
           .where('email', '=', await storedEmail(trx, data.admin_user_email))
           .executeTakeFirst();
 
@@ -349,7 +349,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
           .values({ tenant_id: tenant.id, user_id: adminUser.id, role: 'owner' })
           .execute();
 
-        return { tenant, adminUserId: adminUser.id };
+        return { tenant, adminUserId: adminUser.id, confirmed: adminUser.emailVerified === true };
       });
 
     let created: Awaited<ReturnType<typeof createTenantWithOwner>>;
@@ -374,7 +374,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     }
 
     if (!created) return c.json({ error: 'Failed to create tenant' }, 500);
-    const { tenant, adminUserId } = created;
+    const { tenant, adminUserId, confirmed } = created;
 
     // Rows only, no `tenant_<slug>[_<env>]` schemas: isolation is RLS on
     // `tenant_id`, and nothing read them. Installs from before keep theirs;
@@ -413,7 +413,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     // The parent's subtree readers now reach it: re-resolve their subscriptions (DR-33).
     if (parentId) revalidateSocketsEverywhere();
 
-    return c.json({ tenant, environments: ['prod', 'dev'] }, 201);
+    return c.json({ tenant, environments: ['prod', 'dev'], email_verified: confirmed }, 201);
   });
 
   // PATCH /api/tenants/:id — update tenant
@@ -822,7 +822,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
 
     const target = await db
       .selectFrom('user')
-      .select('id')
+      .select(['id', 'emailVerified'])
       .where('email', '=', await storedEmail(db, user_email))
       .executeTakeFirst();
     if (!target) return c.json({ error: `No user with email ${user_email}` }, 404);
@@ -882,6 +882,8 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
         ? addTenantMembership(trx, tenant, target.id, role, opts)
         : grantTenantMembership(trx, tenant, target.id, role, { ...opts, reopen: true }),
     );
+    // False: nobody has shown that this account belongs to the owner of the address.
+    const email_verified = target.emailVerified === true;
     if (!reach) {
       const kept = await db
         .selectFrom('zv_tenant_users')
@@ -894,7 +896,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
         .where('tenant_id', '=', tenant.id)
         .where('user_id', '=', target.id)
         .executeTakeFirst();
-      return c.json({ success: true, user_id: target.id, ...kept }, 200);
+      return c.json({ success: true, user_id: target.id, email_verified, ...kept }, 200);
     }
     // Their open subscriptions read through the old reach until re-resolved (DR-33).
     if (read_scope) revalidateSocketsEverywhere(target.id);
@@ -908,7 +910,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       metadata: { tenant_id: tenantId, tenant_slug: tenant.slug, role, ...reach },
     });
 
-    return c.json({ success: true, user_id: target.id, role, ...reach }, 201);
+    return c.json({ success: true, user_id: target.id, email_verified, role, ...reach }, 201);
   });
 
   // DELETE /api/tenants/:id/members/:userId — remove a member + their per-tenant roles

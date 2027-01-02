@@ -4067,6 +4067,7 @@
   "tenants.environments": "Medii",
   "tenants.memberAdded": "Membru adăugat",
   "tenants.memberRemoved": "Membru eliminat",
+  "tenants.memberUnconfirmed": "{email} a fost adăugat, dar nimeni nu a confirmat adresa. Asigură-te că este contul persoanei.",
   "tenants.membersRoles": "Membri și roluri",
   "tenants.mustExist": "Trebuie să existe deja",
   "tenants.newTenant": "Firmă nouă",

@@ -243,17 +243,32 @@ export async function take(id: string): Promise<string | null> {
   return r.rows[0]?.value ?? null;
 }
 
-/** `first_factor` rides in `errors`, the one extra member the problem+json envelope keeps. */
-const enrollmentRequired = (c: Context, firstFactor?: FirstFactor | typeof CONFIRM_ADDRESS) =>
-  c.json(
+/**
+ * The refusal of an account with no factor for `action`, and what adds its first one:
+ * `first_factor` rides in `errors`, the one extra member the problem+json envelope keeps.
+ */
+async function enrollmentRequired(
+  c: Context,
+  session: RequestSession,
+  action: string,
+): Promise<Response> {
+  const userId = session.user.id;
+  return c.json(
     {
       error:
         'This action needs a passkey or an authenticator app on your account. Add one in your security settings first.',
       code: 'step_up_enrollment_required',
-      ...(firstFactor ? { errors: { first_factor: firstFactor } } : {}),
+      errors: {
+        first_factor:
+          // Erasing the account adds no factor: `reauthenticate` asks for the password.
+          action !== 'account.delete' && (await addressFirst(userId))
+            ? CONFIRM_ADDRESS
+            : await firstFactorRule(userId, session.session.token),
+      },
     },
     403,
   );
+}
 
 /** POST /api/auth/step-up/options — what the client must present for `action`. */
 export async function stepUpOptions(c: Context): Promise<Response> {
@@ -282,13 +297,7 @@ export async function stepUpOptions(c: Context): Promise<Response> {
     return c.json({ method: 'passkey', action: body.action, options, totp });
   }
   if (totp) return c.json({ method: 'totp', action: body.action });
-  return enrollmentRequired(
-    c,
-    // Erasing the account adds no factor: `reauthenticate` asks for the password.
-    body.action !== 'account.delete' && (await addressFirst(session.user.id))
-      ? CONFIRM_ADDRESS
-      : await firstFactorRule(session.user.id, session.session.token),
-  );
+  return enrollmentRequired(c, session, body.action);
 }
 
 /** POST /api/auth/step-up/verify — a passkey assertion or TOTP code in, a token out. */
@@ -396,7 +405,7 @@ export async function stepUpVerify(c: Context): Promise<Response> {
     }
     method = 'totp';
   } else {
-    return enrollmentRequired(c);
+    return enrollmentRequired(c, session, action);
   }
 
   const token = await mintStepUpToken(sessionId, userId, action, method);
@@ -434,7 +443,11 @@ export const CONFIG_WINDOW_SECONDS = 300;
 /** The action a configuration refusal names: the client steps up for it and retries. */
 export const CONFIG_ACTION = 'config';
 
-async function openConfigWindow(
+/**
+ * Also when a factor is added: who adds it has just used it, and proved the password
+ * or an older factor before (ADR 0010, amendment 2027-01-01).
+ */
+export async function openConfigWindow(
   sessionId: string,
   userId: string,
   method: StepUpMethod,
@@ -478,7 +491,9 @@ export async function requireConfigWindow(
     c.set('stepUpMethod', method);
     return null;
   }
-  if (!(await hasStepUpFactor(session.user.id))) return enrollmentRequired(c);
+  if (!(await hasStepUpFactor(session.user.id))) {
+    return enrollmentRequired(c, session, CONFIG_ACTION);
+  }
   return c.json(
     {
       error: 'Configuration changes need a fresh step-up confirmation',
@@ -504,7 +519,7 @@ export async function requireStepUp(c: Context, action: string): Promise<StepUpM
       return method;
     }
   }
-  if (!(await hasStepUpFactor(session.user.id))) return enrollmentRequired(c);
+  if (!(await hasStepUpFactor(session.user.id))) return enrollmentRequired(c, session, action);
   return c.json(
     // `action` rides in `errors`, the one extra member problem+json keeps: the
     // client steps up for it and retries (Studio lib/api.ts).

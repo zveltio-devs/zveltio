@@ -22,7 +22,7 @@ import { sql } from 'kysely';
 import { dropSingleUse, refuseEnded } from './address-proof.js';
 import { authPool, getAuth } from './auth.js';
 import { secondFactorRequired } from './service-settings.js';
-import { hasStepUpFactor, isSsoSignIn, userVerified } from './step-up.js';
+import { hasStepUpFactor, isSsoSignIn, openConfigWindow, userVerified } from './step-up.js';
 import { revalidatePrincipalsEverywhere } from './tenancy/index.js';
 
 export const SECOND_FACTOR_FIELD = {
@@ -183,6 +183,7 @@ export function secondFactorProof(): BetterAuthPlugin {
             ctx.path === '/sign-in/email' ||
             FACTOR_SHOWN.has(ctx.path ?? '') ||
             ctx.path === '/two-factor/enable' ||
+            ctx.path === '/two-factor/verify-totp' ||
             FACTOR_REMOVED.has(ctx.path ?? ''),
           // Awaited, and a failure fails the call: a proof is never left standing
           // after its factor, nor a person told they are in who is not.
@@ -191,6 +192,12 @@ export function secondFactorProof(): BetterAuthPlugin {
             if (ctx.path === '/sign-in/email') {
               const s = ctx.context.newSession;
               if (s?.user.twoFactorEnabled) await confirmSecondFactor(s.user.id, s.session.id);
+              return;
+            }
+            if (ctx.path === '/two-factor/verify-totp') {
+              // The code that turns the authenticator on, in the session that replaces this one.
+              const s = ctx.context.newSession;
+              if (s) await openConfigWindow(s.session.id, s.user.id, 'totp');
               return;
             }
             await refuseEnded(ctx);
@@ -209,6 +216,9 @@ export function secondFactorProof(): BetterAuthPlugin {
             // A backup code of a TOTP nobody finished setting up proves no factor.
             if (!(await hasStepUpFactor(live.user.id))) return;
             await confirmSecondFactor(live.user.id, live.session.id);
+            if (ctx.path === '/passkey/verify-registration') {
+              await openConfigWindow(live.session.id, live.user.id, 'passkey');
+            }
           }),
         },
       ],
