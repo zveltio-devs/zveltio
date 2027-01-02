@@ -143,7 +143,7 @@ All notable changes to Zveltio will be documented in this file.
 
 **A built-in backup is written again when a database role appeared while it ran.** Its first lines create the engine's roles and were read just before the dump, so a role made in between was missing and the restore stopped.
 
-**A record goes back to an earlier version even when a record it was linked to is deleted since.** The whole restore was refused; now the rest is put back and the Studio names the fields whose links could not be. `POST /api/revisions/:id/revert` lists them in `skipped`.
+**A record goes back to an earlier version even when a record it was linked to is deleted since.** The whole restore was refused; now the rest is put back and the Studio names the fields whose links could not be. `POST /api/revisions/:id/revert` lists them in `skipped`. A link the record still holds stays, also when its target is in a unit the administrator cannot see.
 
 **The refusal to start on a preset `zveltio.*` setting says where it was found:** in the connection strings, or on the new connection. Without `NATIVE_DATABASE_URL` it also says that a pooler's old connection can be the cause.
 

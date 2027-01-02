@@ -94,6 +94,8 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
   let wide: Member;
   /** Reads UP alone. */
   let narrow: Member;
+  /** Administers UP and reads UP alone. */
+  let head: Member;
   let policy = '';
   let seen = '';
   let ghost = '';
@@ -232,14 +234,16 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
     blind = await createMemberSession(app, db, {
       grants: [{ collection: ITEM, actions: ['create', 'update'] }],
     });
-    const enrol = async (t: typeof UP, scope: string) => {
-      const m = await createMemberSession(app, db, { grants });
+    const enrol = async (t: typeof UP, scope: string, role = 'member') => {
+      const rules = role === 'admin' ? [{ collection: 'admin', actions: ['*'] }] : [];
+      const m = await createMemberSession(app, db, { grants: [...grants, ...rules] });
       await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role, read_scope)
-                VALUES (${t.id}::uuid, ${m.userId}, 'member', ${scope})`.execute(db);
+                VALUES (${t.id}::uuid, ${m.userId}, ${role}, ${scope})`.execute(db);
       return m;
     };
     wide = await enrol(UP, 'subtree');
     narrow = await enrol(UP, 'self');
+    head = await enrol(UP, 'self', 'admin');
     const down = await enrol(DOWN, 'self');
     seen = await made(send(god, 'POST', `/api/data/${BOX}`, { label: 'seen' }));
     ghost = await made(send(god, 'POST', `/api/data/${BOX}`, { label: 'ghost' }));
@@ -958,6 +962,39 @@ d('a new link needs a target its writer can read (ADR 0102)', () => {
       }
       expect((await revert()).status).toBe(200);
     }
+  });
+
+  /** Takes a row of `slug` back to its first revision. */
+  const toFirst = async (cookie: string, id: string, slug?: string) => {
+    const { rows } = await asEveryTenant(db, (trx) =>
+      sql<{ id: string }>`SELECT id FROM zv_revisions WHERE collection = ${ITEM}
+         AND record_id = ${id} ORDER BY created_at, id LIMIT 1`.execute(trx),
+    );
+    const res = await send(cookie, 'POST', `/api/revisions/${rows[0]!.id}/revert`, {}, slug);
+    return { status: res.status, body: (await res.json()) as Body };
+  };
+
+  it('revert: a link the row still holds stays, whoever may read its target', async () => {
+    const up = (method: string, path: string, body: Body) =>
+      send(wide.cookie, method, `/api/data/${path}`, body, UP.slug);
+    const other = await made(up('POST', BOX, { label: 'other' }));
+    const id = await made(up('POST', ITEM, { name: 'before', tags: [below, other] }));
+    await made(up('PATCH', `${ITEM}/${id}`, { name: 'after', tags: [below] }), 200);
+    expect(await toFirst(head.cookie, id, UP.slug)).toMatchObject({
+      status: 200,
+      body: { record: { name: 'before' }, skipped: [] },
+    });
+    expect((await tagsOf(id)).sort()).toEqual([below, other].sort());
+  });
+
+  it('revert: with nothing left to put back, it says what was left out', async () => {
+    const gone = await made(send(god, 'POST', `/api/data/${BOX}`, { label: 'gone' }));
+    const id = await made(item({ name: 'same', box: gone }));
+    await made(send(god, 'DELETE', `/api/data/${BOX}/${gone}`), 200);
+    expect(await toFirst(god, id)).toMatchObject({
+      status: 200,
+      body: { record: { name: 'same', box: null }, skipped: [{ field: 'box', ids: [gone] }] },
+    });
   });
 
   it('a job with no person asks for existence only; one with a person asks theirs', async () => {
