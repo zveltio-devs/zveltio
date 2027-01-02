@@ -10,6 +10,8 @@ All notable changes to Zveltio will be documented in this file.
 
 ### Fixed
 
+**A file given as a new version of itself is no longer deleted with that version** (`storage/cloud` 4.2.1). In 4.2.0 the version owned it, so deleting the version, or going past 20 versions, deleted the original.
+
 **Two new databases can be set up at the same time on one PostgreSQL server.** The second one failed on the roles that the first was creating, and had to be migrated again.
 
 ## [3.0.0-beta.160] - 2027-01-02

@@ -597,7 +597,7 @@
       "displayName": "Cloud Storage",
       "description": "A document library with fixed addresses and versions, favorites and retention rules over the engine's stored files",
       "category": "storage",
-      "version": "4.2.0",
+      "version": "4.2.1",
       "author": "Zveltio",
       "tags": ["storage", "files", "cloud", "sharing"],
       "permissions": ["data:write", "data:system", "files", "files:expire"]

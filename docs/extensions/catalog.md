@@ -186,7 +186,7 @@ accurate counts.
 
 | Extension | Name | Ver | Level | What it does |
 |---|---|---|---|---|
-| `storage/cloud` | Cloud Storage | 4.2.0 | preview | A document library with fixed addresses and versions, favorites and retention rules over the engine's stored files |
+| `storage/cloud` | Cloud Storage | 4.2.1 | preview | A document library with fixed addresses and versions, favorites and retention rules over the engine's stored files |
 
 ## templates
 
