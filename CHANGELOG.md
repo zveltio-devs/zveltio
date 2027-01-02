@@ -169,7 +169,7 @@ All notable changes to Zveltio will be documented in this file.
 
 **The engine runs on Bun 1.5.0**, in the binaries, the image and the installer. `bun-types` and every pin in the repository go with it, and the runtime of an extension's process is built with it too.
 
-**Newer OpenTelemetry, better-auth and pg-boss.** The trace exporter and its SDK go to 0.303 on one 3.x core, better-auth and its plugins to 1.7.32, `@bufbuild/re2` to 0.6.2, and pg-boss to 12.38.0. pg-boss is held there on purpose: from 12.38.1 its workers time their polls on the system clock, so after a clock stepped back every schema job would wait for the whole step.
+**Newer OpenTelemetry, better-auth, hono and pg-boss.** The trace exporter and its SDK go to 0.303 on one 3.x core, better-auth and its plugins to 1.7.32, hono to 4.13.28 and `@hono/zod-validator` to 0.9.4, `@bufbuild/re2` to 0.6.2, and pg-boss to 12.38.0. pg-boss is held there on purpose: from 12.38.1 its workers time their polls on the system clock, so after a clock stepped back every schema job would wait for the whole step.
 
 **The compose files take PgDog 0.1.69** (from 0.1.33), and the one in the repository takes Prometheus 2.55.1. The file a release ships and the file in the repository pin the same PgDog again.
 
