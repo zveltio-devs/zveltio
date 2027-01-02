@@ -12,6 +12,7 @@ import {
   runAdoptData,
 } from './adopt-data.js';
 import type { SrcTable } from './adopt.js';
+import { withOperations } from './adopt-fake.js';
 
 describe('adopt data: values', () => {
   it('refuses a JSON number a double would round, from every source', () => {
@@ -117,13 +118,7 @@ const col = (name: string, over: Partial<Col> = {}): Col => ({
   ...over,
 });
 
-function fake(
-  opts: {
-    refuse?: (coll: string, records: any[]) => any;
-    failKeyMap?: boolean;
-    failDelete?: boolean;
-  } = {},
-) {
+function fake(opts: { refuse?: (coll: string, records: any[]) => any; failKeyMap?: boolean } = {}) {
   const calls: { method: string; path: string; body?: any }[] = [];
   let n = 0;
   const call = async (method: string, path: string, body?: any) => {
@@ -134,9 +129,8 @@ function fake(
       text: JSON.stringify(json),
     });
     if (method === 'GET') return reply(200, { records: [] });
-    if (path.includes('byod_key_map') && opts.failKeyMap) return reply(500, { error: 'boom' });
-    if (method === 'DELETE')
-      return opts.failDelete ? reply(500, { error: 'nope' }) : reply(200, {});
+    if (path.includes('byod_key_map') && opts.failKeyMap) return reply(500, { detail: 'boom' });
+    if (method === 'DELETE') return reply(200, {});
     if (method === 'PATCH') return reply(200, {});
     const coll = path.split('/')[3];
     const refused = coll !== 'byod_key_map' && opts.refuse?.(coll, body.records);
@@ -144,7 +138,7 @@ function fake(
     if (coll === 'byod_key_map') return reply(201, { records: [] });
     return reply(201, { records: body.records.map(() => ({ id: `id${++n}` })) });
   };
-  return { call, calls };
+  return { call: withOperations(call), calls };
 }
 const srcOf = (
   data: Record<string, [string, unknown[]][]>,
@@ -162,6 +156,138 @@ const srcOf = (
 });
 const run = (f: ReturnType<typeof fake>, jobs: any[], data: any, pairs?: any, batch = 2) =>
   runAdoptData({ call: f.call, src: srcOf(data, pairs), jobs, batch, log: () => {} });
+
+describe('adopt data: into a collection there is already', () => {
+  const column = (name: string, type: string | null = 'text', sourceType = 'text') => ({
+    name,
+    sourceType,
+    nullable: true,
+    generated: false,
+    mapped: { type, changes: false, note: type ? '' : `type ${sourceType} has no counterpart` },
+  });
+  const car = {
+    ...table('car'),
+    columns: [
+      column('id', 'integer', 'integer'),
+      column('plate'),
+      column('km', 'integer', 'integer'),
+      column('owner_id', 'integer', 'integer'),
+      column('shape', null, 'polygon'),
+      column('password'),
+      column('colour'),
+    ],
+    fks: [{ cols: ['owner_id'], refTable: 'owner', refCols: ['id'], onDelete: '', onUpdate: '' }],
+  } as SrcTable;
+  const owner = {
+    ...table('owner'),
+    columns: [column('id', 'integer', 'integer'), column('name')],
+  };
+  const intro = {
+    kind: 'postgres' as const,
+    tables: [car, owner as SrcTable],
+    manual: { policies: [], triggers: [], functions: [], views: [] },
+  };
+  const vehicles = {
+    name: 'fleet_vehicles',
+    fields: [
+      { name: 'plate', type: 'text', required: true },
+      { name: 'odometer', type: 'decimal' },
+      { name: 'customer', type: 'm2o', options: { related_collection: 'contacts' } },
+      { name: 'shape', type: 'json' },
+      { name: 'password', type: 'text' },
+      { name: 'state', type: 'text', required: true, defaultValue: 'active' },
+      { name: 'number', type: 'text', writtenBy: 'actions' },
+    ],
+  };
+  const contacts = { name: 'contacts', fields: [{ name: 'name', type: 'text', required: true }] };
+  const goes = (file: any, fields: [string, string][] = [], accepted: string[] = []) => ({
+    file,
+    fields: new Map(fields),
+    accepted: new Set(accepted),
+  });
+  const renamed: [string, string][] = [
+    ['km', 'odometer'],
+    ['owner_id', 'customer'],
+  ];
+
+  it('fills the fields its columns match or name, and says what is left out', async () => {
+    const into = new Map([
+      ['car', goes(vehicles, renamed)],
+      ['owner', goes(contacts)],
+    ]);
+    const { jobs, pre } = buildJobs(intro, new Map(), new Map(), into);
+    expect(pre.map((r) => r.notes)).toEqual([
+      [
+        'rows go into fleet_vehicles',
+        'not copied, fleet_vehicles has no field to fill from: shape (type polygon has no counterpart), colour',
+        'not copied, looks like a password hash and is not accepted: password',
+      ],
+      ['rows go into contacts'],
+    ]);
+    const f = fake();
+    await run(f, jobs, { car: [['7', ['B 1', '120', '3']]], owner: [['3', ['Ana']]] });
+    const sent = (name: string) => f.calls.find((c) => c.path === `/api/data/${name}/bulk`)?.body;
+    expect(sent('contacts').records).toEqual([{ name: 'Ana' }]);
+    // The value as the source holds it, the link by the key map.
+    expect(sent('fleet_vehicles').records).toEqual([
+      { plate: 'B 1', odometer: '120', customer: 'id1' },
+    ]);
+    // The key map goes by the table, so the other tables' keys and `adopt sync` find it.
+    const maps = f.calls.filter((c) => c.path === '/api/data/byod_key_map/bulk');
+    expect(maps.map((c) => c.body.records[0].collection)).toEqual(['owner', 'car']);
+    expect(f.calls.some((c) => c.path.startsWith('/api/data/car'))).toBe(false);
+  });
+
+  const refusal = (file: any, fields?: [string, string][]) => {
+    const { jobs, pre } = buildJobs(
+      intro,
+      new Map(),
+      new Map(),
+      new Map([['car', goes(file, fields)]]),
+    );
+    expect(jobs).toEqual([]);
+    expect(pre[0]!.failed).toBe(true);
+    return pre[0]!.notes.join('\n');
+  };
+  it('refuses the table before any write when its rows cannot fit', () => {
+    const needs = {
+      ...vehicles,
+      fields: [...vehicles.fields, { name: 'vin', type: 'text', required: true }],
+    };
+    expect(refusal(needs)).toContain('fleet_vehicles requires vin, which no column fills');
+    expect(refusal({ ...vehicles, writtenBy: 'actions' })).toContain(
+      "only its extension's actions",
+    );
+    expect(refusal(vehicles, [['km', 'mileage']])).toContain('km to mileage');
+    const linked = {
+      ...vehicles,
+      fields: vehicles.fields.map((f) => (f.name === 'customer' ? { ...f, required: true } : f)),
+    };
+    expect(refusal(linked, renamed)).toContain('a required field would be empty');
+  });
+
+  it('a link follows only a table that goes into the collection the field links to', () => {
+    const own = new Map([['owner', { name: 'owner', fields: [{ name: 'name', type: 'text' }] }]]);
+    const { jobs, pre } = buildJobs(
+      intro,
+      own,
+      new Map(),
+      new Map([['car', goes(vehicles, renamed)]]),
+    );
+    expect(pre.find((r) => r.table === 'car')!.notes).toContain(
+      'customer links to contacts, and owner goes into owner: not copied',
+    );
+    expect(jobs.find((j) => j.table.name === 'car')!.cols.map((c) => c.name)).toEqual([
+      'plate',
+      'km',
+    ]);
+  });
+
+  it('says that a file has no table in the source', () => {
+    const { pre } = buildJobs(intro, new Map([['fleet_vehicles', vehicles]]));
+    expect(pre[0]!.notes[0]).toContain('the source has no table fleet_vehicles: nothing copied');
+  });
+});
 
 describe('adopt data: run', () => {
   it('copies in batches, writes the key map, resolves a reference through a non-key column', async () => {
@@ -192,16 +318,44 @@ describe('adopt data: run', () => {
     expect(f.calls.filter((c) => c.path.endsWith('/org/bulk')).length).toBe(2); // 3 rows, batch 2
   });
 
-  it('removes the batch again when the key map write fails, and says so when it cannot', async () => {
-    const jobs = [{ table: table('t'), cols: [col('a')] }];
-    let f = fake({ failKeyMap: true });
-    let rep = await run(f, jobs, { t: [['1', ['x']]] });
-    expect(f.calls.some((c) => c.method === 'DELETE' && c.body.ids[0] === 'id1')).toBe(true);
-    expect(rep[0].failed).toBe(true);
-    f = fake({ failKeyMap: true, failDelete: true });
-    rep = await run(f, jobs, { t: [['1', ['x']]] });
-    expect(rep[0].notes.join()).toContain('could NOT be removed');
-    expect(rep[0].notes.join()).toContain('id1');
+  it('keeps when the source made a row, beside the moment the engine writes', async () => {
+    const t = table('note');
+    const plain = { nullable: true, generated: false, sourceType: 'timestamp with time zone' };
+    const mapped = { type: 'datetime', changes: false, note: '' };
+    t.columns = [
+      { name: 'id', ...plain, mapped },
+      { name: 'created_at', ...plain, mapped },
+    ];
+    const file = { name: 'note', fields: [{ name: 'source_created_at', type: 'datetime' }] };
+    const intro = {
+      kind: 'postgres' as const,
+      tables: [t],
+      manual: { policies: [], triggers: [], functions: [], views: [] },
+    };
+    const { jobs } = buildJobs(intro, new Map([['note', file]]));
+    expect(jobs[0]!.cols).toMatchObject([{ name: 'created_at', field: 'source_created_at' }]);
+    const f = fake();
+    await run(f, jobs, { note: [['1', ['2019-05-04 03:02:01+00']]] });
+    const sent = f.calls.find((c) => c.path.endsWith('/note/bulk'))!;
+    expect(sent.body.records).toEqual([{ source_created_at: '2019-05-04 03:02:01+00' }]);
+  });
+
+  it('sends the rows and their keys in one request, and stops when it is refused', async () => {
+    const f = fake({ failKeyMap: true });
+    const sent: string[] = [];
+    const rep = await runAdoptData({
+      call: (m, p, b, t) => {
+        if (m !== 'GET') sent.push(`${m} ${p}`);
+        return f.call(m, p, b, t);
+      },
+      src: srcOf({ t: [['1', ['x']]] }),
+      jobs: [{ table: table('t'), cols: [col('a')] }],
+      batch: 10,
+      log: () => {},
+    });
+    expect(sent).toEqual(['POST /api/data']);
+    expect(rep[0]).toMatchObject({ failed: true, copied: 0 });
+    expect(rep[0]!.notes.join()).toContain('batch refused: 500 boom');
   });
 
   it('names a refused row by its source key, stops the table, lets an independent one continue', async () => {
@@ -312,8 +466,7 @@ function fakeStore(preset: Record<string, [string, string][]> = {}) {
     if (method === 'GET') {
       const p = new URL(`http://x${path}`).searchParams;
       return reply(200, {
-        records:
-          p.get('page') === '1' ? (maps.get(kk(tenant, p.get('collection[eq]')!)) ?? []) : [],
+        records: maps.get(kk(tenant, p.get('collection[eq]')!)) ?? [],
       });
     }
     const coll = path.split('/')[3];
@@ -327,7 +480,7 @@ function fakeStore(preset: Record<string, [string, string][]> = {}) {
     writes.push({ tenant, coll, records: body.records });
     return reply(201, { records: body.records.map(() => ({ id: `id${++n}` })) });
   };
-  return { call, writes, maps };
+  return { call: withOperations(call), writes, maps };
 }
 const tenants = [
   { id: 't-a-id', slug: 'a' },
@@ -599,7 +752,7 @@ describe('adopt data: file references', () => {
       path.startsWith('/api/storage/')
         ? stored[path.split('/')[3]]
           ? { status: 200, json: { file: stored[path.split('/')[3]] }, text: '' }
-          : { status: 404, json: { error: 'File not found' }, text: '' }
+          : { status: 404, json: { detail: 'File not found' }, text: '' }
         : f.call(method, path, body, tenant),
   });
   const runF = (f: ReturnType<typeof fakeStore>, data: any, extra: any = {}) =>
@@ -667,6 +820,8 @@ describe('adopt data: file references', () => {
         pathExpr: '"filename_disk"',
         nameExpr: '"filename_disk"',
         ownerExpr: null,
+        publicExpr: null,
+        folders: null,
         local: true,
         count: 1,
       },

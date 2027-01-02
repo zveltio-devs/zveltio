@@ -1,10 +1,9 @@
 <!--
   Host scaffold for untrusted marketplace UI (C4).
 
-  Feature-flagged and not wired into install/enable yet. Trusted first-party
-  extensions still use compile-time `contribute.ts` slots. Marketplace /
-  unsigned UI must not execute Svelte in the admin origin — this iframe +
-  postMessage bridge is the intended escape hatch.
+  Feature-flagged and not wired into install/enable yet. What an extension shows
+  is a view (ADR 0042); UI code from the marketplace must not run in the admin
+  origin, and this iframe + postMessage bridge is the intended escape hatch.
 
   Enable in a host with:
     <MarketplaceSandbox src={bundleUrl} extensionId={name} enabled={flag} />

@@ -1,5 +1,12 @@
 import type { MiddlewareHandler } from 'hono';
-import { propagation, context, trace, SpanKind, SpanStatusCode } from '@opentelemetry/api';
+import {
+  context,
+  isSpanContextValid,
+  propagation,
+  SpanKind,
+  SpanStatusCode,
+  trace,
+} from '@opentelemetry/api';
 import { loggablePath, loggableUrl, resolveClientIp } from '../lib/security/index.js';
 
 // No-op when OTel is not configured — zero overhead in production without OTEL_EXPORTER_OTLP_ENDPOINT
@@ -43,6 +50,9 @@ export function tracingMiddleware(): MiddlewareHandler {
         },
         parentCtx,
         async (span) => {
+          // A minted id has no trace of its own: the span's is the request's.
+          const { traceId } = span.spanContext();
+          if (isSpanContextValid(span.spanContext())) c.set('requestId', traceId);
           // Inject current trace context into response so browsers/SDKs can read it
           const responseCarrier: Record<string, string> = {};
           propagation.inject(context.active(), responseCarrier);

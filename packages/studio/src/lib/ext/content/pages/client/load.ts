@@ -12,17 +12,21 @@
  * not exist — the two are the same answer to a visitor.
  */
 import {
+  type Block,
   type PageLayout,
   type SiteFooter,
   type SiteHeader,
   type SiteMenuItem,
   type SiteMenus,
   pageLayout,
+  resolveSections,
+  sectionIds,
   siteFooter,
   siteHeader,
   siteMenu,
 } from '@zveltio/sdk/page';
 import { type Theme, themeOf } from '@zveltio/sdk/theme';
+import { ADDRESS, type Alternate, alternatesOf, formerFilter, isRecordPage } from './addresses.js';
 import { NAME, filterJson } from './query.js';
 
 /** Any `fetch` for a path: the browser's, SvelteKit's `load` fetch, or a host wrapper. */
@@ -57,6 +61,7 @@ type Publication = {
   is_homepage?: boolean;
   is_noindex?: boolean;
   sort_order?: number;
+  translation_group?: string | null;
   content?: Content;
 };
 
@@ -88,6 +93,8 @@ export type PageInfo = {
 
 export type PagePayload = {
   page: PageInfo;
+  /** The page in each language it is published in, for `<link rel="alternate" hreflang>`; empty with only one. */
+  alternates: Alternate[];
   record: Row | null;
   site: {
     name: string;
@@ -155,6 +162,35 @@ async function siteId(f: Fetch, siteSlug?: string): Promise<string | null | unde
   return (await rows<Site>(f, 'page_sites', { slug: siteSlug, is_active: true }, '&limit=1'))[0]?.id ?? null;
 }
 
+/** The record a record page draws at `key`, `null` when the visitor finds none. */
+async function recordAt(f: Fetch, content: Content, key: string): Promise<Row | null> {
+  const collection = content.record_collection ?? '';
+  const field = content.record_field || 'slug';
+  if (!NAME.test(collection) || !NAME.test(field)) return null;
+  // The key joins the author's own conditions on the field; it never replaces them.
+  const filter = JSON.parse(filterJson(content.record_filter) ?? '{}');
+  filter[field] = { ...filter[field], eq: key };
+  return (await rows(f, collection, filter, '&limit=1'))[0] ?? null;
+}
+
+/**
+ * The pages of a group as addresses of one record: each record page that draws
+ * this same record, at the key it uses for it (a translation may have its own
+ * field for the address, and its own conditions).
+ */
+async function addressesOfRecord(f: Fetch, pages: Publication[], collection: string, record: Row): Promise<Publication[]> {
+  const found = await Promise.all(
+    pages.map(async (p) => {
+      if (p.content?.record_collection !== collection) return [];
+      const key = record[p.content.record_field || 'slug'];
+      if ((typeof key !== 'string' && typeof key !== 'number') || key === '') return [];
+      if ((await recordAt(f, p.content, String(key)))?.id !== record.id) return [];
+      return [{ ...p, slug: `${p.slug}/${encodeURIComponent(key)}`, is_homepage: false }];
+    }),
+  );
+  return found.flat();
+}
+
 /**
  * The published page at `slug` (`''` = the homepage), with its record when it
  * is a record page and `recordKey` names one, its site's branding and its popups.
@@ -178,12 +214,7 @@ export async function loadPage(
 
   let record: Row | null = null;
   if (content.record_collection) {
-    const field = content.record_field || 'slug';
-    if (!opts.recordKey || !NAME.test(content.record_collection) || !NAME.test(field)) return null;
-    // The key joins the author's own conditions on the field; it never replaces them.
-    const filter = JSON.parse(filterJson(content.record_filter) ?? '{}');
-    filter[field] = { ...filter[field], eq: opts.recordKey };
-    record = (await rows(f, content.record_collection, filter, '&limit=1'))[0] ?? null;
+    record = opts.recordKey ? await recordAt(f, content, opts.recordKey) : null;
     if (!record) return null;
   } else if (opts.recordKey) {
     return null;
@@ -193,12 +224,37 @@ export async function loadPage(
   const [siteRow] = await rows<Site>(f, 'page_sites', { id: pub.site_id, is_active: true }, '&limit=1');
   if (!siteRow) return null;
   const [menus, layout] = await Promise.all([loadMenus(f), loadLayout(f, pub.site_id, content.layout_id)]);
+  const group =
+    pub.translation_group && pub.is_noindex !== true
+      ? await rows<Publication>(
+          f,
+          'page_publications',
+          { site_id: pub.site_id, kind: 'page', translation_group: pub.translation_group },
+          '&limit=100&sort=slug&order=asc',
+        )
+      : [];
+  const alternates = alternatesOf(
+    record && content.record_collection
+      ? group.length > 1
+        ? await addressesOfRecord(f, group, content.record_collection, record)
+        : []
+      : group.filter((p) => !isRecordPage(p)),
+  );
   const popups = (await rows<Publication>(f, 'page_publications', { site_id: pub.site_id, kind: 'popup' }, '&limit=50'))
     .map((p) => ({ id: p.id, title: p.title, config: p.content?.popup_config ?? {}, blocks: Array.isArray(p.content?.blocks) ? p.content.blocks : [] }))
     .filter((p) => {
       const targets: unknown = p.config.targets;
       return !Array.isArray(targets) || targets.length === 0 || targets.includes(pub.slug);
     });
+
+  const blocks = (Array.isArray(content.blocks) ? content.blocks : []) as Block[];
+  const sections = await loadSections(f, pub.site_id, [
+    ...blocks,
+    ...layout.sections_before,
+    ...layout.sections_after,
+    ...popups.flatMap((p) => p.blocks as Block[]),
+  ]);
+  const drawn = (list: unknown[]) => resolveSections(list as Block[], sections);
 
   return {
     page: {
@@ -213,6 +269,7 @@ export async function loadPage(
       noindex: pub.is_noindex === true,
       locale: content.locale ?? null,
     },
+    alternates,
     record,
     site: {
       name: siteRow.site_name || siteRow.name,
@@ -221,10 +278,67 @@ export async function loadPage(
       custom_css: siteRow.custom_css ?? null,
     },
     frame: { header: siteHeader(siteRow.header), footer: siteFooter(siteRow.footer), menus },
-    layout,
-    blocks: Array.isArray(content.blocks) ? content.blocks : [],
-    popups,
+    layout: {
+      ...layout,
+      sections_before: drawn(layout.sections_before),
+      sections_after: drawn(layout.sections_after),
+    },
+    blocks: drawn(blocks),
+    popups: popups.map((p) => ({ ...p, blocks: drawn(p.blocks) })),
   };
+}
+
+/**
+ * Where the page that used to be at `slug` is now, or `null` when no published
+ * page the visitor may read had that address. A host asks when `loadPage` finds
+ * nothing (`loadAddress` does), and sends the visitor there: a page that took the address over is
+ * found first, and wins.
+ */
+export async function movedTo(
+  f: Fetch,
+  slug: string,
+  opts: { site?: string } = {},
+): Promise<{ slug: string; is_homepage: boolean } | null> {
+  if (!ADDRESS.test(slug)) return null;
+  const site = await siteId(f, opts.site);
+  if (site === null) return null;
+  const filter = { ...(site ? { site_id: site } : {}), kind: 'page', former_slugs: formerFilter(slug) };
+  // Two pages may have had one address, one after the other: the one published last.
+  const [pub] = await rows<Publication>(f, 'page_publications', filter, '&limit=1&sort=published_at&order=desc');
+  return pub && pub.slug !== slug ? { slug: pub.slug, is_homepage: pub.is_homepage === true } : null;
+}
+
+/**
+ * What is at an address of the site, `path` being what follows the site's root
+ * (`''` = the homepage, `shop/chairs`): the page published there; else the
+ * record page before the last `/`, with what follows it as the record's key;
+ * else `moved`, the path where the page that used to be there is now. `null` is
+ * a 404. A host that answers every path of a site needs only this.
+ */
+export async function loadAddress(
+  f: Fetch,
+  path: string,
+  opts: { site?: string } = {},
+): Promise<{ page: PagePayload } | { moved: string } | null> {
+  if (!path || ADDRESS.test(path)) {
+    const page = await loadPage(f, path, opts);
+    if (page) return { page };
+  }
+  // ponytail: a key with `/` in it is not found; try every cut when a collection has such keys.
+  const cut = path.lastIndexOf('/');
+  const parent = cut > 0 && ADDRESS.test(path.slice(0, cut)) ? path.slice(0, cut) : null;
+  const recordKey = path.slice(cut + 1);
+  if (parent && recordKey) {
+    const page = await loadPage(f, parent, { ...opts, recordKey });
+    if (page) return { page };
+  }
+  const moved = await movedTo(f, path, opts);
+  if (moved) return { moved: moved.is_homepage ? '' : moved.slug };
+  if (!parent || !recordKey) return null;
+  const from = await movedTo(f, parent, opts);
+  // A record that is not there is a 404 here, not a redirect to one.
+  if (!from || !(await loadPage(f, from.slug, { ...opts, recordKey }))) return null;
+  return { moved: `${from.slug}/${encodeURIComponent(recordKey)}` };
 }
 
 /**
@@ -237,6 +351,27 @@ export async function loadLayout(f: Fetch, siteId: string, layoutId?: string | n
   const named = layoutId ? (await rows(f, 'page_layouts', { id: layoutId, site_id: siteId }, '&limit=1'))[0] : undefined;
   const row = named ?? (await rows(f, 'page_layouts', { site_id: siteId, is_default: true }, '&limit=1&sort=name&order=asc'))[0];
   return pageLayout(row ?? null);
+}
+
+/** The most ids one read names, so the filter stays well inside a URL. */
+const SECTIONS_PER_READ = 50;
+
+/**
+ * The blocks of every reusable section `blocks` names (ADR 0078 d), by id, read
+ * now: a page holds a section by reference, so an edit of the section shows on
+ * every page with no republishing. One of another site is not used, and one the
+ * visitor may not read (`page_sections` is withheld from the default grants) is
+ * missing here, so `resolveSections` leaves it out of the page.
+ */
+export async function loadSections(f: Fetch, siteId: string, blocks: Block[]): Promise<Record<string, Block[]>> {
+  const ids = sectionIds(blocks);
+  const reads: Promise<Row[]>[] = [];
+  for (let i = 0; i < ids.length; i += SECTIONS_PER_READ) {
+    const some = ids.slice(i, i + SECTIONS_PER_READ);
+    reads.push(rows(f, 'page_sections', { site_id: siteId, id: { in: some } }, `&limit=${SECTIONS_PER_READ}`));
+  }
+  const found = (await Promise.all(reads)).flat();
+  return Object.fromEntries(found.map((s) => [String(s.id), Array.isArray(s.blocks) ? (s.blocks as Block[]) : []]));
 }
 
 /** The `main` and `footer` menus, empty when they are missing or not readable. */

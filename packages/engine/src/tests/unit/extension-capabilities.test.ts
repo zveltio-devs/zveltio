@@ -10,27 +10,21 @@
 
 import { describe, expect, it } from 'bun:test';
 import {
-  CAPABILITIES,
-  CAPABILITY_CONTRACT_VERSION,
   CapabilityDeniedError,
   capabilityDenied,
   INTERNALS_CAPABILITY,
   bindsCaller,
-  declaredNetHosts,
   forgetCapabilities,
   gateInternals,
   holdsCapability,
-  isKnownCapability,
-  isLegacyLabel,
 } from '../../lib/extensions/capabilities.js';
+import { PERMISSIONS, permissionProblem } from '@zveltio/sdk/validate';
 import { buildExtensionInternals } from '../../lib/extensions/internals.js';
 
 function fakeInternals() {
   return {
-    decryptSecret: () => 'plaintext',
-    exportUserData: () => 'exported',
-    enqueueDDLJob: () => 'job',
-    generatePDFAsync: () => 'pdf',
+    createRecord: () => 'created',
+    enqueue: () => 'job',
     // Ungated helper — no ambient authority.
     validatePublicUrl: () => undefined,
   };
@@ -38,36 +32,36 @@ function fakeInternals() {
 
 describe('gateInternals', () => {
   it('allows a member whose capability is declared', () => {
-    const g = gateInternals('ai', fakeInternals(), ['secrets']);
-    expect(g.decryptSecret()).toBe('plaintext');
+    const g = gateInternals('ai', fakeInternals(), ['data:write']);
+    expect(g.createRecord()).toBe('created');
   });
 
   it('throws on a member whose capability is missing', () => {
     const g = gateInternals('ai', fakeInternals(), []);
-    expect(() => g.decryptSecret()).toThrow(CapabilityDeniedError);
+    expect(() => g.createRecord()).toThrow(CapabilityDeniedError);
   });
 
   it('names the extension, the member and the capability to add', () => {
     const g = gateInternals('rogue-ext', fakeInternals(), []);
     try {
-      g.exportUserData();
+      g.enqueue();
       throw new Error('should have thrown');
     } catch (e) {
       const msg = (e as Error).message;
       expect(msg).toContain('rogue-ext');
-      expect(msg).toContain('exportUserData');
-      expect(msg).toContain('auth:users');
+      expect(msg).toContain('enqueue');
+      expect(msg).toContain('data:system');
     }
   });
 
   it('throws at CALL time, not at property access', () => {
-    // Extensions destructure at module scope: `const { decryptSecret } = ctx.internals`.
+    // Extensions destructure at module scope: `const { createRecord } = ctx.internals`.
     // Throwing on access would fail the load with a stack pointing nowhere near
     // the offending call.
     const g = gateInternals('ai', fakeInternals(), []);
-    const { decryptSecret } = g;
-    expect(typeof decryptSecret).toBe('function');
-    expect(() => decryptSecret()).toThrow(CapabilityDeniedError);
+    const { createRecord } = g;
+    expect(typeof createRecord).toBe('function');
+    expect(() => createRecord()).toThrow(CapabilityDeniedError);
   });
 
   it('leaves ungated helpers reachable', () => {
@@ -76,16 +70,16 @@ describe('gateInternals', () => {
   });
 
   it('grants each capability independently', () => {
-    const g = gateInternals('ai', fakeInternals(), ['secrets']);
-    expect(() => g.decryptSecret()).not.toThrow();
-    expect(() => g.enqueueDDLJob()).toThrow(CapabilityDeniedError);
+    const g = gateInternals('ai', fakeInternals(), ['data:write']);
+    expect(() => g.createRecord()).not.toThrow();
+    expect(() => g.enqueue()).toThrow(CapabilityDeniedError);
   });
 
   it('is not fooled by a near-miss capability string', () => {
     // A typo must deny, not grant — the manifest schema rejects unknown values,
     // but the gate cannot assume it was the only way in.
-    const g = gateInternals('ai', fakeInternals(), ['secret', 'db-admin', 'SECRETS']);
-    expect(() => g.decryptSecret()).toThrow(CapabilityDeniedError);
+    const g = gateInternals('ai', fakeInternals(), ['data', 'data-write', 'DATA:WRITE']);
+    expect(() => g.createRecord()).toThrow(CapabilityDeniedError);
   });
 
   it('is not bypassed by reading the property descriptor', () => {
@@ -96,10 +90,10 @@ describe('gateInternals', () => {
       (caller) => ({ withTenantIsolation: () => `bound to ${caller}` }),
     );
     const g = gateInternals('ai', bag, []);
-    const one = Object.getOwnPropertyDescriptor(g, 'decryptSecret')?.value as () => unknown;
+    const one = Object.getOwnPropertyDescriptor(g, 'createRecord')?.value as () => unknown;
     expect(() => one()).toThrow(CapabilityDeniedError);
     const all = Object.getOwnPropertyDescriptors(g);
-    expect(() => (all.exportUserData.value as () => unknown)()).toThrow(CapabilityDeniedError);
+    expect(() => (all.enqueue.value as () => unknown)()).toThrow(CapabilityDeniedError);
     expect((all.withTenantIsolation.value as () => unknown)()).toBe('bound to ext:ai');
   });
 
@@ -125,56 +119,19 @@ describe('gateInternals', () => {
   });
 });
 
-describe('capability vocabulary', () => {
-  it('accepts every declared capability', () => {
-    for (const c of CAPABILITIES) expect(isKnownCapability(c)).toBe(true);
-  });
-
-  it('accepts net:<host> and extracts the hosts', () => {
-    expect(isKnownCapability('net:api.stripe.com')).toBe(true);
-    expect(isKnownCapability('net:*.example.com:8443')).toBe(true);
-    expect(declaredNetHosts(['secrets', 'net:a.com', 'net:b.com:443'])).toEqual([
-      'a.com',
-      'b.com:443',
-    ]);
-  });
-
-  it('rejects an unknown or malformed value', () => {
-    for (const bad of ['', 'db-admin', 'secrets ', 'net:', 'net:has space', 'arbitrary']) {
-      expect(isKnownCapability(bad)).toBe(false);
+describe('the names `permissions` takes', () => {
+  it('takes each one, and refuses an unknown or malformed value', () => {
+    for (const p of PERMISSIONS) expect(permissionProblem(p)).toBeNull();
+    for (const bad of ['', 'data-write', 'files ', 'net', 'arbitrary', 'constructor']) {
+      expect(permissionProblem(bad)).toContain('Unknown permission');
     }
-  });
-
-  it('still accepts the legacy labels the catalogue already declares', () => {
-    // 55 manifests declare `database`. Rejecting it would fail every one of
-    // them on load for no security gain — it grants nothing either way.
-    for (const legacy of ['database', 'settings', 'network']) {
-      expect(isKnownCapability(legacy)).toBe(true);
-      expect(isLegacyLabel(legacy)).toBe(true);
-    }
-  });
-
-  it('grants nothing for a legacy label', () => {
-    const g = gateInternals('ai', fakeInternals(), ['database', 'settings', 'network']);
-    expect(() => g.decryptSecret()).toThrow(CapabilityDeniedError);
-    expect(() => g.enqueueDDLJob()).toThrow(CapabilityDeniedError);
-  });
-
-  it('no longer knows `storage`: it handed the instance S3 keys (v2 entry 5)', () => {
-    expect(isKnownCapability('storage')).toBe(false);
-    expect(isLegacyLabel('storage')).toBe(false);
-    expect(CAPABILITIES as readonly string[]).not.toContain('storage');
-  });
-
-  it('has a contract version to pin against', () => {
-    expect(CAPABILITY_CONTRACT_VERSION).toBeGreaterThan(0);
   });
 });
 
 describe('INTERNALS_CAPABILITY coverage', () => {
   it('maps every member to a capability that exists', () => {
     for (const [member, cap] of Object.entries(INTERNALS_CAPABILITY)) {
-      expect(CAPABILITIES).toContain(cap);
+      expect(PERMISSIONS).toContain(cap);
       expect(member.length).toBeGreaterThan(0);
     }
   });
@@ -182,16 +139,7 @@ describe('INTERNALS_CAPABILITY coverage', () => {
   it('gates the members that carry real authority', () => {
     // This list is the point of the contract. If someone removes an entry, the
     // capability stops being enforced silently — exactly how hasCapability died.
-    for (const member of [
-      'decryptSecret',
-      'encryptSecret',
-      'exportUserData',
-      'enqueueDDLJob',
-      'runEdgeFunction',
-      'sendNotification',
-      'generatePDFAsync',
-      'extensionRegistry',
-    ]) {
+    for (const member of ['createRecord', 'updateRecord', 'deleteRecord', 'enqueue']) {
       expect(INTERNALS_CAPABILITY[member]).toBeTruthy();
     }
   });

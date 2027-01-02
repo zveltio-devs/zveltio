@@ -1,0 +1,28 @@
+{
+  "name": "notes",
+  "displayName": "Notes",
+  "description": "The least an author writes: every default is the engine's.",
+  "category": "content",
+  "maturity": "proven",
+  "version": "1.0.0",
+  "collections": ["devices"],
+  "actions": [
+    {
+      "name": "archive",
+      "permission": {
+        "resource": "devices"
+      },
+      "input": {}
+    }
+  ],
+  "jobs": [
+    {
+      "name": "clean",
+      "input": {}
+    }
+  ],
+  "engine": {
+    "entry": "engine/index.js",
+    "bundled": true
+  }
+}

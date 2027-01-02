@@ -32,6 +32,7 @@ export const BLOCK_TYPES = [
   'icon_box',
   'counter',
   'countdown',
+  'section',
 ] as const;
 
 /**
@@ -57,6 +58,17 @@ export const CONTAINER_TYPE = 'container';
  * `children`: a single slot, not a list, and the renderer tells the two apart.
  */
 export const TEMPLATE_TYPE = 'collection_list';
+
+/**
+ * A reusable section placed on a page (ADR 0078 d): `content.section_id` names
+ * a `page_sections` row, and its blocks are read when the page is drawn, so an
+ * edit of the section changes every page that holds it. `resolveSections` puts
+ * them in; a renderer draws a resolved section as it draws a container.
+ */
+export const SECTION_TYPE = 'section';
+
+/** How deep a section's blocks may nest: its own list is 1. The collection's rules are written per level. */
+export const SECTION_MAX_DEPTH = 4;
 
 // ── Breakpoints ──────────────────────────────────────────────────────────────
 
@@ -338,6 +350,39 @@ export function ensureIds(blocks: Block[]): Block[] {
   });
 }
 
+// ── Reusable sections ────────────────────────────────────────────────────────
+
+/** The section a block names, `null` when the block is no section or names none. */
+export function sectionIdOf(block: Block | null | undefined): string | null {
+  const id = block?.type === SECTION_TYPE ? block.content?.section_id : null;
+  // An id that is none would refuse the read of every section named beside it.
+  return typeof id === 'string' && UUID.test(id) ? id : null;
+}
+
+/** Every section named in a block list, at any depth, each once. */
+export function sectionIds(blocks: Block[]): string[] {
+  return [...new Set(flatten(blocks).flatMap((b) => sectionIdOf(b) ?? []))];
+}
+
+/**
+ * The block list with each section's blocks in its `content.children`, by
+ * section id. A section missing from `sections` (deleted, or not readable by
+ * the visitor) is left out. Sections do not hold sections, so one pass is all.
+ */
+export function resolveSections(
+  blocks: Block[],
+  sections: Readonly<Record<string, Block[]>>,
+): Block[] {
+  return blocks.flatMap((b): Block[] => {
+    if (b?.type === SECTION_TYPE) {
+      const id = sectionIdOf(b);
+      const children = id !== null && Object.hasOwn(sections, id) ? sections[id] : undefined;
+      return children ? [{ ...b, content: { ...b.content, children } }] : [];
+    }
+    return [isContainer(b) ? withChildren(b, resolveSections(childrenOf(b), sections)) : b];
+  });
+}
+
 // ── Links a block carries ────────────────────────────────────────────────────
 
 /**
@@ -381,10 +426,14 @@ export interface BlockIssue {
     | 'invalid_id'
     | 'invalid_content'
     | 'misplaced_children'
+    | 'invalid_section'
+    | 'nested_section'
+    | 'too_deep'
     | 'invalid_span'
     | 'invalid_style';
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const KNOWN_TYPES: ReadonlySet<string> = new Set(ALL_BLOCK_TYPES);
 const LENGTHS: ReadonlySet<string> = new Set(BLOCK_STYLE_LENGTHS);
 const COLORS: ReadonlySet<string> = new Set(BLOCK_STYLE_COLORS);
@@ -478,6 +527,13 @@ function checkBlock(block: unknown, at: string, out: BlockIssue[]): void {
   }
 
   const content = block.content;
+  if (type === SECTION_TYPE && !UUID.test(String(isRecord(content) ? content.section_id : ''))) {
+    out.push({
+      pointer: `${at}/content/section_id`,
+      detail: 'A section block names the section it shows by its id.',
+      code: 'invalid_section',
+    });
+  }
   if (content === undefined || content === null) return;
   if (!isRecord(content)) {
     out.push({
@@ -533,6 +589,42 @@ function checkList(blocks: unknown, at: string, out: BlockIssue[]): void {
 export function validateBlocks(blocks: unknown, base = ''): BlockIssue[] {
   const out: BlockIssue[] = [];
   checkList(blocks, base, out);
+  return out;
+}
+
+/**
+ * `validateBlocks` for the blocks of a reusable section, which besides hold no
+ * other section and nest at most `SECTION_MAX_DEPTH` levels deep.
+ */
+export function validateSection(blocks: unknown, base = ''): BlockIssue[] {
+  const out = validateBlocks(blocks, base);
+  const walk = (list: Block[], at: (i: number) => string, depth: number): void => {
+    list.forEach((b, i) => {
+      if (!isRecord(b)) return;
+      if (b.type === SECTION_TYPE) {
+        out.push({
+          pointer: `${at(i)}/type`,
+          detail: 'A section does not hold another section.',
+          code: 'nested_section',
+        });
+      }
+      const kids = childrenOf(b);
+      if (kids.length === 0) return;
+      if (depth === SECTION_MAX_DEPTH) {
+        out.push({
+          pointer: at(i),
+          detail: `A section's blocks nest at most ${SECTION_MAX_DEPTH} levels deep.`,
+          code: 'too_deep',
+        });
+        return;
+      }
+      const inner = holdsTemplate(b)
+        ? () => `${at(i)}/content/item_template`
+        : (k: number) => `${at(i)}/content/children/${k}`;
+      walk(kids, inner, depth + 1);
+    });
+  };
+  if (Array.isArray(blocks)) walk(blocks as Block[], (i) => `${base}/${i}`, 1);
   return out;
 }
 

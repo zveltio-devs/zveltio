@@ -27,6 +27,7 @@
  */
 
 import type { Hono } from 'hono';
+import type { Answers } from './answer-shapes.js';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -118,6 +119,9 @@ export async function getTestApp(): Promise<{ app: Hono; db: Database }> {
 
   const { _createAppForTests } = await import('../index.js');
   const app = await _createAppForTests(db);
+  const { watchAnswers } = await import('./answer-watch.js');
+  const { default: answers } = await import('../routes/api-answers.json');
+  watchAnswers(app, answers as Answers);
 
   _cached = { app, db };
   return _cached;
@@ -287,7 +291,7 @@ export async function createGodSession(
 /** A god whose session has a soft passkey and an open configuration window. */
 async function godWithPasskey(app: Hono, db: Database, runAsRole = true) {
   const cookie = await signUpGod(app, db, runAsRole);
-  return { cookie, ...(await openConfigWindow(app, cookie, 'HarnessGod123!')) };
+  return { cookie, ...(await openConfigWindow(app, cookie, 'Plum-4821-orchard')) };
 }
 
 /** Enroll a soft passkey as the session's first factor and step up once with it. */
@@ -306,7 +310,7 @@ async function openConfigWindow(app: Hono, cookie: string, password: string) {
 
 async function signUpGod(app: Hono, db: Database, runAsRole = true): Promise<string> {
   const email = `harness-god-${Date.now()}-${Math.floor(Math.random() * 1e6)}@test.local`;
-  const password = 'HarnessGod123!';
+  const password = 'Plum-4821-orchard';
 
   const signUp = await app.request('/api/auth/sign-up/email', {
     method: 'POST',
@@ -476,13 +480,15 @@ export async function createMemberSession(
   stepUp?: (action: string) => Promise<Record<string, string>>;
 }> {
   const role = 'member';
-  const email = `harness-${role}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@test.local`;
+  // Extension suites sign in again with this password, so it stays; the address
+  // and the name must not contain its words, which the password policy refuses.
+  const email = `hs-${Date.now()}-${Math.floor(Math.random() * 1e6)}@test.local`;
   const password = 'HarnessMember123!';
 
   const signUp = await app.request('/api/auth/sign-up/email', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password, name: `Harness ${role}` }),
+    body: JSON.stringify({ email, password, name: 'Suite account' }),
   });
   if (!signUp.ok && signUp.status !== 200 && signUp.status !== 201) {
     throw new Error(`harness sign-up failed: ${signUp.status} ${await signUp.text()}`);
@@ -528,6 +534,8 @@ export async function createMemberSession(
     throw new Error(`harness sign-in returned no cookie: ${signIn.status} ${await signIn.text()}`);
   }
   if (!opts.configWindow) return { cookie, userId, email };
+  // Where a suite sets a mail server, a first factor waits for it (ADR 0087).
+  await sql`UPDATE "user" SET "emailVerified" = true WHERE id = ${userId}`.execute(db);
   const { pk, req, origin, passkeyStepUp } = await openConfigWindow(app, cookie, password);
   const stepUp = async (action: string) => ({
     'X-Zveltio-Step-Up': await passkeyStepUp(req, cookie, pk, action, origin),
@@ -634,6 +642,7 @@ export async function dropTestCollection(db: Database, name: string): Promise<vo
             WHERE source_collection = ${bare} OR target_collection = ${bare}`.execute(db);
   await sql.raw(`DROP TABLE IF EXISTS "${table}" CASCADE`).execute(db);
   await sql`DELETE FROM zvd_collections WHERE name = ${bare}`.execute(db);
+  await sql`DELETE FROM zv_field_permits WHERE collection_name = ${bare}`.execute(db);
   // A tree collection's name leaves the satellites' tree read, as a real drop's does.
   await reconcileSatelliteTreeRead(db);
   // Its grants too (the boot reconcile writes defaults): left behind, a rerun's
@@ -733,6 +742,7 @@ export async function forgetInstalled(db: Database, ...names: string[]): Promise
 export async function wsUpgradeData(
   app: Hono,
   headers: Record<string, string>,
+  query = '',
 ): Promise<Record<string, unknown> | undefined> {
   let data: Record<string, unknown> | undefined;
   const server = {
@@ -741,7 +751,7 @@ export async function wsUpgradeData(
       return true;
     },
   };
-  await app.request('/api/ws', { headers }, { server });
+  await app.request(`/api/ws${query}`, { headers }, { server });
   return data;
 }
 
@@ -789,21 +799,25 @@ export async function openSyncCursor(
 }
 
 /**
- * `POST /api/sync/pull`, waiting out the watermark fail-safe (#738).
+ * `POST /api/sync/pull`, until it answers for everything written before the call.
  *
- * While a session the engine's role cannot inspect is inside a transaction
- * (another test file's, on CI; often on the non-superuser lane) the watermark
- * is 0: the pull delivers nothing, keeps every cursor it was given and says
- * `hasMore: false`. A test reads that as "caught up". A real caught-up pull
- * moves the cursor's deletes position to the new watermark, so a page that is
- * empty AND hands back exactly the cursors it got is the fail-safe: retry.
- * `sync-pull-watermark.test.ts` asserts the fail-safe itself and must not use this.
+ * A pull delivers what is older than the oldest transaction open in the database,
+ * another test file's included, and nothing at all (a watermark of 0, #738) while
+ * one is open that the engine's role cannot inspect (often on the non-superuser
+ * lane). A page that is not full then lacks the rows a test has just written, which
+ * a test reads as "caught up". A caught-up pull moves each cursor's deletes
+ * position to its watermark, so one that is behind this call's start is asked again.
+ * `sync-pull-watermark.test.ts` asserts the watermark itself and must not use this.
  */
 export async function syncPull(
   app: Hono,
   cookie: string,
   body: { cursors?: Record<string, string> } & Record<string, unknown>,
 ): Promise<{ status: number; body: unknown }> {
+  const { getDb } = await import('../db/index.js');
+  const now = await sql<{ us: string }>`
+    SELECT (extract(epoch FROM clock_timestamp()) * 1000000)::bigint::text AS us`.execute(getDb());
+  const start = BigInt(now.rows[0]!.us);
   for (let attempt = 0; ; attempt++) {
     const res = await app.request('/api/sync/pull', {
       method: 'POST',
@@ -815,12 +829,13 @@ export async function syncPull(
       hasMore?: boolean;
       cursors?: Record<string, string>;
     };
-    const held =
-      res.status === 200 &&
-      out.changes?.length === 0 &&
-      !out.hasMore &&
-      Object.entries(out.cursors ?? {}).every(([k, v]) => body.cursors?.[k] === v);
-    if (!held || attempt === 20) return { status: res.status, body: out };
+    const done = { status: res.status, body: out };
+    if (res.status !== 200 || out.hasMore || attempt === 20) return done;
+    const seen = await Promise.all(
+      Object.entries(out.cursors ?? {}).map(([name, token]) => openSyncCursor(name, token)),
+    );
+    const behind = seen.some((p) => BigInt(/^d(\d+):/.exec(p ?? '')?.[1] ?? 0) < start);
+    if (!behind && (seen.length > 0 || out.changes?.length)) return done;
     await Bun.sleep(100);
   }
 }

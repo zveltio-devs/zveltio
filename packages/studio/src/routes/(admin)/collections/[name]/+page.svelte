@@ -5,13 +5,13 @@ import ReachSettings from '#lib/components/collections/ReachSettings.svelte';
 import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import { page } from '$app/state';
 import { goto } from '$app/navigation';
-import { collectionsApi, api, invalidateCollectionsCache } from '#lib/api.js';
+import { collectionsApi, api, invalidateCollectionsCache, unlessForbidden } from '#lib/api.js';
 import { Plus, Code, Database, Layers, Settings, GitFork, Columns } from '@lucide/svelte';
 import { resolve } from '$app/paths';
 import SnippetGenerator from '#lib/components/admin/SnippetGenerator.svelte';
 import Breadcrumb from '#lib/components/common/Breadcrumb.svelte';
+import EmptyState from '#lib/components/common/EmptyState.svelte';
 import LoadingSkeleton from '#lib/components/common/LoadingSkeleton.svelte';
-import Slot from '#lib/components/common/Slot.svelte';
 import RecordDrawer from '#lib/components/collections/RecordDrawer.svelte';
 import CollectionDataTable from '#lib/components/collections/CollectionDataTable.svelte';
 import type {
@@ -20,6 +20,8 @@ import type {
   CollectionRecord,
   Relation,
   FieldType,
+  Reach,
+  ReachKey,
 } from '#lib/components/collections/types.js';
 import CollectionSchemaPanel from '#lib/components/collections/CollectionSchemaPanel.svelte';
 import { auth } from '#lib/auth.svelte.js';
@@ -31,7 +33,10 @@ const collectionName = $derived(page.params.name ?? '');
 // ── Core data ──────────────────────────────────────────────────────────────
 let collection = $state<CollectionSummary | null>(null);
 let relations = $state<Relation[]>([]);
+// The schema is not this person's to change: they work with the records alone.
+let readOnly = $state(false);
 let loading = $state(true);
+let missing = $state(false);
 // Data-table state (records, pagination, search/sort/selection, realtime) now
 // lives in CollectionDataTable; the page holds a ref to call reload() after a
 // RecordDrawer save.
@@ -46,7 +51,7 @@ const virtual = $derived(collection?.source_type === 'virtual');
 type Tab = 'data' | 'schema' | 'api' | 'settings';
 const TABS: Tab[] = ['data', 'schema', 'api', 'settings'];
 const activeTab = $derived<Tab>(
-  TABS.includes(page.url.searchParams.get('tab') as Tab)
+  !readOnly && TABS.includes(page.url.searchParams.get('tab') as Tab)
     ? (page.url.searchParams.get('tab') as Tab)
     : 'data',
 );
@@ -108,7 +113,10 @@ const knownFields = $derived.by<CollectionField[]>(() => {
 });
 
 // The insert form offers all but the computed ones: the engine works those out.
-const insertableFields = $derived(knownFields.filter((f) => f.type !== 'computed'));
+// Nor one this person may not write: a create that names it is refused whole.
+const insertableFields = $derived(
+  knownFields.filter((f) => f.type !== 'computed' && f.readonly !== true),
+);
 
 // What a row of the table's filter can name: the same fields, with the relation
 // targets their pickers need, but only those the collection itself declares —
@@ -137,18 +145,26 @@ $effect(() => {
   if (name) loadAll(name);
 });
 
+// Kept for who changes the schema: a field names its target on its own.
+const relationsOf = (name: string) =>
+  unlessForbidden(api.get<{ relations: Relation[] }>(`/api/relations?collection=${name}`), () => ({
+    relations: [],
+  }));
+
 async function loadAll(name: string) {
   const seq = ++loadSeq;
   loading = true;
+  missing = false;
   try {
     const [colRes, relsRes, typesRes, colsRes] = await Promise.all([
       collectionsApi.get(name),
-      api.get<{ relations: Relation[] }>(`/api/relations?collection=${name}`),
-      collectionsApi.fieldTypes(),
+      relationsOf(name),
+      unlessForbidden(collectionsApi.fieldTypes(), () => ({ field_types: [] })),
       collectionsApi.list(),
     ]);
     if (seq !== loadSeq) return; // a newer collection is already loading
     collection = colRes.collection as CollectionSummary;
+    readOnly = colRes.readOnly === true;
     relations = relsRes.relations ?? [];
     fieldTypes = (typesRes.field_types ?? []) as FieldType[];
     allCollections = ((colsRes.collections ?? []) as CollectionSummary[]).filter(
@@ -156,7 +172,8 @@ async function loadAll(name: string) {
     );
   } catch (e) {
     if (seq !== loadSeq) return;
-    toast.error((e as Error).message || m['col.loadFailed']());
+    if ((e as { status?: number }).status === 404) missing = true;
+    else toast.error((e as Error).message || m['col.loadFailed']());
   } finally {
     // Only the newest load owns the spinner; a stale one clearing it would
     // report the page as settled while the current request is still out.
@@ -172,7 +189,7 @@ async function reloadSchema() {
   try {
     const [colRes, relsRes] = await Promise.all([
       collectionsApi.get(collectionName),
-      api.get<{ relations: Relation[] }>(`/api/relations?collection=${collectionName}`),
+      relationsOf(collectionName),
     ]);
     collection = colRes.collection as CollectionSummary;
     relations = relsRes.relations ?? [];
@@ -197,7 +214,7 @@ const reachEditable = $derived(
 const unownedFileFields = $derived(
   customFields.filter((f) => f.type === 'file' && f.ownsFile !== true).map((f) => f.name),
 );
-async function saveReach(reach: { readReach: 'member' | 'tree'; writeReach: 'member' | 'tree' }) {
+async function saveReach(reach: { readReach: Reach; writeReach: Reach }) {
   await api.patch(`/api/collections/${collectionName}`, reach);
   invalidateCollectionsCache();
   await reloadSchema();
@@ -240,6 +257,15 @@ const m2oTargetMap = $derived.by(() => {
     { label: (collection ? collectionLabel(collection, i18n.locale) : collectionName) },
   ]} />
 
+  {#if missing}
+    <EmptyState
+      icon={Database}
+      title={m['col.notFound']({ name: collectionName })}
+      description=""
+      actionLabel={m['nav.collections']()}
+      actionHref={resolve(`collections`)}
+    />
+  {:else}
   <!-- Header -->
   <div class="flex items-start justify-between mt-4 mb-5">
     <div>
@@ -247,16 +273,7 @@ const m2oTargetMap = $derived.by(() => {
         {(collection ? collectionLabel(collection, i18n.locale) : collectionName)}
       </h1>
       <p class="text-sm text-base-content/65 font-mono mt-0.5">{virtual ? collectionName : `zvd_${collectionName}`}</p>
-      <!-- S3-03: collection-detail.header — extensions inject badges,
-           status pills, sync indicators below the title.
-           ctx carries the collection name so contributions can be
-           per-collection (e.g. "show only for zvd_orders"). -->
-      <Slot name="collection-detail.header" ctx={{ user: auth.user, collection: collectionName }} />
     </div>
-    <!-- Extension actions slot — extensions inject contextual actions next
-         to the header (e.g. "Generate schema with AI", "Sync to Stripe").
-         Rendered before the built-in primary action. -->
-    <Slot name="collection-detail.actions" ctx={{ user: auth.user, collection: collectionName, activeTab }} />
     <!-- Context-sensitive header actions -->
     {#if activeTab === 'data'}
       <button onclick={() => recordDrawer?.openCreate()} class="btn btn-primary btn-sm gap-1.5">
@@ -275,6 +292,7 @@ const m2oTargetMap = $derived.by(() => {
   </div>
 
   <!-- Tabs -->
+  {#if !readOnly}
   <div class="border-b border-base-200 mb-6">
     <div class="flex gap-0">
       {#each [
@@ -295,6 +313,7 @@ const m2oTargetMap = $derived.by(() => {
       {/each}
     </div>
   </div>
+  {/if}
 
   <!-- ── DATA TAB ─────────────────────────────────────────────────────────── -->
   {#if activeTab === 'data' && collection?.name !== collectionName}
@@ -390,11 +409,14 @@ const m2oTargetMap = $derived.by(() => {
           readReach={collection.read_reach}
           writeReach={collection.write_reach}
           {unownedFileFields}
+          loadKeys={async () =>
+            (await api.get<{ keys: ReachKey[] }>(`/api/collections/${collectionName}/reach-keys`)).keys}
           onsave={saveReach}
         />
       {/if}
 
     </div>
+  {/if}
   {/if}
 
 </div>

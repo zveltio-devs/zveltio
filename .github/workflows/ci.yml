@@ -102,30 +102,23 @@ jobs:
         # every panel on those pages 404'd on load for as long as the code shows.
         # Runnable locally: `bun run scripts/check-studio-api-prefix.ts`
         run: bun run scripts/check-studio-api-prefix.ts
-      - name: SDUI contract
-        # A declarative page is a promise about an API. Nothing checked it, and
-        # crm's deals tab posted title/stage/value to a handler accepting
-        # type/status/amount — every create 400'd for as long as the schema
-        # existed. Twelve more resources are on the baseline in the script.
-        # Runnable locally: `bun run scripts/check-sdui-contract.ts <extDir>`
-        run: bun run scripts/check-sdui-contract.ts ../zveltio-extensions
-
-      - name: React draws every extension view (ADR 0042 acceptance)
+      - name: React and Vue draw every extension view, alike (ADR 0042 acceptance)
         # A front end without Svelte, importing only the SDK, lists the
         # extensions' pages and draws their views, fallbacks included.
         run: cd packages/sdk-react && bun run proof:views
 
       - name: Studio extension snapshot is not hand-edited
-        # `src/lib/ext/` and the synced `(admin)` pages are build outputs:
+        # `src/lib/ext/` is a build output:
         # `prebuild` overwrites them from the extensions repo. An edit made here
         # is reviewed, merged, and then deleted by the next build without a
         # word. It has happened four times; the last one reverted a WCAG AA
         # contrast fix and an i18n'd page title.
         run: bun run check:ext-snapshot
 
-      - name: SDUI schema headers
-        # Every manifest-referenced studio/schemas/*.json must declare sduiSchema + title.
-        run: bun run check:sdui-schemas
+      - name: Extension views
+        # Every page an extension's manifest names is a valid view/2 document
+        # that names only what the extension declares.
+        run: bun run check:extension-views
 
       - name: One table, one creator
         # Two migrations that both `CREATE TABLE IF NOT EXISTS t`: whichever runs
@@ -314,11 +307,12 @@ jobs:
         # A manual sweep fixed eleven of these and missed a twelfth, because it
         # enumerated variable names instead of matching the pattern.
         run: bun run check:raw-sql
-      - name: extension-api v1 stays backward compatible
-        # v1 is frozen (packages/sdk/extension-api/v1.d.ts). Fails when a change
-        # to the SDK's action/job types would stop a v1 extension compiling or
+      - name: extension-api v2 stays backward compatible
+        # packages/sdk/extension-api/v2.d.ts is what extensions rely on (ADR 0108).
+        # Fails when a change to the SDK's types would stop one compiling or
         # running: a host member removed, an argument made required, a union
-        # narrowed. Make the change additive instead.
+        # narrowed. Make the change additive instead. The sample manifests,
+        # collection files and views run in extension-api-v2.test.ts.
         run: bun run check:extension-api
       - name: view/2 types and JSON Schema match their source
         # packages/sdk/src/view/schema.ts is the single source of the view/2
@@ -327,7 +321,8 @@ jobs:
         run: bun run check:view-spec
       - name: Extension manifest JSON Schema matches the engine (DR-28)
         # @zveltio/sdk/manifest/schema.json is generated from the engine's
-        # ManifestSchema. Fails when it is stale.
+        # ManifestSchema, and so are the keys `extension validate` accepts. Fails
+        # when either is stale, or when a first-party manifest is refused.
         run: bun run check:manifest-schema
       - name: Operational modes have one reader and a generated docs table (ADR 0058)
         run: bun run check:modes
@@ -400,6 +395,32 @@ jobs:
         # have to answer. An answer that starts with "grep the source" is not one.
         # They are now collected under "Escape hatches"; this keeps the list whole.
         run: bun run check:env-documented
+      - name: The API answers what it did, or the changelog says otherwise
+        # ADR 0097: api-answers.json against the base branch's. The harness holds
+        # the engine to the file; this holds the file to what clients were promised.
+        #
+        # The base is the one this checkout was merged onto (its first parent), not
+        # the branch as it is by now: an answer another pull request added in the
+        # hours a run waits read as an answer this one took away.
+        env:
+          BASE_REF: HEAD^1
+        run: |
+          git fetch --quiet --deepen=1
+          bun run check:api-answers
+      - name: A release carries the catalogue of its extensions
+        # Only on the pull request that changes the version: extensions merge on
+        # their own, so between releases the bundled list lags by design. A release
+        # cut without `bun run sync-catalog` offered old versions to an instance
+        # that cannot reach the registry.
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git fetch --quiet --depth=1 origin "$BASE"
+          was=$(git show FETCH_HEAD:packages/engine/package.json | jq -r .version)
+          now=$(jq -r .version packages/engine/package.json)
+          if [ "$was" = "$now" ]; then echo "Not a release ($now)"; exit 0; fi
+          bun run check:catalog
       - name: Environment reference is current and every variable classified
         # DR-26 step 1: docs/platform/environment-reference.md is generated from the
         # scan and scripts/env-classification.ts. A new variable without a class, or
@@ -479,9 +500,14 @@ jobs:
         # translation because it looks finished. The surface is being converted
         # in tranches; this holds the ground already taken.
         run: bun run scripts/check-i18n-core.ts
+      - name: A counted text has each language's forms
+        # One text for every number read "1 files" and "20 fișiere" (Romanian
+        # says "20 de fișiere"). A language's missing form reaches the screen as
+        # the message's key, which no other check sees.
+        run: bun run check:messages
       - name: Shared message vocabulary in sync
         # The SDK ships a generated copy of `common.*` + `ext.*` so
-        # `zveltio extension validate` can check SDUI schema keys in the
+        # `zveltio extension validate` can check the views' message keys in the
         # author's repo, where the Studio catalogue does not exist. Left
         # unguarded the copy rots silently: a newly added common key would be
         # rejected as unknown, a removed one would keep passing.
@@ -587,10 +613,9 @@ jobs:
         # Blocks a merge that introduces a high/critical CVE. Moderates/lows are
         # reported (above) but not gated. The planned bumps have landed
         # (DOMPurify 3.4.11, nodemailer 6→9, kysely 0.27→0.29, hono 4.12.28,
-        # dropped dead @auth/kysely-adapter), so the gate is now at `high`. The
-        # highs that remain are triaged + ignored by GHSA id — a NEW high (not on
-        # this list) fails the build. Re-triage when deps move (drop an id once
-        # its advisory clears upstream):
+        # dropped dead @auth/kysely-adapter), so the gate is now at `high`,
+        # and nothing is ignored: any high fails the build. A high with no fix to
+        # pin is triaged here and ignored by its GHSA id until it has one.
         # (The three undici highs — GHSA-vmh5-mc38-953g / -vxpw-j846-p89q /
         # -hm92-r4w5-c3mj — are now actually fixed: the root `undici` override pins
         # 7.30.1 (also GHSA-xjj6-f33q-929c), which patches all of them, so their ignores were dropped. expr-eval
@@ -628,25 +653,12 @@ jobs:
         #     vulnerable 2.x copy back and bring the ignore back with it, which is
         #     the worse trade. Revisit if archiver ever moves to minimatch 10.
         #
-        #   GHSA-vfj7-8cjw-p6xm  braces <=3.0.3 stack-exhaustion DoS on deeply nested
-        #     patterns (published 2026-10-02). No patched release exists (3.0.3 is
-        #     the latest), so there is no override to pin. Every copy is build-time
-        #     only: micromatch 4 via fast-glob and via tailwindcss 3 (client,
-        #     @layerstack) / chokidar 3. The patterns come from repository config
-        #     files, never from a request, so no runtime path reaches it. Drop the
-        #     ignore when braces ships a fix (override it then) or those tools move
-        #     to picomatch-only matching.
-        #
-        #   GHSA-fc5q-39xc-vjpf  picomatch <=4.0.7 ReDoS on single-branch repeated
-        #     extglobs (published 2026-10-19). No patched release exists (4.0.7 is
-        #     the latest; fix pending upstream in micromatch/picomatch#254). Every copy is build or test tooling: vite, vitest and
-        #     @vitest/ui (the engine reaches it only through better-auth's optional
-        #     vitest peer), tinyglobby, fdir, unplugin (paraglide), and picomatch 2
-        #     via micromatch / anymatch / readdirp (tailwindcss 3, chokidar). The
-        #     patterns come from repository config, never from a request. Accepted
-        #     by the owner 2026-11-17. Drop the ignore when picomatch ships a fix
-        #     (override it then).
-        run: bun audit --audit-level=high --ignore=GHSA-vfj7-8cjw-p6xm --ignore=GHSA-fc5q-39xc-vjpf
+        #   GHSA-vfj7-8cjw-p6xm (braces) and GHSA-fc5q-39xc-vjpf (picomatch) — dropped
+        #     2027-01-01: the advisory database no longer reports either id for the
+        #     versions in bun.lock, at any level, so the flags suppressed nothing.
+        #     Should one come back: every copy is build or test tooling, and its
+        #     patterns come from repository config, never from a request.
+        run: bun audit --audit-level=high
 
   ext-runner-isolation:
     name: Extension runner isolation
@@ -713,8 +725,8 @@ jobs:
       - name: Lay the assets out as a release
         # The release's own layout: binary, bootstrap script, checksums over both.
         run: |
-          cp scripts/bootstrap-db-role.sh ci-release/
-          (cd ci-release && sha256sum zveltio-linux-x64 bootstrap-db-role.sh > checksums.sha256)
+          cp scripts/bootstrap-db-role.sh install/update.sh ci-release/
+          (cd ci-release && sha256sum zveltio-linux-x64 bootstrap-db-role.sh update.sh > checksums.sha256)
       - name: Start a clean Ubuntu server
         # Not on the runner itself: some of GitHub's machines run a proxy of
         # their own on 127.0.0.2:443, and the installer rightly refuses a port
@@ -763,14 +775,66 @@ jobs:
             -d '{"email":"admin@ci.local","password":"ci-native-install-pass"}' "https://$IP/api/auth/sign-in/email")
           curl -fsk -o /dev/null -b /tmp/cookies "https://$IP/api/me"
           if journalctl -u zveltio --no-pager | grep -E 'EROFS|failed to symlink'; then exit 1; fi
+          # A backup reads every table: pg_dump as the engine's own role cannot
+          # (FORCE ROW LEVEL SECURITY), and every backup of a native install failed.
+          (set -a; . /opt/zveltio/.env; PGPASSWORD="$BACKUP_DB_PASSWORD" \
+            pg_dump -h 127.0.0.1 -U "$BACKUP_DB_USER" zveltio) | grep -c '^COPY public.zv_'
           # The updater knows what the installer put here.
           ZVELTIO_VERSION=v0.0.0-ci bash /src/install/update.sh | grep -q 'Already on v0.0.0-ci'
+          EOF
+          )"
+      - name: An old update.sh becomes the release's own, and updates
+        # An installed update.sh was never replaced, so what a newer one repairs
+        # (here the backup role) did not reach installs that existed.
+        run: |
+          docker exec server bash -ec "$(cat <<'EOF'
+          # install.sh takes it from master; the one under test is this PR's.
+          cp /src/install/update.sh /opt/zveltio/update.sh
+          echo '# an older updater' >> /opt/zveltio/update.sh
+          sed -i '/^BACKUP_DB_/d' /opt/zveltio/.env
+          echo v0.0.0-old > /opt/zveltio/.version
+          ZVELTIO_VERSION=v0.0.0-ci ZVELTIO_RELEASE_BASE=http://127.0.0.1:8765 \
+            bash /opt/zveltio/update.sh | tee /tmp/update.log
+          # It ends when the engine answers, not when systemd started it.
+          curl -fsS -o /dev/null http://127.0.0.1:3000/api/health
+          grep -q 'update.sh is now the one of v0.0.0-ci' /tmp/update.log
+          cmp /src/install/update.sh /opt/zveltio/update.sh
+          test "$(grep -c '^BACKUP_DB_' /opt/zveltio/.env)" = 2
+          test "$(cat /opt/zveltio/.version)" = v0.0.0-ci
+          systemctl is-active zveltio
+          EOF
+          )"
+      - name: The daily copy off the server is made, and gives everything back
+        # A directory stands for the bucket. No mail server here, so setup warns.
+        run: |
+          docker exec server bash -ec "$(cat <<'EOF'
+          umask 022
+          cp /src/install/offsite-backup.sh /opt/zveltio/
+          copy() { bash /opt/zveltio/offsite-backup.sh "$@" </dev/null; }
+          export RESTIC_REPOSITORY=/var/tmp/bucket
+          if copy setup; then echo "::error::set up without a database backup"; exit 1; fi
+          # The daily backup's turn, now.
+          sudo -u postgres psql -qd zveltio -c 'UPDATE zv_backup_schedules SET next_run_at = now()'
+          for _ in $(seq 1 90); do
+            [ "$(sudo -u postgres psql -tAd zveltio -c "SELECT count(*) FROM zv_backups WHERE status='completed'")" -gt 0 ] && break
+            sleep 1
+          done
+          echo content | sudo -u zveltio tee /opt/zveltio/storage/a-file >/dev/null
+          copy setup
+          copy status
+          RESTIC_PASSWORD=$(. /etc/zveltio/offsite.env; echo "$RESTIC_PASSWORD") copy restore /var/tmp/back
+          for d in storage extensions .version; do diff -r --no-dereference "/opt/zveltio/$d" "/var/tmp/back/$d"; done
+          test -s "$(ls /var/tmp/back/storage/.backups/*.sql.gz)"
+          # A cut backup is not a backup.
+          truncate -s 1000 /opt/zveltio/storage/.backups/*.sql.gz
+          if copy run; then echo "::error::a cut database backup passed"; exit 1; fi
           EOF
           )"
       - name: Engine log
         if: failure()
         run: |
           docker exec server journalctl -u zveltio --no-pager -n 200
+          docker exec server journalctl -u 'zveltio-offsite*' --no-pager -n 50
           docker exec server journalctl -u caddy --no-pager -n 50
 
   unit-tests:
@@ -1209,20 +1273,20 @@ jobs:
           echo "--- Auth sign-up smoke test ---"
           SIGNUP_BODY=$(curl -s -X POST http://localhost:3099/api/auth/sign-up/email \
             -H "Content-Type: application/json" \
-            -d '{"email":"smoke@test.local","password":"TestPass123!","name":"Smoke"}' 2>&1)
+            -d '{"email":"smoke@test.local","password":"TestPass-4821-x","name":"Smoke"}' 2>&1)
           SIGNUP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:3099/api/auth/sign-up/email \
             -H "Content-Type: application/json" \
-            -d '{"email":"smoke2@test.local","password":"TestPass123!","name":"Smoke2"}' 2>&1)
+            -d '{"email":"smoke2@test.local","password":"TestPass-4821-x","name":"Smoke2"}' 2>&1)
           echo "Sign-up response body: $SIGNUP_BODY"
           echo "Sign-up HTTP status: $SIGNUP_STATUS"
           echo ""
           echo "--- Auth sign-in smoke test ---"
           SIGNIN_BODY=$(curl -s -X POST http://localhost:3099/api/auth/sign-in/email \
             -H "Content-Type: application/json" \
-            -d '{"email":"smoke@test.local","password":"TestPass123!"}' 2>&1)
+            -d '{"email":"smoke@test.local","password":"TestPass-4821-x"}' 2>&1)
           SIGNIN_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:3099/api/auth/sign-in/email \
             -H "Content-Type: application/json" \
-            -d '{"email":"smoke@test.local","password":"TestPass123!"}' 2>&1)
+            -d '{"email":"smoke@test.local","password":"TestPass-4821-x"}' 2>&1)
           echo "Sign-in response body: $SIGNIN_BODY"
           echo "Sign-in HTTP status: $SIGNIN_STATUS"
           echo ""
@@ -1297,8 +1361,8 @@ jobs:
     name: Handler Coverage (in-process harness)
     runs-on: ubuntu-latest
     # Safety net: no single step (e.g. an object-store setup) may hang the job
-    # for the default 6h. The whole job comfortably finishes in ~5 min.
-    timeout-minutes: 20
+    # for the default 6h. The suite takes 16 to 19 minutes (December 2026).
+    timeout-minutes: 35
     # Phase C: mounts the REAL Hono app IN this process (src/testing/app-harness.ts)
     # and drives routes via app.request(), so route/handler/middleware code that
     # the out-of-process integration engine can't attribute becomes visible to
@@ -1405,8 +1469,9 @@ jobs:
           ZVELTIO_REGISTRATION_ENABLED: '1'
         run: cd packages/engine && bun run test:harness:coverage
       - name: S3 round-trip
+        # Files, and the audit trail's anchor (ADR 0060 decision 5).
         # Its own step, with the credentials scoped to it: `S3_ENDPOINT` makes s3
-        # the driver of the whole process. The file skips itself without it, and
+        # the driver of the whole process. The files skip themselves without it, and
         # `bun test` exits 0 when every test skipped, so a skip is a failure.
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/zveltio_test
@@ -1423,7 +1488,8 @@ jobs:
         run: |
           set -o pipefail
           cd packages/engine
-          bun test src/tests/harness/storage-s3.test.ts 2>&1 | tee /tmp/s3-round-trip.log
+          bun test src/tests/harness/storage-s3.test.ts \
+            src/tests/harness/audit-anchor-s3.test.ts 2>&1 | tee /tmp/s3-round-trip.log
           if grep -qE '^ *[1-9][0-9]* skip' /tmp/s3-round-trip.log; then
             echo '::error::the S3 round-trip was skipped'
             exit 1
@@ -1488,7 +1554,7 @@ jobs:
   harness-pg-driver:
     name: Harness on the pg driver
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     # The same in-process harness, with the pool on node-postgres instead of
     # Bun.SQL (ZVELTIO_DB_DRIVER=pg, src/db/pg-dialect.ts). The second driver is
     # only a way out of a Bun.SQL defect if it already passes everything the
@@ -1548,7 +1614,7 @@ jobs:
   harness-non-superuser:
     name: Harness as a non-superuser owner
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     # L32: the documented production install runs the engine as a NOSUPERUSER
     # NOBYPASSRLS owner (scripts/bootstrap-db-role.sh), where RLS binds the
     # connection itself; every other lane runs as the image's superuser, on
@@ -1673,7 +1739,7 @@ jobs:
           echo "--- end engine log ---"
           curl -sf -X POST http://localhost:3000/api/auth/sign-up/email \
             -H "Content-Type: application/json" \
-            -d '{"email":"admin@example.com","password":"admin1234","name":"Admin"}' \
+            -d '{"email":"admin@example.com","password":"bench-4821-pass","name":"Admin"}' \
             > /tmp/signup.json || true
           cat /tmp/signup.json || true
       - name: Grant god role to bench admin
@@ -1689,7 +1755,7 @@ jobs:
         env:
           BENCH_BASE_URL: http://localhost:3000
           BENCH_EMAIL: admin@example.com
-          BENCH_PASSWORD: admin1234
+          BENCH_PASSWORD: bench-4821-pass
         run: bun run bench/ci-check.ts
       - name: Dump engine log on failure
         if: failure()

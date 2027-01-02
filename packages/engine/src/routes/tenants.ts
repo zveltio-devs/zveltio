@@ -58,10 +58,14 @@ import {
   tenantAdminsMayLimit,
 } from '../middleware/rate-limit.js';
 import { requireCollections } from '../lib/data/index.js';
+import { inUnit } from '../lib/unit-members.js';
+import { registerUnitChildRoutes } from './unit-children.js';
+import { registerUnitMemberRoutes } from './unit-members.js';
 import { registerVirtualSourceRoutes } from './virtual-collections.js';
 import { deleteTenantlessUsers, type TenantlessUsers } from '../lib/users.js';
 import {
   casbinTenantRole as casbinRole,
+  addTenantMembership,
   grantTenantMembership,
   READ_SCOPES,
   SUBTREE_WRITE_READ_SCOPES,
@@ -84,10 +88,8 @@ import {
  * global policies (migration 009); membership = "this user is <role> IN this
  * tenant", and per-tenant isolation comes from the grant's domain. */
 // Lower case, as Postgres answers a uuid: ids are compared as text below.
-const TenantIdSchema = z
-  .string()
-  .uuid()
-  .transform((s) => s.toLowerCase());
+// `guid`, not `uuid`: the default unit's id (…-000000000001) has no RFC version.
+const TenantIdSchema = z.guid().transform((s) => s.toLowerCase());
 
 // The reach rides on the assignment, never on the tenant: `scope_list` with
 // `list` only, `write_scope` `subtree` only beside read_scope `subtree` | `org`
@@ -100,6 +102,8 @@ const MemberSchema = z
     read_scope: z.enum(READ_SCOPES).optional(),
     scope_list: z.array(TenantIdSchema).min(1).max(1000).optional(),
     write_scope: z.enum(WRITE_SCOPES).optional(),
+    /** Leave a membership that is there as it is: for an import that runs again. */
+    if_absent: z.boolean().optional(),
   })
   .superRefine((v, ctx) => {
     if (v.write_scope && !v.read_scope) {
@@ -133,6 +137,8 @@ const MemberSchema = z
   });
 
 const ParentIdSchema = TenantIdSchema.nullable();
+/** How many units its administrators may create below it (ADR 0110). */
+const ChildLimitSchema = z.number().int().min(0).max(1000);
 
 const CreateTenantSchema = z.object({
   slug: z
@@ -215,6 +221,9 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     await next();
   });
 
+  registerUnitMemberRoutes(router, db);
+  registerUnitChildRoutes(router, db);
+
   // GET /api/tenants — list all tenants (super-admin only)
   router.get('/', async (c) => {
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -247,6 +256,8 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
   router.get('/me', async (c) => {
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const user = (c as any).get('user');
+    // The unit this address answers from when a client names none.
+    const current = c.get('tenant')?.slug ?? null;
     if (await requireInstanceAdmin(user.id)) {
       const all = await sql<{
         id: string;
@@ -255,7 +266,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
         parent_id: string | null;
       }>`SELECT id, name, slug, parent_id FROM zv_tenants
           WHERE closed_at IS NULL ORDER BY name`.execute(db);
-      return c.json({ tenants: all.rows });
+      return c.json({ tenants: all.rows, current });
     }
     const tenants = await getUserTenants(user.id);
     // Someone assigned to no unit works in the default one, as the membership
@@ -264,9 +275,9 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       tenants.length === 0 &&
       tenantAdmits(DEFAULT_TENANT_ID, await membershipStanding(db, user.id, DEFAULT_TENANT_ID))
     ) {
-      return c.json({ tenants: [{ ...(await getDefaultTenant()), role: 'member' }] });
+      return c.json({ tenants: [{ ...(await getDefaultTenant()), role: 'member' }], current });
     }
-    return c.json({ tenants });
+    return c.json({ tenants, current });
   });
 
   // POST /api/tenants — create new tenant
@@ -313,7 +324,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
 
         const adminUser = await trx
           .selectFrom('user')
-          .select('id')
+          .select(['id', 'emailVerified'])
           .where('email', '=', await storedEmail(trx, data.admin_user_email))
           .executeTakeFirst();
 
@@ -338,7 +349,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
           .values({ tenant_id: tenant.id, user_id: adminUser.id, role: 'owner' })
           .execute();
 
-        return { tenant, adminUserId: adminUser.id };
+        return { tenant, adminUserId: adminUser.id, confirmed: adminUser.emailVerified === true };
       });
 
     let created: Awaited<ReturnType<typeof createTenantWithOwner>>;
@@ -363,7 +374,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     }
 
     if (!created) return c.json({ error: 'Failed to create tenant' }, 500);
-    const { tenant, adminUserId } = created;
+    const { tenant, adminUserId, confirmed } = created;
 
     // Rows only, no `tenant_<slug>[_<env>]` schemas: isolation is RLS on
     // `tenant_id`, and nothing read them. Installs from before keep theirs;
@@ -402,7 +413,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     // The parent's subtree readers now reach it: re-resolve their subscriptions (DR-33).
     if (parentId) revalidateSocketsEverywhere();
 
-    return c.json({ tenant, environments: ['prod', 'dev'] }, 201);
+    return c.json({ tenant, environments: ['prod', 'dev'], email_verified: confirmed }, 201);
   });
 
   // PATCH /api/tenants/:id — update tenant
@@ -421,6 +432,12 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     const updateData: Record<string, any> = { updated_at: new Date() };
     for (const key of allowed) {
       if (body[key] !== undefined) updateData[key] = body[key];
+    }
+
+    if (body.child_limit !== undefined) {
+      const limit = ChildLimitSchema.safeParse(body.child_limit);
+      if (!limit.success) return c.json({ error: 'child_limit must be 0 to 1000' }, 400);
+      updateData.child_limit = limit.data;
     }
 
     // Moving a unit: its administrator and the new parent's (attaching widens the
@@ -502,6 +519,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
         fields: Object.keys(updateData).filter((k) => k !== 'updated_at'),
         ...(body.status !== undefined ? { status: body.status } : {}),
         ...('parent_id' in updateData ? { parent_id: updateData.parent_id } : {}),
+        ...('child_limit' in updateData ? { child_limit: updateData.child_limit } : {}),
       },
     });
     for (const sh of prunedShares) {
@@ -792,7 +810,8 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       return c.json({ error: 'Forbidden' }, 403);
     }
     const tenantId = c.req.param('id');
-    const { user_email, role, read_scope, scope_list, write_scope } = c.req.valid('json');
+    const { user_email, role, read_scope, scope_list, write_scope, if_absent } =
+      c.req.valid('json');
 
     const tenant = await db
       .selectFrom('zv_tenants')
@@ -803,7 +822,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
 
     const target = await db
       .selectFrom('user')
-      .select('id')
+      .select(['id', 'emailVerified'])
       .where('email', '=', await storedEmail(db, user_email))
       .executeTakeFirst();
     if (!target) return c.json({ error: `No user with email ${user_email}` }, 404);
@@ -852,13 +871,33 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
     // that lapsed (`valid_to` passed) or has not started yet is reopened, or the
     // 201 below would describe a member every membership check refuses.
     // The Casbin grant in the tenant's domain is replaced to match.
-    const reach = await grantTenantMembership(db, tenant, target.id, role, {
+    const opts = {
       invitedBy: user.id,
-      reopen: true,
       reach: read_scope
         ? { read_scope, scope_list: scope_list ?? null, write_scope: write_scope ?? 'self' }
         : undefined,
-    });
+    } as const;
+    const reach = await inUnit(tenant.id, (trx) =>
+      if_absent
+        ? addTenantMembership(trx, tenant, target.id, role, opts)
+        : grantTenantMembership(trx, tenant, target.id, role, { ...opts, reopen: true }),
+    );
+    // False: nobody has shown that this account belongs to the owner of the address.
+    const email_verified = target.emailVerified === true;
+    if (!reach) {
+      const kept = await db
+        .selectFrom('zv_tenant_users')
+        .select([
+          'role',
+          'read_scope',
+          sql<string[] | null>`scope_list::text[]`.as('scope_list'),
+          'write_scope',
+        ])
+        .where('tenant_id', '=', tenant.id)
+        .where('user_id', '=', target.id)
+        .executeTakeFirst();
+      return c.json({ success: true, user_id: target.id, email_verified, ...kept }, 200);
+    }
     // Their open subscriptions read through the old reach until re-resolved (DR-33).
     if (read_scope) revalidateSocketsEverywhere(target.id);
 
@@ -871,7 +910,7 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       metadata: { tenant_id: tenantId, tenant_slug: tenant.slug, role, ...reach },
     });
 
-    return c.json({ success: true, user_id: target.id, role, ...reach }, 201);
+    return c.json({ success: true, user_id: target.id, email_verified, role, ...reach }, 201);
   });
 
   // DELETE /api/tenants/:id/members/:userId — remove a member + their per-tenant roles
@@ -890,7 +929,9 @@ export function tenantsRoutes(db: Database, auth: any, poolDb: Database): Hono {
       .where('id', '=', tenantId)
       .executeTakeFirst();
     // Every role in this tenant's domain goes too, not only the `tenant_*` grades.
-    await revokeTenantMembership(db, { id: tenantId, slug: tenant?.slug ?? null }, targetId);
+    await inUnit(tenantId, (trx) =>
+      revokeTenantMembership(trx, { id: tenantId, slug: tenant?.slug ?? null }, targetId),
+    );
 
     await auditLog(db, {
       type: 'tenant.member_removed',

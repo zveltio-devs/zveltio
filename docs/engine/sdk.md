@@ -50,6 +50,7 @@ interface ZveltioClientConfig {
   onSessionToken?: (token: string | null) => void; // each issued token; null on logout
   onStepUpRequired?: (action: string) => Promise<string | null>; // 403 step_up_required: return a step-up token to retry once
   headers?: Record<string, string>; // Additional headers
+  tenant?: () => string | null; // slug of the tenant to work in, asked on every call (X-Tenant-Slug); null: the address's
 }
 ```
 
@@ -79,6 +80,8 @@ const { records, pagination } = await posts.list({
     views: { gt: 100 },
     // Either of these; the conditions above still hold.
     _or: [{ featured: true }, { author: 'uuid-here' }],
+    // A field of the record a relation points at, under that collection's own read rules.
+    'category.name': 'News',
   },
 });
 
@@ -93,7 +96,40 @@ const updated = await posts.update('uuid', { status: 'published' });
 
 // Delete
 await posts.delete('uuid');
+
+// Several at once, at most 500: all of them, or none
+const { records: made } = await posts.createMany([{ title: 'A' }, { title: 'B' }]);
+await posts.updateMany(made.map((p) => ({ id: p.id, status: 'published' })));
+await posts.deleteMany(made.map((p) => p.id));
+
+// Update the one with the same unique key, or create it; safe to send again
+await posts.upsert({ slug: 'hello', title: 'Hello' }, { on: 'slug' });
+await posts.upsertMany([{ slug: 'a', title: 'A' }, { slug: 'b', title: 'B' }], { on: 'slug' });
+
+// Every post the filter finds, page after page; one written meanwhile makes none repeat
+for await (const post of posts.all({ filter: { status: 'published' } })) index(post);
 ```
+
+`list` takes `fields` (only these, and `id`), `expand` (relation fields whose
+records come along, each as `<field>_expanded`; `customer.region` goes one level
+further, and the name of a collection that points here brings its records) and `count: 'none'`, which leaves
+`total` out and spares the count. `get(id, { fields, expand })` takes the first two.
+
+#### Several collections at once
+
+`client.batch` runs up to 100 writes in order and keeps all of them, or none:
+
+```typescript
+const { results } = await client.batch([
+  { op: 'create', collection: 'orders', data: { number: 'A-17' }, as: 'order' },
+  { op: 'create', collection: 'order_lines', data: { order: { $ref: 'order' }, qty: 2 } },
+  { op: 'update', collection: 'carts', id: cart.id, data: { status: 'ordered' } },
+]);
+const orderId = results[0].record.id;
+```
+
+The first refused operation refuses the request; its `errors` say which one, as
+`/operations/1/data/qty`. See the [API reference](./api-reference.md#post-apidata-several-collections-in-one-transaction).
 
 #### Filter operators
 
@@ -132,6 +168,108 @@ const session = await client.auth.session();
 // A client made with `apiKey`: the key it authenticates with (never the hash)
 const key = await client.auth.apiKey();
 // { id, name, key_prefix, scopes, tenant_id, expires_at, rls_bypass }
+
+// With a provider or the organisation's own sign-in: send the person to `url`
+const { url } = await client.auth.loginWithProvider('google', '/home');
+const sso = await client.auth.loginWithSso(providerId, '/home');
+const { providers } = await client.auth.providers(); // those installed extensions add
+
+// By mail
+await client.auth.sendLoginLink('user@example.com', '/home');
+await client.auth.requestPasswordReset('user@example.com', '/new-password'); // ?token=…
+await client.auth.resetPassword(token, newPassword);
+await client.auth.sendVerificationEmail(user.email, '/account'); // the signed-in person's own address
+await client.auth.changePassword(currentPassword, newPassword);
+
+// Invitations: what one says, then the account; the person signs in afterwards
+const { email } = await client.auth.invitation(token);
+await client.auth.acceptInvitation({ token, password });
+
+// The own account
+const { user } = await client.auth.me(); // with `roles`
+await client.auth.updateMe({ name: 'New name' });
+const everything = await client.auth.exportMe();
+await client.auth.deleteMe(password);
+```
+
+#### Second factor
+
+With a mail server set, the first factor of an account whose address is not confirmed
+(`user.emailVerified` is false) answers 403 `address_not_confirmed`: send the mail above first.
+
+```typescript
+// Turn it on: show `totpURI` as a QR code, keep the backup codes
+const { totpURI, backupCodes } = await client.auth.twoFactor.enable(password);
+await client.auth.twoFactor.verifyTotp(code);
+
+// Sign in with it
+const answer = await client.auth.login(email, password);
+if (answer.twoFactorRedirect) await client.auth.twoFactor.verifyTotp(code);
+
+// Confirm a sensitive step with it, whenever the engine asks
+const client: ZveltioClient = createZveltioClient({
+  baseUrl,
+  onStepUpRequired: async (action) => client.auth.stepUp(action, await askForCode()),
+});
+```
+
+`verifyBackupCode`, `newBackupCodes` and `disable` are beside them. The second
+step of a sign-in is held in a cookie, so it works where there is a cookie jar.
+Passkeys are the browser's ceremony: use `better-auth/client` with its passkey
+plugin against `/api/auth`.
+
+### Actions, functions and saved queries
+
+```typescript
+// An extension's action: its result
+const invoice = await client.actions.run('finance/invoicing', 'createInvoice', { order: id });
+const { actions } = await client.actions.list(); // those the caller may run
+
+// A database function the instance allows: its rows
+const rows = await client.rpc<{ day: string; total: number }>('sales_by_day', { days: 30 });
+
+// An edge function: JSON as a value, text as a string, the rest as a Blob
+const quote = await client.functions.invoke('quote', { body: { items } });
+const feed = await client.functions.invoke('feed', { query: { page: '2' } }); // no body: GET
+
+// A query saved in Studio, under the caller's own rights
+const { queries } = await client.savedQueries.list('orders');
+const result = await client.savedQueries.run(queries[0].id, { limit: 20 });
+```
+
+### History and comments
+
+```typescript
+// For the tenant's administrators, signed in
+const { revisions } = await client.revisions.list({ collection: 'orders', recordId: id });
+// An ordinary update of the record; `skipped` names linked records deleted since
+const { skipped } = await client.revisions.revert(revisions[1].id);
+
+// For whoever may read the record
+await client.revisions.addComment('orders', id, 'Called the customer.');
+const { comments } = await client.revisions.comments('orders', id);
+await client.revisions.deleteComment(comments[0].id);
+```
+
+### Notifications
+
+```typescript
+const { notifications, stats } = await client.notifications.list({ unreadOnly: true });
+await client.notifications.markRead(notifications[0].id); // markUnread, markAllRead, delete, clearRead
+
+// In the browser, when the instance has web push
+const applicationServerKey = await client.notifications.webPush.publicKey();
+if (applicationServerKey) {
+  await client.notifications.webPush.subscribe(
+    await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey }),
+  );
+}
+
+// Is this browser on? After a password or factor reset, a ban or a sign-out everywhere it is not, although it kept its half.
+const { subscriptions } = await client.notifications.webPush.list();
+
+// In a native app, after each sign-in
+await client.notifications.devices.add({ token, platform: 'fcm', device_name: 'Pixel' });
 ```
 
 ### Unit shares (ADR 0080)
@@ -177,26 +315,43 @@ const { files } = await client.storage.list(folderId);
 await client.storage.move(file.id, otherFolderId);
 await client.storage.rename(file.id, 'Signed contract.pdf');
 
+// The bytes; a link that opens for an hour; an image resized or converted
+const blob = await client.storage.download(file.id);
+const { url } = await client.storage.signedUrl(file.id);
+const thumb = await client.storage.image(file.id, { width: 200, format: 'webp' });
+img.src = client.storage.imageUrl(file.id, { width: 200 }); // a page signed in by cookie
+
+// The file a record owns: one address, whatever file it holds, for whoever may read the record,
+// where an administrator opened the field (the permit `open_file`)
+link.href = client.collection('documents').fileUrl(record.id, 'file');
+
+// Folders
+const { folder } = await client.storage.folders.create('Contracts');
+await client.storage.folders.update(folder.id, { name: 'Signed contracts' });
+const { folders } = await client.storage.folders.list();
+await client.storage.folders.delete(folder.id); // what is in it moves to the top level
+
 // Delete file
 await client.storage.delete(file.id);
 ```
 
 `uploadInParts(send, file, options)` of `@zveltio/sdk/upload` is the same upload
 where requests go out some other way than the client's: `send(path, init)` makes
-one and answers the `Response`.
+one and answers the `Response`. `file` is a `Blob`, or any `{ size, type, slice }` whose
+ranges are read as they are sent. `options.onOpened(id)` is called, and waited for, before
+the first byte: `id` is the upload's, and the file's once it is whole. Keep it, and a later
+run that passes it as `options.resume` goes on from what the engine has (for 24 hours).
 
 ### Time Travel (Point-in-Time Queries)
 
 ```typescript
 // List records as they were at a specific time
-const { records, time_travel } = await client.get(
-  '/api/data/orders?as_of=2025-12-31T23:59:59Z'
-);
+const { records } = await client.collection('orders').list({ asOf: '2025-12-31T23:59:59Z' });
 
 // Single record at a specific time
-const { record, time_travel } = await client.get(
-  '/api/data/orders/uuid?as_of=2025-12-31T23:59:59Z'
-);
+const { record, time_travel } = await client
+  .collection('orders')
+  .getAsOf('uuid', '2025-12-31T23:59:59Z');
 // time_travel: { as_of, snapshot_at }
 ```
 
@@ -263,6 +418,41 @@ cssRadius(12); // '12px'
 The engine applies the same rule when a theme is written: `checkTheme` errors
 are refused with 422 `theme.contrast_too_low`, its warnings come back in the
 answer (see the [API reference](./api-reference.md#theme-put-apitenantscurrenttheme-put-apisettingstheme-patch-apisettingsbulk)).
+
+### Excel and ZIP files (`@zveltio/sdk/xlsx`)
+
+For an extension's action, or any program, that hands out or takes in a file. It
+has no dependency and needs only the web platform.
+
+```typescript
+import { fromXlsxDateTime, readXlsx, toXlsxDateTime, writeXlsx, zip } from '@zveltio/sdk/xlsx';
+
+const book = await writeXlsx(
+  [
+    {
+      name: 'Orders', // at most 31 characters
+      columns: [['Number', 14], ['Date', 12], ['Total', 14, 'amount']], // title, width, two decimals
+      rows: [['F-1', { date: '2026-12-28' }, 119.5]],
+    },
+  ],
+  '2026-12-28', // the date the file carries
+);
+
+const rows = await readXlsx(book, { maxBytes: 50_000_000 });
+// [['Number', 'Date', 'Total'], ['F-1', { date: '2026-12-28' }, 119.5]]
+
+const archive = await zip([{ name: 'orders.xlsx', bytes: book }], '2026-12-28');
+```
+
+A cell is a string, a number, a boolean, `{ date }`, `{ time }`, `{ dateTime }` or
+`null`. Text is written as text, never as a formula. A workbook has no time zone:
+`toXlsxDateTime(instant, timeZone)` and `fromXlsxDateTime(dateTime, timeZone)` turn
+an instant into the clock of a zone and back.
+
+`readXlsx` gives the first sheet that is not hidden, a formula as its last value.
+`maxBytes` is what the file may unpack to, since a small archive can hold a huge
+one; past it, and for a file that is damaged or not a workbook, it throws a
+`ZipError`. `unzip(bytes, maxBytes)` reads an archive the same way.
 
 ### Pages (`@zveltio/sdk/page`)
 
@@ -347,7 +537,7 @@ never carries HTML. Every result passes `validateBlocks`.
 
 Pages name fields of other collections as text, so they do not follow a field that is renamed. The extension's
 `renameField` action (2.15.0, "Follow a renamed field" on the Pages screen) writes the new name in drafts, published
-pages, revisions and layouts: `POST /ext/content/pages/actions/renameField` with
+pages, revisions, layouts and, since 2.16.0, reusable sections: `POST /ext/content/pages/actions/renameField` with
 `{ "collection": "products", "from": "price", "to": "unit_price" }`. It answers how many of each it changed, or `404`
 when no page uses the old name.
 
@@ -396,6 +586,50 @@ footer, menus) and `layout`: the layout the page names, else its site's
 default, else the built-in one. `@zveltio/ui`'s `SiteFrame.svelte` draws them
 around the page; the host passes its block renderer as the `sections` snippet
 for the layout's sections.
+
+Since 2.17.0 the page also has `alternates`: where it is in each language it is
+published in, for `<link rel="alternate" hreflang>` in its head. Since 2.20.0 a
+host asks `loadAddress(fetch, path, { site })` with the whole path after the
+site's root: it answers `{ page }` (what `loadPage` gives, a record page with its
+record at `<slug>/<key>` included), `{ moved }`, the path to answer a 301 with,
+or `null`, a 404.
+
+A host that draws pages on a server calls `useServerSanitizer` once, from a
+module only its server loads (the App's `hooks.server.ts`), with a sanitizer that
+takes the extension's `HTML_RULES` (`sanitize-html`). Authored text then has its
+headings and links in the first answer; without it, only its words.
+
+#### Reusable sections (ADR 0078)
+
+A section is a list of blocks saved once in `page_sections` (`content/pages`
+2.16.0: `site_id`, `name`, `blocks`; one name per site) and placed on any page of that site, or before and after every
+page of a layout. A page holds it by reference:
+
+```json
+{ "type": "section", "content": { "section_id": "7b0e6c1e-…" } }
+```
+
+A section is read when the page is drawn, so a saved change shows on every page that holds it, with nothing to publish
+again. `loadPage` reads the sections as the visitor and puts their blocks in the section block's `content.children`. A
+section that was deleted, belongs to another site or may not be read by the visitor is left out, and the page is drawn
+without it. `page_sections` gets no default role grant: give the `public` role read on it, as on `page_layouts`. A host
+that reads pages by itself does the same with three functions of this subpath:
+
+```ts
+import { resolveSections, sectionIds, validateSection } from '@zveltio/sdk/page';
+
+sectionIds(page.blocks);                        // the ids to read, each once, containers included
+resolveSections(page.blocks, { [id]: blocks }); // a new tree, the missing sections left out
+validateSection(blocks, '/blocks');             // the same errors[] as validateBlocks
+```
+
+A section holds no other section and nests at most `SECTION_MAX_DEPTH` (4) levels. `{{field}}` in it is not filled from
+the record of the page around it; a data block in it still fills its own cards.
+
+The `saveSection` action creates one or, with `id`, changes it: `POST /ext/content/pages/actions/saveSection` with
+`{ "site_id": "…", "name": "Banner", "blocks": […] }`. It checks the blocks, sanitizes their HTML, and refuses more than
+30000 characters. A write to `page_sections` through the data API is not sanitized, so the collection's validation rules
+refuse any HTML the sanitizer would change.
 
 ---
 
@@ -562,7 +796,7 @@ React counterpart of `@zveltio/ui`'s: the same markup and the same Tailwind and
 daisyUI class names, so the site's theme styles it alike (a Tailwind build must
 scan the package, e.g. `@source "../node_modules/@zveltio/react/dist";`). Rich
 text is a `prose` element, so the build also needs
-`@plugin '@tailwindcss/typography';`. It draws leaves only: a `container` or a `collection_list` holds other blocks, and
+`@plugin '@tailwindcss/typography';`. It draws leaves only: a `container`, a `section` or a `collection_list` holds other blocks, and
 laying out a level of blocks is yours.
 
 ```tsx
@@ -786,6 +1020,11 @@ reason in `store.getPendingOps()`; editing the record sends it again, corrected.
 `onConflict(local, server)` picks the record to keep when the server already holds
 another one with the id of a create; without it, the server's.
 
+An application that reads from the server, and only wants its writes to survive a lost connection, queues them with
+`sync.keep({ collection, id, operation, data })`; `mayHaveLanded: true` says that a create was sent under that id and not
+answered. `sync.waiting()` lists what is not sent yet, one entry for each record, with the server's `error` when it refused
+it; `sync.retry(collection, id)` sends that one again and `sync.discard(collection, id)` gives it up. The App works this way.
+
 Once started, the manager also brings what the server holds: a collection somebody
 subscribes to is pulled at the subscription, at every `syncInterval`, after each
 write sent and when the connection returns. The first call of the subscriber has
@@ -851,6 +1090,23 @@ unsubscribe();
 realtime.disconnect();
 ```
 
+#### Who has a record open
+
+```typescript
+// This person has the order open; the callback hears who else does
+const leave = realtime.presence('orders', order.id, (users) => {
+  if (!users) return closeOrder(); // it may not be read, or no longer
+  showAvatars(users.filter((u) => u.id !== me.id)); // [{ id, name }], the whole list each time
+});
+
+leave(); // or disconnect()
+```
+
+For signed-in users only. The rules are in the
+[API reference](./api-reference.md#presence-who-has-a-record-open).
+
+#### From a server
+
 From a server (Bun or Node), authenticate with an API key instead of a session
 cookie. The key's scopes decide which collections the socket may subscribe to,
 exactly as they do over REST. Browsers cannot set headers on a WebSocket and use
@@ -874,11 +1130,18 @@ const realtime = new ZveltioRealtime('https://api.yourapp.com', {
 // Ping / keepalive
 { "type": "ping" }
 
+// Who has a record open: see presence()
+{ "type": "subscribe", "channel": "record:orders:<id>" }
+
 // Incoming events: `event` is insert, update or delete; `data` is not always there
 { "type": "event", "collection": "orders", "event": "update", "id": "...", "data": { ... }, "timestamp": 1790000000000 }
 ```
 
 WebSocket endpoint: `ws://your-engine/api/ws`
+
+The socket follows one tenant, the one the upgrade names: the `X-Tenant-Slug` header, or `?tenant=<slug>` where no header
+can be set (a browser), else the address's. The caller must be a member. `new ZveltioRealtime(url, { tenant: () => slug })`
+sends it; `SyncManager` takes the client's.
 
 A socket lives only as long as what it authenticated with. When that session is
 signed out, revoked or expires, its user is deactivated or deleted, or that API

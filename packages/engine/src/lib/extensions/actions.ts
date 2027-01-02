@@ -15,7 +15,6 @@ import { sql } from 'kysely';
 import type {
   ActionHost,
   CatalogCollection,
-  DataApiAnswer,
   DataApiReadQuery,
   ExtensionAction,
   HostCollections,
@@ -23,9 +22,10 @@ import type {
   RouteHost,
   UpdateExpect,
 } from '@zveltio/sdk/extension';
+import type { DataApiAnswer } from './host-types.js';
 import { getDb } from '../../db/index.js';
 import { auditLog } from '../audit.js';
-import { problem, toFieldErrors } from '../problem.js';
+import { type FieldError, problem, ProblemException, toFieldErrors } from '../problem.js';
 import { egressAllows } from '../edge-functions/egress.js';
 import {
   declaredCapabilities,
@@ -35,8 +35,10 @@ import {
   slotBindings,
 } from './consent.js';
 import {
+  asGatePrincipal,
   gateAdmitsAction,
   gatePrincipal,
+  keyAwareCheckPermission,
   publicRouteRequest,
 } from '../../middleware/extension-auth-gate.js';
 import { afterRequestSettles } from '../../middleware/tenant.js';
@@ -54,14 +56,17 @@ import { admitFileGrant, type FileGrant } from './file-grants.js';
 import { callerFiles, grantedFiles, type HandedFiles } from './caller-files.js';
 import {
   asIdentityOn,
+  checkPermission,
   DEFAULT_TENANT_ID,
   effectiveTimeZone,
   encodeApiKeyScopes,
   beforeRequestTransactionEnds,
   getCurrentTenantTrx,
+  isRoleSubject,
   issuerRowIdentity,
   keyIssuerRowActor,
   rowActor,
+  runAfterCommitJob,
 } from '../tenancy/index.js';
 import { activeForRequest } from './activation.js';
 import { withSavepoint } from '../savepoint.js';
@@ -168,7 +173,7 @@ export function mountActions(
     // Without the request transaction each write would commit on its own, and a
     // throw half-way would keep the first half.
     if (!p.trx) throw new Error(`action ${extName}/${def.name}: this request holds no transaction`);
-    if (!(await mayRunAction(p.user, extName, def, ctx))) {
+    if (!(await mayRunAction(p.user, extName, def))) {
       const { resource, action } = def.permission;
       return c.json({ error: 'Forbidden', code: 'permission_required', resource, action }, 403);
     }
@@ -262,7 +267,7 @@ export function redirectAllowed(
 }
 
 /** What an extension's actions and route host run on: the engine's answers, nothing else. */
-export type WorkerContext = Pick<ExtensionContext, 'checkPermission' | 'internals'> & {
+export type WorkerContext = Pick<ExtensionContext, 'internals'> & {
   host: (c: unknown) => RouteHost;
 };
 
@@ -282,7 +287,7 @@ export function forgetActions(extName: string): void {
 /**
  * May `user` run `extName`'s action `def`: the extension gate admits them to its
  * route (for a key, `$ext:<extName>` for the action's permission action or naming
- * the action, `actionKeyActions`) and `ctx.checkPermission` grants
+ * the action, `actionKeyActions`) and `keyAwareCheckPermission` grants
  * `def.permission` to them (for a key, to its issuer). THE one answer — the
  * action route, a called action and `GET /api/actions` all ask this, so the list
  * cannot drift from what the route admits (ADR 0029).
@@ -291,15 +296,17 @@ export async function mayRunAction(
   user: RequestUser,
   extName: string,
   def: Pick<CompiledAction, 'name' | 'permission'>,
-  ctx: Pick<ExtensionContext, 'checkPermission'>,
 ): Promise<boolean> {
   if (!gateAdmitsAction(extName, def.name, user)) return false;
   const { resource, action } = def.permission;
+  // An `admin` grant needs a person's step-up window; a flow's role is nobody.
+  if (resource === 'admin' && isRoleSubject(user.id)) return false;
   // A key's scope was the gate's answer, so a key naming the action passes
   // without the permission action; what is left is its issuer's permission now,
   // as `keyAwareCheckPermission` asks it — a key never exceeds its issuer.
   const who = isApiKeyPrincipal(user) ? user.authorUserId : user.id;
-  const granted = !!who && (await ctx.checkPermission(who, resource, action));
+  const granted =
+    !!who && (await keyAwareCheckPermission(extName, checkPermission)(who, resource, action));
   // On the route, `fenceAdminGrant` throws first: an `admin` grant needs a
   // session's step-up window, which a key never has. Off it, refuse the key here.
   return granted && !(resource === 'admin' && isApiKeyPrincipal(user));
@@ -312,11 +319,11 @@ export async function listRunnableActions(
   db: Database,
 ): Promise<{ extension: string; name: string; input: Record<string, unknown> }[]> {
   const out: { extension: string; name: string; input: Record<string, unknown> }[] = [];
-  for (const [extension, { actions, ctx }] of served) {
+  for (const [extension, { actions }] of served) {
     // A switched-off extension answers 404 on the route, as one never installed.
     if (!(await activeForRequest(c, extension, db))) continue;
     for (const def of actions.values()) {
-      if (await mayRunAction(user, extension, def, ctx)) {
+      if (await mayRunAction(user, extension, def)) {
         out.push({ extension, name: def.name, input: def.inputSchema });
       }
     }
@@ -380,7 +387,7 @@ async function actionHost(
     collections: hostCollections(
       `action "${def.name}"`,
       def,
-      callerData(c, ctx.internals, extName),
+      absentIsMissing(callerData(c, ctx.internals, extName), trx, def.reads),
       secretReveal(trx, p.tenantId, extName),
       // ADR 0047: `"*"` only here, where `callerData` is the data API as the
       // caller and nothing else — not on a route's host, nor a job's.
@@ -427,56 +434,133 @@ async function actionHost(
               : `action "${def.name}" was itself run by another action, and cannot run "${call}"`,
           );
         }
-        // An absent or switched-off extension answers as the HTTP route does: not found.
-        const target = served.get(extension);
-        const called = target?.actions.get(action);
-        if (!target || !called || !(await activeForRequest(c, extension, getDb()))) {
-          throw problem('not_found', 404, `No action "${call}" is available.`);
-        }
-        // The same checks as `POST /ext/<extension>/actions/<action>`, for the same
-        // caller, through the called extension's own context.
-        const { resource, action: verb } = called.permission;
-        if (!(await mayRunAction(p.user, extension, called, target.ctx))) {
-          throw problem(
-            'permission_required',
-            403,
-            `Running "${call}" needs "${verb}" on "${resource}".`,
-          );
-        }
-        // Only the user hands files, over HTTP; a dependency never receives
-        // files handed to another extension (ADR 0032).
-        if (hasFiles(input)) {
-          throw problem('invalid_input', 400, `$files is not an input of "${call}".`);
-        }
-        const parsed = called.input.safeParse(input);
-        if (!parsed.success) {
-          throw problem(
-            'invalid_input',
-            400,
-            `Invalid input for "${call}".`,
-            toFieldErrors(parsed.error.issues),
-          );
-        }
-        let threw = false;
-        auditAction(c, p, extension, action, () => threw);
-        const host = await actionHost(c, p, trx, extension, called, target.ctx, false);
-        // Its writes carry `extension`'s mark, so a field ADR 0013 keeps for the
-        // called extension's actions accepts them. A refusal it throws reaches the
-        // caller unchanged, to catch or to let answer the request — and in a
-        // savepoint, so what it wrote before throwing goes with it, as over HTTP:
-        // a caller that catches must not keep half of the owner's invariant.
-        return withSavepoint(
-          trx,
-          'zv_called_action',
-          () => called.run(parsed.data, host),
-          (err) => {
-            threw = true;
-            throw err;
-          },
-        );
+        return callAction(c, p, trx, extension, action, input, false);
       },
     },
   };
+}
+
+/**
+ * Run `extension`'s `action` for the caller, checked as its route checks it: for
+ * another action (`ActionHost.actions.run`), or for a flow's role.
+ */
+async function callAction(
+  c: Context,
+  p: GatePrincipal,
+  trx: NonNullable<GatePrincipal['trx']>,
+  extension: string,
+  action: string,
+  input: unknown,
+  mayCall: boolean,
+): Promise<unknown> {
+  // An absent or switched-off extension answers as the HTTP route does: not found.
+  const call = `${extension}.${action}`;
+  const target = served.get(extension);
+  const called = target?.actions.get(action);
+  if (!target || !called || !(await activeForRequest(c, extension, getDb()))) {
+    throw problem('not_found', 404, `No action "${call}" is available.`);
+  }
+  // The same checks as `POST /ext/<extension>/actions/<action>`, for the same
+  // caller, through the called extension's own context.
+  const { resource, action: verb } = called.permission;
+  if (!(await mayRunAction(p.user, extension, called))) {
+    throw problem(
+      'permission_required',
+      403,
+      `Running "${call}" needs "${verb}" on "${resource}".`,
+    );
+  }
+  // Only the user hands files, over HTTP; a dependency never receives
+  // files handed to another extension (ADR 0032).
+  if (hasFiles(input)) {
+    throw problem('invalid_input', 400, `$files is not an input of "${call}".`);
+  }
+  const parsed = called.input.safeParse(input);
+  if (!parsed.success) {
+    throw problem(
+      'invalid_input',
+      400,
+      `Invalid input for "${call}".`,
+      toFieldErrors(parsed.error.issues),
+    );
+  }
+  let threw = false;
+  auditAction(c, p, extension, action, () => threw);
+  const host = await actionHost(c, p, trx, extension, called, target.ctx, mayCall);
+  // Its writes carry `extension`'s mark, so a field ADR 0013 keeps for the
+  // called extension's actions accepts them. A refusal it throws reaches the
+  // caller unchanged, to catch or to let answer the request — and in a
+  // savepoint, so what it wrote before throwing goes with it, as over HTTP:
+  // a caller that catches must not keep half of the owner's invariant.
+  return withSavepoint(
+    trx,
+    'zv_called_action',
+    () => called.run(parsed.data, host),
+    (err) => {
+      threw = true;
+      throw err;
+    },
+  );
+}
+
+type DetachedEnv = { Bindings: { serve: (c: Context) => Promise<void> } };
+let detachedApp: Hono<DetachedEnv> | undefined;
+
+/**
+ * An action run with no request, as `user` (ADR 0094 decision 5: a flow's role):
+ * what `POST /ext/<extension>/actions/<action>` does, on the one transaction
+ * `transaction` opens, with its audit row after that has ended. A refusal is
+ * thrown, and with it the transaction rolls back.
+ */
+export async function runActionDetached(run: {
+  extension: string;
+  action: string;
+  input: unknown;
+  user: RequestUser;
+  tenantId: string;
+  transaction: <T>(fn: (trx: Database) => Promise<T>) => Promise<T>;
+}): Promise<unknown> {
+  // An action's host and its data calls are bound to a context: an app of its own
+  // makes one that holds only what is set here.
+  if (!detachedApp) {
+    const { Hono } = await import('hono');
+    detachedApp = new Hono<DetachedEnv>();
+    detachedApp.post('/', async (c) => {
+      await c.env.serve(c as unknown as Context);
+      return c.body(null, 204);
+    });
+  }
+  let outcome: { result: unknown } | { error: unknown } | undefined;
+  const serve = async (c: Context): Promise<void> => {
+    const settled: (() => void | Promise<void>)[] = [];
+    c.set('tenant', { id: run.tenantId } as never);
+    c.set('afterRequestSettles', settled);
+    try {
+      const result = await run.transaction((trx) => {
+        c.set('tenantTrx', trx);
+        const p: GatePrincipal = {
+          user: run.user,
+          authType: 'session',
+          trx,
+          tenantId: run.tenantId,
+        };
+        return asGatePrincipal(c, p, () =>
+          callAction(c, p, trx, run.extension, run.action, run.input, true),
+        );
+      });
+      outcome = { result: result ?? null };
+    } catch (err) {
+      const error = refusalProblem(err) ?? err;
+      outcome = { error };
+      const status = error instanceof ProblemException ? error.status : 500;
+      c.res = new Response(null, { status });
+    }
+    for (const job of settled) await runAfterCommitJob(job);
+  };
+  await detachedApp.fetch(new Request('http://actions.internal/', { method: 'POST' }), { serve });
+  if (!outcome) throw new Error(`action ${run.extension}.${run.action} did not run`);
+  if ('error' in outcome) throw outcome.error;
+  return outcome.result;
 }
 
 /** A request body carrying the engine's `$files` (ADR 0032). */
@@ -496,6 +580,7 @@ function withoutFiles(body: { $files: unknown }): Record<string, unknown> {
 
 // The SDK's `ACTION_REFUSAL`, by its registered key: the engine imports only
 // types from the SDK, and the compiled binary does not resolve it at runtime.
+const REFUSAL_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 const ACTION_REFUSAL = Symbol.for('zveltio.extension.action-refusal');
 /** The SDK's `RefusalStatus` — the record's keys must be exactly that union, so the two cannot drift. */
 const REFUSAL_STATUSES: ReadonlySet<number> = new Set(
@@ -526,13 +611,33 @@ export function refusalProblem(err: unknown): Error | null {
     status?: unknown;
     code?: unknown;
     message?: unknown;
+    errors?: unknown;
   };
   if (r[ACTION_REFUSAL] !== true) return null;
   const { status } = r;
   if (typeof status !== 'number' || !REFUSAL_STATUSES.has(status)) return null;
-  const code =
-    typeof r.code === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(r.code) ? r.code : 'action_refused';
-  return problem(code, status, typeof r.message === 'string' ? r.message.slice(0, 500) : undefined);
+  const code = typeof r.code === 'string' && REFUSAL_CODE.test(r.code) ? r.code : 'action_refused';
+  return problem(
+    code,
+    status,
+    typeof r.message === 'string' ? r.message.slice(0, 500) : undefined,
+    refusalReasons(r.errors),
+  );
+}
+
+/** What an action may name in one refusal: as many as an import names rows. */
+const MAX_REASONS = 100;
+
+/** The reasons of a refusal as the envelope's `errors`; anything not of that shape is left out. */
+function refusalReasons(errors: unknown): FieldError[] | undefined {
+  if (!Array.isArray(errors)) return undefined;
+  const reasons = errors.slice(0, MAX_REASONS).flatMap((e: Partial<FieldError> | null) => {
+    if (typeof e?.pointer !== 'string' || typeof e.detail !== 'string') return [];
+    const reason: FieldError = { pointer: e.pointer.slice(0, 500), detail: e.detail.slice(0, 500) };
+    if (typeof e.code === 'string' && REFUSAL_CODE.test(e.code)) reason.code = e.code;
+    return [reason];
+  });
+  return reasons.length > 0 ? reasons : undefined;
 }
 
 /**
@@ -540,11 +645,17 @@ export function refusalProblem(err: unknown): Error | null {
  * marked again, so `refusalProblem` decides it exactly as an inline one, and a
  * calling action catches it as it would inline.
  */
-export function crossedRefusal(r: { status?: unknown; code?: unknown; message?: string }): Error {
+export function crossedRefusal(r: {
+  status?: unknown;
+  code?: unknown;
+  message?: string;
+  errors?: unknown;
+}): Error {
   return Object.assign(new Error(r.message ?? 'action refused'), {
     [ACTION_REFUSAL]: true,
     status: r.status,
     code: r.code,
+    errors: r.errors,
   });
 }
 
@@ -579,6 +690,9 @@ export async function actionHostCall(
     case 'files.read':
       if (!host.files) throw new Error('host.files is not available');
       return host.files.read(str(a, 'id'));
+    case 'files.share':
+      if (!host.files) throw new Error('host.files is not available');
+      return host.files.share(str(a, 'id'));
     case 'files.put':
       if (!host.files) throw new Error('host.files is not available');
       if (!(a instanceof Uint8Array)) throw new Error('host.files.put: bytes must be bytes');
@@ -595,7 +709,7 @@ export async function actionHostCall(
 
 /** HTML past this is refused before it reaches a render worker. */
 const PDF_MAX_HTML = 5 * 1024 * 1024;
-const PDF_PAGE_SIZES = new Set(['A4', 'A3', 'A5', 'Letter', 'Legal']);
+const PDF_PAGE_SIZES = new Set(['A4', 'A3', 'A5', 'Letter', 'Legal', '80mm']);
 
 /**
  * `host.pdf` (ADR 0062 step 5): the engine's renderer, for an extension holding
@@ -631,7 +745,7 @@ export function hostPdf(extName: string): NonNullable<ActionHost['pdf']> {
         if (k !== 'pageSize' && k !== 'orientation' && k !== 'margin') bad(`unknown option "${k}"`);
       }
       if (o.pageSize !== undefined && !PDF_PAGE_SIZES.has(o.pageSize as string))
-        bad('pageSize is A4, A3, A5, Letter or Legal');
+        bad('pageSize is A4, A3, A5, Letter, Legal or 80mm');
       if (
         o.orientation !== undefined &&
         o.orientation !== 'portrait' &&
@@ -706,6 +820,26 @@ function callerData(c: Context, internals: ExtensionInternals, extName: string):
       return w.delete(c, collection, id, {});
     },
     catalog: () => catalogAsCaller(c),
+  };
+}
+
+/**
+ * A collection the action names in `reads` and no installed extension has made
+ * answers 404 to every caller. The data API asks for the permission first, so
+ * a member, who has none on a collection that is not there, was refused with
+ * 403, and an action that goes on without an optional extension worked for an
+ * administrator only. Under `"*"` nothing changes: the name comes from the
+ * caller there, who is not told which collections exist.
+ */
+function absentIsMissing(io: DataIo, trx: Database, reads: ReadonlySet<string>): DataIo {
+  const checked = async (collection: string, a: DataApiAnswer): Promise<DataApiAnswer> =>
+    a.status === 403 && reads.has(collection) && !(await DDLManager.getCollection(trx, collection))
+      ? { status: 404, body: { error: `No collection "${collection}".` } }
+      : a;
+  return {
+    ...io,
+    read: async (collection, id) => checked(collection, await io.read(collection, id)),
+    list: async (collection, query) => checked(collection, await io.list(collection, query)),
   };
 }
 
@@ -797,16 +931,14 @@ export function hostCollections(
   const ok = (a: DataApiAnswer): Record<string, unknown> => {
     if (a.status < 400) return a.body;
     const detail = a.body.error ?? a.body.detail ?? a.body.reason;
-    // extension-api v1: a database refusal keeps its SQLSTATE as `code`
-    // (`23505`), as before ADR 0072 named it by slug; v2-candidates entry 17.
-    const code = a.body.sqlstate ?? a.body.code;
     throw problem(
-      typeof code === 'string' ? code : 'action_data_refused',
+      typeof a.body.code === 'string' ? a.body.code : 'action_data_refused',
       a.status,
       typeof detail === 'string' ? detail : `The data API answered ${a.status}.`,
       toFieldErrors(a.body.errors),
     );
   };
+  // The record's type is the caller's word (`list<T>`): nothing here checks it, hence the `as never`.
   return {
     read: async (collection, id) => {
       declared('reads', collection);
@@ -814,7 +946,7 @@ export function hostCollections(
       if (a.status === 404) return null;
       const record = ok(a);
       await reveal(collection, [record]);
-      return record;
+      return record as never;
     },
     list: async (collection, query) => {
       declared('reads', collection);
@@ -823,7 +955,7 @@ export function hostCollections(
       if (Array.isArray(body.records) && body.time_travel === undefined) {
         await reveal(collection, body.records as Record<string, unknown>[]);
       }
-      return body;
+      return body as never;
     },
     insert: async (collection, data) => {
       declared('writes', collection);
@@ -966,8 +1098,8 @@ function extensionIo(
  * 0018). Never another extension's collection nor an engine table. Needs
  * `data:system`, as `asSystem` did. Each read, and each refused collection, is
  * audited with the declared route pattern and ids only (ADR 0060), on the pool
- * once the request settles (best effort, as the enqueue audit), so a
- * rolled-back request keeps it.
+ * once the request settles, so a rolled-back request keeps it; one that cannot
+ * be written then goes to the job queue (`audit-retry.ts`).
  */
 export function ownCollections(
   c: unknown,
@@ -1013,8 +1145,13 @@ export function ownCollections(
           tenantId,
         }),
       );
-    const def = await DDLManager.getCollection(trx, collection);
-    if (!def || def.owner_extension !== extName) {
+    // From the table: the definition's cache answers up to 30 s old, and this is who may read.
+    const own = await trx
+      .selectFrom('zvd_collections')
+      .select('owner_extension')
+      .where('name', '=', collection)
+      .executeTakeFirst();
+    if (own?.owner_extension !== extName) {
       audit('refused', []);
       throw problem(
         'ext_not_own_collection',
@@ -1067,7 +1204,7 @@ export function ownCollections(
       reading(
         collection,
         (io) => io.read(collection, id),
-        (r) => (r ? idOf(r) : null),
+        (r) => (r ? idOf(r as Record<string, unknown>) : null),
       ),
     list: (collection, query) =>
       reading(

@@ -16,6 +16,7 @@ import { uploadRoutes } from './uploads.js';
 import { filesRoutes } from './files.js';
 import { webhooksRoutes } from './webhooks.js';
 import { ssoProvidersRoutes } from './sso-providers.js';
+import { verifyLinkAnswer } from '../lib/address-proof.js';
 import { noteAuthRequestIp } from '../lib/auth-sso.js';
 import { clientIpForAudit } from '../lib/security/index.js';
 import { isRegistrationEnabled, settingsRoutes } from './settings.js';
@@ -89,7 +90,7 @@ import { configStepUp } from '../middleware/config-step-up.js';
 // engine served fifteen translation routes here while `i18n/translations`
 // served the same fifteen under `/ext/i18n/translations` — two live
 // implementations over one set of tables, and the Studio called neither, since
-// its own text is compiled in by paraglide.
+// its own text is in its own files.
 //
 // The comparison that settled it: not one route existed only in the engine.
 // Deleting them loses nothing. And every other name in this list already
@@ -262,8 +263,8 @@ export async function registerCoreRoutes(app: Hono, ctx: RoutesContext): Promise
   // restart, which a counter living inside an extension process cannot be. It
   // also means no extension needs a version bump to become defended.
   //
-  // Public form submission — anonymous by declaration (`publicRoutes:
-  // ["/public/*"]`). The extension carried its own in-memory limiter, which
+  // Public form submission — anonymous by declaration (its routes
+  // have `access: "public"`). The extension carried its own in-memory limiter, which
   // reset on every deploy and counted separately on every replica.
   app.use('/ext/forms/public/*', publicFormRateLimit);
   // Share links. `/share/:token` takes a password, so it is a login form that
@@ -349,7 +350,10 @@ export async function registerCoreRoutes(app: Hono, ctx: RoutesContext): Promise
     try {
       // Read by the SSO sign-in's audit rows (lib/auth-sso.ts).
       noteAuthRequestIp(c.req.raw, clientIpForAudit(c));
-      return await auth.handler(c.req.raw);
+      const answer = await auth.handler(c.req.raw);
+      return c.req.path === '/api/auth/verify-email'
+        ? await verifyLinkAnswer(c, poolDb, answer)
+        : answer;
     } catch (err) {
       console.error('[Auth Handler] Unhandled error:', err);
       return c.json({ error: 'Auth handler failed' }, 500);
@@ -492,10 +496,6 @@ export async function registerCoreRoutes(app: Hono, ctx: RoutesContext): Promise
   const insightsGone =
     'Insights was removed (ADR 0051): it ran SQL written by the caller, which can rewrite the tenant settings row-level security reads (ADR 0058). Its tables are kept for one release; draw charts with a view/2 `chart` over /api/data/:collection/aggregate.';
   app.route('/api/insights', removedRoutes(insightsGone));
-
-  // Briefing (receivables) — owned by extensions/crm (`GET /ext/crm/briefing`).
-  // Transactions are no longer a core invariant; bare BaaS has nothing to chase.
-  app.route('/api/briefing', goneRoutes('/ext/crm/briefing', 'Briefing'));
 
   // Database backups + PITR — promoted to core (was extensions/operations/backup)
   app.route('/api/backup', backupRoutes(poolDb, auth));

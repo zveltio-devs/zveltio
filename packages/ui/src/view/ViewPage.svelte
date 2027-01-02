@@ -9,6 +9,7 @@
  */
 import type { FileValue } from '../fields.js';
 import {
+  type Among,
   type Button,
   type Change,
   fileIds,
@@ -20,7 +21,7 @@ import {
   type View,
   type ViewScope,
 } from '@zveltio/sdk/view';
-import type { FormField } from '@zveltio/sdk/extension';
+import type { FormField } from '@zveltio/sdk/studio';
 import { dataApi, labelText, m, open, toast, userId } from './host.js';
 import { createExtensionConfirm } from './confirm.svelte.js';
 import ConfirmModal from './ConfirmModal.svelte';
@@ -83,6 +84,9 @@ let prompt = $state<{
   /** What the fields started from (`prefill`). */
   start: Record<string, unknown>;
   values: Record<string, unknown>;
+  /** What each `pick` offers, its references read from `scope`. */
+  among: Among;
+  scope: ViewScope;
   /** A button's `files.prompt`: the one file the caller picks, uploaded on pick. */
   file: { input: string; label: string; value: FileValue | null } | null;
   go: (v: Record<string, unknown>, picked?: string) => Promise<void>;
@@ -257,7 +261,16 @@ async function press(
   });
   const start = promptStart(b.prefill, scope, declared);
   return new Promise<void>((resolve) => {
-    prompt = { fields, start, values: { ...start }, file, go, done: resolve };
+    prompt = {
+      fields,
+      start,
+      values: { ...start },
+      among: b.among ?? {},
+      scope,
+      file,
+      go,
+      done: resolve,
+    };
   });
 }
 
@@ -415,14 +428,14 @@ $effect.pre(() => {
       {const fid = $derived(`view:${ext}:prompt:${f.name}`)}
       <div class="form-control mt-2">
         <label class="label" for={fid}><span class="label-text">{f.label}</span></label>
-        <ViewPicker id={fid} collection={String(f.pick)} value={prompt.values[f.name]} onchange={(v) => (prompt!.values[f.name] = v)} />
+        <ViewPicker id={fid} collection={String(f.pick)} value={prompt.values[f.name]} among={prompt.among[f.name]} scope={prompt.scope} onchange={(v) => (prompt!.values[f.name] = v)} />
       </div>
     {/each}
     {#if prompt.file}
       {const file = $derived(prompt.file)}
       <div class="form-control mt-2">
         <label class="label" for={`view:${ext}:prompt:file`}><span class="label-text">{file.label}</span></label>
-        <ViewFiles id={`view:${ext}:prompt:file`} value={file.value} onchange={(v) => (file.value = Array.isArray(v) ? (v[0] ?? null) : v)} />
+        <ViewFiles id={`view:${ext}:prompt:file`} value={file.value} folder={prompt.scope.folder} onchange={(v) => (file.value = Array.isArray(v) ? (v[0] ?? null) : v)} />
       </div>
     {/if}
     <div class="flex justify-end mt-4"><button type="submit" class="btn btn-primary btn-sm">{m['common.confirm']()}</button></div>

@@ -13,9 +13,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, mock } from 'bun:test';
 import type { Hono } from 'hono';
 import type { Database } from '../../db/index.js';
+import { renderAccountMail } from '../../lib/account-mail.js';
 import { _internalForTests as authTesting, getAuth, initAuth } from '../../lib/auth.js';
 import { _internalForTests as emailInternals } from '../../lib/email.js';
-import { mailFactorChange } from '../../lib/step-up.js';
 import { createGodSession, getTestApp, harnessAvailable } from '../../testing/app-harness.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
@@ -82,7 +82,7 @@ d('account emails escape user-controlled values', () => {
     const res = await app.request('/api/auth/sign-up/email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password: 'Test12345', name: EVIL }),
+      body: JSON.stringify({ email, password: 'Test-4821-pass', name: EVIL }),
     });
     expect([200, 201]).toContain(res.status);
     return email;
@@ -123,12 +123,16 @@ d('account emails escape user-controlled values', () => {
       body: JSON.stringify({ email, name: EVIL, role: 'member' }),
     });
     expect(res.status).toBe(201);
-    expectEscaped(await htmlTo(email));
+    expect(await htmlTo(email)).not.toContain('evil.example');
   });
 
-  it('sign-in factor change', async () => {
-    process.env.SMTP_HOST = '127.0.0.1';
-    mailFactorChange('factor@test.local', EVIL);
-    expectEscaped(await htmlTo('factor@test.local'));
+  it("whatever a value or an administrator's wording holds", () => {
+    const { html } = renderAccountMail(
+      { subject: 'x', body: `<b>{email}</b>\n\n{link}` },
+      { email: EVIL, link: 'https://ok.example/?a=1&b="' },
+    );
+    expectEscaped(html);
+    expect(html).toContain('&lt;b&gt;');
+    expect(html).toContain('<a href="https://ok.example/?a=1&amp;b=&quot;">');
   });
 });

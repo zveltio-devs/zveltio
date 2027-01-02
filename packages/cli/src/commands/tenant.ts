@@ -110,8 +110,14 @@ export async function tenantCreateCommand(opts: {
       ...(parentId ? { parent_id: parentId } : {}),
     });
     if (res.status !== 201) throw new Error(await errorOf(res));
-    const { tenant } = (await res.json()) as { tenant: Tenant };
+    const { tenant, email_verified } = (await res.json()) as {
+      tenant: Tenant;
+      email_verified?: boolean;
+    };
     console.log(`✅ ${tenant.slug} created (${tenant.id})${parentId ? ` under ${parentId}` : ''}.`);
+    if (email_verified === false) {
+      console.warn(`⚠️  Nobody has confirmed ${opts.admin}. Make sure the account is theirs.`);
+    }
     if (opts.readScope) {
       const reach = await configCall(url, undefined, `/api/tenants/${tenant.id}/members`, {
         user_email: opts.admin,

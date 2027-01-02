@@ -97,7 +97,7 @@ Other top-level directories:
   instances heartbeat in `zv_instances` and only the newest serves
   (`lib/runtime/single-instance.ts`).
 - **Frontend:** SvelteKit 2 + Svelte 5 runes, Tailwind 4 + daisyUI,
-  Paraglide JS (inlang) for i18n, Layerchart/D3, TipTap.
+  Layerchart/D3, TipTap.
 - **Tooling:** Biome 2 (lint+format), Turborepo, Vitest (studio/client),
   `bun test` (engine), Playwright (e2e), Stryker (mutation), OpenTelemetry.
 
@@ -273,6 +273,9 @@ generated).
   rollback below it is refused. It is GENERATED (`scripts/gen-baseline.ts`), never
   edited; `tests/harness/baseline-equivalence.test.ts` proves both paths build the
   same database. New migrations go in `sql/` as 063+, as before.
+- A migration that alters `zv_audit_log` does it **before** it writes any audit row:
+  each row leaves a deferred trigger pending until COMMIT, and Postgres refuses DDL on
+  a table with pending trigger events (55006). Migrations 129 and 130 are the example.
 - Collections are dynamic — routine user schema changes need no code-side
   migration; the DDL manager lives in `packages/engine/src/lib/data/`.
 - **Tenant isolation is Postgres-enforced**: FORCE RLS keyed on a
@@ -405,7 +408,7 @@ role.
 | `docs/platform/` | Product overview, architecture, install, configuration, multi-tenancy, security, operations, development workflow |
 | `docs/engine/` | The server: API reference, collections, auth, webhooks, SDK, CLI |
 | `docs/studio/` | The admin SPA: routing, data access, extension pages, i18n |
-| `docs/ui/` | Design system, component library, interaction patterns, SDUI |
+| `docs/ui/` | Design system, component library, interaction patterns |
 | `docs/extensions/` | The extension system, the developer guide, and the 55 official extensions |
 
 Read before you touch the thing they describe:

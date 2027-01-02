@@ -25,11 +25,7 @@ function fakeLoader(extension: ZveltioExtension): ExtensionLoader {
 describe('reRegisterExtension — register failure', () => {
   it('logs and swallows a re-register that cannot start a worker', async () => {
     const errSpy = spyOn(console, 'error').mockImplementation(() => {});
-    const extension: ZveltioExtension = {
-      name: 'boom-ext',
-      category: 'custom',
-      async register() {},
-    };
+    const extension: ZveltioExtension = {};
     const loader = fakeLoader(extension);
     const app = new Hono();
     await reRegisterExtension(loader, 'boom-ext', app);

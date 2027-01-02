@@ -288,6 +288,21 @@ d('a purge drops the collections the extension owns, with all their rules', () =
     expect(grants.rows.every((r) => r.g.split(' ')[1] === '*')).toBe(true);
   }, 90_000);
 
+  it('a purge takes the registry rows with it: no rule on the extension can follow', async () => {
+    await enabled();
+    const rule = () =>
+      sql`INSERT INTO zvd_permissions (ptype, v0, v1, v2, v3)
+      VALUES ('p', 'tenant_viewer', ${TENANT}, ${`$ext:${NAME}`}, 'execute')`.execute(db);
+    await rule();
+    await extensionLoader.purgeExtensionData(NAME, db);
+    const rows = await sql`SELECT 1 FROM zv_extension_registry WHERE name = ${NAME}`.execute(db);
+    expect(rows.rows).toEqual([]);
+    await expect(rule()).rejects.toThrow();
+    const left = await sql`SELECT 1 FROM zvd_permissions WHERE v2 = ${`$ext:${NAME}`}`.execute(db);
+    expect(left.rows).toEqual([]);
+    expect((await uninstall(true)).status).toBe(200);
+  }, 60_000);
+
   it("an operator's m2o into an owned collection refuses the purge until it is removed", async () => {
     await enabled();
     const rel = await call('POST', '/api/relations', {

@@ -1,5 +1,7 @@
 import type { Context, Hono } from 'hono';
 import type { Database } from '../../db/index.js';
+import { ProblemException, problemOnError } from '../problem.js';
+import { withSavepoint } from '../savepoint.js';
 import type { WriteRequest } from './handlers/single.js';
 import type { DataApiReadQuery as ReadQuery } from '@zveltio/sdk/extension';
 
@@ -23,7 +25,48 @@ export async function dataApiWrite(
   return handler(c, db, w);
 }
 
-type ReadCaller = Pick<WriteRequest, 'user' | 'authType' | 'trx' | 'tenantId'>;
+/**
+ * One write for an extension, which may catch the refusal and go on: what a
+ * refused write did is undone here, as the tenant middleware undoes a request.
+ * PostgreSQL's own refusal (a date that is none, a unique key) aborts the
+ * transaction, and a link refused after its row was written is thrown. Any
+ * other refusal keeps what it holds: a precondition's row lock, to the end.
+ */
+export async function undoneIfRefused(
+  trx: Database,
+  write: () => Promise<Response>,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  let refused: { status: number; body: Record<string, unknown> } | undefined;
+  return withSavepoint(
+    trx,
+    'ext_data_write',
+    async () => {
+      const res = await write();
+      const answer = { status: res.status, body: (await res.json()) as Record<string, unknown> };
+      if (answer.status < 500 && answer.body.sqlstate === undefined) return answer;
+      refused = answer;
+      throw new Error('refused');
+    },
+    (err) => {
+      if (refused) return refused;
+      if (err instanceof ProblemException) {
+        const { status, code, problemDetail: detail, errors } = err;
+        return { status, body: { code, detail, errors } };
+      }
+      throw err;
+    },
+  );
+}
+
+type ReadCaller = Pick<WriteRequest, 'user' | 'authType' | 'trx' | 'tenantId'> & {
+  /**
+   * Read the table, never the shared query cache, and leave nothing in it. For a
+   * caller whose transaction also writes: its writes invalidate the cache only
+   * once it commits, so until then a cached page misses them, and a page cached
+   * from inside would show others rows that may still be rolled back.
+   */
+  fresh?: boolean;
+};
 type ReadEnv = { Bindings: { db: Database; who: ReadCaller } };
 let readApp: Promise<Hono<ReadEnv>> | undefined;
 
@@ -55,6 +98,12 @@ export async function dataApiWriteDetached(
       bindCaller(c as unknown as Context, c.env.w);
       return dataApiWrite(c.env.op, c as unknown as Context, c.env.db, c.env.w);
     });
+    // A refusal thrown after the row was written is the caller's to undo it by,
+    // not an answer here (`undoneIfRefused`).
+    app.onError((err, c) => {
+      if (err instanceof ProblemException) throw err;
+      return problemOnError(err, c);
+    });
     return app;
   })().catch((err) => {
     writeApp = undefined;
@@ -79,9 +128,11 @@ export async function dataApiRead(
   id: string | null,
   query: ReadQuery = {},
 ): Promise<Response> {
-  if (collection === '' || collection === '.' || collection === '..' || id === '.' || id === '..') {
-    // A dot segment would be resolved away by the URL, and an empty name is
-    // the catalog's path (`dataApiCatalog`): either would reach another route.
+  const elsewhere = (segment: string | null) =>
+    segment === '' || segment === '.' || segment === '..';
+  if (elsewhere(collection) || elsewhere(id)) {
+    // A dot segment would be resolved away by the URL, an empty name is the
+    // catalog's path (`dataApiCatalog`) and an empty id no route's at all.
     return Response.json({ error: 'Record not found' }, { status: 404 });
   }
   const qs = new URLSearchParams();
@@ -107,6 +158,7 @@ async function readFetch(db: Database, who: ReadCaller, path: string): Promise<R
     const app = new Hono<ReadEnv>();
     app.use('*', async (c, next) => {
       bindCaller(c as unknown as Context, c.env.who);
+      c.set('freshRead' as never, (c.env.who.fresh ?? false) as never);
       await next();
     });
     app.get('/', (c) => catalog.listReadableCollections(c as unknown as Context, c.env.db));

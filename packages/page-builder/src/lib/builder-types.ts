@@ -287,6 +287,7 @@ export interface BlockFields {
   overlay_opacity?: number;
   prefix?: string;
   size?: number;
+  search_text?: string;
   sort_dir?: string;
   sort_field?: string;
   subtitle?: string;

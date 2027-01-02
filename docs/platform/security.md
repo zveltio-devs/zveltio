@@ -78,7 +78,7 @@ boot reconcile); extension code cannot reach it inside a tenant transaction.
 
 **2.2 — `/ext/*` is fail-closed at the engine, not per-extension.**
 `middleware/extension-auth-gate.ts` requires a valid session for anything under
-`/ext/<name>/*` unless the manifest declares that sub-path in `publicRoutes`. An
+`/ext/<name>/*` unless the manifest declares that route with `"access": "public"`. An
 extension author who forgets an inline check gets 401, not exposure.
 An API key is admitted only on a route the manifest lists in `apiKeyRoutes`,
 and only holding the `$ext:<name>` scope for that route's action.
@@ -135,12 +135,13 @@ Zveltio implements **defense in depth** security with multiple layers:
 
 **Requirements enforced:**
 
-```typescript
-// Password must have:
-- 8 to 128 characters; no rule on which characters
+- 12 to 128 characters, with no rule on which ones.
+- Not a common password, and not made of the account's name or address.
+- Optionally, not one known from a data breach (the setting `breached_password_check`).
 
-// Passwords are hashed using argon2id
-```
+Passwords are stored with Argon2id (19 MiB, two passes). Wrong passwords and codes make the
+account wait longer and longer between tries. Both are described in
+[authentication](../engine/authentication.md#which-passwords-are-accepted).
 
 #### Session Security
 
@@ -164,6 +165,8 @@ Two-factor authentication is each person's choice until an administrator turns o
 `two_factor_enabled`. Then a session that has not proven two factors reaches no data:
 [what counts](../engine/authentication.md#make-a-second-factor-mandatory).
 
+- A device somebody chose to trust skips the code for 30 days. Setting up another
+  authenticator ends that for every device of the account.
 - Single sign-on counts as two factors: ask for the second one at your identity provider.
 - API keys are not asked. Review who holds one, and give each the scopes it needs.
 - Keep a second administrator, or `RECOVERY_TOKEN` within reach, for a lost device.
@@ -214,8 +217,8 @@ no longer names the old value. Procedure (run on a live engine, 2026-11-13):
 4. Re-issue the API keys (`POST /api/api-keys` or `POST /api/me/api-keys`),
    deliver them, and delete the old rows (`DELETE /api/api-keys/:id`).
 5. For each user from step 1, `POST /api/users/:id/factors/reset`. This also
-   removes their passkeys and ends their sessions; they enrol again after
-   signing in.
+   removes their passkeys, ends their sessions and stops their push
+   notifications; they enrol, and turn notifications on, again after signing in.
 
 ##### Rotating with `BETTER_AUTH_SECRETS`
 
@@ -383,13 +386,7 @@ under any listed key aborts the change instead of being encrypted a second time.
 
 `enc:v1:` values, written before, bind nothing and stay readable under any
 listed key until `zveltio rotate-keys` ([below](#zveltio-rotate-keys)) rewrites
-them as `enc:v2:`. Three writers still produce `enc:v1:`, because their
-extension-facing contract documents it and names no row:
-`ctx.internals.encryptSecret` (field keyring), `ctx.internals.maybeEncrypt`, and
-an inline extension's `ctx.db` update whose `WHERE` is not a single `id =`
-([v2-candidates](../extensions/v2-candidates.md)). The mail keyring's
-`aes256gcm:` envelope (`encryptSecret` with `keyring: 'mail'`) binds nothing
-either; the mail extension (2.0 on) keeps its passwords in `secret` fields.
+them as `enc:v2:`.
 
 **Rotation**, every replica at each step:
 
@@ -432,15 +429,14 @@ and, unless it is already `enc:v2:` under the current key, sealed again as
 `enc:v2:` under the current key, bound to where it lives (above).
 
 And what an extension sealed itself (ADR 0059 step 3): a whole `enc:v1:` or
-`aes256gcm:` value — what `ctx.internals.encryptSecret` (either keyring) and
-`ctx.internals.maybeEncrypt` return — in any other declared field of a
-collection is opened under its keyring's list and, unless already under that
+`aes256gcm:` value, which extensions could write before every one became
+declared model only, in any other declared field of a collection is opened under its keyring's list and, unless already under that
 list's current key, sealed again **in its own format** under it: `enc:v1:`
 under the current field key, `aes256gcm:` under the current mail key. The
 legacy `enc1:` (field key) is always rewritten, as `enc:v1:`. Such an envelope
 found in an `encrypted` field is resealed the same way, except that field
 ciphertext there comes back bound (`enc:v2:`). Never as
-`enc:v2:`: their reader, `decryptSecret` / `maybeDecrypt`, names no row. Without
+`enc:v2:`: such a value names no row. Without
 a usable current mail key, mail values are counted, not rewritten. No
 first-party extension writes one: their secrets are `secret` fields, which the
 engine seals and the pass above rewrites. A revision's
@@ -489,14 +485,6 @@ What it does not rewrite, and counts:
   value copied into a field that is not sealed: not a whole value its reader
   opens, so counted, never rewritten.
 
-What it leaves uncounted: ciphertext an inline extension wrote through `ctx.db`
-into an engine table that is not a collection, or into an undeclared column.
-
-An extension-sealed value in an `encrypted` or `secret` column *is* rewritten
-as `enc:v2:`, and `ctx.internals.maybeDecrypt` / `decryptSecret` do not open
-`enc:v2:`: read encrypted fields through the data API or `host.collections`
-([v2-candidates](../extensions/v2-candidates.md)).
-
 #### Barred users
 
 A user is **barred** when `"user".banned` is true and `banned_until` is empty (a ban
@@ -518,7 +506,8 @@ extension lifts only its own) and by `POST /api/users/import` (`ban_source`
 `users.import`, with `banned_until` when the old system's ban had an end).
 Deactivating a user whose ban has lapsed bans them anew; deactivating one whose ban
 will end keeps who placed it and drops the end. Placing a ban revokes the user's
-sessions and the API keys they issued; lifting it brings neither back.
+sessions and the API keys they issued, and stops push notifications on all their
+devices; lifting it brings none back.
 
 #### API Key Security
 
@@ -610,9 +599,9 @@ Zveltio uses a sliding-window rate limiter backed by Valkey sorted sets. When Va
 | `anon-read` | 100 req/min | Anonymous data API reads, as the `public` role (per IP) |
 | `recovery-bootstrap` | 5 per 15 min | Emergency admin recovery (`/api/permissions/bootstrap`) |
 
-Limits are identified **per user ID** for authenticated requests, **per API key** for key requests, or **per IP** for unauthenticated ones (using the real TCP connection address; `X-Forwarded-For` is only trusted when `TRUSTED_PROXY=true`). The caller is the one verified before the limiters run: a valid session, else an active key that may act in the request's tenant. An invalid or foreign key or session is counted per IP, so rotating fake credentials does not buy a fresh bucket; a string that is not in the shape the engine mints keys in (`zvk_` + 32 hex characters) is refused without a database lookup.
+Limits are identified **per user ID** for authenticated requests, **per API key** for key requests, or **per IP** for unauthenticated ones (using the real TCP connection address; `X-Forwarded-For` is only trusted when `TRUSTED_PROXY=true`, [counted from its end](security-model.md#running-behind-a-proxy)). The caller is the one verified before the limiters run: a valid session, else an active key that may act in the request's tenant. An invalid or foreign key or session is counted per IP, so rotating fake credentials does not buy a fresh bucket; a string that is not in the shape the engine mints keys in (`zvk_` + 32 hex characters) is refused without a database lookup.
 
-**Per IP by design:** `auth`, `form`, `share` and `scim`. These are the surfaces that stop guessing (passwords, share-link passwords, SCIM tokens), so they stay per IP even for a signed-in caller: keyed per caller, anyone holding many accounts or keys would guess that many times as fast.
+**Per IP by design:** `auth`, `form`, `share` and `scim`. These are the surfaces that stop guessing (passwords, share-link passwords, SCIM tokens), so they stay per IP even for a signed-in caller: keyed per caller, anyone holding many accounts or keys would guess that many times as fast. Sign-in also counts the failed tries [for each account](../engine/authentication.md#wrong-passwords-and-codes), from whatever address they come.
 
 **`Retry-After`** on a `429` is the time until the window admits a request again: when the entry whose expiry frees a slot leaves the sliding window (the in-memory fallback: when its fixed window starts over), not a full window from now. A repeat offender's escalated cooldown is the exception, and carries the cooldown's own length.
 
@@ -649,10 +638,7 @@ import { z } from 'zod';
 const createUserSchema = z.object({
   email: z.string().email(),
   name: z.string().min(2).max(100),
-  password: z
-    .string()
-    .min(8)
-    .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/),
+  password: z.string().min(12),
 });
 ```
 

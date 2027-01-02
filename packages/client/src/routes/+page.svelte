@@ -41,11 +41,11 @@ const registrationEnabled = $derived(data?.registrationEnabled === true);
     {/if}
 
     <h1 class="text-4xl font-bold mb-3">{appName}</h1>
-    <p class="text-base opacity-60 mb-8">{m['home.welcome']()}</p>
+    <p class="text-base opacity-75 mb-8">{m['home.welcome']()}</p>
 
-    {#if auth.isPending}
-      <span class="loading loading-spinner loading-md text-primary"></span>
-    {:else if auth.isLoggedIn}
+    <!-- Until the session is known, the way in: this is what the server draws, and
+         what a reader without JavaScript is left with. -->
+    {#if auth.isLoggedIn}
       <a href="/app" class="btn btn-primary">{m['home.open_workspace']()}</a>
     {:else}
       <div class="flex gap-4 justify-center">
@@ -59,7 +59,7 @@ const registrationEnabled = $derived(data?.registrationEnabled === true);
     {/if}
 
     {#if nav.length > 0}
-      <nav class="mt-8 flex gap-3 justify-center flex-wrap text-sm opacity-60">
+      <nav class="mt-8 flex gap-3 justify-center flex-wrap text-sm opacity-75">
         {#each nav as item}
           <a href="/{item.slug === '/' ? '' : item.slug}"
             class="link link-primary hover:opacity-100 transition-opacity">

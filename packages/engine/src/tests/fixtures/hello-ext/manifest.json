@@ -2,13 +2,12 @@
   "name": "hello-ext",
   "displayName": "Hello Smoke Fixture",
   "category": "fixture",
-  "description": "Minimal Hono router used by release.yml smoke job — proves marketplace install + enable on a freshly-compiled binary.",
+  "description": "The smallest extension that loads, for the harness tests.",
   "version": "1.0.0",
   "zveltioMinVersion": "1.0.0",
   "permissions": [],
   "contributes": {
-    "engine": true,
-    "studio": false
+    "engine": true
   },
   "engine": {
     "entry": "engine/index.js",
@@ -18,6 +17,6 @@
     "bundlePeers": false
   },
   "integrity": {
-    "engineSha256": "83d2b7dd60b66883e39db2af79ce2f55c7e76ae160e5d543567e28ccf169c3f2"
+    "engineSha256": "3ed085ccfba40ce4e9d73b1a8ad5d39636edd9878bc629592ecf4d7896bac814"
   }
 }

@@ -64,7 +64,7 @@ jobs:
       ZVELTIO_REGISTRATION_ENABLED: '1'
       UPGRADE_BASE_URL: http://localhost:3000
       UPGRADE_EMAIL: admin@example.com
-      UPGRADE_PASSWORD: admin1234
+      UPGRADE_PASSWORD: bench-4821-pass
       UPGRADE_STATE_FILE: /tmp/upgrade-smoke-state.json
       GH_TOKEN: ${{ github.token }}
     steps:

@@ -61,7 +61,7 @@ async function change(e: SubmitEvent) {
         type="password"
         autocomplete="new-password"
         placeholder={m['account.new_password']()}
-        minlength="8"
+        minlength="12"
         aria-describedby="new-password-hint"
         bind:value={next}
         required
@@ -74,7 +74,7 @@ async function change(e: SubmitEvent) {
         type="password"
         autocomplete="new-password"
         placeholder={m['account.new_password_again']()}
-        minlength="8"
+        minlength="12"
         bind:value={again}
         required
       />

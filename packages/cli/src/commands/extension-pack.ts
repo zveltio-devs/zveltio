@@ -33,9 +33,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
-import { hashEngineSources } from '../lib/bundle-sources.js';
+import { hashEngineSources, jobsEntryMissing } from '../lib/bundle-sources.js';
 import { bundleExtensionEngine, EXTENSION_BUNDLE_CORE_DEPS } from '../lib/extension-bundle.js';
-import { SHARED_MESSAGE_KEYS, type ValidationError } from '@zveltio/sdk/validate';
+import { SHARED_MESSAGE_KEYS, type ValidationError, validateManifest } from '@zveltio/sdk/validate';
 import {
   facetOptions,
   isViewDocument,
@@ -243,7 +243,6 @@ interface Manifest {
     sourceSha256?: string;
     /** `engine/jobs.js`, the job runner's bundle (ADR 0022). */
     jobsSha256?: string;
-    archiveSha256?: string;
   };
   [k: string]: unknown;
 }
@@ -340,6 +339,10 @@ function declaredFields(
   return out;
 }
 
+/** Where a dependency lies beside the extension: `extName` is `<category>/<name>`, so the root is that many levels up. */
+const dependencyDir = (dir: string, extName: string, dep: string) =>
+  join(dir, ...Array(extName.split('/').length).fill('..'), dep);
+
 /**
  * A file each declared dependency ships, parsed: its `studio/messages/en.json`
  * or its `manifest.json`.
@@ -361,11 +364,8 @@ export function readDependencyFiles(
   file: string,
 ): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = [];
-  // `extName` is `<category>/<name>`, so the repo root is that many levels up.
-  const depth = extName.split('/').length;
-  const root = join(dir, ...Array(depth).fill('..'));
   for (const dep of deps) {
-    const path = join(root, dep, file);
+    const path = join(dependencyDir(dir, extName, dep), file);
     if (!existsSync(path)) continue;
     try {
       out.push(JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>);
@@ -379,11 +379,11 @@ export function readDependencyFiles(
 /**
  * The manifest's `zveltio.view/2` pages against the specification (ADR 0042):
  * the schema, then what it cannot see — a collection or action the extension
- * does not own (a dependency's action is allowed), a `$selected` with no
+ * does not own (a dependency's action, and a required one's collection to show, are allowed), a `$selected` with no
  * earlier pane, a pane id used twice, a `navigate`/`open` to no view of the
  * extension, a message key its `en.json` does not ship, a field its collection
  * does not declare. A page file that is
- * missing or is not JSON is an error too. A `view/1` page is not checked here.
+ * missing or is not JSON is an error too, and so is one of any other format.
  * The engine runs the same schema when it loads the extension.
  */
 export function checkViews(dir: string, manifest: unknown): ValidationError[] {
@@ -400,23 +400,37 @@ export function checkViews(dir: string, manifest: unknown): ValidationError[] {
     const file = `studio/${schema}`;
     const abs = join(dir, 'studio', schema);
     if (!existsSync(abs)) {
-      out.push({ code: 'SDUI_SCHEMA_MISSING', message: 'schema file not found', file });
+      out.push({ code: 'VIEW_MISSING', message: 'view file not found', file });
       continue;
     }
     try {
       docs.push({ file, doc: JSON.parse(readFileSync(abs, 'utf8')) });
     } catch (e) {
       out.push({
-        code: 'SDUI_SCHEMA_BAD_JSON',
+        code: 'VIEW_BAD_JSON',
         message: `not valid JSON: ${(e as Error).message}`,
         file,
       });
     }
   }
-  const views = docs.filter((d) => isViewDocument(d.doc));
+  // A manifest page with no `schema` names no view.
+  const views = docs.filter((d) => d.doc !== undefined);
   const own = ownMessageKeys(dir);
   const facetFields = new Map<string, string[]>();
   const fields = declaredFields(dir, names(m.collections), facetFields);
+  // Only a required dependency is sure to be installed beside it.
+  const dependencyCollections: string[] = [];
+  if (typeof m.name === 'string') {
+    for (const dep of names(m.dependencies, 'name')) {
+      const [d] = readDependencyFiles(dir, m.name, [dep], 'manifest.json');
+      const theirs = names(d?.collections);
+      dependencyCollections.push(...theirs);
+      const facetsOf = new Map<string, string[]>();
+      const fieldsOf = declaredFields(dependencyDir(dir, m.name, dep), theirs, facetsOf);
+      for (const [name, f] of fieldsOf) if (!fields.has(name)) fields.set(name, f);
+      for (const [name, f] of facetsOf) if (!facetFields.has(name)) facetFields.set(name, f);
+    }
+  }
   const inputs = new Map(
     (Array.isArray(m.actions) ? (m.actions as { name?: unknown; input?: unknown }[]) : [])
       .filter((a) => typeof a?.name === 'string')
@@ -427,14 +441,10 @@ export function checkViews(dir: string, manifest: unknown): ValidationError[] {
     collections: names(m.collections),
     actions: names(m.actions, 'name'),
     dependencies: [...names(m.dependencies, 'name'), ...names(m.optionalDependencies, 'name')],
-    // Only a required dependency is sure to be installed beside it.
-    dependencyCollections:
-      typeof m.name === 'string'
-        ? readDependencyFiles(dir, m.name, names(m.dependencies, 'name'), 'manifest.json').flatMap(
-            (d) => names(d.collections),
-          )
-        : [],
-    views: views.map((d) => (d.doc as { id?: unknown }).id).filter((x) => typeof x === 'string'),
+    dependencyCollections,
+    views: views
+      .map((d) => (d.doc as { id?: unknown } | null)?.id)
+      .filter((x) => typeof x === 'string'),
     messageKeys: own && [...own, ...SHARED_MESSAGE_KEYS],
     fields,
     facetFields,
@@ -448,9 +458,45 @@ export function checkViews(dir: string, manifest: unknown): ValidationError[] {
       // A `pick` input must be a string input of its action: the page is invalid, not mis-referenced.
       found('VIEW_INVALID', pickIssues(doc, inputs));
       found('VIEW_REFERENCE', viewNameIssues(doc, refs));
+      for (const { path, key, why } of undrawnKeys(doc)) {
+        out.push({
+          code: 'VIEW_NOT_DRAWN',
+          severity: 'warning',
+          message: `${path}/${key} is not drawn on an action form: ${why}`,
+          file,
+        });
+      }
     }
   }
   return out;
+}
+
+const UNDRAWN_ON_ACTION_FORM = {
+  lines: 'its lines come from its input schema',
+  autosave: 'it runs when it is submitted',
+};
+
+/**
+ * What a valid view may hold and no front end draws: `lines` and `autosave` on
+ * an action form. `view/2` is frozen and takes them, so they are a warning.
+ */
+function undrawnKeys(v: unknown, path = ''): { path: string; key: string; why: string }[] {
+  if (Array.isArray(v)) return v.flatMap((x, i) => undrawnKeys(x, `${path}/${i}`));
+  if (!v || typeof v !== 'object') return [];
+  const o = v as Record<string, unknown>;
+  const here =
+    o.type === 'form' && typeof o.action === 'string'
+      ? Object.entries(UNDRAWN_ON_ACTION_FORM)
+          .filter(([key]) => o[key] !== undefined && o[key] !== false)
+          .map(([key, why]) => ({ path, key, why }))
+      : [];
+  return [
+    ...here,
+    // An input's values are not views.
+    ...Object.entries(o).flatMap(([k, x]) =>
+      k === 'input' || k === 'params' ? [] : undrawnKeys(x, `${path}/${k}`),
+    ),
+  ];
 }
 
 function readManifest(dir: string): Manifest {
@@ -488,9 +534,26 @@ export async function extensionPackCommand(opts: ExtensionPackOptions): Promise<
   const entry = join(dir, 'engine', 'index.ts');
   const outfile = join(dir, 'engine', 'index.js');
 
-  const viewErrors = existsSync(join(dir, 'manifest.json'))
+  if (existsSync(join(dir, 'manifest.json'))) {
+    // ADR 0108: what the engine refuses to load is not packed. The rest of the
+    // manifest is `extension validate`'s, which `publish` runs.
+    const names = ['MANIFEST_REMOVED_KEY', 'MANIFEST_UNKNOWN_KEY', 'MANIFEST_BAD_PERMISSION'];
+    const refused = validateManifest({ manifest: readManifest(dir) }).filter((e) =>
+      names.includes(e.code),
+    );
+    if (refused.length > 0) {
+      throw new Error(
+        `manifest.json has names the engine refuses:\n${refused.map((e) => `  - ${e.message}`).join('\n')}`,
+      );
+    }
+  }
+  const viewProblems = existsSync(join(dir, 'manifest.json'))
     ? checkViews(dir, readManifest(dir))
     : [];
+  for (const w of viewProblems.filter((e) => e.severity === 'warning')) {
+    console.warn(`  ! ${w.file}: ${w.message}`);
+  }
+  const viewErrors = viewProblems.filter((e) => e.severity !== 'warning');
   if (viewErrors.length > 0) {
     throw new Error(
       `views that do not match zveltio.view/2:\n` +
@@ -519,6 +582,9 @@ export async function extensionPackCommand(opts: ExtensionPackOptions): Promise<
 
   const manifest = readManifest(dir);
   console.log(`📦 Packing ${c.bold(manifest.name)} v${manifest.version}`);
+
+  const noJobs = jobsEntryMissing(dir, manifest);
+  if (noJobs) throw new Error(noJobs);
 
   // Validate peer-deps against the allow-list. If a publisher wants to
   // ship a peer-dep that's NOT in the allow-list, they must set
@@ -644,12 +710,6 @@ export async function extensionPackCommand(opts: ExtensionPackOptions): Promise<
       sourceSha256: hashEngineSources(dir),
       ...(declaresCollections(manifest) ? { schemaSha256: hashSchemaFiles(dir) } : {}),
       ...(jobsSha256 ? { jobsSha256 } : {}),
-      // Only carry archiveSha256 forward if a prior valid value exists —
-      // never write an empty placeholder (the engine's manifest schema
-      // rejects it). The registry computes archiveSha256 on upload.
-      ...(manifest.integrity?.archiveSha256
-        ? { archiveSha256: manifest.integrity.archiveSha256 }
-        : {}),
     };
     writeManifest(dir, manifest);
     console.log(`  ${c.green('✓')} manifest.json updated with engine + integrity blocks`);

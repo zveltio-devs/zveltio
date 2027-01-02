@@ -1,4 +1,6 @@
 <script lang="ts">
+import ReachFields from '#lib/components/collections/ReachFields.svelte';
+import type { Reach } from '#lib/components/collections/types.js';
 import LinkTargetsInput from '#lib/components/fields/LinkTargetsInput.svelte';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { collectionLabel } from '#lib/components/collections/field-helpers.js';
@@ -18,6 +20,7 @@ import {
 import FormulaInput from '#lib/components/fields/FormulaInput.svelte';
 import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import Modal from '#lib/components/common/Modal.svelte';
+import { slugify } from '#lib/utils/slug.js';
 import { toast } from '#lib/stores/toast.svelte.js';
 import CrudListPage from '#lib/components/common/CrudListPage.svelte';
 
@@ -26,6 +29,9 @@ let collections = $state<any[]>([]);
 let loading = $state(true);
 let creating = $state(false);
 let newCollectionName = $state('');
+/** What people call it; its name follows until someone types their own. */
+let newLabel = $state('');
+let ownName = false;
 let nameError = $state('');
 // What the last attempt to create was refused for: per field row, and for the
 // form as a whole. Apart from `nameError`, which holds the button back: a
@@ -61,6 +67,9 @@ type NewField = {
   result?: string;
   related_collections?: string[];
 };
+/** ADR 0074: each person's own reach, unless the new collection is the tree's. */
+let newReadReach = $state<Reach>('member');
+let newWriteReach = $state<Reach>('member');
 let newFields = $state<NewField[]>([{ name: '', type: 'text', required: false }]);
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 let fieldTypes = $state<any[]>([]);
@@ -186,11 +195,14 @@ async function loadSharedIn() {
   sharedIn = next;
 }
 
+// The schema is not this person's to change: they open the collections they may read.
+let readOnly = $state(false);
 async function loadCollections() {
   loading = true;
   try {
     const res = await collectionsApi.list();
     collections = res.collections;
+    readOnly = res.readOnly === true;
     allCollections = res.collections ?? [];
   } finally {
     loading = false;
@@ -292,10 +304,16 @@ async function createCollection() {
     });
     await collectionsApi.create({
       name: newCollectionName.trim(),
+      ...(newLabel.trim() ? { displayName: newLabel.trim() } : {}),
+      ...(newReadReach === 'tree' ? { readReach: newReadReach, writeReach: newWriteReach } : {}),
       fields: payloadFields,
     });
     showCreateModal = false;
     newCollectionName = '';
+    newLabel = '';
+    ownName = false;
+    newReadReach = 'member';
+    newWriteReach = 'member';
     newFields = [{ name: '', type: 'text', required: false }];
     clearErrors();
     await loadCollections();
@@ -451,9 +469,13 @@ function clearTemplate() {
   {loading}
   search={search}
   onSearchChange={(v) => { search = v; clearColSelection(); }}
-  actionLabel={m['dashboard.newCollection']()}
+  actionLabel={readOnly ? undefined : m['dashboard.newCollection']()}
   onAction={() => { showCreateModal = true; clearErrors(); }}
-  empty={{
+  empty={readOnly ? {
+    illustration: 'table',
+    title: m['dashboard.noCollections'](),
+    description: m['dashboard.noCollectionsDesc'](),
+  } : {
     illustration: 'table',
     illustrationColor: 'text-primary',
     title: 'Build your first collection',
@@ -467,7 +489,7 @@ function clearTemplate() {
     {#if selectedCount > 0}
       <div role="region" aria-label={m['common.bulkActions']()} class="card bg-primary/5 border border-primary/30">
         <div class="card-body p-3 flex flex-row items-center gap-3">
-          <span class="text-sm"><strong>{selectedCount}</strong> {m['common.selected']()}</span>
+          <span class="text-sm">{m['common.selectedCount']({ count: selectedCount })}</span>
           <button type="button" class="btn btn-ghost btn-sm" onclick={clearColSelection} aria-label={m['common.clearSelection']()}>{m['common.clear']()}</button>
           <div class="grow"></div>
           <button type="button" class="btn btn-error btn-sm gap-2" onclick={deleteSelectedCollections} aria-label={m['collections.deleteSelected']()}>
@@ -475,7 +497,7 @@ function clearTemplate() {
           </button>
         </div>
       </div>
-    {:else if selectableCollections.length > 0}
+    {:else if !readOnly && selectableCollections.length > 0}
       <div class="flex items-center justify-between gap-2 flex-wrap">
         <label class="flex items-center gap-2 text-xs text-base-content/65 cursor-pointer w-fit">
           <input
@@ -488,7 +510,7 @@ function clearTemplate() {
           />
           {m['data.selectAll']()}
         </label>
-        <a href={resolve(`collections/erd`)} class="btn btn-ghost btn-xs gap-1.5" aria-label={m['collections.viewDiagram']()}>
+        <a href={resolve(`collections/erd`)} class="btn btn-ghost btn-xs gap-1.5" title={m['collections.viewDiagram']()}>
           <GitFork size={13} /> {m['erd.title']()}
         </a>
       </div>
@@ -505,7 +527,7 @@ function clearTemplate() {
           <div class="card-body p-4 gap-3">
             <div class="flex items-start justify-between gap-2">
               <div class="flex min-w-0 flex-1 items-center gap-2">
-                {#if !col.is_system}
+                {#if !readOnly && !col.is_system}
                   <input
                     type="checkbox"
                     class="checkbox checkbox-xs shrink-0"
@@ -529,7 +551,7 @@ function clearTemplate() {
                 <a href={resolve(`permissions?collection=${col.name}`)} class="btn btn-ghost btn-xs" title={m['dashboard.collectionPerms']()} aria-label={m['collections.permsItem']({ name: collectionLabel(col, i18n.locale) })}>
                   <Shield size={13} />
                 </a>
-                {#if !col.is_system}
+                {#if !readOnly && !col.is_system}
                   <button type="button"
                     onclick={() => deleteCollection(col.name)}
                     class="btn btn-ghost btn-xs text-error"
@@ -600,15 +622,35 @@ function clearTemplate() {
       </div>
 
       <div class="form-control mb-4">
+        <label class="label" for="col-label">
+          <span class="label-text font-medium">{m['common.col.name']()}</span>
+        </label>
+        <input
+          id="col-label"
+          type="text"
+          bind:value={newLabel}
+          oninput={() => {
+            if (ownName) return;
+            newCollectionName = slugify(newLabel);
+            nameError = newCollectionName ? validateName(newCollectionName) : '';
+          }}
+          placeholder={m['onboarding.egBlogPosts']()}
+          class="input w-full"
+          maxlength="200"
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="form-control mb-4">
         <label class="label" for="col-name">
-          <span class="label-text font-medium">{m['collections.name']()}</span>
+          <span class="label-text font-medium">{m['onboarding.slug']()} <span class="text-base-content/65">{m['onboarding.autoGenerated']()}</span></span>
           <span class="label-text-alt text-base-content/65">{m['collections.nameHint']()}</span>
         </label>
         <input
           id="col-name"
           type="text"
           bind:value={newCollectionName}
-          oninput={() => { nameError = validateName(newCollectionName.trim()); }}
+          oninput={() => { ownName = newCollectionName !== ''; nameError = validateName(newCollectionName.trim()); }}
           placeholder={m['collections.namePlaceholder']()}
           class="input w-full {nameError ? 'input-error' : ''}"
           pattern="[a-z][a-z0-9_]*"
@@ -714,6 +756,15 @@ function clearTemplate() {
           </div>
         {/each}
       </div>
+
+      <!-- Folded: one unit, or a collection each unit keeps to itself, needs none of it. -->
+      <details class="mb-5 rounded-lg border border-base-300 p-3" open={newReadReach === 'tree'}>
+        <summary class="cursor-pointer text-sm font-medium">{m['col.reach.title']()}</summary>
+        <div class="mt-3 flex flex-col gap-3">
+          <p class="text-xs text-base-content/65">{m['col.reach.hint']()}</p>
+          <ReachFields bind:read={newReadReach} bind:write={newWriteReach} />
+        </div>
+      </details>
 
       {#if formError}
         <p role="alert" class="text-error text-sm">{formError}</p>

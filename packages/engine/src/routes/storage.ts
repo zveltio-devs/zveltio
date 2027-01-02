@@ -37,6 +37,7 @@ import {
   changeFile,
   changeFolder,
   storeFileInUnit,
+  uploadCollection,
   tooLarge,
 } from '../lib/stored-files.js';
 import { fieldError, fieldErrorText, problem } from '../lib/problem.js';
@@ -115,17 +116,22 @@ export function storageRoutes(db: Database, auth: any): Hono {
   // read or deleted in (`fileUnitOf`, the rule `host.files.put` shares): `unit`
   // null for the request's own; another unit of the person's write set, where
   // the actor acts as no tenant admin of it (`actorInUnit`); any other unit,
-  // whoever asks: 403 `unit_not_writable`.
+  // whoever asks: 403 `unit_not_writable`. `collection` beside it also opens the
+  // unit that shares that collection with the request's to write (`uploadCollection`).
   const targetOf = async (
     c: Context,
-    named: unknown,
-  ): Promise<{ unit: string | null; actor: FileActor } | Response> => {
-    const unit = fileUnitOf(tenantId(c), named);
+    named: unknown = c.req.query('tenant_id'),
+    forRowsOf: string | null | undefined = c.req.query('collection'),
+  ): Promise<{ unit: string | null; actor: FileActor; collection: string | null } | Response> => {
+    const collection = named
+      ? await uploadCollection(reqDb(c, db), c.get('user') as RequestUser, forRowsOf)
+      : null;
+    const unit = fileUnitOf(tenantId(c), named, collection);
     if (unit === false) {
       const refusal = unitNotWritable();
       return c.json({ error: fieldErrorText([refusal]), errors: [refusal] }, 403);
     }
-    return { unit, actor: actorInUnit(await actorOf(c), unit) };
+    return { unit, actor: actorInUnit(await actorOf(c), unit), collection };
   };
 
   // GET / — List files
@@ -135,11 +141,10 @@ export function storageRoutes(db: Database, auth: any): Hono {
     const { limit: parsedLimit, offset } = paging(page, limit, 50, 200);
 
     // Only what this user may read in this tenant — see lib/media-visibility.ts.
-    // In another unit of the write set, their own uploads there alone; the
-    // reach already reads that unit, so no window.
-    const target = await targetOf(c, c.req.query('tenant_id'));
+    // In another unit of the write set, their own uploads there alone.
+    const target = await targetOf(c);
     if (target instanceof Response) return target;
-    const { unit, actor } = target;
+    const { unit, actor, collection } = target;
     const all = effectiveDb.selectFrom('zv_media_files').selectAll().orderBy('created_at', 'desc');
     let query = unit
       ? applyOwnFiles(all, actor.principalId, unit)
@@ -148,7 +153,10 @@ export function storageRoutes(db: Database, auth: any): Hono {
     if (folder_id) query = query.where('folder_id', '=', folder_id);
     else query = query.where('folder_id', 'is', null);
 
-    const files = await query.offset(offset).limit(parsedLimit).execute();
+    // In that unit's window: a share's owner unit is not in the request's reach.
+    const files = await inWriteUnit(reqDb(c, db), tenantId(c), unit, collection, () =>
+      query.offset(offset).limit(parsedLimit).execute(),
+    );
     return c.json({ files });
   });
 
@@ -171,9 +179,14 @@ export function storageRoutes(db: Database, auth: any): Hono {
     if (inForm && inQuery && String(inForm).toLowerCase() !== inQuery.toLowerCase()) {
       return c.json({ error: 'tenant_id differs between the form and the query' }, 400);
     }
-    const target = await targetOf(c, inForm || inQuery || null);
+    const forRowsOf = formData.get('collection');
+    const target = await targetOf(
+      c,
+      inForm || inQuery || null,
+      forRowsOf === null ? undefined : String(forRowsOf),
+    );
     if (target instanceof Response) return target;
-    const { unit, actor } = target;
+    const { unit, actor, collection } = target;
 
     const typeRefused = fileTypeRefusal(file.name);
     if (typeRefused) return c.json({ error: typeRefused }, 415);
@@ -202,14 +215,15 @@ export function storageRoutes(db: Database, auth: any): Hono {
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
     // In the target unit's window: its folder, its quota count, its row.
-    const stored = await storeFileInUnit(reqDb(c, db), tenantId(c), unit, actor, {
+    const input = {
       name: file.name,
       bytes,
       folderId: formData.get('folder_id') as string | null,
       isPublic: formData.get('public') === 'true',
       typeHint: file.type,
       owner,
-    });
+    };
+    const stored = await storeFileInUnit(reqDb(c, db), tenantId(c), unit, actor, input, collection);
     if (!('file' in stored)) return c.json(stored.body, stored.status);
     if (owner !== undefined) {
       await auditLog(reqDb(c, db), {
@@ -310,10 +324,13 @@ export function storageRoutes(db: Database, auth: any): Hono {
   // as listed. A refusal or a 404 is the Response.
   const fileOf = async (c: Context) => {
     if (badId(c)) return c.json({ error: 'File not found' }, 404);
-    const target = await targetOf(c, c.req.query('tenant_id'));
+    const target = await targetOf(c);
     if (target instanceof Response) return target;
-    const { unit, actor } = target;
-    const file = await readableFile(reqDb(c, db), actor, c.req.param('id') ?? '');
+    const { unit, actor, collection } = target;
+    const trx = reqDb(c, db);
+    const file = await inWriteUnit(trx, tenantId(c), unit, collection, () =>
+      readableFile(trx, actor, c.req.param('id') ?? ''),
+    );
     if (!file || (unit && !mayDeleteFile(file, actor.principalId, false, unit))) {
       return c.json({ error: 'File not found' }, 404);
     }
@@ -405,12 +422,12 @@ export function storageRoutes(db: Database, auth: any): Hono {
       return c.json({ error: at ? `${at}: ${issue.message}` : issue.message }, 400);
     }
     const { visibility, folder_id: folderId, original_name: name } = parsed.data;
-    const target = await targetOf(c, c.req.query('tenant_id'));
+    const target = await targetOf(c);
     if (target instanceof Response) return target;
     // In the file's unit window, as DELETE: another unit's row is skipped by
     // the own-node UPDATE policy outside it.
     const trx = reqDb(c, db);
-    const changed = await inWriteUnit(trx, tenantId(c), target.unit, null, () =>
+    const changed = await inWriteUnit(trx, tenantId(c), target.unit, target.collection, () =>
       changeFile(trx, target.actor, c.req.param('id'), { visibility, folderId, name }),
     );
     if (!('file' in changed)) return c.json(changed.body, changed.status);
@@ -420,13 +437,13 @@ export function storageRoutes(db: Database, auth: any): Hono {
   // DELETE /:id — Delete file (owner or admin only)
   app.delete('/:id', async (c) => {
     if (badId(c)) return c.json({ error: 'File not found' }, 404);
-    const target = await targetOf(c, c.req.query('tenant_id'));
+    const target = await targetOf(c);
     if (target instanceof Response) return target;
     // In the file's unit window, as every write of another unit's row: the
     // own-node DELETE policy (`tenant_own_node_delete`, B09) skips a row of
     // another unit, and the boot reconcile puts it on this table.
     const trx = reqDb(c, db);
-    const removed = await inWriteUnit(trx, tenantId(c), target.unit, null, () =>
+    const removed = await inWriteUnit(trx, tenantId(c), target.unit, target.collection, () =>
       removeFile(trx, target.actor, c.req.param('id')),
     );
     if (!('ok' in removed)) return c.json(removed.body, removed.status);

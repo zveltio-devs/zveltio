@@ -4,6 +4,8 @@
 import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { Database } from '../db/index.js';
+import { withReadAhead } from '../lib/runtime/index.js';
+import { namedTenant } from './session-prefetch.js';
 import { beginTracedTransaction, endTracedTransaction } from '../db/connection-trace.js';
 
 /**
@@ -21,18 +23,19 @@ function closeTracedWindow(c: { res: Response }): void {
 }
 import {
   resolveTenantFromRequest,
-  resolveEnvironment,
   withTenantIsolation,
   type Tenant,
   type Environment,
 } from '../lib/tenancy/index.js';
 import {
   checkPermission,
+  columnAccessKey,
   collectionGrantsFor,
   getUserRoles,
   isTenantAdmin,
   publicRlsIdentity,
   resolveUserRole,
+  rowRulesKey,
   type RlsIdentity,
   runAfterCommitJob,
   runWithDomain,
@@ -171,6 +174,7 @@ const TXN_SKIP_PREFIXES = [
   // under a held transaction.
   '/api/admin/rls',
   '/api/admin/column-permissions',
+  '/api/admin/field-permits',
   // Likewise `zv_roles` and `zv_settings` (082): the role list, the settings
   // routes, the storage switch, and recovery, which spends its token in
   // `zv_settings`. And `zv_rate_limit_configs`: the god-only tier and tenant
@@ -191,6 +195,8 @@ const TXN_SKIP_PREFIXES = [
   // transaction always names one — god's included. The routes read through
   // `withEveryTenant` instead, behind the same `requireInstanceAdmin` guard.
   '/api/admin/audit',
+  // The Advisor looks at every unit the same way, and keeps what was accepted in `zv_settings`.
+  '/api/admin/advisor',
 
   // The account export reads every tenant's rows (`exportUserData`), so it opens
   // a `withEveryTenant` transaction of its own on the pool, on the caller's id.
@@ -224,6 +230,19 @@ const TXN_SKIP_PREFIXES = [
   '/api/extensions',
 ];
 
+/**
+ * The rules a data request will read of its collection once its transaction is
+ * open, asked for while it opens. Not those the caller is exempt from.
+ */
+function rulesToRead(path: string, identity: RlsIdentity): string[] {
+  const collection = /^\/api\/data\/([a-z0-9_]+)(?:\/|$)/.exec(path)?.[1];
+  if (!collection) return [];
+  return [
+    ...(identity.bypass ? [] : [rowRulesKey(collection)]),
+    ...(identity.columnsAll ? [] : [columnAccessKey(collection, identity.role)]),
+  ];
+}
+
 export const tenantMiddleware = createMiddleware(async (c, next) => {
   const hostname = c.req.header('host')?.split(':')[0];
   // What the outer middleware (CORS) put on the response before the handler
@@ -232,7 +251,8 @@ export const tenantMiddleware = createMiddleware(async (c, next) => {
   const settleJobs: SettleJob[] = [];
 
   try {
-    const tenant = await resolveTenantFromRequest(c.req.raw.headers, hostname);
+    const named = namedTenant(c);
+    const tenant = await resolveTenantFromRequest(c.req.raw.headers, hostname, named);
     c.set('tenant', tenant);
     c.set('tenantTrx', null);
 
@@ -256,10 +276,6 @@ export const tenantMiddleware = createMiddleware(async (c, next) => {
         // query that must see tenant data has to run on this `tenantTrx`.
         const path = c.req.path;
         if (TXN_SKIP_PREFIXES.some((p) => path.startsWith(p))) {
-          // No environment lookup either. `zv_environments` is policed
-          // (migration 029), so asking here would open a transaction per
-          // request — on health checks and auth — for a value no handler on
-          // these paths reads.
           await next();
         } else {
           // The acting user, so the transaction can resolve their reach into
@@ -345,60 +361,58 @@ export const tenantMiddleware = createMiddleware(async (c, next) => {
           }
 
           c.set('afterRequestSettles', settleJobs);
-          await withTenantIsolation(
-            tenant.id,
-            async (trx) => {
-              // `zv_environments` is policed (migration 029): read as the
-              // tenant, in the transaction the request already holds.
-              const env = await resolveEnvironment(trx, tenant, c.req.raw.headers);
-              c.set('environment', env);
-              // Traced only when ZVELTIO_TRACE_CONNECTIONS=1; a no-op otherwise.
-              beginTracedTransaction();
-              c.set('tenantTrx', trx);
-              // H-12: also expose the tenant transaction via the ALS store so an
-              // extension's `ctx.db` (which has no Hono context inside a hook or
-              // background job) is RLS-scoped to this tenant, not the global pool.
-              setCurrentTenantTrx(trx);
-              markRequestTransaction();
-              try {
-                await next();
-              } finally {
-                // A worker service that joined the transaction is over first:
-                // nothing it sends can land after the COMMIT or ROLLBACK.
-                await settleRequestTransaction();
-                // ALWAYS closed, even when the handler throws.
-                //
-                // Without the `finally` an error inside the transaction left the
-                // window open for the life of the process, and every connection
-                // taken afterwards — by any request, on any path — was charged
-                // to it. In CI that showed up as the data route "taking" a
-                // connection that `sessionPrefetch` had taken for someone else,
-                // BEFORE its transaction existed. A counter that can get stuck
-                // reports somebody else's work as yours.
-                closeTracedWindow(c);
-              }
-              // How many pool connections this request wanted ON TOP of the one
-              // it is holding. Anything above zero is a route that cannot be
-              // served at `c = DB_POOL_MAX`. Reported as a header so a probe can
-              // read the property directly instead of inferring it from a hang.
+          const isolated = () =>
+            withTenantIsolation(
+              tenant.id,
+              async (trx) => {
+                // Traced only when ZVELTIO_TRACE_CONNECTIONS=1; a no-op otherwise.
+                beginTracedTransaction();
+                c.set('tenantTrx', trx);
+                // H-12: also expose the tenant transaction via the ALS store so an
+                // extension's `ctx.db` (which has no Hono context inside a hook or
+                // background job) is RLS-scoped to this tenant, not the global pool.
+                setCurrentTenantTrx(trx);
+                markRequestTransaction();
+                try {
+                  await next();
+                } finally {
+                  // A worker service that joined the transaction is over first:
+                  // nothing it sends can land after the COMMIT or ROLLBACK.
+                  await settleRequestTransaction();
+                  // ALWAYS closed, even when the handler throws.
+                  //
+                  // Without the `finally` an error inside the transaction left the
+                  // window open for the life of the process, and every connection
+                  // taken afterwards — by any request, on any path — was charged
+                  // to it. In CI that showed up as the data route "taking" a
+                  // connection that `sessionPrefetch` had taken for someone else,
+                  // BEFORE its transaction existed. A counter that can get stuck
+                  // reports somebody else's work as yours.
+                  closeTracedWindow(c);
+                }
+                // How many pool connections this request wanted ON TOP of the one
+                // it is holding. Anything above zero is a route that cannot be
+                // served at `c = DB_POOL_MAX`. Reported as a header so a probe can
+                // read the property directly instead of inferring it from a hang.
 
-              // The handler THREW, and `onError` has already answered for it.
-              //
-              // Hono catches a handler's throw inside `next()` and renders it,
-              // so `next()` resolves and this callback returned normally — the
-              // transaction COMMITTED. The client was told 500 and every row
-              // written before the throw was kept, with its webhooks and flows
-              // run for it. Rethrowing rolls it back and drops that after-commit
-              // work; the catch below recognises this error and keeps onError's
-              // response, status and body.
-              if (c.error) throw c.error;
-            },
-            { userId: actingUserId, identity },
-          );
+                // The handler THREW, and `onError` has already answered for it.
+                //
+                // Hono catches a handler's throw inside `next()` and renders it,
+                // so `next()` resolves and this callback returned normally — the
+                // transaction COMMITTED. The client was told 500 and every row
+                // written before the throw was kept, with its webhooks and flows
+                // run for it. Rethrowing rolls it back and drops that after-commit
+                // work; the catch below recognises this error and keeps onError's
+                // response, status and body.
+                if (c.error) throw c.error;
+              },
+              { userId: actingUserId, identity },
+            );
+          await withReadAhead(rulesToRead(path, identity), isolated);
         }
       });
     } else {
-      // An EXPLICIT `x-tenant-slug` that resolves to nothing is refused, rather
+      // An EXPLICIT tenant (`x-tenant-slug`, or `?tenant=` on the socket) that resolves to nothing is refused, rather
       // than served without a tenant.
       //
       // `getTenantBySlug` filters `status = 'active'`, so this covers both a
@@ -415,19 +429,18 @@ export const tenantMiddleware = createMiddleware(async (c, next) => {
       //
       // One status for both cases on purpose: distinguishing them would tell an
       // unauthenticated caller which slugs exist.
-      if (c.req.raw.headers.get('x-tenant-slug')) {
+      if (named) {
         return c.json(
           {
             type: 'about:blank',
             title: 'Not Found',
             status: 404,
             code: 'tenant_not_found',
-            detail: 'No active tenant matches the x-tenant-slug header.',
+            detail: 'No active tenant matches the one the request names.',
           },
           404,
         );
       }
-      c.set('environment', null);
       await next();
     }
   } catch (err) {

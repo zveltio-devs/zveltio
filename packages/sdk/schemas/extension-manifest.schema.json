@@ -5,6 +5,9 @@
   "description": "manifest.json of a Zveltio extension. Generated from the engine ManifestSchema by scripts/gen-manifest-schema.ts; shapes only, the engine checks the rest at load.",
   "type": "object",
   "properties": {
+    "$schema": {
+      "type": "string"
+    },
     "name": {
       "type": "string",
       "minLength": 1
@@ -17,6 +20,26 @@
     "category": {
       "default": "custom",
       "type": "string"
+    },
+    "displayName": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "author": {
+      "type": "string"
+    },
+    "package": {
+      "type": "string"
+    },
+    "maturity": {
+      "type": "string",
+      "enum": [
+        "preview",
+        "ready",
+        "proven"
+      ]
     },
     "zveltioMinVersion": {
       "type": "string"
@@ -42,7 +65,8 @@
         },
         "required": [
           "name"
-        ]
+        ],
+        "additionalProperties": false
       }
     },
     "optionalDependencies": {
@@ -60,7 +84,8 @@
         },
         "required": [
           "name"
-        ]
+        ],
+        "additionalProperties": false
       }
     },
     "peerDependencies": {
@@ -81,21 +106,10 @@
             "type": "string"
           }
         }
-      }
+      },
+      "additionalProperties": false
     },
     "permissions": {
-      "default": [],
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "capabilityContract": {
-      "type": "integer",
-      "exclusiveMinimum": 0,
-      "maximum": 9007199254740991
-    },
-    "publicRoutes": {
       "default": [],
       "type": "array",
       "items": {
@@ -199,40 +213,12 @@
         "pattern": "^(GET|POST|PUT|PATCH|DELETE) \\S+$"
       }
     },
-    "forwardCredentials": {
-      "not": {}
-    },
-    "globalRoutes": {
-      "default": [],
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "globalRoutesDynamic": {
-      "default": false,
-      "type": "boolean"
-    },
     "i18nPrefixes": {
       "default": [],
       "type": "array",
       "items": {
         "type": "string",
         "pattern": "^[a-z][a-zA-Z0-9-]*(\\.[a-zA-Z0-9_-]+)*$"
-      }
-    },
-    "resources": {
-      "default": [],
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "sensitiveResources": {
-      "default": [],
-      "type": "array",
-      "items": {
-        "type": "string"
       }
     },
     "actions": {
@@ -260,7 +246,8 @@
             },
             "required": [
               "resource"
-            ]
+            ],
+            "additionalProperties": false
           },
           "input": {
             "type": "object",
@@ -302,7 +289,8 @@
           "name",
           "permission",
           "input"
-        ]
+        ],
+        "additionalProperties": false
       }
     },
     "jobs": {
@@ -343,6 +331,13 @@
               "type": "string"
             }
           },
+          "enqueues": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "retry": {
             "default": {
               "limit": 2,
@@ -360,7 +355,8 @@
                 "default": true,
                 "type": "boolean"
               }
-            }
+            },
+            "additionalProperties": false
           },
           "egress": {
             "default": [],
@@ -428,7 +424,8 @@
         "required": [
           "name",
           "input"
-        ]
+        ],
+        "additionalProperties": false
       }
     },
     "collections": {
@@ -440,50 +437,59 @@
         "pattern": "^[a-z][a-z0-9_]*$"
       }
     },
+    "studio": {
+      "type": "object",
+      "properties": {
+        "navGroup": {
+          "type": "string"
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "icon": {
+                "type": "string"
+              },
+              "schema": {
+                "type": "string"
+              },
+              "surface": {
+                "type": "string",
+                "enum": [
+                  "console",
+                  "app"
+                ]
+              },
+              "home": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "path",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "contributes": {
       "type": "object",
       "properties": {
         "engine": {
           "default": true,
           "type": "boolean"
-        },
-        "studio": {
-          "default": false,
-          "type": "boolean"
-        },
-        "client": {
-          "default": false,
-          "type": "boolean"
-        },
-        "fieldTypes": {
-          "default": [],
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "stepTypes": {
-          "default": [],
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "collections": {
-          "default": [],
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "slots": {
-          "default": [],
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         }
-      }
+      },
+      "additionalProperties": false
     },
     "quotas": {
       "type": "object",
@@ -499,19 +505,9 @@
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991
-        },
-        "migrationsMax": {
-          "default": 100,
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
         }
-      }
-    },
-    "runtime": {
-      "default": "js",
-      "type": "string",
-      "const": "js"
+      },
+      "additionalProperties": false
     },
     "engine": {
       "type": "object",
@@ -545,7 +541,7 @@
         "entry",
         "bundled"
       ],
-      "additionalProperties": {}
+      "additionalProperties": false
     },
     "integrity": {
       "type": "object",
@@ -562,23 +558,16 @@
           "type": "string",
           "pattern": "^[a-f0-9]{64}$"
         },
-        "archiveSha256": {
-          "anyOf": [
-            {
-              "type": "string",
-              "const": ""
-            },
-            {
-              "type": "string",
-              "pattern": "^[a-f0-9]{64}$"
-            }
-          ]
+        "sourceSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
         }
-      }
+      },
+      "additionalProperties": false
     }
   },
   "required": [
     "name"
   ],
-  "additionalProperties": {}
+  "additionalProperties": false
 }

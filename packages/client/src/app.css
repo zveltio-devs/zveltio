@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '@zveltio/ui/accessible.css';
 @plugin 'daisyui';
 /* The kit's rich text is a `prose` element; without the plugin its headings and lists draw as plain text. */
 @plugin '@tailwindcss/typography';

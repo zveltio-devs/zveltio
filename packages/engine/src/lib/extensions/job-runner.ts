@@ -105,6 +105,7 @@ export const HOST_CALLS = [
   'files.expire',
   'pdf.render',
   'mail.send',
+  'enqueue',
 ] as const;
 export type HostCall = (typeof HOST_CALLS)[number];
 
@@ -213,6 +214,8 @@ const host = Object.freeze({
       ]);
     },
   }),
+  // Another job of the extension, one its manifest entry lists (ADR 0107).
+  enqueue: (job, input) => call("enqueue", [job, input]),
   // The engine performs it (ADR 0022 decision 3): this process opens no socket.
   fetch: async (input, init) => {
     const req = new Request(input, init);

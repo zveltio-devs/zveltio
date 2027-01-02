@@ -25,11 +25,21 @@ type CelProgram = ReturnType<typeof plan>;
 // write path, where a backtracking pattern stalls the whole process. RE2 is
 // linear-time, and it is also the dialect the CEL specification defines
 // `matches` in, so a rule behaves here as it does in any other CEL runtime.
+const patterns = new Map<string, RE2JS>();
+const MAX_CACHED_PATTERNS = 1000;
 const env = celEnv({
   re2: {
     compile(pattern: string) {
-      const re = new RE2JS(pattern);
-      return { test: (text: string) => re.test(text) };
+      // CEL compiles on every call: a rule over a list paid for its pattern once
+      // per element, and one of 200 short texts ran out the clock below.
+      let re = patterns.get(pattern);
+      if (!re) {
+        re = new RE2JS(pattern);
+        if (patterns.size >= MAX_CACHED_PATTERNS) patterns.clear();
+        patterns.set(pattern, re);
+      }
+      const compiled = re;
+      return { test: (text: string) => compiled.test(text) };
     },
   },
 });
@@ -225,6 +235,22 @@ export function checkValidationExpression(
   return compiled.ok ? { ok: true } : compiled;
 }
 
+/** The rule types this engine evaluates: any other refuses every write of its collection. */
+export const VALIDATION_RULE_TYPES = [
+  'required',
+  'min',
+  'max',
+  'range',
+  'minLength',
+  'maxLength',
+  'pattern',
+  'email',
+  'url',
+  'custom',
+  'nlp',
+  'transition',
+];
+
 /**
  * Why a rule must not be stored, or null when it may: one whose config lacks
  * what its type reads never refuses anything, while it is listed as active.
@@ -266,7 +292,9 @@ export function ruleConfigRefusal(ruleType: string, config: unknown): string | n
       return verdict.ok ? null : `The expression ${verdict.reason}.`;
     }
     default:
-      return null;
+      return VALIDATION_RULE_TYPES.includes(ruleType)
+        ? null
+        : `There is no rule "${ruleType}"; it is one of ${VALIDATION_RULE_TYPES.join(', ')}.`;
   }
 }
 

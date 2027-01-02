@@ -47,6 +47,17 @@ function fakeSubscription(endpoint = 'https://push.example.com/abc') {
   };
 }
 
+/** An engine with keys, holding `endpoints` for the person signed in. */
+function engineHolding(...endpoints: string[]) {
+  return vi
+    .spyOn(api, 'get')
+    .mockImplementation(async (path: string) =>
+      path === '/api/notifications/push/subscriptions'
+        ? { subscriptions: endpoints.map((endpoint) => ({ endpoint })) }
+        : { enabled: true, publicKey: PUBLIC_KEY },
+    );
+}
+
 function installBrowser(opts: {
   permission?: NotificationPermission;
   existing?: ReturnType<typeof fakeSubscription> | null;
@@ -107,16 +118,62 @@ describe('webPushStatus', () => {
 
   it('distinguishes subscribed from unsubscribed', async () => {
     installBrowser({ permission: 'granted', existing: fakeSubscription() });
-    vi.spyOn(api, 'get').mockResolvedValue({ enabled: true, publicKey: PUBLIC_KEY });
+    engineHolding('https://push.example.com/abc');
     expect(await webPushStatus()).toBe('subscribed');
 
     installBrowser({ permission: 'granted', existing: null });
     vi.spyOn(api, 'get').mockResolvedValue({ enabled: true, publicKey: PUBLIC_KEY });
     expect(await webPushStatus()).toBe('unsubscribed');
   });
+
+  it('is off when the engine no longer holds what the browser kept', async () => {
+    // A password or factor reset deletes the engine's half only.
+    installBrowser({ permission: 'granted', existing: fakeSubscription() });
+    engineHolding('https://push.example.com/another-browser');
+    expect(await webPushStatus()).toBe('unsubscribed');
+  });
 });
 
 describe('subscribeToWebPush', () => {
+  it('tells the engine again of the subscription the browser kept', async () => {
+    const kept = fakeSubscription('https://push.example.com/kept');
+    const { registration } = installBrowser({ permission: 'granted', existing: kept });
+    engineHolding();
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ success: true });
+
+    expect(await subscribeToWebPush()).toBe('subscribed');
+    expect(post.mock.calls[0]?.[1]).toMatchObject({ endpoint: kept.endpoint });
+    expect(registration.pushManager.subscribe).not.toHaveBeenCalled();
+  });
+
+  it("makes a new one when the kept one is another account's", async () => {
+    const kept = fakeSubscription('https://push.example.com/kept');
+    installBrowser({
+      permission: 'granted',
+      existing: kept,
+      subscribed: fakeSubscription('https://push.example.com/new'),
+    });
+    engineHolding();
+    const post = vi
+      .spyOn(api, 'post')
+      .mockRejectedValueOnce(Object.assign(new Error('taken'), { status: 409 }))
+      .mockResolvedValue({ success: true });
+
+    expect(await subscribeToWebPush()).toBe('subscribed');
+    expect(kept.unsubscribe).toHaveBeenCalled();
+    expect(post.mock.calls[1]?.[1]).toMatchObject({ endpoint: 'https://push.example.com/new' });
+  });
+
+  it('keeps the browser subscription when the engine fails otherwise', async () => {
+    const kept = fakeSubscription();
+    installBrowser({ permission: 'granted', existing: kept });
+    engineHolding();
+    vi.spyOn(api, 'post').mockRejectedValue(Object.assign(new Error('down'), { status: 503 }));
+
+    await expect(subscribeToWebPush()).rejects.toThrow('down');
+    expect(kept.unsubscribe).not.toHaveBeenCalled();
+  });
+
   it('sends the endpoint and both keys as base64url', async () => {
     installBrowser({ permission: 'granted', existing: null });
     vi.spyOn(api, 'get').mockResolvedValue({ enabled: true, publicKey: PUBLIC_KEY });
@@ -207,7 +264,7 @@ describe('web push — where the service worker is', () => {
     // writer and left in a reader reports `unsubscribed` for a browser that is
     // in fact subscribed.
     installBrowser({ permission: 'granted', existing: fakeSubscription() });
-    vi.spyOn(api, 'get').mockResolvedValue({ enabled: true, publicKey: PUBLIC_KEY });
+    engineHolding('https://push.example.com/abc');
 
     expect(await webPushStatus()).toBe('subscribed');
 

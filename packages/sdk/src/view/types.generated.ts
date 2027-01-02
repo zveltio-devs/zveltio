@@ -62,6 +62,34 @@ export type AnyOf = {
 /** All must hold. */
 export type Conditions = Array<Condition | AnyOf>;
 
+/** A field of the collection, or `relation.field`: a field of the record a relation points at (ADR 0085). */
+export type FilterField = string;
+
+/** A condition the data API answers; it may ask about a related record. */
+export type FilterCondition = {
+  field: FilterField;
+  op: 'eq' | 'neq' | 'lt' | 'lte' | 'gt' | 'gte' | 'like' | 'ilike' | 'not_contains' | 'starts_with' | 'ends_with' | 'near' | 'within';
+  value: Value;
+} | {
+  field: FilterField;
+  op: 'in' | 'not_in';
+  value: Array<Literal | Ref> | Ref;
+} | {
+  field: FilterField;
+  op: 'null' | 'not_null';
+};
+
+/** At least one of these must hold. */
+export type FilterAnyOf = {
+  any: FilterCondition[];
+};
+
+/** Which records are read: all must hold. */
+export type Filter = Array<FilterCondition | FilterAnyOf>;
+
+/** For an input `pick` draws as a picker: the records it offers, by input name. */
+export type Among = Record<string, Filter>;
+
 /** A field, or several; `-field` sorts descending. */
 export type Sort = string | string[];
 
@@ -75,6 +103,30 @@ export type Field = Name | {
   readOnly?: boolean;
   /** The field shown instead while this one is empty. */
   fallback?: Name;
+  /** For a relation: the records its picker offers, out of those the user may read (`$record` is the record as edited). */
+  among?: Filter;
+  /** For a text or `tags` field: what to offer while the user types, from the records of a collection of the extension or of a required dependency. Any other text may still be typed. */
+  suggest?: {
+    collection: Name;
+    /** The field whose value is written. */
+    value: Name;
+    /** The field shown beside it. */
+    label?: Name;
+  };
+  /** For a `richtext` field: whose remote images are shown without asking. They are blocked otherwise, and the reader may show those of one record. */
+  remote?: {
+    /** They are shown when the collection has a record that meets this, read as the user. */
+    trusted: {
+      collection: Name;
+      filter: Filter;
+    };
+    /** Offered beside the blocked images: the action that makes such a record. */
+    trust?: {
+      action: ActionName;
+      label: Text;
+      input?: Input;
+    };
+  };
 };
 
 export type Fields = Field[];
@@ -107,6 +159,7 @@ export type Button = {
   prefill?: Input;
   /** Inputs drawn as a picker of the records of a collection of the extension or of a required dependency (`prompt` names each); the id is the value. */
   pick?: Record<string, Name>;
+  among?: Among;
   confirm?: Text;
   when?: Conditions;
   /** While the record meets these, the work the action started is under way: the button is busy, and the front end reads the record again until it no longer does. */
@@ -151,7 +204,7 @@ export type ListView = {
   fallback?: View;
   collection: Name;
   fields?: Fields;
-  filter?: Conditions;
+  filter?: Filter;
   /** Fields drawn as quick filters: "all" and one per declared choice (true and false for a boolean), one value per field at a time. Not persisted. */
   facets?: Name[];
   sort?: Sort;
@@ -212,6 +265,7 @@ export type FormView = {
   action: ActionName;
   /** Inputs drawn as a picker of the records of a collection of the extension or of a required dependency; the id is the value. */
   pick?: Record<string, Name>;
+  among?: Among;
   fields?: Fields;
   sections?: Array<{
     title?: Text;
@@ -263,7 +317,7 @@ export type BoardView = {
   collection: Name;
   groupBy: Name;
   card?: Fields;
-  filter?: Conditions;
+  filter?: Filter;
   move?: Change;
 };
 
@@ -280,8 +334,9 @@ export type TimelineView = {
   start: Name;
   end?: Name;
   groupBy?: Name;
+  label?: Name;
   scale?: 'day' | 'week' | 'month' | 'gantt';
-  filter?: Conditions;
+  filter?: Filter;
   move?: Change;
 };
 
@@ -329,7 +384,7 @@ export type MapView = {
   collection: Name;
   location: Name;
   label?: Name;
-  filter?: Conditions;
+  filter?: Filter;
 };
 
 /** A number. */
@@ -345,10 +400,39 @@ export type StatView = {
     collection: Name;
     aggregate: 'count' | 'sum' | 'avg' | 'min' | 'max';
     field?: Name;
-    filter?: Conditions;
+    filter?: Filter;
   } | ActionCall;
   format?: 'number' | 'money' | 'progress' | 'elapsed';
   tone?: Tone;
+};
+
+/** One series of a chart: a number per category. */
+export type ChartValue = {
+  aggregate: 'count' | 'sum' | 'avg' | 'min' | 'max';
+  /** A numeric field; only `count` goes without one. */
+  field?: Name;
+  label?: Text;
+};
+
+/** Numbers of a collection by category or over time, from one aggregate call. All its values share one axis. */
+export type ChartView = {
+  type: 'chart';
+  id?: PaneId;
+  title?: Text;
+  /** Toolbar actions of this view; a detail's act on the record it shows (`$record`). */
+  actions?: Buttons;
+  /** What a front end that does not know this view kind draws instead. */
+  fallback?: View;
+  collection: Name;
+  present: 'bar' | 'line' | 'area' | 'pie';
+  /** The field whose values are the categories. */
+  groupBy: Name;
+  /** Makes `groupBy`, a date or datetime field, a time axis cut in these periods. */
+  bucket?: 'day' | 'week' | 'month' | 'year';
+  /** The series; a pie has one. */
+  values: ChartValue[];
+  filter?: Conditions;
+  format?: 'number' | 'money';
 };
 
 /** A table an action computes (a trial balance, a statement). The action answers `{ rows, totals? }`: `rows` a list of objects, `totals` one object. */
@@ -366,12 +450,68 @@ export type ReportView = {
   prompt?: Name[];
   /** Inputs drawn as a picker of the records of a collection of the extension or of a required dependency (`prompt` names each); the id is the value. */
   pick?: Record<string, Name>;
+  among?: Among;
   /** What it shows of each row. */
   columns: ReportField[];
   /** The column whose value heads each run of rows, in the order they came. */
   groupBy?: Name;
   /** What it shows of `totals`. */
   summary?: ReportField[];
+};
+
+/** The engine's stored files, by folder, as the signed-in user. The front end offers what the file API has for everybody: folders, upload, open, share with the unit, delete and the space used. */
+export type FilesView = {
+  type: 'files';
+  id?: PaneId;
+  title?: Text;
+  /** Toolbar actions of this view; a detail's act on the record it shows (`$record`). */
+  actions?: Buttons;
+  /** What a front end that does not know this view kind draws instead. */
+  fallback?: View;
+  /** The extension's actions on a file. `$record` is the file: `id`, `original_name`, `size`, `mimetype`, `visibility`, `created_at`. */
+  rowActions?: Buttons;
+  /** A star on a file. A marked file is a record of the extension's collection whose `field` is the file's id. */
+  mark?: {
+    collection: Name;
+    field: Name;
+    /** What the star means: `Favourite`. */
+    label: Text;
+  };
+};
+
+/** The records of a collection as messages, oldest first, and a box to write the next one. */
+export type ChatView = {
+  type: 'chat';
+  id?: PaneId;
+  title?: Text;
+  /** Toolbar actions of this view; a detail's act on the record it shows (`$record`). */
+  actions?: Buttons;
+  /** What a front end that does not know this view kind draws instead. */
+  fallback?: View;
+  collection: Name;
+  filter?: Filter;
+  /** The field with the words. */
+  text: Name;
+  /** The messages on the reader's side; the others are on the other side. */
+  mine?: Conditions;
+  /** The field shown, when it has a value, as why an answer failed. */
+  error?: Name;
+  /** The messages still being written: nothing is sent meanwhile. */
+  busyWhen?: Conditions;
+  /** Runs the action with what was written. */
+  send: {
+    action: ActionName;
+    /** The input that takes what was written. */
+    text: Name;
+    input?: Input;
+    /** Lets a conversation begin with none selected: the inputs with no value are left out, and the answer's `field` is selected in the pane. */
+    starts?: {
+      /** The earlier pane with the conversations. */
+      pane: PaneId;
+      /** The conversation's id in the answer. */
+      field: Name;
+    };
+  };
 };
 
 /** Panes side by side; a later pane filters on `$selected` of an earlier one. */
@@ -398,7 +538,7 @@ export type TabsView = {
   items: View[];
 };
 
-export type View = ListView | FormView | DetailView | BoardView | TimelineView | TreeView | MatrixView | MapView | StatView | ReportView | SplitView | TabsView;
+export type View = ListView | FormView | DetailView | BoardView | TimelineView | TreeView | MatrixView | MapView | StatView | ChartView | ReportView | FilesView | ChatView | SplitView | TabsView;
 
 /** What an action returns, as a front end reads it (ADR 0042 decision 4). An object with `view`, `file`, `reveal` or `redirect` is one of the closed forms; anything else is values. */
 export type ActionResult = {

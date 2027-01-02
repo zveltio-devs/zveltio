@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'bun:test';
-import { resolvePublisherTier } from '../../lib/extensions/extension-catalog.js';
+import { resolveMaturity, resolvePublisherTier } from '../../lib/extensions/extension-catalog.js';
 
 describe('resolvePublisherTier', () => {
   it('uses an explicit publisher_tier when present (overrides is_official)', () => {
@@ -19,5 +19,18 @@ describe('resolvePublisherTier', () => {
     expect(resolvePublisherTier({ is_official: true })).toBe('first-party');
     expect(resolvePublisherTier({ is_official: false })).toBe('community');
     expect(resolvePublisherTier({})).toBe('community');
+  });
+});
+
+describe('resolveMaturity', () => {
+  it('takes the publisher at their word, and silence or an unknown level as preview', () => {
+    expect(['ready', 'proven', 'preview', undefined, 'stable', 3].map(resolveMaturity)).toEqual([
+      'ready',
+      'proven',
+      'preview',
+      'preview',
+      'preview',
+      'preview',
+    ]);
   });
 });

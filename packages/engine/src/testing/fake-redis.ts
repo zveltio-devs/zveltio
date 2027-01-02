@@ -34,6 +34,10 @@ export class FakeRedis {
     return this.store.get(key) ?? null;
   }
 
+  async mget(...keys: string[]): Promise<(string | null)[]> {
+    return Promise.all(keys.map((key) => this.get(key)));
+  }
+
   /** ioredis: `set(key, value)` or `set(key, value, 'EX', seconds)`. */
   async set(key: string, value: string, mode?: string, ttl?: number): Promise<'OK'> {
     this.store.set(key, value);

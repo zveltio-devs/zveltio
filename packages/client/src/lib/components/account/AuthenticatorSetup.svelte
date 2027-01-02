@@ -11,6 +11,7 @@ import { authPost } from '#lib/auth-post.js';
 import { m } from '#lib/i18n.svelte.js';
 import { stepUp, StepUpCancelled } from '#lib/step-up.svelte.js';
 import BackupCodes from './BackupCodes.svelte';
+import ConfirmOwnAddress from './ConfirmOwnAddress.svelte';
 
 let {
   first,
@@ -71,7 +72,9 @@ const verify = () =>
 
 {#if problem}<div role="alert" class="alert alert-error text-sm">{problem}</div>{/if}
 
-{#if phase === 'start'}
+{#if phase === 'start' && first === 'confirm_address'}
+  <ConfirmOwnAddress />
+{:else if phase === 'start'}
   {@render intro?.()}
   {#if first === 'sign_in_again'}
     <p class="text-sm">{m['secondFactor.sign_in_again']()}</p>

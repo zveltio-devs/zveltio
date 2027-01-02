@@ -156,6 +156,7 @@ d('a read_write share writes the owner unit (ADR 0080 d)', () => {
       fields: [
         text('name'),
         text('note', { encrypted: true }),
+        text('code', { unique: true }),
         { ...text('doc'), type: 'file', ownsFile: true },
         { name: 'tags', type: 'm2m', required: false, options: { related_collection: TAG } },
       ],
@@ -254,6 +255,29 @@ d('a read_write share writes the owner unit (ADR 0080 d)', () => {
     const intoC = await call(uA, A, 'POST', `/api/data/${EMP}`, { name: 'x', tenant_id: C.id });
     expect(intoC.status).toBe(403);
     expect(JSON.stringify(await intoC.json())).toContain('unit_not_writable');
+  });
+
+  it("3b. an upsert naming B finds B's row, one naming no unit its own", async () => {
+    const id = await create(uB, B, EMP, { name: 'b-up', code: 'K' });
+    const upsert = async (body: Record<string, unknown>, bulk = false) => {
+      const res = await call(
+        uA,
+        A,
+        'POST',
+        `/api/data/${EMP}${bulk ? '/bulk' : ''}?on=code`,
+        bulk ? { records: [body] } : body,
+      );
+      const out = (await res.json()) as { id: string; records?: { id: string }[] };
+      return [res.status, bulk ? out.records?.[0]?.id : out.id];
+    };
+    const mine = await upsert({ name: 'a-own', code: 'K' });
+    expect(mine[0]).toBe(201);
+    expect(await stored(String(mine[1]))).toEqual({ name: 'a-own', t: A.id });
+    expect(await upsert({ name: 'a-up', code: 'K', tenant_id: B.id })).toEqual([200, id]);
+    expect(await last(id)).toEqual({ action: 'update', t: B.id, actor: A.id });
+    expect(await upsert({ name: 'a-bulk', code: 'K', tenant_id: B.id }, true)).toEqual([200, id]);
+    expect(await stored(id)).toEqual({ name: 'a-bulk', t: B.id });
+    expect((await upsert({ name: 'x', code: 'K', tenant_id: C.id }))[0]).toBe(403);
   });
 
   it("4. B's validation and transition rules bind A's writes", async () => {
@@ -377,12 +401,16 @@ d('a read_write share writes the owner unit (ADR 0080 d)', () => {
     });
     expect(cm.status).toBe(201);
     expect(((await cm.json()) as { comment: { tenant_id: string } }).comment.tenant_id).toBe(B.id);
-    const linked = await call(uA, A, 'PATCH', `/api/data/${EMP}/${id}`, { tags: [bTag] });
+    // The share is of EMP: B's tags are not A's to read, so not to link (ADR 0102).
+    const refused = await call(uA, A, 'PATCH', `/api/data/${EMP}/${id}`, { tags: [bTag] });
+    expect(refused.status).toBe(422);
+    const aTag = await create(uA, A, TAG, { name: 'a-tag' });
+    const linked = await call(uA, A, 'PATCH', `/api/data/${EMP}/${id}`, { tags: [aTag] });
     expect(linked.status).toBe(200);
     const row = (await (await call(uB, B, 'GET', `/api/data/${EMP}/${id}`)).json()) as {
       tags: string[];
     };
-    expect(row.tags).toEqual([bTag]);
+    expect(row.tags).toEqual([aTag]);
 
     const form = new FormData();
     form.append('file', new File([`doc-${SFX}`], 'doc.txt', { type: 'text/plain' }));
@@ -403,6 +431,107 @@ d('a read_write share writes the owner unit (ADR 0080 d)', () => {
     expect(await fileThere()).toEqual([B.id]);
     expect((await call(uA, A, 'DELETE', `/api/data/${EMP}/${owner}`)).status).toBe(200);
     expect(await fileThere()).toEqual([]);
+  });
+
+  it('8b. a grantee uploads a file for a B row, whole and in parts, and only for the shared collection', async () => {
+    await share('read_write');
+    const bytes = new TextEncoder().encode(`for-b-${SFX}`);
+    const upload = async (u: Member, named: Record<string, string>) => {
+      const form = new FormData();
+      form.append('file', new File([bytes], 'doc.txt', { type: 'text/plain' }));
+      for (const [k, v] of Object.entries(named)) form.append(k, v);
+      const res = await app.request('/api/storage/upload', {
+        method: 'POST',
+        headers: { cookie: u.cookie, 'x-tenant-slug': A.slug },
+        body: form,
+      });
+      return { status: res.status, body: (await res.json()) as { file: { id: string } } };
+    };
+    const at = `tenant_id=${B.id}&collection=${EMP}`;
+    const unitOf = (file: string) =>
+      asEveryTenant(db, (trx) =>
+        sql<{ t: string }>`
+          SELECT tenant_id::text AS t FROM zv_media_files WHERE id = ${file}::uuid`.execute(trx),
+      ).then((r) => r.rows.map((x) => x.t));
+
+    // No collection, one without an owned file, another unit's, and a person
+    // who may not write the collection: as any unit that is not theirs.
+    const uNoEmp = await createMemberSession(app, db, {
+      grants: [{ collection: EMP, actions: ['read'] }],
+    });
+    await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role, read_scope)
+              VALUES (${A.id}::uuid, ${uNoEmp.userId}, 'member', 'self')`.execute(db);
+    for (const [u, named] of [
+      [uA, { tenant_id: B.id }],
+      [uA, { tenant_id: B.id, collection: AST }],
+      [uA, { tenant_id: B.id, collection: 'nope' }],
+      [uA, { tenant_id: C.id, collection: EMP }],
+      [uNoEmp, { tenant_id: B.id, collection: EMP }],
+    ] as Array<[Member, Record<string, string>]>) {
+      expect({ named, status: (await upload(u, named)).status }).toEqual({ named, status: 403 });
+    }
+
+    const row = await create(uB, B, EMP, { name: 'takes-a-file' });
+    const whole = await upload(uA, { tenant_id: B.id, collection: EMP });
+    expect(whole.status).toBe(201);
+    const first = whole.body.file.id;
+    expect(await unitOf(first)).toEqual([B.id]);
+    expect((await call(uA, A, 'GET', `/api/storage/${first}?${at}`)).status).toBe(200);
+    expect((await call(uA, A, 'GET', `/api/storage/${first}`)).status).toBe(404);
+    const attach = async (id: string) =>
+      (await call(uA, A, 'PATCH', `/api/data/${EMP}/${row}`, { doc: { id } })).status;
+    expect(await attach(first)).toBe(200);
+
+    // In parts: each step names the unit and the collection.
+    const b64 = (v: string) => Buffer.from(v).toString('base64');
+    const tus = (method: string, path: string, headers: Record<string, string>, body?: BodyInit) =>
+      app.request(`/api/storage/uploads${path}`, {
+        method,
+        headers: {
+          cookie: uA.cookie,
+          'x-tenant-slug': A.slug,
+          'Tus-Resumable': '1.0.0',
+          ...headers,
+        },
+        body,
+      });
+    const opened = await tus('POST', '', {
+      'Upload-Length': String(bytes.length),
+      'Upload-Metadata': `filename ${b64('two.txt')},tenant_id ${b64(B.id)},collection ${b64(EMP)}`,
+    });
+    expect(opened.status).toBe(201);
+    const address = opened.headers.get('location')!;
+    expect(address).toEndWith(`?${at}`);
+    const second = address.split('/').pop()!.split('?')[0]!;
+    expect((await tus('HEAD', `/${second}`, {})).status).toBe(404);
+    expect((await tus('HEAD', `/${second}?${at}`, {})).headers.get('upload-offset')).toBe('0');
+    const sent = await tus(
+      'PATCH',
+      `/${second}?${at}`,
+      { 'Upload-Offset': '0', 'Content-Type': 'application/offset+octet-stream' },
+      bytes,
+    );
+    expect(sent.status).toBe(204);
+    expect(await unitOf(second)).toEqual([B.id]);
+    // The record takes it and lets the first one go, in B.
+    expect(await attach(second)).toBe(200);
+    expect(await unitOf(first)).toEqual([]);
+
+    // A new row of B's takes one too.
+    const third = (await upload(uA, { tenant_id: B.id, collection: EMP })).body.file.id;
+    const made = await call(uA, A, 'POST', `/api/data/${EMP}`, {
+      name: 'born-with-a-file',
+      tenant_id: B.id,
+      doc: { id: third },
+    });
+    expect(made.status).toBe(201);
+
+    // One that was not attached is the uploader's to delete; a share to read opens nothing.
+    const spare = (await upload(uA, { tenant_id: B.id, collection: EMP })).body.file.id;
+    expect((await call(uA, A, 'DELETE', `/api/storage/${spare}?${at}`)).status).toBe(200);
+    await share('read');
+    expect((await upload(uA, { tenant_id: B.id, collection: EMP })).status).toBe(403);
+    await share('read_write');
   });
 
   it("9. Casbin is still A's: no delete grant refuses; a write-only grantee writes", async () => {

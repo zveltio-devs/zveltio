@@ -24,15 +24,19 @@ import {
   createRelation,
   reservedRelationField,
   FieldChangeError,
+  queueRuleIndexes,
   RelationSchema,
   dropField,
   BareCollectionSchema,
   type CollectionDefinition,
   CollectionSchema,
   DDLManager,
+  dropWidenedPermit,
+  type FIELD_PERMITS,
   FieldSchema,
   fieldTypeRegistry,
   hasWrittenBy,
+  putFieldPermit,
   isOperatorField,
   OPERATOR_FIELD_PREFIX,
   reachNotExtensions,
@@ -42,6 +46,7 @@ import {
   schemaChangeRefusal,
   RESERVED_FIELD_NAMES,
   updateRelation,
+  widensLinks,
   writtenByNeedsOwner,
 } from '../data/index.js';
 import { toJsonb } from '../jsonb.js';
@@ -60,17 +65,18 @@ import {
   UnenforceableRuleError,
   updateRlsPolicy,
 } from '../tenancy/index.js';
-import { checkValidationExpression, invalidateRulesCache } from '../validation-engine.js';
+import { invalidateRulesCache, ruleConfigRefusal } from '../validation-engine.js';
 import { exportSchema, memberKey } from './export.js';
 import { sql } from 'kysely';
 import { sqlState } from '../../db/bun-sql-quirks.js';
 import {
   type ApplyOp,
   type MigrationOp,
-  declaredEntriesOnly,
+  extensionEntriesOnly,
   type PlanStep,
   planSchema,
   SchemaFileError,
+  withFieldLinks,
 } from './plan.js';
 
 /** An op after `prepare`: its definition parsed into the shape the engine takes. */
@@ -391,9 +397,10 @@ const ENTRY_KEYS = {
     may: { enabled: 'boolean', description: 'string' },
   },
   columnPermissions: { needs: ['role', 'column'], may: { read: 'boolean', write: 'boolean' } },
+  fieldPermits: { needs: ['field', 'permit'], may: {} },
   validation: {
-    needs: ['field', 'rule'],
-    may: { message: 'string', description: 'string', active: 'boolean' },
+    needs: ['field', 'rule', 'message'],
+    may: { description: 'string', active: 'boolean' },
   },
 } as const;
 
@@ -416,26 +423,24 @@ function checkEntry(target: string, list: string, e: Record<string, unknown>) {
   if (list === 'validationGroups' || list === 'indexes') return;
   const problem = entryProblem(list as keyof typeof ENTRY_KEYS, e);
   if (problem) throw new SchemaFileError(`${target}: ${problem}`);
-  if (
-    list === 'validation' &&
-    (e.rule === 'nlp' || e.rule === 'custom' || e.rule === 'transition')
-  ) {
-    // The same check the validation rules API runs before storing an expression.
-    const verdict = checkValidationExpression(
-      String((e.config as { expression?: unknown })?.expression ?? ''),
-      e.rule,
-    );
-    if (!verdict.ok) throw new SchemaFileError(`${target}: the expression ${verdict.reason}`);
+  if (list === 'validation') {
+    // The same check the validation rules API runs before storing a rule.
+    const refusal = ruleConfigRefusal(String(e.rule), e.config);
+    if (refusal) throw new SchemaFileError(`${target}: ${refusal}`);
   }
 }
 
 type Entry = Record<string, unknown>;
 
-async function findRowRule(db: Database, collection: string, e: Entry) {
+/** The extension's own of several equal ones: nothing stops two rows with one key. */
+async function findRowRule(db: Database, collection: string, e: Entry, owner?: string) {
   const r = await sql<{ id: string }>`
     SELECT id FROM zvd_rls_policies
      WHERE collection = ${collection} AND role = ${e.role} AND filter_field = ${e.field}
-       AND filter_op = ${e.op} AND filter_value_source = ${e.value}`.execute(db);
+       AND filter_op = ${e.op} AND filter_value_source = ${e.value}
+     ORDER BY (owner_extension IS NOT DISTINCT FROM ${owner ?? null}) DESC, created_at, id`.execute(
+    db,
+  );
   return r.rows[0]?.id;
 }
 
@@ -469,7 +474,13 @@ const findValidation = (db: Database, collection: string, e: Entry) =>
  * rule on the group's field with that rule and config, which the steps before
  * this one put.
  */
-async function putRuleGroup(db: Database, collection: string, e: Entry, userId?: string) {
+async function putRuleGroup(
+  db: Database,
+  collection: string,
+  e: Entry,
+  userId?: string,
+  owner?: string,
+) {
   const ids: string[] = [];
   for (const m of (e.rules as Entry[] | undefined) ?? []) {
     const found = await findValidation(db, collection, { ...m, field: e.field });
@@ -482,14 +493,13 @@ async function putRuleGroup(db: Database, collection: string, e: Entry, userId?:
   }
   await sql`
     INSERT INTO zvd_validation_rule_groups
-      (name, collection, field_name, description, logic, rule_ids, is_active, created_by)
+      (name, collection, field_name, description, logic, rule_ids, is_active, created_by, owner_extension)
     VALUES (${e.name}, ${collection}, ${e.field}, ${e.description ?? null}, ${e.logic ?? 'AND'},
-            ${[...new Set(ids)]}::uuid[], ${e.active !== false}, ${userId ?? 'schema-apply'})
+            ${[...new Set(ids)]}::uuid[], ${e.active !== false}, ${userId ?? 'schema-apply'}, ${owner ?? null})
     ON CONFLICT (collection, name) DO UPDATE
       SET field_name = EXCLUDED.field_name, description = EXCLUDED.description,
-          logic = EXCLUDED.logic, rule_ids = EXCLUDED.rule_ids, is_active = EXCLUDED.is_active`.execute(
-    db,
-  );
+          logic = EXCLUDED.logic, rule_ids = EXCLUDED.rule_ids, is_active = EXCLUDED.is_active,
+          owner_extension = EXCLUDED.owner_extension`.execute(db);
 }
 
 /**
@@ -526,41 +536,58 @@ async function putEntry(
   list: string,
   e: Entry,
   userId: string | undefined,
+  owner: string | undefined,
 ) {
   if (list === 'indexes') await setIndex(db, collection, e, true);
   else if (list === 'validationGroups') {
-    await putRuleGroup(db, collection, e, userId);
+    await putRuleGroup(db, collection, e, userId, owner);
     invalidateRulesCache(collection);
   } else if (list === 'rowRules') {
-    const id = await findRowRule(db, collection, e);
+    const id = await findRowRule(db, collection, e, owner);
     const is_enabled = e.enabled !== false;
     // ponytail: updateRlsPolicy COALESCEs, so a description removed from the file stays; clear it in Studio.
     const description = (e.description as string | undefined) ?? undefined;
-    if (id) await updateRlsPolicy(id, { is_enabled, description });
+    if (id) await updateRlsPolicy(id, { is_enabled, description }, owner);
     else {
-      await createRlsPolicy({
-        collection,
-        role: String(e.role),
-        filter_field: String(e.field),
-        filter_op: String(e.op),
-        filter_value_source: String(e.value),
-        is_enabled,
-        description,
-      });
+      await createRlsPolicy(
+        {
+          collection,
+          role: String(e.role),
+          filter_field: String(e.field),
+          filter_op: String(e.op),
+          filter_value_source: String(e.value),
+          is_enabled,
+          description,
+        },
+        owner,
+      );
     }
+    await queueRuleIndexes(db, collection);
   } else if (list === 'columnPermissions') {
-    await putColumnPermission(db, {
+    await putColumnPermission(
+      db,
+      {
+        collection_name: collection,
+        column_name: String(e.column),
+        role: String(e.role),
+        can_read: e.read !== false,
+        can_write: e.write !== false,
+      },
+      owner,
+    );
+  } else if (list === 'fieldPermits') {
+    await putFieldPermit(db, {
       collection_name: collection,
-      column_name: String(e.column),
-      role: String(e.role),
-      can_read: e.read !== false,
-      can_write: e.write !== false,
+      field_name: String(e.field),
+      // The plan refused any other.
+      permit: e.permit as (typeof FIELD_PERMITS)[number],
     });
   } else {
     const values = {
-      error_message: (e.message as string | undefined) ?? null,
+      error_message: e.message as string,
       nl_description: (e.description as string | undefined) ?? null,
       is_active: e.active !== false,
+      owner_extension: owner ?? null,
     };
     const id = await findValidation(db, collection, e);
     if (id) {
@@ -609,18 +636,31 @@ async function putRelation(
   await updateRelation(db, existing, data);
 }
 
-async function removeEntry(db: Database, collection: string, list: string, e: Entry) {
+async function removeEntry(
+  db: Database,
+  collection: string,
+  list: string,
+  e: Entry,
+  owner: string | undefined,
+) {
   if (list === 'indexes') await setIndex(db, collection, e, false);
   else if (list === 'validationGroups') {
     await sql`DELETE FROM zvd_validation_rule_groups
                WHERE collection = ${collection} AND name = ${e.name}`.execute(db);
     invalidateRulesCache(collection);
   } else if (list === 'rowRules') {
-    const id = await findRowRule(db, collection, e);
+    const id = await findRowRule(db, collection, e, owner);
     if (id) await deleteRlsPolicy(id);
   } else if (list === 'columnPermissions') {
     const id = await findColumnPermission(db, collection, e);
     if (id) await deleteColumnPermission(db, id);
+  } else if (list === 'fieldPermits') {
+    await db
+      .deleteFrom('zv_field_permits')
+      .where('collection_name', '=', collection)
+      .where('field_name', '=', String(e.field))
+      .where('permit', '=', String(e.permit))
+      .execute();
   } else {
     const id = await findValidation(db, collection, e);
     if (id) await db.deleteFrom('zv_validation_rules').where('id', '=', id).execute();
@@ -760,7 +800,9 @@ async function run(
       if (!rest.length) return;
       // label, description, options: what the field says about itself, not
       // its column — metadata only, like Studio's field editor.
-      const fields = (await fieldsOf(db, op.collection)).map((f) =>
+      const stored = await fieldsOf(db, op.collection);
+      const was = stored.find((f) => f.name === op.field.name);
+      const fields = stored.map((f) =>
         f.name === op.field.name
           ? Object.fromEntries(
               Object.entries({
@@ -770,6 +812,10 @@ async function run(
             )
           : f,
       ) as CollectionDefinition['fields'];
+      // Before the list grows, so no write finds both.
+      if (owner && was?.type === 'm2a' && widensLinks(was.options, op.field.options)) {
+        await dropWidenedPermit(db, op.collection, op.field.name);
+      }
       await DDLManager.updateCollectionMetadata(db, op.collection, { fields });
       DDLManager.invalidateCache(op.collection);
       return announceSchemaChange(op.collection, 'alter');
@@ -779,14 +825,14 @@ async function run(
     case 'putEntry':
       // A row rule is checked against the columns it names, which an earlier
       // step may have added, so only now; the steps before it stay applied.
-      return putEntry(db, op.collection, op.list, op.entry, userId).catch((err) => {
+      return putEntry(db, op.collection, op.list, op.entry, userId, owner).catch((err) => {
         if (err instanceof UnenforceableRuleError) {
           throw new SchemaFileError(`${op.collection} row rule: ${err.message}`);
         }
         throw err;
       });
     case 'removeEntry':
-      return removeEntry(db, op.collection, op.list, op.entry);
+      return removeEntry(db, op.collection, op.list, op.entry, owner);
   }
 }
 
@@ -812,8 +858,10 @@ export async function planExtensionSchema(
     throw new SchemaFileError(`${owner}: an extension declares collections only, not ${stray[0]}`);
   }
   const current = await exportSchema(db, { owner });
-  // Its rules, permissions and validation: the entries its last apply declared;
-  // the others are an operator's, out of its plan (amendment 1, point 5).
+  const own = await exportSchema(db, { owner, ownEntries: true });
+  // Of its rules, permissions and validation, those its loads wrote; the others
+  // are an operator's, out of its plan (amendment 1, point 5).
+  const wanted: Record<string, unknown> = { ...files };
   const declared = await db
     .selectFrom('zvd_collections')
     .select(['name', 'declared_file'])
@@ -822,15 +870,19 @@ export async function planExtensionSchema(
   for (const { name, declared_file } of declared) {
     const path = `collections/${name}.json`;
     if (!current[path]) continue;
-    current[path] = declaredEntriesOnly(
+    const split = extensionEntriesOnly(
       current[path],
+      own[path],
       typeof declared_file === 'string' ? JSON.parse(declared_file) : declared_file,
+      wanted[path],
     );
+    current[path] = split.current;
+    if (path in wanted) wanted[path] = split.wanted;
   }
   const steps = planSchema(
     current,
     {
-      ...files,
+      ...wanted,
       'zveltio-schema.json': current['zveltio-schema.json'],
       'roles.json': current['roles.json'],
     },
@@ -841,11 +893,22 @@ export async function planExtensionSchema(
   // target: on a collection this extension does not declare, that is a column
   // in somebody else's table.
   for (const [path, content] of Object.entries(files)) {
-    const { fields, relations, rowRules } = JSON.parse(String(content)) as {
+    const { fields, relations, rowRules, fieldPermits } = withFieldLinks(
+      undefined,
+      JSON.parse(String(content)),
+    ) as {
       fields?: Entry[];
       relations?: Entry[];
       rowRules?: Entry[];
+      fieldPermits?: unknown;
     };
+    // ADR 0102 d8: an extension declares its fields and grants itself nothing on them.
+    if (fieldPermits !== undefined) {
+      throw new SchemaFileError(
+        `${path}: fieldPermits is the instance administrator's, through ` +
+          '/api/admin/field-permits; an extension declares none (ADR 0102)',
+      );
+    }
     // ADR 0058 amendment (amends ADR 0016 point 2): an extension declares one
     // row rule, the owner-only one, which only narrows. `created_by` is engine
     // written (`RESERVED` in db/dynamic.ts), so no caller forges it. Any other

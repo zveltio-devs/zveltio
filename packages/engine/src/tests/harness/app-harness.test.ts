@@ -24,7 +24,8 @@ d('in-process app harness', () => {
   beforeAll(async () => {
     ({ app, db } = await getTestApp());
     cookie = await createGodSession(app, db);
-  });
+    // CI runs this file alone, on an empty database: it applies every migration first.
+  }, 60_000);
 
   it('serves the public health endpoint', async () => {
     const res = await app.request('/api/health');

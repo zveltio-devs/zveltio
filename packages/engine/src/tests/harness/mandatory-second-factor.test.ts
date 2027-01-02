@@ -13,6 +13,7 @@ import { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { getAuth, passkeyRelyingParty } from '../../lib/auth.js';
+import { stillAuthenticated } from '../../lib/data/auth.js';
 import { DDLManager } from '../../lib/data/index.js';
 import {
   registerSignInProviders,
@@ -20,6 +21,7 @@ import {
 } from '../../lib/extensions/sign-in.js';
 import { problemOnError } from '../../lib/problem.js';
 import { refreshServiceSettings } from '../../lib/service-settings.js';
+import { resetUserFactors } from '../../lib/users.js';
 import { __sweepIdle } from '../../lib/tenancy/index.js';
 import {
   extensionAuthGate,
@@ -206,6 +208,17 @@ d('a second factor the instance demands (ADR 0087)', () => {
         expect(await door(byBackup)).toBe('in');
         expect(await door(cookieOf(trusted))).toBe('in');
       });
+
+      // The authenticator is taken out and another set up: the device gave no code of it.
+      const { user } = (await trusted.clone().json()) as { user: { id: string } };
+      await resetUserFactors(db, db, user.id);
+      const plain = (await (await signIn(email, device)).json()) as { user?: unknown };
+      expect(plain.user).toBeDefined();
+      await enableTotp(cookieOf(await signIn(email)));
+      for (const kept of [device, cookieOf(trusted)]) {
+        const held = (await (await signIn(email, kept)).json()) as { twoFactorRedirect?: boolean };
+        expect(held.twoFactorRedirect).toBe(true);
+      }
     });
 
     it('a passkey that verified its user; one that only felt a touch does not', async () => {
@@ -264,6 +277,113 @@ d('a second factor the instance demands (ADR 0087)', () => {
       });
     });
 
+    it("a magic link asks for the account's own factor on an instance that demands none", async () => {
+      const none = await member();
+      expect(await door(await magicLink(none.email, none.userId))).toBe('in');
+
+      const { email, userId, pk } = await withPasskey();
+      const byLink = await magicLink(email, userId);
+      expect(await door(byLink)).toBe(CONFIRM);
+      expect(await door(byLink, `/api/data/${COLLECTION}`)).toBe(CONFIRM);
+      // Its password alone is the owner's own choice, as before.
+      expect(await door(cookieOf(await signIn(email)))).toBe('in');
+      const { origin } = passkeyRelyingParty();
+      await passkeyStepUp(req, byLink, pk, 'session.confirm', origin);
+      expect(await door(byLink)).toBe('in');
+    });
+
+    it('a password set by a mailed link owes the factor the account had, until it is changed inside', async () => {
+      const reset = async (userId: string, newPassword: string) => {
+        const token = `mfa-reset-${crypto.randomUUID()}`;
+        await (await getAuth().$context).internalAdapter.createVerificationValue({
+          identifier: `reset-password:${token}`,
+          value: userId,
+          expiresAt: new Date(Date.now() + 60_000),
+        });
+        const res = await post('/api/auth/reset-password', { newPassword, token });
+        expect(res.status, await res.clone().text()).toBe(200);
+      };
+      const enter = async (email: string, password: string) =>
+        cookieOf(await post('/api/auth/sign-in/email', { email, password }));
+      const { origin } = passkeyRelyingParty();
+      const mailed = 'Pear-4821-orchard';
+
+      const { email, userId, pk } = await withPasskey();
+      // An address nobody confirmed is another case (squatted-address.test.ts).
+      await sql`UPDATE "user" SET "emailVerified" = true WHERE id = ${userId}`.execute(db);
+      await reset(userId, mailed);
+      const byPassword = await enter(email, mailed);
+      expect(await door(byPassword)).toBe(CONFIRM);
+      // The owner's own sign-in with the key says nothing of who set the password.
+      const owner = await passkeySignIn(pk, true);
+      expect(await door(owner)).toBe('in');
+      expect(await door(await enter(email, mailed))).toBe(CONFIRM);
+      await passkeyStepUp(req, byPassword, pk, 'session.confirm', origin);
+      expect(await door(byPassword)).toBe('in');
+
+      const own = 'Quince-7315-meadow';
+      const changed = await post(
+        '/api/auth/change-password',
+        { currentPassword: mailed, newPassword: own },
+        { cookie: byPassword },
+      );
+      expect(changed.status, await changed.clone().text()).toBe(200);
+      expect(await door(await enter(email, own))).toBe('in');
+
+      // Without a factor there is none to owe, and one added later is added with the password.
+      const none = await member();
+      await reset(none.userId, mailed);
+      const plain = await enter(none.email, mailed);
+      expect(await door(plain)).toBe('in');
+      const added = await registerSoftPasskey(req, plain, await newSoftPasskey(), origin, {
+        password: mailed,
+      });
+      expect(added.status).toBe(200);
+      expect(await door(await enter(none.email, mailed))).toBe('in');
+    });
+
+    it('a live connection of such a session is not kept', async () => {
+      const { email, userId } = await withPasskey();
+      const tokenOf = async (cookie: string) =>
+        (
+          (await (await get('/api/auth/get-session', cookie)).json()) as {
+            session: { token: string };
+          }
+        ).session.token;
+      const owed = {
+        kind: 'session' as const,
+        userId,
+        token: await tokenOf(await magicLink(email, userId)),
+      };
+      const plain = {
+        kind: 'session' as const,
+        userId,
+        token: await tokenOf(cookieOf(await signIn(email))),
+      };
+      const { live } = await stillAuthenticated(db, [owed, plain]);
+      expect([live.has(owed), live.has(plain)]).toEqual([false, true]);
+    });
+
+    it('a passkey that only felt a touch is refused when it is added', async () => {
+      const m = await member();
+      const pk = await newSoftPasskey();
+      const { origin } = passkeyRelyingParty();
+      const opts = await get('/api/auth/passkey/generate-register-options', m.cookie);
+      const asked = (await opts.json()) as { authenticatorSelection: { userVerification: string } };
+      expect(asked.authenticatorSelection.userVerification).toBe('required');
+
+      const add = (uv: boolean) =>
+        registerSoftPasskey(req, m.cookie, pk, origin, { password: PASSWORD, uv });
+      const touched = await add(false);
+      expect(touched.status).toBe(403);
+      expect(((await touched.json()) as { code: string }).code).toBe(
+        'step_up_user_verification_required',
+      );
+      expect(await proof(m.cookie)).toBe(false);
+      expect((await add(true)).status).toBe(200);
+      expect(await proof(m.cookie)).toBe(true);
+    });
+
     it('a CLI session, by the step-up that approved it', async () => {
       const start = await post('/api/auth/cli/start', { kind: 'login' });
       const { device_code, user_code } = (await start.json()) as Record<string, string>;
@@ -310,12 +430,12 @@ d('a second factor the instance demands (ADR 0087)', () => {
     const { cookie } = await withPasskey();
     const change = (c: string, currentPassword: string, newPassword: string) =>
       post('/api/auth/change-password', { currentPassword, newPassword }, { cookie: c });
-    const res = await change(cookie, PASSWORD, 'HarnessMember456!');
+    const res = await change(cookie, PASSWORD, 'Pear-4821-orchard');
     expect(res.status, await res.clone().text()).toBe(200);
     expect(await proof(cookieOf(res))).toBe(true);
 
     const bare = await member();
-    const other = await change(bare.cookie, PASSWORD, 'HarnessMember456!');
+    const other = await change(bare.cookie, PASSWORD, 'Pear-4821-orchard');
     expect(await proof(cookieOf(other))).toBe(false);
   });
 
@@ -412,13 +532,13 @@ d('a second factor the instance demands (ADR 0087)', () => {
         expect(res.status, await res.clone().text()).toBe(200);
         expect((await get('/api/me', god.cookie)).status).toBe(401);
         const again = cookieOf(
-          await post('/api/auth/sign-in/email', { email, password: 'HarnessGod123!' }),
+          await post('/api/auth/sign-in/email', { email, password: 'Plum-4821-orchard' }),
         );
         expect(await door(again)).toBe(ENROLL);
         const { origin } = passkeyRelyingParty();
         const pk = await newSoftPasskey();
         const reg = await registerSoftPasskey(req, again, pk, origin, {
-          password: 'HarnessGod123!',
+          password: 'Plum-4821-orchard',
         });
         expect(reg.status).toBe(200);
         expect(await door(again)).toBe('in');
@@ -511,7 +631,8 @@ d('a second factor the instance demands (ADR 0087)', () => {
     ext.all('/ext/*', (c) => c.text('in'));
     const names = ['test/mfasso', 'test/mfashop'];
     await markInstalled(db, ...names);
-    for (const name of names) registerExtensionPublicRoutes(name, ['/open/*']);
+    for (const name of names)
+      registerExtensionPublicRoutes(name, [{ method: 'GET', path: '/open/*', access: 'public' }]);
     registerSignInProviders('test/mfasso', [
       { id: 'sso', label: 'SSO', kind: 'redirect', route: '/open/start' },
     ]);

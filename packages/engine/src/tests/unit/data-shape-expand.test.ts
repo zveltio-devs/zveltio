@@ -4,7 +4,8 @@
 
 import { describe, expect, it } from 'bun:test';
 import type { Database } from '../../db/index.js';
-import { applyExpand, resolveExpand } from '../../lib/data/shape.js';
+import { applyExpand, resolveExpand } from '../../lib/data/expand.js';
+import { initPermissions } from '../../lib/tenancy/permissions.js';
 import { CannedDb } from './fixtures/canned-db.js';
 
 function asDb(db: CannedDb): Database {
@@ -57,7 +58,9 @@ describe('applyExpand', () => {
     // the only way to do that without being asked for permission: column
     // permissions on the target were applied, so the answer looked careful,
     // but the read itself was ungated. Passing a user turns the check on;
-    // `checkPermission` is uninitialised here, which fails closed.
+    // with no policy in the store, nothing is allowed.
+    process.env.BETTER_AUTH_SECRET ??= 'unit-test-secret-minimum-32-characters-xx';
+    await initPermissions(asDb(new CannedDb()));
     const db = new CannedDb();
     db.when(/select \* from "zvd_collections" where "name" = /, [
       { name: 'users', fields: JSON.stringify([{ name: 'email', type: 'email' }]) },

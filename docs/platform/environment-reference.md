@@ -2,7 +2,7 @@
 
 # Environment variable reference
 
-Every environment variable the engine reads, generated from the source. 161 names: contract 85, tuning 25, escape-hatch 21, internal 23, dead 7. 13 switch a guarantee off (`weakens`).
+Every environment variable the engine reads, generated from the source. 164 names: contract 87, tuning 26, escape-hatch 21, internal 23, dead 7. 13 switch a guarantee off (`weakens`).
 
 Classes: **contract** (what an operator sets; the compatibility surface at 1.0), **tuning** (a knob with a safe default), **escape-hatch** (off-default behaviour: dev aids, one-shot migrations, emergency switches), **internal** (set by the installer, compose, systemd or the platform), **dead** (read nowhere; set, it only earns a boot warning). A `weakens` variable must never be editable from the Console. What each variable does is in [Configuration](configuration.md); the "Escape hatches" table there is generated from the operational-mode register.
 
@@ -37,18 +37,19 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `APP_NAME` | contract | `Zveltio` |  | lib/auth.ts |
 | `ARGON_MEMORY_COST_KIB` | tuning | — |  | lib/auth.ts |
 | `ARGON_TIME_COST` | tuning | — |  | lib/auth.ts |
+| `AUDIT_ANCHOR_INTERVAL_MINUTES` | contract | `60` |  | lib/audit-anchor.ts |
 | `AUDIT_ANCHOR_S3_ACCESS_KEY` | contract | — |  | lib/audit-anchor.ts |
 | `AUDIT_ANCHOR_S3_SECRET_KEY` | contract | — |  | lib/audit-anchor.ts |
 | `AUDIT_ANCHOR_TARGET` | contract | — |  | lib/audit-anchor.ts |
-| `AUDIT_LOG_RETENTION_DAYS` | tuning | `365` |  | lib/runtime/garbage-collector.ts |
-| `AUDIT_LOG_RETENTION_TENANT_DAYS` | tuning | — |  | lib/runtime/garbage-collector.ts |
+| `AUDIT_LOG_RETENTION_DAYS` | tuning | `365` |  | lib/audit-window.ts |
+| `AUDIT_LOG_RETENTION_TENANT_DAYS` | tuning | — |  | lib/audit-window.ts |
 | `BACKUP_DB_PASSWORD` | contract | — |  | routes/backup.ts |
 | `BACKUP_DB_USER` | contract | — |  | routes/backup.ts |
 | `BACKUP_DIR` | contract | — |  | lib/storage/config.ts |
 | `BASE_URL` | contract | — |  | lib/storage/local-driver.ts |
 | `BETTER_AUTH_SECRET` | contract | — |  | lib/security/auth-secret.ts, lib/startup-guards.ts |
 | `BETTER_AUTH_SECRETS` | contract | — |  | lib/security/api-key-hash.ts, lib/security/auth-secret.ts, lib/startup-guards.ts |
-| `BETTER_AUTH_URL` | contract | — |  | lib/auth-sso.ts, lib/auth.ts, lib/startup-guards.ts +1 |
+| `BETTER_AUTH_URL` | contract | — |  | lib/auth-sso.ts, lib/auth.ts, lib/site-identity.ts +2 |
 | `BUN_SQL_IDLE_TIMEOUT_MS` | tuning | — |  | db/advisory-lock.ts, db/bun-sql-dialect.ts, db/index.ts |
 | `CLIENT_DIST_PATH` | internal | — |  | index.ts |
 | `CORS_ORIGINS` | contract | — |  | index.ts, lib/auth.ts, lib/security/ws-origin.ts +1 |
@@ -72,7 +73,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `DB_QUERY_ACQUIRE_TIMEOUT_MS` | tuning | `35_000` |  | db/bun-sql-dialect.ts |
 | `DEMO_EMAIL` | escape-hatch | `demo@zveltio.com` |  | routes/health.ts |
 | `DEMO_MODE` | escape-hatch | — |  | middleware/demo-mode.ts, routes/health.ts |
-| `DEMO_PASSWORD` | escape-hatch | `demo123456` |  | routes/health.ts |
+| `DEMO_PASSWORD` | escape-hatch | `try-it-out-4821` |  | routes/health.ts |
 | `DEMO_RESET_CRON` | escape-hatch | — |  | routes/health.ts |
 | `DISCORD_CLIENT_ID` | contract | — |  | lib/auth.ts |
 | `DISCORD_CLIENT_SECRET` | contract | — |  | lib/auth.ts |
@@ -114,7 +115,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `PATH` | internal | `/usr/local/bin:/usr/bin:/bin` / `/usr/sbin:/usr/bin:/sbin:/bin` |  | lib/edge-functions/subprocess-runner.ts, lib/ext-runner.ts, lib/socket-ban.ts |
 | `PGOPTIONS` | internal | — |  | lib/tenancy/fail-closed-tenant.ts |
 | `PGSSLROOTCERT` | contract | — |  | lib/backup/dump.ts |
-| `PORT` | contract | `3000` |  | index.ts, lib/auth.ts, lib/storage/local-driver.ts |
+| `PORT` | contract | `3000` |  | index.ts, lib/auth.ts, lib/site-identity.ts +1 |
 | `QUERY_CACHE_TTL_SECONDS` | dead | — |  | — (boot warning only) |
 | `RATE_LIMIT_ALLOWLIST` | escape-hatch | — | yes | middleware/rate-limit.ts |
 | `RATE_LIMIT_DENYLIST` | contract | — |  | middleware/rate-limit.ts |
@@ -142,6 +143,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `STUDIO_DIST_PATH` | internal | — |  | index.ts |
 | `TMPDIR` | internal | `/tmp` |  | lib/edge-functions/subprocess-runner.ts |
 | `TRUSTED_PROXY` | contract | — |  | lib/security/client-ip.ts |
+| `TRUSTED_PROXY_HOPS` | contract | — |  | lib/security/client-ip.ts |
 | `TWITTER_CLIENT_ID` | contract | — |  | lib/auth.ts |
 | `TWITTER_CLIENT_SECRET` | contract | — |  | lib/auth.ts |
 | `VALKEY_URL` | contract | — |  | lib/auth.ts, lib/runtime/cache.ts, lib/runtime/realtime-bus.ts +2 |
@@ -154,7 +156,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `ZVELTIO_ALLOW_PLAINTEXT_ENCRYPTED_FIELDS` | escape-hatch | — | yes | lib/data/field-crypto.ts |
 | `ZVELTIO_CATALOG_PATH` | internal | — |  | lib/extensions/extension-catalog.ts |
 | `ZVELTIO_CLIENT_SSR` | tuning | — |  | lib/client-ssr.ts |
-| `ZVELTIO_CONSOLE_HOST` | contract | — |  | middleware/console-host.ts |
+| `ZVELTIO_CONSOLE_HOST` | contract | — |  | lib/advisor.ts, middleware/console-host.ts |
 | `ZVELTIO_DB_DRIVER` | tuning | `bun` |  | db/pg-dialect.ts |
 | `ZVELTIO_EDGE_TRANSPORT` | escape-hatch | — | yes | lib/edge-functions/subprocess-runner.ts, lib/startup-guards.ts |
 | `ZVELTIO_ENGINE_UID` | internal | — |  | lib/ext-runner.ts |
@@ -167,6 +169,7 @@ Not listed as rows: `<NAME>_FILE` for the secrets in `SECRET_FILE_VARS` (lib/sec
 | `ZVELTIO_IMPORT_LOGS_CONTRACT` | escape-hatch | — |  | lib/data/import-logs-contract.ts |
 | `ZVELTIO_INSTANCES` | tuning | `1` |  | db/pool-autosize.ts |
 | `ZVELTIO_JOB_RUNNER_CONCURRENCY` | tuning | — |  | lib/extensions/jobs.ts |
+| `ZVELTIO_LOG_REQUESTS` | tuning | — |  | middleware/request-log.ts |
 | `ZVELTIO_MAP_ATTRIBUTION` | contract | — |  | lib/map-tiles.ts |
 | `ZVELTIO_MAP_TILES` | contract | — |  | lib/map-tiles.ts |
 | `ZVELTIO_MIGRATION_LOCK_TIMEOUT` | tuning | `5s` |  | db/migrations/index.ts |

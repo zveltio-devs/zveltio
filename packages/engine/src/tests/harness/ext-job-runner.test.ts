@@ -222,7 +222,7 @@ d('jobs of a worker-isolated extension run in the job runner', () => {
     });
     const manifest = ManifestSchema.parse({
       name: EXT,
-      engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+      engine: { entry: 'engine/index.js', bundled: true },
       integrity: { jobsSha256: createHash('sha256').update(JOBS_JS).digest('hex') },
       jobs: [
         job('record', [], [C]),
@@ -440,13 +440,15 @@ d('jobs of a worker-isolated extension run in the job runner', () => {
 
     it('refuses a declared authority nobody approved', async () => {
       expect(await net('unconsented', 'http://8.8.8.8/')).toContain(
-        "8.8.8.8 is not in this function's egress",
+        'has not approved the capability egress:8.8.8.8',
       );
     }, 40_000);
 
     it('refuses an undeclared authority, and a redirect to an unapproved one', async () => {
       expect(await net('undeclared', 'http://9.9.9.9/')).toContain('is not in');
-      expect(await net('redirect', 'http://1.1.1.1/redirect')).toContain('8.8.8.8 is not in');
+      expect(await net('redirect', 'http://1.1.1.1/redirect')).toContain(
+        '8.8.8.8 waits for approval',
+      );
     }, 40_000);
 
     it('refuses a name resolving to a private address, and one that does not resolve', async () => {
@@ -515,7 +517,7 @@ d('jobs of a worker-isolated extension run in the job runner', () => {
 
       it('unbound: no egress, and the slot reads []', async () => {
         expect(await slot('unbound', 'http://2.2.2.2/', null)).toContain(
-          "2.2.2.2 is not in this function's egress",
+          '2.2.2.2 is not in the "egress" of job',
         );
         // A job that reads the slot first learns it is off.
         expect(await slot('unbound-static', 'http://1.1.1.1/', null)).toBe(

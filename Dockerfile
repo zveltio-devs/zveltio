@@ -59,9 +59,11 @@ RUN bun install --frozen-lockfile
 
 # The engine validates extension view/2 pages against the SDK's published schema.
 COPY packages/sdk/schemas ./packages/sdk/schemas
-# …and imports `@zveltio/sdk/theme` (ADR 0076) from its source: the package's
-# `bun` export condition, so no SDK build is needed to compile the engine.
+# …and imports `@zveltio/sdk/theme` (ADR 0076) and `@zveltio/sdk/manifest`
+# (ADR 0108) from their source: the package's `bun` export condition, so no SDK
+# build is needed to compile the engine.
 COPY packages/sdk/src/theme ./packages/sdk/src/theme
+COPY packages/sdk/src/manifest ./packages/sdk/src/manifest
 
 WORKDIR /app/packages/engine
 
@@ -115,8 +117,7 @@ ENV CLIENT_DIST_PATH=/app/client-dist
 WORKDIR /data
 
 # /data must be writable by the zveltio user — the engine downloads extension
-# packages into /data/extensions/ and ensureExtensionCoreDeps() writes
-# package.json + node_modules there at first start. Without this chown, the
+# packages into /data/extensions/. Without this chown, the
 # unprivileged user cannot create files in /data (which is root-owned by the
 # WORKDIR directive when no USER has been set yet).
 # /data/storage exists in the image so a fresh named volume mounted there

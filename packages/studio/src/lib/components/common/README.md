@@ -8,17 +8,14 @@ The Studio codebase intentionally ships **two** form patterns. Pick by use case:
 
 In the kit: `@zveltio/ui/view/SchemaForm.svelte`, with `#lib/view/host.js` imported first.
 
-Use when the field set is data-driven: extensions register fields via
-`registerFormAlter`, collection-editor pages introspect the collection
-schema, etc. Driven by a `FormSchema` value, runs every registered
-`form-alter` hook before render, owns validator chains per field.
+Use when the field set is data-driven: an action's inputs, a collection's
+fields. Driven by a `FormSchema` value; owns the validators of each field.
 
 ```svelte
 <SchemaForm
   formId="core:user-invite"
   schema={inviteSchema}
   bind:values={form}
-  ctx={{ user: auth.user, mode: 'create' }}
 />
 ```
 
@@ -41,7 +38,6 @@ Evaluated against SchemaForm:
 | Concern | SchemaForm | superforms |
 |---|---|---|
 | Driven by dynamic FormSchema | ✓ | ✗ (statically typed at compile time) |
-| Plays nice with `registerFormAlter` | ✓ | ✗ |
 | Wraps SvelteKit form actions | ✗ | ✓ |
 | Bundled Zod-derived client validation | partial | ✓ |
 | Bundle size | ~3 KB | ~12 KB |

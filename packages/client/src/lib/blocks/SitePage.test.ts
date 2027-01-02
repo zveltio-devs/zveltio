@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
+import { page } from '$app/state';
 import {
   DEFAULT_FOOTER,
   DEFAULT_HEADER,
@@ -30,6 +31,7 @@ function payload(
       noindex: false,
       locale: null,
     },
+    alternates: [],
     record: null,
     site: { name: 'The Shop', logo_url: null, theme: null, custom_css: null },
     frame: {
@@ -52,6 +54,19 @@ function payload(
 const header = (c: HTMLElement) => c.querySelector('[data-frame="header"]') as HTMLElement | null;
 
 describe('SitePage', () => {
+  it("names the page's other languages in the head, each at its whole address", () => {
+    const alternates = [
+      { language: 'ro', slug: 'home', is_homepage: true },
+      { language: 'en', slug: 'home-en', is_homepage: false },
+    ];
+    render(SitePage, { props: { page: { ...payload(), alternates } } });
+    const links = [...document.head.querySelectorAll('link[rel="alternate"][hreflang]')];
+    expect(links.map((l) => [l.getAttribute('hreflang'), l.getAttribute('href')])).toEqual([
+      ['ro', `${page.url.origin}/`],
+      ['en', `${page.url.origin}/home-en`],
+    ]);
+  });
+
   it('draws the header with brand, main menu and call to action, the page, and the footer', () => {
     const { container } = render(SitePage, {
       props: { page: payload({ header: { cta: { label: 'Contact us', url: '/contact' } } }) },

@@ -50,6 +50,8 @@ import {
   writtenByProblem,
   writtenByRefusal,
 } from '../written-by.js';
+import { dropReachedLists } from '../query-cache.js';
+import { linkTargets, ownIds, withoutHeld } from '../link-targets.js';
 import { claimRefusal, releaseRowFiles } from '../owned-files.js';
 import {
   getColumnAccess,
@@ -149,8 +151,14 @@ async function afterBulkWrite(
   await enqueueChangeEvent(trx, tenantId, events);
 }
 
-export async function bulkCreate(c: Context, db: Database): Promise<Response> {
-  const collection = c.req.param('collection')!;
+export async function bulkCreate(
+  c: Context,
+  db: Database,
+  /** The records an upsert found no match for; the body's otherwise. */
+  given?: unknown[],
+  /** The collection an operation of `POST /api/data` names; the path's otherwise. */
+  collection: string = c.req.param('collection')!,
+): Promise<Response> {
   const user = c.get('user');
   const author = rowAuthorId(user);
 
@@ -163,7 +171,7 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
   const virtual = bulkOnVirtual(collectionDef);
   if (virtual) return c.json({ error: virtual }, 400);
 
-  const body = await c.req.json().catch(() => null);
+  const body = given ? { records: given } : await c.req.json().catch(() => null);
   if (!Array.isArray(body?.records) || body.records.length === 0) {
     return c.json({ error: 'Body must be { records: [...] } with at least one item' }, 400);
   }
@@ -204,6 +212,12 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
     c,
     async () => {
       await runAtomic(effectiveDb, async (trx: Database) => {
+        const targets = linkTargets(
+          trx,
+          collectionDef,
+          { user, authType: c.get('authType'), canRead },
+          body.records,
+        );
         for (let i = 0; i < body.records.length; i++) {
           const recordId = newRecordId();
           // ADR 0075 d9: each row names its unit, as on the single create.
@@ -263,6 +277,8 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
                 unit ? { tenant_id: unit } : null,
               ),
             ].filter((e) => e !== null);
+          const { refused } = await targets.judge(finalInsert);
+          late.push(...refused);
           if (late.length > 0) {
             errors.push(...underPointer(['records', i], late));
             continue;
@@ -273,7 +289,11 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
           const { row, links } = splitLinks(collectionDef, finalInsert);
           writing = i;
           const record = await inWriteUnit(trx, getTenantId(c), unit, collection, () =>
-            engineRead(canRead, trx, collection, () => dynamicInsert(trx, tableName, row, system)),
+            canRead
+              ? dynamicInsert(trx, tableName, row, system)
+              : engineRead(false, trx, collection, () =>
+                  dynamicInsert(trx, tableName, row, system),
+                ),
           );
           writing = -1;
           created.push(record as DynamicRecord);
@@ -285,7 +305,7 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
           collection,
           def: collectionDef,
           requestUnit: getTenantId(c),
-          canRead,
+          targets,
           created: true,
           rows: linked,
         });
@@ -310,7 +330,12 @@ export async function bulkCreate(c: Context, db: Database): Promise<Response> {
   );
 }
 
-export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
+export async function bulkUpdate(
+  c: Context,
+  db: Database,
+  /** The records an upsert matched, each with its id; the body's otherwise. */
+  given?: unknown[],
+): Promise<Response> {
   const collection = c.req.param('collection')!;
   const user = c.get('user');
   const author = rowAuthorId(user);
@@ -324,7 +349,7 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
   const virtual = bulkOnVirtual(collectionDef);
   if (virtual) return c.json({ error: virtual }, 400);
 
-  const body = await c.req.json().catch(() => null);
+  const body = given ? { records: given } : await c.req.json().catch(() => null);
   if (!Array.isArray(body?.records) || body.records.length === 0) {
     return c.json({ error: 'Body must be { records: [{id, ...fields}] }' }, 400);
   }
@@ -364,6 +389,12 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
     c,
     async () => {
       await runAtomic(effectiveDb, async (trx: Database) => {
+        const targets = linkTargets(
+          trx,
+          collectionDef,
+          { user, authType: c.get('authType'), canRead },
+          body.records,
+        );
         for (let i = 0; i < body.records.length; i++) {
           const { id, ...fields } = body.records[i];
           const {
@@ -470,6 +501,12 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
             [
               await claimRefusal(trx, user, getTenantId(c), collectionDef, finalPatch, beforeRow),
             ].filter((e) => e !== null);
+          const { refused, held } = await targets.judge(
+            finalPatch,
+            beforeRow,
+            ownIds([beforeRow.id]),
+          );
+          late.push(...refused);
           if (late.length > 0) {
             errors.push(...underPointer(['records', i], late));
             continue;
@@ -483,7 +520,7 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
           // by unit if a 500-row cross-unit batch measures slow.
           // A link change is an update of the row (ADR 0079 d3): stamped, even alone.
           const { row, links } = splitLinks(collectionDef, finalPatch);
-          const touch = Object.keys(links).length > 0;
+          const touch = Object.keys(links).length > 0 || held.length > 0;
           // Nothing to write: the row as it is, with no revision and no event.
           if (!touch && changesNoColumn(row)) {
             writing = -1;
@@ -497,15 +534,21 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
             collection,
             () =>
               engineRead(canRead, trx, collection, () =>
-                dynamicUpdate(trx, tableName, id, row, system, touch),
+                dynamicUpdate(trx, tableName, id, withoutHeld(row, held), system, touch),
               ),
           );
           writing = -1;
           if (record) {
             updated.push(record as DynamicRecord);
             answered.push(record as DynamicRecord);
-            deltas.set(String(record.id), finalPatch);
-            linked.push({ id, unit: beforeRow.tenant_id, links, at: ['records', i] });
+            deltas.set(String(record.id), withoutHeld(finalPatch, held));
+            linked.push({
+              id,
+              unit: beforeRow.tenant_id,
+              links,
+              before: beforeRow,
+              at: ['records', i],
+            });
             await releaseRowFiles(trx, getTenantId(c), beforeRow.tenant_id, collectionDef, [
               { before: beforeRow, after: finalPatch },
             ]);
@@ -516,7 +559,7 @@ export async function bulkUpdate(c: Context, db: Database): Promise<Response> {
           collection,
           def: collectionDef,
           requestUnit: getTenantId(c),
-          canRead,
+          targets,
           created: false,
           rows: linked,
         });
@@ -553,9 +596,10 @@ export async function bulkDelete(c: Context, db: Database): Promise<Response> {
   if (!collectionDef) return c.json({ error: 'Collection not found' }, 404);
   const virtual = bulkOnVirtual(collectionDef);
   if (virtual) return c.json({ error: virtual }, 400);
+  const reached = new Set<string>();
   const refused =
     writtenByRefusal(collectionDef, undefined, null) ??
-    (await cascadeRefusal(collection, undefined, getDb(c, db)));
+    (await cascadeRefusal(collection, undefined, getDb(c, db), reached));
   if (refused) return c.json(writtenByBody(refused), 409);
 
   const body = await c.req.json().catch(() => null);
@@ -700,6 +744,7 @@ export async function bulkDelete(c: Context, db: Database): Promise<Response> {
   });
   if (failed) return failed as Response;
   if (deleteErrors.length > 0) refuseBatch(deleteErrors);
+  dropReachedLists(reached);
 
   return c.json({ deleted: allowed.length, ids: allowed.map((r) => r.id) }, 200);
 }

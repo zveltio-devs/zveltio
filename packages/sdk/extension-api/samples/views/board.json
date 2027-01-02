@@ -1,0 +1,26 @@
+{
+  "spec": "zveltio.view/2",
+  "type": "board",
+  "id": "services.board",
+  "title": "Board",
+  "collection": "repairs",
+  "groupBy": "status",
+  "card": ["title", "due_on"],
+  "filter": [
+    {
+      "field": "paid",
+      "op": "eq",
+      "value": false
+    }
+  ],
+  "move": "patch",
+  "actions": [
+    {
+      "action": "summary"
+    }
+  ],
+  "fallback": {
+    "type": "list",
+    "collection": "repairs"
+  }
+}

@@ -774,14 +774,14 @@ function edgeColor(type: string): string {
 
   <!-- Toolbar -->
   <div class="flex items-center gap-2 p-3 border-b border-base-300 bg-base-100 flex-wrap">
-    <a href={resolve(`collections`)} class="btn btn-ghost btn-sm gap-1" aria-label={m['erd.backAria']()}>
+    <a href={resolve(`collections`)} class="btn btn-ghost btn-sm gap-1" title={m['erd.backAria']()}>
       <ArrowLeft size={14} /> {m['erd.back']()}
     </a>
     <h1 class="text-base font-semibold ml-2 flex items-center gap-2">
       <Database size={16} /> {m['erd.title']()}
     </h1>
     <span class="text-xs text-base-content/65">
-      {m['erd.counts']({ collections: visible.length, relations: edges.length })}
+      {m['erd.collectionCount']({ count: visible.length })} · {m['erd.relationCount']({ count: edges.length })}
     </span>
 
     <div class="grow"></div>
@@ -869,7 +869,7 @@ function edgeColor(type: string): string {
     <span class="flex items-center gap-1.5"><span class="inline-block w-4 h-0.5" style="background: #6366f1"></span> m2o / reference (N→1)</span>
     <span class="flex items-center gap-1.5"><span class="inline-block w-4 h-0.5" style="background: #22c55e"></span> o2m (1→N)</span>
     <span class="flex items-center gap-1.5"><span class="inline-block w-4 h-0.5" style="background: #f59e0b"></span> m2m (N↔N)</span>
-    <span class="ml-auto opacity-70">{m['erd.hint']()}</span>
+    <span class="ml-auto">{m['erd.hint']()}</span>
   </div>
 
   <!-- Viewport -->
@@ -933,21 +933,25 @@ function edgeColor(type: string): string {
         {#each visible as col (col.name)}
           {const pos = $derived(layout.get(col.name))}
           {#if pos}
+            <!-- Dragged by the mouse; its name is the link a keyboard follows. -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div
               data-card
-              role="button"
-              tabindex="0"
               class={['absolute block rounded-lg shadow-md border-2 border-base-300 bg-base-100 hover:border-primary transition-colors overflow-hidden select-none group', { 'cursor-grabbing': dragMode === 'card' && cardDragName === col.name, 'cursor-grab': !(dragMode === 'card' && cardDragName === col.name), '!border-primary': cardDragName === col.name && didMove }]}
               style="left: {pos.x}px; top: {pos.y}px; width: {NODE_W}px;"
               onmousedown={(e) => onCardMouseDown(e, col.name)}
-              onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') goto(resolve(`collections/${col.name}`)); }}
               title={m['erd.cardTitle']()}
             >
               <!-- Header -->
               <div class="px-3 bg-base-200 border-b border-base-300 flex items-center gap-2" style="height: {HEAD_H}px">
                 <Database size={14} class={col.is_system ? 'text-base-content/65' : 'text-primary'} />
                 <div class="min-w-0 grow">
-                  <div class="text-sm font-semibold truncate">{collectionLabel(col, i18n.locale)}</div>
+                  <!-- A click also ends a drag: then the card has moved, and nothing opens. -->
+                  <a
+                    href={resolve(`collections/${col.name}`)}
+                    class="block text-sm font-semibold truncate"
+                    onclick={(e) => { if (didMove) e.preventDefault(); }}
+                  >{collectionLabel(col, i18n.locale)}</a>
                   <div class="text-[10px] font-mono text-base-content/65 truncate">{col.name}</div>
                 </div>
                 {#if !col.is_system}
@@ -978,6 +982,8 @@ function edgeColor(type: string): string {
                         data-no-drag
                         class="input input-bordered input-xs grow text-[11px] font-mono h-6 px-1.5"
                         bind:value={renameValue}
+                        aria-label={m['common.rename']()}
+                        {@attach (el) => el.focus()}
                         onkeydown={(e) => {
                           if (e.key === 'Enter') commitRename(col.name, field.name);
                           else if (e.key === 'Escape') cancelRename();
@@ -991,19 +997,26 @@ function edgeColor(type: string): string {
                         <span class="text-error text-[9px] absolute mt-5" title={renameError}>!</span>
                       {/if}
                     {:else}
-                      <span
-                        role="button"
-                        tabindex={!isSys && !col.is_system ? 0 : undefined}
-                        aria-label={m['common.rename']()}
-                        data-no-drag={!isSys && !col.is_system ? true : undefined}
-                        class={[`font-mono truncate grow ${isRel ? 'text-indigo-400' : ''} ${isSys ? 'text-base-content/65' : ''}`, { 'cursor-text': !isSys && !col.is_system }]}
-                        ondblclick={(e) => {
-                          if (isSys || col.is_system) return;
-                          e.stopPropagation();
-                          startRename(col.name, field.name);
-                        }}
-                        title={isSys ? m['erd.systemField']() : m['erd.fieldHint']()}
-                      >{field.name}</span>
+                      {#if isSys || col.is_system}
+                        <span
+                          class={['font-mono truncate grow', isRel ? 'text-primary' : isSys && 'text-base-content/65']}
+                          title={isSys ? m['erd.systemField']() : m['erd.fieldHint']()}
+                        >{field.name}</span>
+                      {:else}
+                        <!-- Renamed by a double click, or by Enter from the keyboard. -->
+                        <button
+                          type="button"
+                          data-no-drag
+                          class={['font-mono truncate grow text-left cursor-text', isRel && 'text-primary']}
+                          ondblclick={() => startRename(col.name, field.name)}
+                          onkeydown={(e) => {
+                            if (e.key !== 'Enter') return;
+                            e.preventDefault();
+                            startRename(col.name, field.name);
+                          }}
+                          title={m['erd.fieldHint']()}
+                        >{field.name}</button>
+                      {/if}
                       <span class="text-base-content/65 shrink-0">{field.type}</span>
                       {#if field.required}<span class="text-error">*</span>{/if}
                       {#if !isSys && !col.is_system}

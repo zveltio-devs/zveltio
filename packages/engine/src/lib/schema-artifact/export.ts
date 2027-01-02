@@ -21,6 +21,7 @@ import type { Database } from '../../db/index.js';
 import { relationKey } from '../data/index.js';
 import {
   ENGINE_SEEDED_ROLES,
+  FULL_ROLES,
   isApiKeySubject,
   isDefaultGrant,
   isDefaultGrantRole,
@@ -82,7 +83,7 @@ const byKey =
  * `revokedDefaults`: without them a revoke made on one instance was lost on the
  * way to the next, which kept the access the operator took away.
  */
-export { ENGINE_SEEDED_ROLES, isDefaultGrant, isDefaultGrantRole };
+export { ENGINE_SEEDED_ROLES, FULL_ROLES, isDefaultGrant, isDefaultGrantRole };
 
 /** role → resource → actions, as `roles.json` lists them. */
 function byRole(rows: { role: string; resource: string; action: string }[]) {
@@ -128,13 +129,14 @@ interface RuleGroupRow {
   logic: string;
   rule_ids: string[];
   is_active: boolean;
+  owner_extension: string | null;
 }
 
 /** The instance's validation rule groups (instance-wide since migration 091). */
 async function ruleGroups(db: Database): Promise<RuleGroupRow[]> {
   // rule_ids may arrive as the text form `{a,b}` (see toIdArray).
   const rows = await sql<Omit<RuleGroupRow, 'rule_ids'> & { rule_ids: unknown }>`
-    SELECT name, collection, field_name, description, logic, rule_ids, is_active
+    SELECT name, collection, field_name, description, logic, rule_ids, is_active, owner_extension
       FROM zvd_validation_rule_groups`.execute(db);
   return rows.rows.map((r) => ({ ...r, rule_ids: toIdArray(r.rule_ids) }));
 }
@@ -175,60 +177,73 @@ async function compositeUniques(db: Database): Promise<Map<string, string[][]>> 
  * `owner` exports one extension's collections instead of the instance's: an
  * extension's declared collections belong to its package (ADR 0012), so the
  * instance artifact leaves them out, and its plan is made against them alone.
+ * `ownEntries` leaves out of its rules, permissions and validation the ones an
+ * administrator wrote (migration 173).
  */
 export async function exportSchema(
   db: Database,
-  opts: { owner?: string } = {},
+  opts: { owner?: string; ownEntries?: true } = {},
 ): Promise<Record<string, string>> {
   // `isDefaultGrant` below tells a default from a grant by it.
   await loadWithheldCollections(db);
-  const [collections, relations, rowRules, columnPerms, validation, roles, grants, revoked] =
-    await Promise.all([
-      db
-        .selectFrom('zvd_collections')
-        .selectAll()
-        .where('is_system', '=', false)
-        .where((eb) =>
-          opts.owner === undefined
-            ? eb('owner_extension', 'is', null)
-            : eb('owner_extension', '=', opts.owner),
-        )
-        .orderBy('name')
-        .execute(),
-      db.selectFrom('zvd_relations').selectAll().execute(),
-      // Not in the hand-written DbSchema, so read with its row type spelled out.
-      sql<{
-        collection: string;
-        role: string;
-        filter_field: string;
-        filter_op: string;
-        filter_value_source: string;
-        is_enabled: boolean;
-        description: string | null;
-      }>`SELECT collection, role, filter_field, filter_op, filter_value_source, is_enabled, description
+  const entriesOf = <T extends { owner_extension: string | null }>(rows: T[]) =>
+    opts.ownEntries ? rows.filter((r) => r.owner_extension === opts.owner) : rows;
+  const [
+    collections,
+    relations,
+    rowRules,
+    columnPerms,
+    fieldPermits,
+    validation,
+    roles,
+    grants,
+    revoked,
+  ] = await Promise.all([
+    db
+      .selectFrom('zvd_collections')
+      .selectAll()
+      .where('is_system', '=', false)
+      .where((eb) =>
+        opts.owner === undefined
+          ? eb('owner_extension', 'is', null)
+          : eb('owner_extension', '=', opts.owner),
+      )
+      .orderBy('name')
+      .execute(),
+    db.selectFrom('zvd_relations').selectAll().execute(),
+    // Not in the hand-written DbSchema, so read with its row type spelled out.
+    sql<{
+      collection: string;
+      role: string;
+      filter_field: string;
+      filter_op: string;
+      filter_value_source: string;
+      is_enabled: boolean;
+      description: string | null;
+      owner_extension: string | null;
+    }>`SELECT collection, role, filter_field, filter_op, filter_value_source, is_enabled, description,
+                  owner_extension
            FROM zvd_rls_policies`
-        .execute(db)
-        .then((r) => r.rows),
-      db.selectFrom('zvd_column_permissions').selectAll().execute(),
-      // Instance rules only: a tenant's own rules (092) are tenant state.
-      db.selectFrom('zv_validation_rules').selectAll().where('tenant_id', 'is', null).execute(),
-      db.selectFrom('zv_roles').select(['name', 'description']).orderBy('name').execute(),
-      // Global grants only: a rule scoped to one tenant id is tenant state, and
-      // so is one made to a user (its subject is a user id, not a role).
-      db
-        .selectFrom('zvd_permissions as p')
-        .select(['p.v0', 'p.v2', 'p.v3'])
-        .where('p.ptype', '=', 'p')
-        .where('p.v1', '=', '*')
-        .where(({ not, exists, selectFrom }) =>
-          not(exists(selectFrom('user').select('user.id').whereRef('user.id', '=', 'p.v0'))),
-        )
-        .execute(),
-      db
-        .selectFrom('zv_default_grant_revocations')
-        .select(['role', 'resource', 'action'])
-        .execute(),
-    ]);
+      .execute(db)
+      .then((r) => r.rows),
+    db.selectFrom('zvd_column_permissions').selectAll().execute(),
+    db.selectFrom('zv_field_permits').selectAll().execute(),
+    // Instance rules only: a tenant's own rules (092) are tenant state.
+    db.selectFrom('zv_validation_rules').selectAll().where('tenant_id', 'is', null).execute(),
+    db.selectFrom('zv_roles').select(['name', 'description']).orderBy('name').execute(),
+    // Global grants only: a rule scoped to one tenant id is tenant state, and
+    // so is one made to a user (its subject is a user id, not a role).
+    db
+      .selectFrom('zvd_permissions as p')
+      .select(['p.v0', 'p.v2', 'p.v3'])
+      .where('p.ptype', '=', 'p')
+      .where('p.v1', '=', '*')
+      .where(({ not, exists, selectFrom }) =>
+        not(exists(selectFrom('user').select('user.id').whereRef('user.id', '=', 'p.v0'))),
+      )
+      .execute(),
+    db.selectFrom('zv_default_grant_revocations').select(['role', 'resource', 'action']).execute(),
+  ]);
   // A relation's actions are its foreign key's, read from the catalog, so a key
   // changed out of band is drift the plan shows; `zvd_relations` only describes it.
   const keyOf = (r: (typeof relations)[number]) => {
@@ -318,7 +333,7 @@ export async function exportSchema(
           metadata: r.metadata,
         }))
         .sort(byKey((r) => r.name)),
-      rowRules: rowRules
+      rowRules: entriesOf(rowRules)
         .filter((r) => r.collection === name)
         .map((r) => ({
           role: r.role,
@@ -336,7 +351,7 @@ export async function exportSchema(
             (r) => r.value,
           ),
         ),
-      columnPermissions: columnPerms
+      columnPermissions: entriesOf(columnPerms)
         .filter((p) => p.collection_name === name)
         .map((p) => ({ role: p.role, column: p.column_name, read: p.can_read, write: p.can_write }))
         .sort(
@@ -345,7 +360,19 @@ export async function exportSchema(
             (p) => p.column,
           ),
         ),
-      validation: validation
+      // Left out when there is none, as `indexes` is.
+      fieldPermits: fieldPermits.some((p) => p.collection_name === name)
+        ? fieldPermits
+            .filter((p) => p.collection_name === name)
+            .map((p) => ({ field: p.field_name, permit: p.permit }))
+            .sort(
+              byKey(
+                (p) => p.field,
+                (p) => p.permit,
+              ),
+            )
+        : undefined,
+      validation: entriesOf(validation)
         .filter((v) => v.collection === name)
         .map((v) => ({
           field: v.field_name,
@@ -362,7 +389,7 @@ export async function exportSchema(
             (v) => JSON.stringify(normalize(v.config)),
           ),
         ),
-      validationGroups: groups
+      validationGroups: entriesOf(groups)
         .filter((g) => g.collection === name)
         .map((g) => ({
           name: g.name,
@@ -391,9 +418,15 @@ export async function exportSchema(
     ),
   );
   const revokedOf = byRole(revoked.filter((r) => isDefaultGrant(r.role, r.resource, r.action)));
-  // A role with grants but no zv_roles row (a seeded built-in) is still listed.
+  // A role with grants but no zv_roles row (a seeded built-in) is still listed,
+  // and one that may do everything also without: left out, it would say nothing.
   const roleNames = [
-    ...new Set([...roles.map((r) => r.name), ...actionsOf.keys(), ...revokedOf.keys()]),
+    ...new Set([
+      ...roles.map((r) => r.name),
+      ...actionsOf.keys(),
+      ...revokedOf.keys(),
+      ...FULL_ROLES,
+    ]),
   ].sort();
   const description = new Map(roles.map((r) => [r.name, r.description]));
   files['roles.json'] = serialize({

@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'bun:test';
-import { ManifestSchema } from '../../lib/extensions/manifest-schema.js';
+import { ManifestSchema, parseManifest } from '../../lib/extensions/manifest-schema.js';
 
 describe('ManifestSchema — required + defaults', () => {
   it('accepts a minimal manifest and applies defaults', () => {
@@ -16,7 +16,6 @@ describe('ManifestSchema — required + defaults', () => {
     expect(m.category).toBe('custom'); // default
     expect(m.dependencies).toEqual([]); // default
     expect(m.permissions).toEqual([]); // default
-    expect(m.runtime).toBe('js'); // default
   });
 
   it('rejects a missing or empty name', () => {
@@ -24,9 +23,43 @@ describe('ManifestSchema — required + defaults', () => {
     expect(ManifestSchema.safeParse({ name: '' }).success).toBe(false);
   });
 
-  it('passes through unknown top-level keys', () => {
-    const m = ManifestSchema.parse({ name: 'x', somethingCustom: 42 }) as Record<string, unknown>;
-    expect(m.somethingCustom).toBe(42);
+  // ADR 0108.
+  it('refuses a key it does not know, at every level, and names it', () => {
+    const page = { path: '/admin/x', label: 'X' };
+    const action = { name: 'go', permission: { resource: 'things' }, input: {} };
+    const job = { name: 'tick', input: {} };
+    const route = { method: 'GET', path: '/', access: 'caller', handler: 'root' };
+    const at: Record<string, Record<string, unknown>> = {
+      permision: { permision: [] },
+      'dependencies.0.min': { dependencies: [{ name: 'crm', min: '1.0.0' }] },
+      'requires.postgres': { requires: { postgres: [] } },
+      'studio.page': { studio: { page: [] } },
+      'studio.pages.0.titel': { studio: { pages: [{ ...page, titel: 'X' }] } },
+      'actions.0.write': { actions: [{ ...action, write: [] }] },
+      'actions.0.permission.verb': {
+        actions: [{ ...action, permission: { resource: 'things', verb: 'read' } }],
+      },
+      'jobs.0.cron': { jobs: [{ ...job, cron: '* * * * *' }] },
+      'jobs.0.retry.max': { jobs: [{ ...job, retry: { max: 3 } }] },
+      'routes.0.public': { routes: [{ ...route, public: true }] },
+      'contributes.widgets': { contributes: { widgets: [] } },
+      'quotas.cpu': { quotas: { cpu: 1 } },
+      'engine.routes': { engine: { entry: 'e.js', bundled: true, routes: 'r.ts' } },
+      'integrity.sha': { integrity: { sha: 'x' } },
+    };
+    for (const [key, extra] of Object.entries(at)) {
+      expect(() =>
+        parseManifest('acme', { name: 'acme', collections: ['things'], ...extra }),
+      ).toThrow(
+        `Extension "acme": invalid manifest.json — unknown key "${key}": take it out, or correct its spelling`,
+      );
+    }
+  });
+
+  it('takes any key inside an input schema and peerDependencies', () => {
+    const input = { type: 'object', properties: { anything: { type: 'string' } }, 'x-mine': 1 };
+    const m = { name: 'x', peerDependencies: { qrcode: '^1.5.3' }, jobs: [{ name: 'j', input }] };
+    expect(ManifestSchema.safeParse(m).success).toBe(true);
   });
 });
 
@@ -35,13 +68,6 @@ describe('ManifestSchema — version + enums', () => {
     expect(ManifestSchema.safeParse({ name: 'x', version: '2.3.4' }).success).toBe(true);
     expect(ManifestSchema.safeParse({ name: 'x', version: '1.0' }).success).toBe(false);
     expect(ManifestSchema.safeParse({ name: 'x', version: 'v1.0.0' }).success).toBe(false);
-  });
-
-  it('accepts only the js runtime', () => {
-    expect(ManifestSchema.safeParse({ name: 'x', runtime: 'js' }).success).toBe(true);
-    // The WASM host is gone (DR-13); a manifest still asking for it is refused.
-    expect(ManifestSchema.safeParse({ name: 'x', runtime: 'wasm' }).success).toBe(false);
-    expect(ManifestSchema.safeParse({ name: 'x', runtime: 'python' }).success).toBe(false);
   });
 });
 
@@ -57,16 +83,6 @@ describe('ManifestSchema — engine block', () => {
 
   it('requires engine.entry when the block is present', () => {
     expect(ManifestSchema.safeParse({ name: 'x', engine: { bundled: true } }).success).toBe(false);
-  });
-
-  it('still loads a manifest that carries the removed engine.isolation', () => {
-    for (const isolation of ['worker', 'inline', 'sandbox']) {
-      const r = ManifestSchema.safeParse({
-        name: 'x',
-        engine: { entry: 'e.js', bundled: true, isolation },
-      });
-      expect(r.success).toBe(true);
-    }
   });
 });
 
@@ -136,13 +152,12 @@ describe('ManifestSchema — forwardCredentials (v2 entry 7)', () => {
   });
 });
 
-// extension-api v1 (frozen 2026-10-19): a manifest written against v1 keeps
-// loading, with the same defaults. Only additive changes may land after this —
-// see docs/extensions/authoring.md "Actions and jobs".
-describe('ManifestSchema — extension-api v1 actions and jobs', () => {
-  const v1 = {
+// The whole format is held by the samples (extension-api-v2.test.ts); here, the
+// actions and jobs one by one. See docs/extensions/authoring.md "Actions and jobs".
+describe('ManifestSchema — actions and jobs', () => {
+  const probe = {
     name: 'probe',
-    resources: ['transactions'],
+    collections: ['transactions'],
     actions: [
       {
         name: 'markPaid',
@@ -156,8 +171,8 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
     jobs: [{ name: 'notify', input: { type: 'object' }, retry: { limit: 3 } }],
   };
 
-  it('accepts a v1 manifest and applies its defaults', () => {
-    const m = ManifestSchema.parse(v1);
+  it('accepts them and applies the defaults', () => {
+    const m = ManifestSchema.parse(probe);
     expect(m.actions[0].permission.action).toBe('execute');
     expect(m.jobs[0]).toMatchObject({ reads: [], writes: [], retry: { limit: 3, backoff: true } });
     const bare = ManifestSchema.parse({ name: 'p', jobs: [{ name: 'j', input: {} }] });
@@ -165,39 +180,59 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
     expect(bare.actions).toEqual([]);
   });
 
-  it('refuses an action that enqueues an undeclared job', () => {
-    expect(ManifestSchema.safeParse({ ...v1, jobs: [] }).success).toBe(false);
+  it('refuses a job that enqueues an undeclared job, or itself (ADR 0107)', () => {
+    const parse = (...jobs: [string, string[]][]) =>
+      ManifestSchema.safeParse({
+        name: 'x',
+        jobs: jobs.map(([name, enqueues]) => ({ name, input: { type: 'object' }, enqueues })),
+      });
+    expect(parse(['a', ['b']], ['b', []]).success).toBe(true);
+    expect(parse(['a', ['b']]).error?.issues[0]?.message).toContain('not in jobs');
+    const circle = parse(['a', ['b']], ['b', ['c']], ['c', ['b']]);
+    expect(circle.error?.issues.map((i) => i.path[1])).toEqual([1, 2]);
   });
 
-  // Extension model v3, additive: an action may be gated on a collection the
-  // manifest's actions or jobs read or write, without `resources`.
-  it('accepts an action gated on a collection it declares, not an invented name', () => {
-    const { resources: _legacy, ...bare } = v1;
-    expect(ManifestSchema.safeParse(bare).success).toBe(true);
-    const viaJob = {
-      ...bare,
-      actions: [{ ...bare.actions[0], reads: [], writes: [] }],
-      jobs: [{ ...bare.jobs[0], writes: ['transactions'] }],
-    };
-    expect(ManifestSchema.safeParse(viaJob).success).toBe(true);
-    const invented = {
-      ...bare,
-      actions: [{ ...bare.actions[0], permission: { resource: 'approvals' } }],
-    };
-    expect(ManifestSchema.safeParse(invented).success).toBe(false);
+  it('refuses an action that enqueues an undeclared job', () => {
+    expect(ManifestSchema.safeParse({ ...probe, jobs: [] }).success).toBe(false);
+  });
+
+  // v2 entry 4: reading or writing a collection is not owning it.
+  it('refuses an action gated on a collection the extension does not declare', () => {
+    const gatedOn = (resource: string, more: Record<string, unknown> = {}) =>
+      ManifestSchema.safeParse({
+        ...probe,
+        actions: [{ ...probe.actions[0], permission: { resource }, ...more }],
+      });
+    expect(gatedOn('transactions', { reads: [], writes: [] }).success).toBe(true);
+    for (const r of [gatedOn('contacts', { writes: ['contacts'] }), gatedOn('admin')]) {
+      expect(r.error?.issues.map((i) => i.message).join()).toContain(
+        "which is not one of the extension's collections",
+      );
+    }
+  });
+
+  // v2 entry 3: refused whatever they hold, never dropped in silence.
+  it('refuses resources and sensitiveResources, naming what replaces them', () => {
+    for (const value of [[], ['transactions']]) {
+      const message = (key: string) =>
+        ManifestSchema.safeParse({ ...probe, [key]: value }).error?.issues.map((i) => i.message);
+      expect(message('resources')).toEqual([expect.stringContaining('declare the collections')]);
+      expect(message('sensitiveResources')).toEqual([
+        expect.stringContaining('"defaultGrants": false'),
+      ]);
+    }
   });
 
   it('takes a five-field cron schedule on a job of a data:system extension (ADR 0048 d1)', () => {
-    const issues = (schedule: string, extra: Record<string, unknown> = {}) => {
+    const issues = (schedule: string, permissions = ['data:system'], extra = {}) => {
       const r = ManifestSchema.safeParse({
-        ...v1,
-        permissions: ['data:system'],
-        jobs: [{ ...v1.jobs[0], schedule, ...extra }],
-        ...('permissions' in extra ? { permissions: extra.permissions } : {}),
+        ...probe,
+        permissions,
+        jobs: [{ ...probe.jobs[0], schedule, ...extra }],
       });
       return r.success ? [] : r.error.issues.map((i) => i.message);
     };
-    expect(ManifestSchema.parse(v1).jobs[0].schedule).toBeUndefined();
+    expect(ManifestSchema.parse(probe).jobs[0].schedule).toBeUndefined();
     expect(issues('*/5 * * * *')).toEqual([]);
     expect(issues('0 3 * * 1-5')).toEqual([]);
     for (const bad of [
@@ -210,22 +245,20 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
     ]) {
       expect(issues(bad)[0], bad).toContain('is not a five-field cron expression');
     }
-    expect(issues('* * * * *', { permissions: [] })[0]).toContain(
-      'needs the data:system capability',
-    );
+    expect(issues('* * * * *', [])[0]).toContain('needs the data:system capability');
     const needsInput = {
       input: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
     };
-    expect(issues('* * * * *', needsInput)[0]).toContain('input {}');
+    expect(issues('* * * * *', undefined, needsInput)[0]).toContain('input {}');
   });
 
   it('takes scheduleFor naming a collection of its own that a scheduled job reads (ADR 0093)', () => {
     const issues = (job: Record<string, unknown>) => {
       const r = ManifestSchema.safeParse({
-        ...v1,
+        ...probe,
         permissions: ['data:system'],
-        collections: ['accounts', 'other'],
-        jobs: [{ ...v1.jobs[0], reads: ['accounts', 'users'], schedule: '*/5 * * * *', ...job }],
+        collections: ['accounts', 'other', 'transactions'],
+        jobs: [{ ...probe.jobs[0], reads: ['accounts', 'users'], schedule: '*/5 * * * *', ...job }],
       });
       return r.success ? [] : r.error.issues.map((i) => i.message);
     };
@@ -235,20 +268,6 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
     expect(issues({ scheduleFor: 'accounts', schedule: undefined })[0]).toContain(
       'needs a schedule',
     );
-  });
-
-  it('takes fromPublicRoutes naming publicRoutes entries only (ADR 0018)', () => {
-    const hooked = (route: string) => ({
-      ...v1,
-      jobs: [{ ...v1.jobs[0], fromPublicRoutes: [route] }],
-    });
-    expect(ManifestSchema.parse(v1).jobs[0].fromPublicRoutes).toEqual([]);
-    const parse = (route: string, publicRoutes: string[]) =>
-      ManifestSchema.safeParse({ ...hooked(route), publicRoutes }).success;
-    expect(parse('/webhooks/in', ['/webhooks/in'])).toBe(true);
-    expect(parse('/webhooks/in', [])).toBe(false);
-    // A family is refused even when it is a publicRoutes entry.
-    expect(parse('/webhooks/*', ['/webhooks/*'])).toBe(false);
   });
 
   it('takes declared routes (ADR 0039); a public one is a route a job may name', () => {
@@ -261,11 +280,14 @@ describe('ManifestSchema — extension-api v1 actions and jobs', () => {
     });
     const parse = (routes: unknown[], fromPublicRoutes: string[] = []) =>
       ManifestSchema.safeParse({
-        ...v1,
+        ...probe,
         routes,
-        jobs: [{ ...v1.jobs[0], fromPublicRoutes }],
+        jobs: [{ ...probe.jobs[0], fromPublicRoutes }],
       }).success;
-    expect(ManifestSchema.parse(v1).routes).toEqual([]);
+    expect(ManifestSchema.parse(probe).routes).toEqual([]);
+    expect(ManifestSchema.parse(probe).jobs[0].fromPublicRoutes).toEqual([]);
+    expect(parse([], ['/hook/:id'])).toBe(false);
+    expect(parse([route({})], ['/hook/*'])).toBe(false);
     expect(parse([route({})], ['/hook/:id'])).toBe(true);
     expect(parse([route({ access: 'caller' })], ['/hook/:id'])).toBe(false);
     expect(parse([route({}), route({ method: 'GET', path: '/hook/x', access: 'caller' })])).toBe(
@@ -307,6 +329,15 @@ describe('ManifestSchema — studio page surface (ADR 0006)', () => {
     // Another extension's space, and a prefix that only looks like ours.
     expect(parse([{ path: '/app/crm', label: 'P', surface: 'app' }])).toBe(false);
     expect(parse([{ path: '/app/hr/payrollx', label: 'P', surface: 'app' }])).toBe(false);
+  });
+
+  it('takes `home` on a view page with no parameter in its path, nowhere else', () => {
+    const page = { path: '/admin/payroll', label: 'P', schema: 'schemas/p.json' };
+    expect(parse([{ ...page, home: true }])).toBe(true);
+    expect(parse([{ ...page, home: false }])).toBe(true);
+    expect(parse([{ ...page, home: 'yes' }])).toBe(false);
+    expect(parse([{ ...page, path: '/admin/payroll/:id', home: true }])).toBe(false);
+    expect(parse([{ path: '/admin/payroll', label: 'P', home: true }])).toBe(false);
   });
 
   it('refuses an unknown surface', () => {

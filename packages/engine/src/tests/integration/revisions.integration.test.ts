@@ -33,7 +33,7 @@ beforeAll(async () => {
   await fetch(`${BASE_URL}/api/auth/sign-up/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: godEmail, password: 'GodPass123!', name: 'Rev God' }),
+    body: JSON.stringify({ email: godEmail, password: 'GodPass-4821-x', name: 'Rev God' }),
   });
   // One god per instance since migration 008 — the previous holder is
   // stood down first, the same move the in-process harness makes.
@@ -42,7 +42,7 @@ beforeAll(async () => {
   const godRes = await fetch(`${BASE_URL}/api/auth/sign-in/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: godEmail, password: 'GodPass123!' }),
+    body: JSON.stringify({ email: godEmail, password: 'GodPass-4821-x' }),
   });
   godCookie = godRes.headers.get('set-cookie') ?? '';
 
@@ -51,12 +51,12 @@ beforeAll(async () => {
   await fetch(`${BASE_URL}/api/auth/sign-up/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: regEmail, password: 'RegPass123!', name: 'Rev Regular' }),
+    body: JSON.stringify({ email: regEmail, password: 'RegPass-4821-x', name: 'Rev Regular' }),
   });
   const regRes = await fetch(`${BASE_URL}/api/auth/sign-in/email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: regEmail, password: 'RegPass123!' }),
+    body: JSON.stringify({ email: regEmail, password: 'RegPass-4821-x' }),
   });
   regularCookie = regRes.headers.get('set-cookie') ?? '';
 });

@@ -27,9 +27,12 @@ import { sql } from 'kysely';
 import { escapeLike, foldAccents, foldAccentsSql } from '../db/dynamic.js';
 import { guardAdmin } from '../lib/admin-guard.js';
 import { siteIdentity } from '../lib/site-identity.js';
-import { isEmailConfigured, sendEmail } from '../lib/email.js';
-import { clientIpForAudit, hashInvitationToken } from '../lib/security/index.js';
-import { mailFactorChange, requireStepUp } from '../lib/step-up.js';
+import { mailFactorChange, mailInBackground, sendAccountMail } from '../lib/account-mail.js';
+import { accountHolds, markConfirmed } from '../lib/address-proof.js';
+import { MAIL_LANGUAGES } from '../lib/account-mail-texts.js';
+import { isEmailConfigured } from '../lib/email.js';
+import { clientIpForAudit, newInvitationToken } from '../lib/security/index.js';
+import { requireStepUp } from '../lib/step-up.js';
 import { paging } from '../lib/utils.js';
 
 export function usersRoutes(
@@ -121,7 +124,7 @@ export function usersRoutes(
     if (!user) return c.json({ error: 'User not found' }, 404);
 
     const roles = await getUserRoles(user.id);
-    return c.json({ user: { ...user, roles } });
+    return c.json({ user: { ...user, roles, holds: await accountHolds(user.id) } });
   });
 
   // PATCH /:id — Update user (name, image, role)
@@ -218,6 +221,8 @@ export function usersRoutes(
       z.object({
         email: z.string().email(),
         name: z.string().optional(),
+        /** What the invitation is written in, and then the account's mails. */
+        language: z.enum(MAIL_LANGUAGES).optional(),
         // NOT the same `role` as the PATCH handler above, despite the name.
         //
         // That one writes `user.role`, the global column migration 052 reduced
@@ -237,7 +242,7 @@ export function usersRoutes(
       }),
     ),
     async (c) => {
-      const { email, name, role } = c.req.valid('json');
+      const { email, name, role, language } = c.req.valid('json');
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       const adminUser = c.get('user') as any;
 
@@ -251,11 +256,7 @@ export function usersRoutes(
       if (existing) return c.json({ error: 'User already exists with this email' }, 409);
 
       // Generate a secure invite token (expires in 48h)
-      const tokenBytes = new Uint8Array(32);
-      crypto.getRandomValues(tokenBytes);
-      const token = Array.from(tokenBytes)
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
+      const token = newInvitationToken();
       const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
 
       // Persist invite. Migration 004 guarantees the table exists; any
@@ -267,7 +268,8 @@ export function usersRoutes(
           email,
           name: name || email.split('@')[0],
           role,
-          token: hashInvitationToken(token),
+          token: token.stored,
+          language: language ?? null,
           expires_at: expiresAt,
           invited_by: adminUser.id,
           tenant_id: getCurrentDomain(),
@@ -277,19 +279,12 @@ export function usersRoutes(
 
       // Send invite email if SMTP is configured
       const site = await siteIdentity(db);
-      const inviteUrl = `${site.url}/accept-invite?token=${token}`;
+      const link = (t: string) => `${site.url}/accept-invite?token=${t}`;
 
       let emailSent = false;
       if (isEmailConfigured()) {
         try {
-          await sendEmail({
-            to: email,
-            subject: `You have been invited to ${site.name}`,
-            html: `<p>Hello${name ? ' ' + Bun.escapeHTML(name) : ''},</p>
-<p>You have been invited to join ${Bun.escapeHTML(site.name)}. Click the link below to accept your invitation and set your password:</p>
-<p><a href="${Bun.escapeHTML(inviteUrl)}">${Bun.escapeHTML(inviteUrl)}</a></p>
-<p>This link expires in 48 hours.</p>`,
-          });
+          await sendAccountMail('invitation', email, { link: link(token.mailed) }, language);
           emailSent = true;
         } catch (err) {
           // The invitation exists either way — the admin can hand over invite_url.
@@ -310,7 +305,8 @@ export function usersRoutes(
         {
           message: emailSent ? 'Invitation sent' : 'Invitation created',
           email_sent: emailSent,
-          invite_url: inviteUrl,
+          // Opens the same invitation; unlike the mailed one it proves no mailbox.
+          invite_url: link(token.shown),
           expires_at: expiresAt,
         },
         201,
@@ -425,13 +421,8 @@ export function usersRoutes(
     return { target, actorId, confirmedBy };
   };
   // After commit: a ban the transaction rolls back mails nobody.
-  const mailUser = (to: string, subject: string, line: string) =>
-    onAfterCommit(() => {
-      if (!isEmailConfigured()) return;
-      sendEmail({ to, subject, html: `<p>${Bun.escapeHTML(line)}</p>`, text: line }).catch(
-        (err: Error) => console.error('[users] ban mail failed:', err.message),
-      );
-    });
+  const mailUser = (...mail: Parameters<typeof mailInBackground>) =>
+    onAfterCommit(() => mailInBackground(...mail));
 
   // POST /:id/ban — bar a user from signing in, for good or until `until`. A ban
   // already standing, whoever placed it, becomes this one. `reason` is kept in
@@ -480,13 +471,8 @@ export function usersRoutes(
         },
         ip: clientIpForAudit(c) ?? undefined,
       });
-      mailUser(
-        target.email,
-        'Your account was blocked',
-        end
-          ? `An administrator blocked your account until ${end.toISOString()}.`
-          : 'An administrator blocked your account.',
-      );
+      if (end) mailUser('account_blocked_until', target.email, { until: end });
+      else mailUser('account_blocked', target.email);
       return c.json({ success: true, banned_until: end?.toISOString() ?? null });
     },
   );
@@ -513,13 +499,44 @@ export function usersRoutes(
       ip: clientIpForAudit(c) ?? undefined,
     });
     if (target.ban_source) {
-      mailUser(
-        target.email,
-        'Your account was unblocked',
-        'An administrator unblocked your account.',
-      );
+      mailUser('account_unblocked', target.email);
     }
     return c.json({ success: true });
+  });
+
+  // POST /:id/confirm-address — for a person no mail reaches (ADR 0087, amendment
+  // 2026-12-29). From then on a password reset by mail takes nothing out of the
+  // account, so `holds`, here and on GET /:id, says what is trusted with it.
+  app.post('/:id/confirm-address', writeRateLimit, async (c) => {
+    const targetId = c.req.param('id') as string;
+    const target = await db
+      .selectFrom('user')
+      .select('id')
+      .where('id', '=', targetId)
+      .executeTakeFirst();
+    if (!target) return c.json({ error: 'User not found' }, 404);
+    const confirmedBy = await requireStepUp(c, `user.confirm_address:${targetId}`);
+    if (confirmedBy instanceof Response) return confirmedBy;
+
+    const holds = await accountHolds(targetId);
+    const changed = await asEngineRole(db, () =>
+      sql`UPDATE "user" SET "emailVerified" = true, "updatedAt" = now()
+           WHERE id = ${targetId} AND "emailVerified" IS NOT TRUE RETURNING id`.execute(db),
+    );
+    if (changed.rows.length > 0) {
+      await auditLog(db, {
+        type: 'user.address_confirmed',
+        tenantId: null,
+        userId: (c.get('user') as { id: string }).id,
+        resourceId: targetId,
+        resourceType: 'user',
+        metadata: { confirmed_by: confirmedBy, holds },
+        ip: clientIpForAudit(c) ?? undefined,
+      });
+      // The person's open sessions, where they are kept in Valkey.
+      onAfterCommit(() => markConfirmed(targetId));
+    }
+    return c.json({ success: true, email_verified: true, holds });
   });
 
   // POST /:id/factors/reset — clear a user's passkeys and TOTP, for one who lost them.
@@ -561,10 +578,7 @@ export function usersRoutes(
       metadata: { change: 'admin.reset', confirmed_by: confirmedBy, ...cleared },
       ip: clientIpForAudit(c) ?? undefined,
     });
-    mailFactorChange(
-      target.email,
-      'An administrator reset the passkeys and authenticator app on your account. Add one again in your security settings.',
-    );
+    mailFactorChange(target.email, 'factors_reset');
     return c.json({ success: true, ...cleared });
   });
 

@@ -9,6 +9,7 @@
  */
 
 import {
+  isRoleSubject,
   issuerRowIdentity,
   keyIssuerRowActor,
   principalRole,
@@ -33,8 +34,9 @@ import {
   requireInstanceAdmin,
   runWithDomain,
 } from '../tenancy/index.js';
+import { MODES } from '../operational-modes.js';
 import { apiKeyHashCandidates, isWellFormedApiKey, userBarred } from '../security/index.js';
-import { secondFactorRequired } from '../service-settings.js';
+import { lacksSecondFactor, type SecondFactorMarks } from '../second-factor.js';
 import type { RequestUser } from './types.js';
 
 /** Authenticate request — session or API key. */
@@ -130,9 +132,11 @@ export async function authenticate(
  * key-authenticated create and update was refused by the database with
  * `23503 foreign_key_violation` — the wizard hands out a key to write with and
  * the key could not write. Authorship for a key falls to the person who issued
- * it, and to NULL when that is unknown, which the column allows.
+ * it, and to NULL when that is unknown, which the column allows. A flow's role
+ * (`role:<name>`, ADR 0094) is nobody: NULL.
  */
 export function rowAuthorId(user: { id: string; authorUserId?: string | null }): string | null {
+  if (isRoleSubject(user.id)) return null;
   return isApiKeyPrincipal(user) ? (user.authorUserId ?? null) : user.id;
 }
 
@@ -375,8 +379,7 @@ export async function stillAuthenticated<P extends RealtimePrincipal>(
     const tokens = [...new Set(sessions.map((p) => p.token))];
     const found = await ctx.internalAdapter.findSessions(tokens, { onlyActiveSessions: true });
     for (const s of found) {
-      const { secondFactor } = s.session as { secondFactor?: boolean | null };
-      if (secondFactor === true || !secondFactorRequired()) liveTokens.add(s.session.token);
+      if (!lacksSecondFactor(s.session as SecondFactorMarks)) liveTokens.add(s.session.token);
     }
     const users = await db
       .selectFrom('user')
@@ -593,9 +596,8 @@ export const EDGE_SCOPE = '$edge';
 /**
  * The scope that lets an API key use extension `name`'s routes declared in its
  * manifest `apiKeyRoutes`: `$ext:<name>`, e.g. `$ext:finance/invoicing`. Its
- * actions are what the `/ext/*` gate asks per route (method-derived) and what
- * the extension's own `ctx.checkPermission` asks, and a manifest action's own
- * permission action (`execute`) — see extension-auth-gate.ts.
+ * actions are what the `/ext/*` gate asks per route (method-derived) and a
+ * manifest action's own permission action (`execute`) — see extension-auth-gate.ts.
  */
 export function extScope(name: string): string {
   return `$ext:${name}`;
@@ -791,4 +793,24 @@ export async function checkAccess(
     return false;
   }
   return checkPermission(user.id, collection, action);
+}
+
+/**
+ * The delegated mode of the register, which no variable shows: the keys in use
+ * that read past row rules. At every boot, as `warnOperationalModes` says the others.
+ */
+export async function warnRlsBypassKeys(db: Database): Promise<void> {
+  const row = await db
+    .selectFrom('zv_api_keys')
+    .select((eb) => eb.fn.countAll<string>().as('n'))
+    .where('rls_bypass', '=', true)
+    .where('is_active', '=', true)
+    .where((eb) => eb.or([eb('expires_at', 'is', null), eb('expires_at', '>', new Date())]))
+    .executeTakeFirst();
+  const n = Number(row?.n ?? 0);
+  if (n === 0) return;
+  console.warn(
+    `⚠️  [modes] zv_api_keys.rls_bypass: ${n} active API key(s) — delegated, permanent: ` +
+      MODES['zv_api_keys.rls_bypass'].weakens,
+  );
 }

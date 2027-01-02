@@ -3,7 +3,7 @@
 The administration application: a SvelteKit 5 single-page app, built statically
 and embedded into the engine binary, served at `/admin`.
 
-`packages/studio` · Svelte 5 runes · Tailwind 4 + daisyUI 5 · Paraglide i18n
+`packages/studio` · Svelte 5 runes · Tailwind 4 + daisyUI 5 · one JSON of texts per language, loaded on its own
 
 > Visual language, components and interaction patterns are the **[UI
 > chapter](../ui/README.md)**. This chapter is about how the application is
@@ -52,6 +52,13 @@ onboarding, pages, permissions, projects, request-logs, rls, rpc, saved-queries,
 settings, sso, storage, tenants, users,
 virtual-collections, webhooks — plus the extension catch-all `[...extPath]`.
 
+**Two kinds of administrator.** `lib/audience.ts` asks the engine once per person
+whether they administer a unit and whether the whole installation. An entry marked
+`instance` in `lib/nav-model.ts` is the installation's: a unit administrator does not
+see it, and at its address the layout says whose it is. Their home is
+`UnitHome.svelte`, and **Settings** shows the unit's own. A new screen whose routes
+ask for `requireInstanceAdmin` gets the mark.
+
 **API keys** (`api-keys`) lists and mints the keys of the tenant the unit
 switcher names (`x-tenant-slug`). The instance administrator sees the root
 tenant's keys; a tenant administrator sees, mints and revokes their tenant's
@@ -73,7 +80,7 @@ widening is visible where the data lives. Both need an instance administrator
 who administers the unit; for anyone else the badge is absent.
 
 The sidebar is generated from `src/lib/nav-model.ts`, which is the single source
-of truth for grouped navigation. Core items carry a Paraglide `labelKey`;
+of truth for grouped navigation. Core items carry a `labelKey` (a message key);
 extension items carry a label from the extension manifest. Group ordering is
 `EXT_NAV_GROUP_ORDER`.
 
@@ -139,15 +146,11 @@ Build from the repository root.
 
 ## 5. Extension surface
 
-Extensions contribute to the Studio in four ways — pages, custom field types,
-form alters, and slots. Pages are preferentially **declarative**: an extension
-ships a JSON schema and the host renders it with trusted components, so no
-extension code and no third-party JavaScript enters the admin bundle. See
+An extension brings pages, and each is a **view**: a JSON document the host
+draws with trusted components, so no extension code and no third-party
+JavaScript enters the admin bundle (ADR 0109). See
 [extension-pages.md](extension-pages.md) and the
-[SDUI reference](../ui/sdui.md).
-
-`src/lib/load-extension-contributions.ts` loads what an enabled extension
-registers; `registerContributionSlot` is a Studio API (not an SDK one).
+[model of views](../extensions/ui-model.md).
 
 ---
 
@@ -156,6 +159,7 @@ registers; `registerContributionSlot` is a Studio API (not an SDK one).
 `packages/client` is a separate SvelteKit application for end users, the App
 — public site (`(public)`), sign-in (`/auth`), and the signed-in workspace
 (`/app`: generic list and form screens for every collection the user may read,
+`/app/notifications`: the person's notifications, their unread count beside the link,
 `/app/account`: profile, password, authenticator app, sessions, API keys, own data and
 deleting the account), with its own auth client and `blocks/` renderer. It shares the
 design system and sanitisation helpers with the Studio but is deployed

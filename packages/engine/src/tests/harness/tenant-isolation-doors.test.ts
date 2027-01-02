@@ -84,6 +84,8 @@ const DOORS: Record<string, Coverage> = {
   'GET /api/data/:collection': here,
   'GET /api/data/:collection/aggregate': at('data-aggregate.test.ts'),
   'GET /api/data/:collection/:id': here,
+  'GET /api/data/:collection/:id/files/:field': at('data-record-file.test.ts'),
+  'POST /api/data': here,
   'POST /api/data/:collection': here,
   'PATCH /api/data/:collection/:id': here,
   'PUT /api/data/:collection/:id': here,
@@ -109,9 +111,6 @@ const DOORS: Record<string, Coverage> = {
   'GET /api/ws/info': exempt('static endpoint description, no tenant data'),
   'GET /api/ws/stats': here,
   'GET /api/realtime/connections': here,
-  'GET /api/realtime/presence/:channel': at('realtime-channel-routes.test.ts'),
-  'POST /api/realtime/presence/:channel': at('realtime-channel-routes.test.ts'),
-  'DELETE /api/realtime/presence/:channel': at('realtime-channel-routes.test.ts'),
   'POST /api/realtime/broadcast/:channel': at('realtime-channel-routes.test.ts'),
   'POST /api/realtime/publish': here,
   // ── Revisions and comments ──────────────────────────────────────────────
@@ -191,6 +190,7 @@ const DOORS: Record<string, Coverage> = {
   'GET /api/notifications/push-tokens': OWN_USER,
   'POST /api/notifications/push-tokens': OWN_USER,
   'DELETE /api/notifications/push-tokens/:id': OWN_USER,
+  'GET /api/notifications/push/subscriptions': OWN_USER,
   'POST /api/notifications/push/subscribe': OWN_USER,
   'DELETE /api/notifications/push/subscribe': OWN_USER,
   'GET /api/notifications/push/vapid-public-key': exempt('the instance public key'),
@@ -564,6 +564,30 @@ d('tenant isolation, door by door', () => {
       sql<{ tenant_id: string }>`
       SELECT tenant_id::text FROM ${sql.id(`zvd_${P}`)}
        WHERE title IN (${`A-one-${TAG}`}, ${`A-bulk-${TAG}`})`.execute(trx),
+    );
+    expect(landed.rows).toEqual([]);
+  });
+
+  it('a batch of operations reaches no row of B, and undoes the ones before', async () => {
+    probe('POST /api/data');
+    const mine = { op: 'create', collection: P, data: { title: `A-batch-${TAG}` } };
+    for (const [theirs, status] of [
+      [{ op: 'update', collection: P, id: ids.pB, data: { title: 'batch-overwritten' } }, 404],
+      [{ op: 'delete', collection: P, id: ids.pB }, 404],
+      [{ op: 'create', collection: P, data: { title: 'x', tenant_id: B.id } }, 403],
+    ] as const) {
+      const res = await app.request('/api/data', {
+        method: 'POST',
+        headers: asA(json),
+        body: JSON.stringify({ operations: [mine, theirs] }),
+      });
+      expect(res.status).toBe(status);
+    }
+    expect(await rowIn(P, ids.pB)).toEqual({ tenant_id: B.id, title: MARK });
+    const landed = await asEveryTenant(db, (trx) =>
+      sql`SELECT 1 FROM ${sql.id(`zvd_${P}`)} WHERE title IN (${`A-batch-${TAG}`}, 'x')`.execute(
+        trx,
+      ),
     );
     expect(landed.rows).toEqual([]);
   });

@@ -25,10 +25,25 @@ const SECRET_QUERY = /token|secret|password|signature|^sig$|^code$|^state$|^otp$
  */
 const UNREGISTERED = ['/api/auth/reset-password/:token'];
 
+/** Patterns come from the routes, so there are few; a request asks them all, up to three times. */
+const named = new Map<string, string[] | null>();
+
+/** The parts of a pattern that names a credential, else null. */
+function secretParts(pattern: string): string[] | null {
+  let parts = named.get(pattern);
+  if (parts === undefined) {
+    const all = pattern.split('/');
+    parts = all.some((s) => SECRET_PARAM.test(s)) ? all : null;
+    named.set(pattern, parts);
+  }
+  return parts;
+}
+
 function redactWith(pattern: string, path: string): string | null {
-  const want = pattern.split('/');
+  const want = secretParts(pattern);
+  if (!want) return null;
   const have = path.split('/');
-  if (want.length !== have.length || !want.some((s) => SECRET_PARAM.test(s))) return null;
+  if (want.length !== have.length) return null;
   for (let i = 0; i < want.length; i++) {
     const w = want[i]!;
     if (!w.startsWith(':') && w !== '*' && w !== have[i]) return null;

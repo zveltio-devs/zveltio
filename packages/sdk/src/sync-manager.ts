@@ -81,6 +81,19 @@ function asOne(ops: SyncQueueItem[]): PushOp {
   };
 }
 
+/** What waits to be sent for one record, its edits taken together. */
+export interface WaitingWrite {
+  collection: string;
+  id: string;
+  operation: 'create' | 'update' | 'delete';
+  /** The fields to send; empty for a delete. */
+  data: Record<string, unknown>;
+  /** The server's last refusal, when it refused it. */
+  error?: string;
+  /** Refused `maxRetries` times: it waits for an edit, `retry()` or `discard()`. */
+  stopped: boolean;
+}
+
 export interface SyncManagerConfig {
   /** Sync interval in ms (default: 5000) */
   syncInterval?: number;
@@ -173,7 +186,7 @@ export class SyncManager {
     if (realtimeUrl) {
       const { ZveltioRealtime } = await import('./realtime.js');
       if (this.stopped) return;
-      this.realtime = new ZveltioRealtime(realtimeUrl);
+      this.realtime = new ZveltioRealtime(realtimeUrl, { tenant: this.client.tenant });
       this.realtime.connect();
       // Subscriptions are per-collection via collection()
     }
@@ -386,17 +399,21 @@ export class SyncManager {
     }
   }
 
-  /** One `/api/sync/push`; whether anything landed and more may be waiting. */
-  private async pushBatch(): Promise<boolean> {
+  /** What waits, one write for each record, the oldest first. */
+  private async queued(): Promise<PushOp[]> {
     const byRecord = new Map<string, SyncQueueItem[]>();
     for (const op of await this.store.getPendingOps()) {
       const key = `${op.collection}\0${op.recordId}`;
       byRecord.set(key, [...(byRecord.get(key) ?? []), op]);
     }
+    return [...byRecord.values()].map(asOne);
+  }
+
+  /** One `/api/sync/push`; whether anything landed and more may be waiting. */
+  private async pushBatch(): Promise<boolean> {
     const blobs = new Set((await this.store.getPendingBlobs()).map((b) => b.id));
     const batch = new Map<string, PushOp>();
-    for (const ops of byRecord.values()) {
-      const one = asOne(ops);
+    for (const one of await this.queued()) {
       // The answer names a write by its record id alone.
       if (batch.has(one.recordId) || batch.size >= MAX_PUSH) continue;
       // The newest one's count: an edit made after a refusal is sent at once.
@@ -746,6 +763,64 @@ export class SyncManager {
       }
     }
     return applied;
+  }
+
+  /**
+   * Queue one write that could not be sent, for an application that reads from
+   * the server and not from the local store. `data` is what the write changes.
+   * `mayHaveLanded`: a create was sent under this id and its answer was lost, so
+   * an id that is taken is its own and not a conflict.
+   */
+  async keep(
+    write: Pick<WaitingWrite, 'collection' | 'id' | 'operation'> & {
+      data?: Record<string, unknown>;
+      mayHaveLanded?: boolean;
+    },
+  ): Promise<void> {
+    const { collection, id, operation, data = {} } = write;
+    // A copy the server confirmed says nothing about the row now: compared with
+    // it, a field put back to its older value would not be sent.
+    await this.store.dropSyncedIds(collection, [id]);
+    if (operation === 'delete') await this.store.delete(collection, id);
+    else {
+      const held = await this.store.get(collection, id);
+      await this.store.put(collection, id, { ...held?.data, ...data }, operation);
+    }
+    if (operation === 'create' && write.mayHaveLanded) {
+      const op = (await this.store.getPendingOps()).find(
+        (o) => o.collection === collection && o.recordId === id,
+      );
+      if (op) await this.store.markSent(op.id);
+    }
+    await this.notifyListeners(collection);
+    void this.syncNow();
+  }
+
+  /** What waits to be sent, one entry for each record, the oldest first. */
+  async waiting(): Promise<WaitingWrite[]> {
+    return (await this.queued()).map(({ ops, collection, recordId, operation, payload }) => {
+      const { attempts, error } = ops.at(-1)!;
+      return {
+        collection,
+        id: recordId,
+        operation,
+        data: payload,
+        ...(error ? { error } : {}),
+        stopped: attempts >= this.config.maxRetries,
+      };
+    });
+  }
+
+  /** Send a refused write again now. */
+  async retry(collection: string, id: string): Promise<void> {
+    await this.store.retry(collection, id);
+    await this.syncNow();
+  }
+
+  /** Give up what waits for a record: it stays as the server has it. */
+  async discard(collection: string, id: string): Promise<void> {
+    await this.store.applyServerDelete(collection, id);
+    await this.notifyListeners(collection);
   }
 
   /** Status: pending operations count, conflicts count */

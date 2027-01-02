@@ -67,7 +67,7 @@ d('a worker survives boot and logs as the console prints', () => {
             access: 'caller',
             handler: h,
           })),
-          engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+          engine: { entry: 'engine/index.js', bundled: true },
         }),
       );
       writeFileSync(join(dir, 'engine', 'index.js'), entry(name));

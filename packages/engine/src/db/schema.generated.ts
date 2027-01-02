@@ -41,6 +41,7 @@ export interface SessionTable {
   userAgent: string | null;
   userId: string;
   secondFactor: boolean | null;
+  secondFactorOwed: boolean | null;
 }
 
 export interface UserTable {
@@ -57,6 +58,9 @@ export interface UserTable {
   ban_source: string | null;
   banned_at: Date | null;
   banned_until: Date | null;
+  language: string | null;
+  browserSeen: boolean | null;
+  passwordByMail: boolean | null;
 }
 
 export interface VerificationTable {
@@ -246,6 +250,7 @@ export interface ZvEdgeFunctionLogsTable {
   error: string | null;
   created_at: Generated<Date>;
   tenant_id: Generated<string | null>;
+  request_id: string | null;
 }
 
 export interface ZvEdgeFunctionsTable {
@@ -332,6 +337,14 @@ export interface ZvExtensionScheduleRunsTable {
   trace_id: string | null;
 }
 
+export interface ZvFieldPermitsTable {
+  id: Generated<string>;
+  collection_name: string;
+  field_name: string;
+  permit: 'link_unreadable' | 'open_file';
+  created_at: Generated<Date>;
+}
+
 export interface ZvFlowDlqTable {
   id: Generated<string>;
   flow_id: string;
@@ -365,7 +378,11 @@ export interface ZvFlowStepsTable {
     | 'webhook'
     | 'send_notification'
     | 'export_collection'
-    | 'condition';
+    | 'condition'
+    | 'create_record'
+    | 'update_record'
+    | 'delete_record'
+    | 'run_action';
   config: Generated<unknown>;
   on_error: Generated<'stop' | 'continue' | 'retry'>;
   created_at: Generated<Date>;
@@ -438,6 +455,7 @@ export interface ZvInvitationsTable {
   invited_by: string | null;
   created_at: Generated<Date>;
   tenant_id: Generated<string>;
+  language: string | null;
 }
 
 export interface ZvLicenseAuditTable {
@@ -637,6 +655,7 @@ export interface ZvRequestLogsTable {
   ip: string | null;
   user_agent: string | null;
   created_at: Generated<Date>;
+  request_id: string | null;
 }
 
 export interface ZvRevisionsTable {
@@ -812,6 +831,8 @@ export interface ZvTenantsTable {
   parent_id: string | null;
   closed_at: Date | null;
   merged_into: string | null;
+  child_limit: Generated<number>;
+  awaiting_first_admin: Generated<boolean>;
 }
 
 export interface ZvUploadsTable {
@@ -850,6 +871,7 @@ export interface ZvValidationRulesTable {
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
   tenant_id: string | null;
+  owner_extension: string | null;
 }
 
 export interface ZvVirtualSourcesTable {
@@ -911,6 +933,7 @@ export interface ZvdColumnPermissionsTable {
   can_write: Generated<boolean>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+  owner_extension: string | null;
 }
 
 export interface ZvdDashboardSharesTable {
@@ -1074,6 +1097,7 @@ export interface ZvdRlsPoliciesTable {
   description: string | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+  owner_extension: string | null;
 }
 
 export interface ZvdRpcFunctionsTable {
@@ -1107,6 +1131,7 @@ export interface ZvdValidationRuleGroupsTable {
   is_active: Generated<boolean>;
   created_by: string;
   created_at: Generated<Date>;
+  owner_extension: string | null;
 }
 
 export interface ZvdValidationTestCasesTable {
@@ -1185,6 +1210,7 @@ export interface DbSchema {
   zv_extension_forward_approvals: ZvExtensionForwardApprovalsTable;
   zv_extension_registry: ZvExtensionRegistryTable;
   zv_extension_schedule_runs: ZvExtensionScheduleRunsTable;
+  zv_field_permits: ZvFieldPermitsTable;
   zv_flow_dlq: ZvFlowDlqTable;
   zv_flow_runs: ZvFlowRunsTable;
   zv_flow_steps: ZvFlowStepsTable;

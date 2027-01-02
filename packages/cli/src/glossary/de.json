@@ -1,0 +1,82 @@
+{
+  "collection": {
+    "use": "Sammlung"
+  },
+  "record": {
+    "use": "Datensatz"
+  },
+  "field": {
+    "use": "Feld"
+  },
+  "relation": {
+    "use": "Beziehung"
+  },
+  "view": {
+    "use": "Ansicht"
+  },
+  "rule": {
+    "use": "Regel"
+  },
+  "role": {
+    "use": "Rolle"
+  },
+  "permission": {
+    "use": "Berechtigung"
+  },
+  "user": {
+    "use": "Benutzer"
+  },
+  "tenant": {
+    "use": "Mandant"
+  },
+  "unit": {
+    "use": "Einheit"
+  },
+  "instance": {
+    "use": "Instanz"
+  },
+  "workspace": {
+    "use": "Arbeitsbereich"
+  },
+  "extension": {
+    "use": "Erweiterung"
+  },
+  "flow": {
+    "use": "Flow",
+    "never": ["ablauf", "abläuf"]
+  },
+  "webhook": {
+    "use": "Webhook"
+  },
+  "action": {
+    "use": "Aktion"
+  },
+  "API key": {
+    "use": "API-Schlüssel"
+  },
+  "passkey": {
+    "use": "Passkey"
+  },
+  "backup": {
+    "use": "Sicherung",
+    "never": ["backup(?!-code)"]
+  },
+  "backup code": {
+    "use": "Backup-Code"
+  },
+  "audit log": {
+    "use": "Audit-Protokoll"
+  },
+  "file": {
+    "use": "Datei"
+  },
+  "draft": {
+    "use": "Entwurf"
+  },
+  "setting": {
+    "use": "Einstellung"
+  },
+  "sign in": {
+    "use": "anmelden"
+  }
+}

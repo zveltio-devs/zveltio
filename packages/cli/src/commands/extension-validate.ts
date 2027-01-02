@@ -13,16 +13,15 @@ import { createHash } from 'crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { isAbsolute, join, relative, resolve } from 'path';
 import {
+  SCHEMA_FILE_RULES,
   validateExtension,
-  validateSduiSchema,
-  extractEngineRoutes,
-  SHARED_MESSAGE_KEYS,
+  validateSchemaFiles,
   type ValidationError,
 } from '@zveltio/sdk/validate';
-import { parseSchema } from '@zveltio/sdk/codegen';
 import { OPERATOR_FIELD_PREFIX } from '@zveltio/sdk/extension';
-import { isViewDocument } from '@zveltio/sdk/view';
-import { checkViews, hashEngineSources, readDependencyFiles } from './extension-pack.js';
+import { jobsEntryMissing } from '../lib/bundle-sources.js';
+import { expressionRefusal } from '../lib/cel-expression.js';
+import { checkViews, hashEngineSources } from './extension-pack.js';
 
 // ANSI helpers
 const c = {
@@ -33,10 +32,10 @@ const c = {
   dim: (s: string) => `\x1b[2m${s}\x1b[0m`,
 };
 
-// Same allow-list as the engine's installer. Kept inline so the CLI doesn't
-// reach across into engine internals at runtime. Exported so a test can
-// assert it stays in sync with the engine's canonical list — see
-// `publisher-tier`-adjacent `peer-deps-allowlist.drift.test.ts`.
+// The packages an extension may bundle beside what the engine ships. One is
+// added by a pull request, with the extension that needs it: a package nobody
+// looked at is the supply-chain risk. Of pdf packages prefer pdf-lib (pdfkit
+// reads its font metrics from its own folder, which a bundle does not have).
 export const PEER_DEPS_ALLOWLIST: ReadonlySet<string> = new Set([
   'imapflow',
   'mailparser',
@@ -118,34 +117,6 @@ function readEngineSources(dir: string): string[] {
 }
 
 /**
- * Infer the folder-path slug from the directory. For
- *   `.../zveltio-extensions/finance/invoicing` → `finance/invoicing`.
- * If the extension is somewhere else, fall back to the basename.
- */
-/**
- * Message keys an SDUI schema in this extension may resolve against: the keys
- * it ships itself, plus the host's shared vocabulary.
- *
- * `en` is the right source — the merge step fills missing locales from it, and
- * per-locale parity is a separate concern from "does this key exist at all".
- * Returns undefined when the extension ships no catalogue, which switches the
- * i18n checks off rather than reporting every string as missing.
- */
-function readOwnMessageKeys(dir: string): Set<string> | undefined {
-  const path = join(dir, 'studio', 'messages', 'en.json');
-  if (!existsSync(path)) return undefined;
-  try {
-    const parsed = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
-    return new Set(Object.keys(parsed));
-  } catch {
-    return undefined;
-  }
-}
-
-const stringsOf = (v: unknown): string[] =>
-  Array.isArray(v) ? v.filter((c): c is string => typeof c === 'string') : [];
-
-/**
  * The name the folder path gives, read the way the manifest name is written:
  * `group/name` names the last two folders, a bare `name` the last one.
  *
@@ -216,75 +187,82 @@ export function checkOperatorFieldNames(dir: string, manifest: unknown): Validat
 }
 
 /**
- * The capabilities an extension declares to TypeScript (`defineExtension([...],
- * …)`, roadmap R8) must be the ones its manifest declares to the engine.
- *
- * The list types `ctx`; `permissions` in manifest.json is what the engine
- * enforces and an administrator approves. A capability in the list but not the
- * manifest compiles and is then refused at runtime — the surprise the types
- * exist to remove; one in the manifest but not the list is power asked of the
- * administrator that the code says it does not use. Both are errors. No
- * `defineExtension` call: nothing to compare.
- *
- * `sources` are the extension's engine TypeScript files; the legacy labels
- * (`database`, `settings`, `network`) are not capabilities and are ignored.
+ * What `planExtensionSchema` and `createCollection` refuse in an extension's file
+ * and take in the instance's own: reach, permits and row rules are the operator's.
  */
-export function checkDeclaredCapabilities(sources: string[], manifest: unknown): ValidationError[] {
-  const call = sources
-    .map((src) => /defineExtension\s*(?:<[^>]*>)?\(\s*\[([^\]]*)\]/.exec(src))
-    .find((m) => m !== null);
-  if (!call) return [];
-  const typed = new Set([...(call[1] ?? '').matchAll(/['"`]([^'"`]+)['"`]/g)].map((m) => m[1]!));
-  const raw =
-    manifest && typeof manifest === 'object'
-      ? (manifest as { permissions?: unknown }).permissions
-      : undefined;
-  const legacy = new Set(['database', 'settings', 'network']);
-  const declared = new Set(
-    (Array.isArray(raw) ? raw : []).filter(
-      (p): p is string => typeof p === 'string' && !legacy.has(p),
-    ),
-  );
-  const out: ValidationError[] = [];
-  const onlyTyped = [...typed].filter((c) => !declared.has(c)).sort();
-  const onlyManifest = [...declared].filter((c) => !typed.has(c)).sort();
-  if (onlyTyped.length > 0) {
-    out.push({
-      code: 'CAPABILITY_NOT_IN_MANIFEST',
-      message:
-        `defineExtension declares ${onlyTyped.join(', ')}, which manifest.json "permissions" ` +
-        'does not: the code type-checks and the engine refuses it at runtime. Add it to the manifest.',
-      file: 'manifest.json',
-    });
+function operatorOnly(file: Record<string, unknown>, declared: readonly unknown[]): string[] {
+  const list = (key: string) =>
+    (Array.isArray(file[key]) ? file[key] : []) as Record<string, unknown>[];
+  const out: string[] = [];
+  for (const key of ['readReach', 'writeReach']) {
+    if (file[key]) out.push(`${key} is the instance's setting; an extension cannot declare it`);
   }
-  if (onlyManifest.length > 0) {
-    out.push({
-      code: 'CAPABILITY_NOT_IN_DEFINE',
-      message:
-        `manifest.json "permissions" asks for ${onlyManifest.join(', ')}, which defineExtension ` +
-        'does not declare: the administrator is asked for power the code says it does not use. ' +
-        'Remove it from the manifest, or add it to defineExtension.',
-      file: 'manifest.json',
-    });
+  if (file.fieldPermits !== undefined) {
+    out.push("fieldPermits is the instance administrator's; an extension declares none");
+  }
+  for (const r of list('rowRules')) {
+    if (r.field !== 'created_by' || r.op !== 'eq' || r.value !== 'user_id') {
+      out.push(
+        `row rule ${r.role}: ${r.field} ${r.op} ${r.value}: an extension declares only the ` +
+          "owner-only rule created_by eq user_id; any other is the operator's",
+      );
+    }
+  }
+  for (const r of list('relations')) {
+    if (r.type === 'o2m' && !declared.includes(r.target)) {
+      out.push(
+        `relation ${r.name} would add a column to ${r.target}, which this extension does not declare`,
+      );
+    }
   }
   return out;
 }
 
-/** The extension's own engine TypeScript (not the bundle), for checks that read declarations. */
-export function readEngineTypeScript(dir: string): string[] {
-  const out: string[] = [];
-  const walk = (d: string) => {
-    if (!existsSync(d)) return;
-    for (const name of readdirSync(d)) {
-      if (name === 'node_modules') continue;
-      const p = join(d, name);
-      if (statSync(p).isDirectory()) walk(p);
-      else if (p.endsWith('.ts') && !p.endsWith('.test.ts') && !p.endsWith('.d.ts'))
-        out.push(readFileSync(p, 'utf8'));
-    }
+/**
+ * Each declared collection's file, as `zveltio schema validate` reads one: the
+ * engine refuses the same at load. `writtenBy` and `defaultGrants` are an
+ * extension's alone, so that check does not get to see them.
+ */
+export function checkCollectionFiles(dir: string, manifest: unknown): ValidationError[] {
+  const listed = (manifest as { collections?: unknown } | null)?.collections;
+  const declared: unknown[] = Array.isArray(listed) ? listed : [];
+  const refused: ValidationError[] = [];
+  const files: Record<string, string> = {
+    'zveltio-schema.json': JSON.stringify({ format: SCHEMA_FILE_RULES.format }),
+    'roles.json': '{}',
   };
-  walk(join(dir, 'engine'));
-  return out;
+  for (const name of declared) {
+    const rel = `collections/${String(name)}.json`;
+    const path = join(dir, 'schema', rel);
+    if (!existsSync(path)) continue; // file presence reports it
+    const text = readFileSync(path, 'utf8');
+    try {
+      const { defaultGrants: _, ...file } = JSON.parse(text);
+      for (const message of operatorOnly(file, declared)) {
+        refused.push({ code: 'COLLECTION_FILE', message, file: `schema/${rel}` });
+      }
+      // On the collection, and on a field of it.
+      files[rel] = JSON.stringify(file, (key, value) => (key === 'writtenBy' ? undefined : value));
+    } catch {
+      files[rel] = text; // the check says why it cannot be read
+    }
+  }
+  const { errors, warnings } = validateSchemaFiles(files, { expressionRefusal });
+  const report = (e: { file: string; message: string }): ValidationError => ({
+    code: 'COLLECTION_FILE',
+    message: e.message,
+    file: `schema/${e.file}`,
+  });
+  return [
+    ...refused,
+    ...errors.map(report),
+    // A field key nobody reads is refused at an extension's load, so it is an error.
+    ...warnings.map((w) =>
+      w.message.includes('the engine does not read')
+        ? report(w)
+        : { ...report(w), severity: 'warning' as const },
+    ),
+  ];
 }
 
 export function checkBundleIntegrity(dir: string, manifest: unknown): ValidationError[] {
@@ -378,24 +356,13 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     !(manifest as any)?.engine;
 
-  // Read migrations (if folder exists)
   const migrationsDir = join(dir, 'engine', 'migrations');
-  let sqlFiles: Array<{ filename: string; sql: string }> = [];
-  let parsedTableCount = 0;
-  if (existsSync(migrationsDir)) {
-    sqlFiles = readdirSync(migrationsDir)
-      .filter((f) => f.endsWith('.sql'))
-      .sort()
-      .map((filename) => ({
-        filename,
-        sql: readFileSync(join(migrationsDir, filename), 'utf8'),
-      }));
-    try {
-      parsedTableCount = parseSchema(sqlFiles.map((f) => f.sql)).tables.length;
-    } catch {
-      parsedTableCount = 0;
-    }
-  }
+  const sqlFiles = existsSync(migrationsDir)
+    ? readdirSync(migrationsDir)
+        .filter((f) => f.endsWith('.sql'))
+        .sort()
+        .map((f) => `engine/migrations/${f}`)
+    : [];
 
   // File presence
   const paths: Record<string, boolean> = {};
@@ -431,10 +398,7 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
           : undefined,
       allowedPackages: PEER_DEPS_ALLOWLIST,
     },
-    migrations: {
-      files: sqlFiles,
-      requireDownForDestructive: true,
-    },
+    migrations: sqlFiles,
     filePresence: { paths, required },
     bundleSize: {
       bundleBytes,
@@ -444,139 +408,40 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
             (manifest as any)?.quotas?.bundleSizeKbMax
           : undefined,
     },
-    stats: { tables: parsedTableCount, migrations: sqlFiles.length },
+    stats: { collections: Array.isArray(declared) ? declared.length : 0 },
   });
 
-  // ── SDUI declarative-page contract ────────────────────────────────────────
-  // For every manifest page that ships a `schema`, check its endpoints resolve
-  // to routes this extension actually serves (catches the beta.11 class where a
-  // wrong dataSource/endpoint rendered an empty table) and stay inside the
-  // extension's own /ext/<name>/ namespace.
-  const sduiErrors: ValidationError[] = [];
+  const noJobs = jobsEntryMissing(dir, manifest);
+  if (noJobs) {
+    result.errors.push({ code: 'JOBS_ENTRY_MISSING', message: noJobs, file: 'engine/jobs.ts' });
+    result.ok = false;
+  }
+
+  // ── Views ─────────────────────────────────────────────────────────────────
+  // Every manifest page's view, against the specification and the names the
+  // extension declares (ADR 0042): the check `pack` and the engine's gate run.
   {
-    const pages =
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      manifest && typeof manifest === 'object' ? ((manifest as any)?.studio?.pages ?? []) : [];
+    const pages = (manifest as { studio?: { pages?: unknown } } | null)?.studio?.pages;
     const schemaPages = (Array.isArray(pages) ? pages : []).filter(
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      (p: any) => typeof p?.schema === 'string',
-    );
+      (p: { schema?: unknown } | null) => typeof p?.schema === 'string',
+    ) as { schema: string }[];
     if (schemaPages.length > 0) {
-      // The manifest's own `name` is authoritative (handles nested names like
-      // `hr/payroll` regardless of how `--dir` was passed); fall back to the
-      // path only if absent.
-      const manifestRecord =
-        manifest && typeof manifest === 'object'
-          ? (manifest as Record<string, unknown>)
-          : undefined;
-      const extName =
-        typeof manifestRecord?.name === 'string' ? manifestRecord.name : inferExpectedName(dir);
-      // The engine serves each manifest action at `/actions/<name>`, outside the module's own routes.
-      const actionRoutes = Array.isArray(manifestRecord?.actions)
-        ? (manifestRecord.actions as { name?: unknown }[])
-            // The engine's own rule for an action name (manifest-schema.ts).
-            .filter((a) => typeof a?.name === 'string' && /^[a-z][a-zA-Z0-9]*$/.test(a.name))
-            .map((a) => `/actions/${a.name}`)
-        : [];
-      // And each route the manifest declares (ADR 0039), which the engine mounts itself.
-      const declaredRoutes = Array.isArray(manifestRecord?.routes)
-        ? (manifestRecord.routes as { path?: unknown }[])
-            .map((r) => r?.path)
-            .filter((p): p is string => typeof p === 'string' && p.startsWith('/'))
-        : [];
-      const provided = [
-        ...extractEngineRoutes(readEngineSources(dir)),
-        ...actionRoutes,
-        ...declaredRoutes,
-      ];
-      const ownMessageKeys = readOwnMessageKeys(dir);
-      // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-      const dependencies: string[] = Array.isArray((manifest as any)?.dependencies)
-        ? // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-          (manifest as any).dependencies
-            // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-            .map((d: any) => (typeof d === 'string' ? d : d?.name))
-            // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-            .filter((x: any): x is string => typeof x === 'string')
-        : [];
-      for (const p of schemaPages) {
-        if (outsideExtDir(p.schema)) {
-          sduiErrors.push({
-            code: 'SDUI_SCHEMA_OUTSIDE',
-            message:
-              'schema path is absolute or has a ".." segment; the engine refuses a file outside the extension\'s directory',
-            file: String(p.schema),
-          });
-          continue;
-        }
-        // manifest `schema` is relative to the extension's `studio/` dir, the
-        // same base the engine uses (embedPageSchemas: join(extDir,'studio',schema)).
-        const rel = join('studio', p.schema as string).replace(/\\/g, '/');
-        const abs = join(dir, 'studio', p.schema as string);
-        let parsed: unknown = null;
-        if (!existsSync(abs)) {
-          sduiErrors.push({
-            code: 'SDUI_SCHEMA_MISSING',
-            message: 'schema file not found',
-            file: rel,
-          });
-          continue;
-        }
-        try {
-          parsed = JSON.parse(readFileSync(abs, 'utf8'));
-        } catch (e) {
-          sduiErrors.push({
-            code: 'SDUI_SCHEMA_BAD_JSON',
-            message: `not valid JSON: ${(e as Error).message}`,
-            file: rel,
-          });
-          continue;
-        }
-        if (isViewDocument(parsed)) continue; // checkViews, below
-        sduiErrors.push(
-          ...validateSduiSchema({
-            schema: parsed,
-            extName,
-            providedRoutes: provided,
-            dependencies,
-            collections: [
-              ...stringsOf(manifestRecord?.collections),
-              ...readDependencyFiles(dir, extName, dependencies, 'manifest.json').flatMap((m) =>
-                stringsOf(m.collections),
-              ),
-            ],
-            messageKeys:
-              ownMessageKeys &&
-              new Set([
-                ...ownMessageKeys,
-                ...SHARED_MESSAGE_KEYS,
-                ...readDependencyFiles(
-                  dir,
-                  extName,
-                  dependencies,
-                  'studio/messages/en.json',
-                ).flatMap(Object.keys),
-              ]),
-            file: rel,
-          }),
-        );
-      }
-      // Missing and unparsable files are reported above, for every page.
-      sduiErrors.push(...checkViews(dir, manifest).filter((e) => e.code.startsWith('VIEW_')));
-      result.errors.push(...sduiErrors);
-      // Only hard errors fail the run. Hardcoded-text findings are warnings:
-      // they are real debt but not a defect the user can see as breakage, and a
-      // gate that fails a working extension on day one gets switched off.
-      const sduiHard = sduiErrors.filter((e) => e.severity !== 'warning');
-      if (sduiHard.length > 0) result.ok = false;
-      const sduiWarn = sduiErrors.length - sduiHard.length;
-      const sduiSummary =
-        sduiHard.length > 0
-          ? c.red(`${sduiHard.length} error(s)`)
-          : sduiWarn > 0
-            ? c.yellow(`${schemaPages.length} OK, ${sduiWarn} warning(s)`)
-            : c.green(`${schemaPages.length} OK`);
-      console.log(`  SDUI schemas:  ${sduiSummary}`);
+      const viewErrors: ValidationError[] = schemaPages
+        .filter((p) => outsideExtDir(p.schema))
+        .map((p) => ({
+          code: 'VIEW_OUTSIDE',
+          message:
+            'schema path is absolute or has a ".." segment; the engine refuses a file outside the extension\'s directory',
+          file: p.schema,
+        }));
+      // A path outside the directory is not read.
+      if (viewErrors.length === 0) viewErrors.push(...checkViews(dir, manifest));
+      result.errors.push(...viewErrors);
+      const refused = viewErrors.filter((e) => e.severity !== 'warning').length;
+      if (refused > 0) result.ok = false;
+      const summary =
+        refused > 0 ? c.red(`${refused} error(s)`) : c.green(`${schemaPages.length} OK`);
+      console.log(`  Views:         ${summary}`);
     }
   }
 
@@ -585,7 +450,7 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
   // missing required fields or integrity.engineSha256 absent).
   const m = manifest as
     | {
-        engine?: { bundled?: boolean; entry?: string; isolation?: unknown };
+        engine?: { bundled?: boolean; entry?: string };
         integrity?: { engineSha256?: string };
         contributes?: { engine?: boolean };
       }
@@ -608,9 +473,7 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
 
   // Print summary
   console.log(`  Manifest:      ${manifest ? c.green('OK') : c.red('missing or invalid')}`);
-  console.log(
-    `  Migrations:    ${c.dim(`${result.stats.migrations} file(s), ${result.stats.tables} table(s) parsed`)}`,
-  );
+  console.log(`  Collections:   ${c.dim(`${result.stats.collections} declared`)}`);
   console.log(`  Peer deps:     ${c.dim(`${result.stats.peerDeps} declared`)}`);
   console.log(`  Bundle size:   ${c.dim(`${Math.ceil(bundleBytes / 1024)} KB`)}`);
   const v2Label =
@@ -630,17 +493,6 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
                   ? c.red('integrity.engineSha256 missing — re-pack required')
                   : c.dim('unknown');
   console.log(`  Manifest v2:   ${v2Label}`);
-
-  // v2 entry 14: the engine decides where an extension runs (ADR 0062), so a
-  // manifest that declares `engine.isolation` is refused, not interpreted.
-  if (m?.engine && 'isolation' in m.engine) {
-    const msg =
-      'engine.isolation is not part of the manifest: remove the field. The engine decides ' +
-      'where an extension runs (ADR 0062), never the extension.';
-    console.error(c.red(`Validation failed: ${msg}`));
-    if (opts.silentExit) throw new Error(`Validation failed: ${msg}`);
-    process.exit(1);
-  }
 
   // beta.1: hard-fail v1 manifests AND partial v2. All 54 first-party
   // extensions are v2; any v1 today is either dev-time work-in-progress
@@ -680,16 +532,12 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
     if (integrityErrors.some((e) => e.severity !== 'warning')) result.ok = false;
   }
 
-  const operatorFieldErrors = checkOperatorFieldNames(dir, manifest);
+  const operatorFieldErrors = [
+    ...checkOperatorFieldNames(dir, manifest),
+    ...checkCollectionFiles(dir, manifest),
+  ];
   if (operatorFieldErrors.length > 0) {
     result.errors.push(...operatorFieldErrors);
-    result.ok = false;
-  }
-
-  // The capabilities `defineExtension` types `ctx` with are the manifest's (R8).
-  const capabilityErrors = checkDeclaredCapabilities(readEngineTypeScript(dir), manifest);
-  if (capabilityErrors.length > 0) {
-    result.errors.push(...capabilityErrors);
     result.ok = false;
   }
 
@@ -705,11 +553,7 @@ export async function extensionValidateCommand(opts: ExtensionValidateOptions = 
 
   if (result.ok) {
     console.log(c.green('Validation passed.'));
-    console.log(
-      c.dim(
-        '  Run `zveltio extension types` to refresh generated types, then `zveltio extension publish` when ready.',
-      ),
-    );
+    console.log(c.dim('  Run `zveltio extension publish` when ready.'));
     console.log('');
     return;
   }

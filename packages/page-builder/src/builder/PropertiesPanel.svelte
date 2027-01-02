@@ -636,6 +636,9 @@ async function copyField(name: string) {
         <div>{@render label(m['pageBuilder.rowLimit']())}
           <input type="number" min="1" max="100" class="input input-xs w-full" value={p.limit ?? 10}
             oninput={(e) => patchContent('limit', Number(e.currentTarget.value))} /></div>
+        <div>{@render label(m['pageBuilder.searchBox']())}
+          <input class="input input-xs w-full" value={p.search_text ?? ''} placeholder={m['pageBuilder.searchBoxHint']()}
+            oninput={(e) => patchContent('search_text', e.currentTarget.value)} /></div>
 
         <!--
           Filters.

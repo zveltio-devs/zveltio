@@ -9,12 +9,13 @@ import { themeName, themeStyle } from '@zveltio/ui/theme';
 
 let { children, data } = $props();
 
-const theme = $derived(data?.theme ?? null);
+// The workspace answers its unit's look over the address's (`page.data` holds both).
+const theme = $derived(page.data.theme ?? data?.theme ?? null);
 const nav = $derived(data?.nav ?? []);
 
 // The theme as data (ADR 0007): daisyUI tokens set as CSS variables by the
 // kit, which drops any value that is not a colour, a length or a known name.
-const tokens = $derived(data?.tokens ?? null);
+const tokens = $derived(('tokens' in page.data ? page.data.tokens : data?.tokens) ?? null);
 
 let mobileMenuOpen = $state(false);
 
@@ -34,7 +35,7 @@ function isActive(href: string) {
 </script>
 
 <svelte:head>
-  {#if theme?.app_name}<title>{theme.app_name}</title>{/if}
+  <title>{theme?.app_name || import.meta.env.PUBLIC_APP_NAME || 'Zveltio'}</title>
   {#if theme?.custom_css}<style>{safeCss(theme.custom_css)}</style>{/if}
 </svelte:head>
 
@@ -132,9 +133,10 @@ function isActive(href: string) {
 
   <!-- Main content and footer: one column, beside the bar when it is a sidebar. -->
   <div class="flex min-w-0 flex-1 flex-col">
-  <main class="flex-1 min-w-0">
+  <!-- A page with a frame of its own has its `main` in there, and a page has one. -->
+  <svelte:element this={ownFrame ? 'div' : 'main'} class="flex-1 min-w-0">
     {@render children()}
-  </main>
+  </svelte:element>
 
   <!--
     Footer. `footer_text` was a zone column; the site row that replaced zones

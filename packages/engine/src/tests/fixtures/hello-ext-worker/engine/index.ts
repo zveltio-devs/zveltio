@@ -1,6 +1,6 @@
 /**
- * hello-ext-worker — proves the worker isolation path
- * (manifest.engine.isolation === 'worker') works on the compiled binary.
+ * hello-ext-worker — proves that an extension
+ * running as a worker works on the compiled binary.
  *
  * A signed worker extension is declared model only (ADR 0056), so the
  * health route is a declared route: the manifest names it, the engine
@@ -11,8 +11,6 @@
 import type { ZveltioExtension } from '@zveltio/sdk/extension';
 
 const extension: ZveltioExtension = {
-  name: 'hello-ext-worker',
-  category: 'fixture',
   routes: {
     health: () =>
       Response.json({
@@ -22,7 +20,6 @@ const extension: ZveltioExtension = {
         runtime: 'bun-worker',
       }),
   },
-  async register() {},
 };
 
 export default extension;

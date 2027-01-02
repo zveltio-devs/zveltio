@@ -11,6 +11,7 @@ import {
   type EdgeRequest,
   type EdgeResponse,
 } from '../lib/edge-function-runner.js';
+import { requestId } from '../lib/request-id.js';
 import { reqDb, tenantId } from '../lib/route-db.js';
 import { toJsonb } from '../lib/jsonb.js';
 import { MASK, maskValues, unmaskValues } from '../lib/security/index.js';
@@ -52,13 +53,33 @@ function bodyOf(contentType: string, raw: string): unknown {
 /** Statuses the Fetch standard gives no body, and redirects, which need none. */
 const NO_BODY = new Set([204, 205, 304]);
 
+/** Answer headers that act on the engine's own origin, sign-in cookies included. */
+const ORIGIN_HEADERS = ['set-cookie', 'clear-site-data', 'service-worker-allowed'];
+
+/**
+ * The headers of a function's answer. It is served on the origin of Studio and
+ * the App, so a page of it gets an origin of its own (`sandbox` without
+ * `allow-same-origin`): its scripts run, but not as the person who opened it. A
+ * policy the function sends applies besides, and can only take away.
+ */
+function answerHeaders(from: EdgeResponse['headers']): Headers {
+  const headers = new Headers(from);
+  for (const name of ORIGIN_HEADERS) headers.delete(name);
+  headers.append(
+    'content-security-policy',
+    'sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads',
+  );
+  headers.set('x-content-type-options', 'nosniff');
+  return headers;
+}
+
 /**
  * What the function answered, as HTTP. JSON unless it says otherwise: text under
  * a content type that is not JSON goes out as it is. Throws on a status or a
  * header HTTP does not have.
  */
 function responseOf(answer: EdgeResponse): Response {
-  const headers = new Headers(answer.headers);
+  const headers = answerHeaders(answer.headers);
   const { status, body } = answer;
   if (NO_BODY.has(status) || (body === null && status >= 300 && status < 400)) {
     return new Response(null, { status, headers });
@@ -196,6 +217,8 @@ export function edgeFunctionInvokeRoutes(db: Database, auth: any): Hono {
     c.req.raw.headers.forEach((v, k) => {
       if (!CREDENTIAL_HEADERS.has(k.toLowerCase())) headersObj[k] = v;
     });
+    // For its own log lines, and for what it calls.
+    headersObj['x-request-id'] = requestId(c);
 
     const queryObj: Record<string, string> = {};
     new URL(c.req.url).searchParams.forEach((v, k) => {
@@ -236,6 +259,7 @@ export function edgeFunctionInvokeRoutes(db: Database, auth: any): Hono {
           ? JSON.stringify(runResult.response?.body)?.slice(0, 4000)
           : null,
         error: runResult.error === undefined ? null : logText(runResult.error, 1000),
+        request_id: requestId(c),
       })
       .execute()
       .catch(console.error);
@@ -508,7 +532,7 @@ export function edgeFunctionAdminRoutes(
   app.get('/:id/logs', idParam, async (c) => {
     const logs = await reqDb(c, db)
       .selectFrom('zv_edge_function_logs')
-      .select(['id', 'status', 'duration_ms', 'error', 'created_at'])
+      .select(['id', 'status', 'duration_ms', 'error', 'created_at', 'request_id'])
       .where('function_id', '=', c.req.valid('param').id)
       .where('tenant_id', '=', tenantId(c))
       .orderBy('created_at', 'desc')
@@ -540,7 +564,7 @@ export function edgeFunctionAdminRoutes(
       fn.code,
       {
         method: fn.http_method === 'ANY' ? 'POST' : fn.http_method,
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-request-id': requestId(c) },
         query: Object.fromEntries(new URL(c.req.url).searchParams),
         body,
         rawBody: bodyText,
@@ -561,6 +585,7 @@ export function edgeFunctionAdminRoutes(
         request_body: logText(bodyText, 4000),
         response_body: result.ok ? JSON.stringify(result.response?.body)?.slice(0, 4000) : null,
         error: result.error === undefined ? null : logText(result.error, 1000),
+        request_id: requestId(c),
       })
       .execute()
       .catch((err: Error) => {

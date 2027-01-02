@@ -74,6 +74,23 @@ export function backupDir(): string {
   );
 }
 
+/**
+ * Whether only this server, or its containers, reach an address: `localhost`,
+ * `127.*`, a name without a dot (`http://storage:8333`), or one of a private
+ * network (`*.svc`, `*.local`, `*.internal`). An object store there cannot be the
+ * one a browser is sent to; should a browser reach it, the engine serves it just as well.
+ */
+export function isInternalAddress(address: string): boolean {
+  if (!URL.canParse(address)) return false;
+  const host = new URL(address).hostname.toLowerCase();
+  return (
+    host === '[::1]' ||
+    host.startsWith('127.') ||
+    !/[.:]/.test(host) ||
+    /\.(svc|local|internal)$/.test(host)
+  );
+}
+
 /** The effective, merged storage configuration. */
 export function storageConfig(): StorageConfig {
   const env = process.env;

@@ -10,13 +10,19 @@ import {
   putColumnPermission,
   writeColumnRules,
 } from '../../lib/tenancy/index.js';
-import { fieldTypeRegistry } from '../../lib/data/index.js';
+import {
+  FIELD_PERMITS,
+  FieldPermitError,
+  fieldTypeRegistry,
+  putFieldPermit,
+} from '../../lib/data/index.js';
 import { DDLManager } from '../../lib/data/index.js';
 import { getCache } from '../../lib/runtime/index.js';
 import { auditLog } from '../../lib/audit.js';
 import type { RequestUser } from '../data.js';
 import { toJsonb } from '../../lib/jsonb.js';
 import { sqlState } from '../../db/bun-sql-quirks.js';
+import { fieldError, problem } from '../../lib/problem.js';
 import {
   invalidateRateLimitCache,
   parseTenantLimitKey,
@@ -284,7 +290,8 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
           .executeTakeFirst();
         const after = await trx
           .updateTable('zvd_column_permissions')
-          .set({ ...data, updated_at: new Date() })
+          // An extension's permission changed here is the administrator's from now on (173).
+          .set({ ...data, owner_extension: null, updated_at: new Date() })
           .where('id', '=', c.req.param('id'))
           .returningAll()
           .executeTakeFirst();
@@ -332,17 +339,77 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
     return c.json({ success: true });
   });
 
+  // ── Field permits (ADR 0102) ─────────────────────────────────────
+
+  const FieldPermitSchema = z.object({
+    collection_name: z.string().min(1),
+    field_name: z.string().min(1),
+    permit: z.enum(FIELD_PERMITS),
+  });
+
+  // GET /field-permits?collection=xxx
+  app.get('/field-permits', async (c) => {
+    const { collection } = c.req.query();
+    let query = db
+      .selectFrom('zv_field_permits')
+      .selectAll()
+      .orderBy('collection_name')
+      .orderBy('field_name');
+    if (collection) query = query.where('collection_name', '=', collection);
+    return c.json({ field_permits: await query.execute() });
+  });
+
+  // POST /field-permits — one given already is answered as it stands
+  app.post('/field-permits', zValidator('json', FieldPermitSchema), async (c) => {
+    const data = c.req.valid('json');
+    await requireCollections(db, [data.collection_name], 'collection_name');
+    const row = await putFieldPermit(db, data).catch((err: unknown) => {
+      if (!(err instanceof FieldPermitError)) throw err;
+      throw problem('validation_failed', 422, err.message, [
+        fieldError(['field_name'], err.message),
+      ]);
+    });
+    await auditLog(db, {
+      type: 'permission.granted',
+      tenantId: null,
+      userId: (c.get('user' as never) as RequestUser).id,
+      resourceId: row.id,
+      resourceType: 'field_permit',
+      metadata: data,
+    });
+    return c.json({ field_permit: row }, 201);
+  });
+
+  // DELETE /field-permits/:id
+  app.delete('/field-permits/:id', async (c) => {
+    const gone = await db
+      .deleteFrom('zv_field_permits')
+      .where('id', '=', c.req.param('id'))
+      .returning(['collection_name', 'field_name', 'permit'])
+      .executeTakeFirst();
+    if (!gone) return c.json({ error: 'Not found' }, 404);
+    await auditLog(db, {
+      type: 'permission.revoked',
+      tenantId: null,
+      userId: (c.get('user' as never) as RequestUser).id,
+      resourceId: c.req.param('id'),
+      resourceType: 'field_permit',
+      metadata: gone,
+    });
+    return c.json({ success: true });
+  });
+
   // The SQL editor used to have a second implementation here, which shadowed
   // the dedicated one behind a weaker gate. Both are gone: no SQL written by a
   // caller runs in the engine (ADR 0058); `/api/admin/sql` answers 410.
 
   // GET /extensions/health — per-extension runtime status.
   //
-  // Returns inline + worker extensions in a single list. Worker
+  // Returns every active extension in a single list. Worker
   // extensions carry isolation bookkeeping (workerGeneration, crash /
   // hang timestamps, in-flight + total request counts, integrity).
-  // Inline extensions return a minimal record because there's no
-  // separate runtime to observe.
+  // An extension without code (`contributes.engine: false`) has no process:
+  // it returns a minimal record with `isolation: 'none'`.
   //
   // NOTE: rssBytes is NOT included per-extension: the extension's process
   // may be the runner's, which the engine cannot read.
@@ -353,12 +420,12 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
     const { extensionLoader, jobsWait } = await import('../../lib/extensions/index.js');
     const host = getWorkerHostIfInitialized();
     const workers = host ? host.getHealth() : [];
-    const inlineNames = extensionLoader
+    const codelessNames = extensionLoader
       .getActive()
       .filter((n) => !workers.some((w) => w.name === n));
-    const inline = inlineNames.map((name) => ({
+    const codeless = codelessNames.map((name) => ({
       name,
-      isolation: 'inline' as const,
+      isolation: 'none' as const,
       status: 'running' as const,
       loadError: extensionLoader.getLastLoadError(name),
     }));
@@ -368,7 +435,7 @@ export function registerConfigRoutes(app: Hono, db: Database): void {
       engine_heap_used_mb: Math.round(memoryUsage.heapUsed / 1024 / 1024),
       // Why jobs that run in the job runner wait, or null (ADR 0062 d6).
       runner_jobs_wait: jobsWait(),
-      extensions: [...inline, ...workers],
+      extensions: [...codeless, ...workers],
     });
   });
 }

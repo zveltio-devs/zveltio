@@ -38,6 +38,9 @@ export function tenantMembershipMiddleware(auth: any, db: Database) {
   return createMiddleware(async (c, next) => {
     const tenant = c.get('tenant') as { id: string } | null;
     if (!tenant) return next();
+    // Who accepts an invitation is not a member yet, or no longer, wherever the
+    // request landed. The token names the unit, and nothing there reads this one.
+    if (c.req.path.startsWith('/api/invitations/')) return next();
 
     let userId: string | null = null;
     try {

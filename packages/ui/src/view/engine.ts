@@ -22,7 +22,7 @@ import {
   type ViewScope,
   valueType,
 } from '@zveltio/sdk/view';
-import type { FormField } from '@zveltio/sdk/extension';
+import type { FormField } from '@zveltio/sdk/studio';
 import { api, dataApi, formatSettings, i18n, instantOf, localToday, m } from './host.js';
 import { toWallClock } from '../dates.js';
 import { fromInput, inputKind } from '../fields.js';
@@ -36,6 +36,8 @@ export interface ReadableCollection {
   /** ADR 0073: labels per locale, as the engine returns them. */
   translations?: Record<string, Record<string, unknown>>;
   fields: SchemaField[];
+  /** Fields the caller may fill in and no one is shown (`secret`, `password`): a form's alone. */
+  write_only_fields?: SchemaField[];
 }
 
 /**
@@ -52,6 +54,15 @@ export async function readableCollections(): Promise<Map<string, ReadableCollect
 export async function schemaOf(collection: string): Promise<SchemaField[]> {
   return (await readableCollections()).get(collection)?.fields ?? [];
 }
+
+/** The fields a form of the collection may ask for: also those no one is shown. */
+export async function formSchemaOf(collection: string): Promise<SchemaField[]> {
+  const c = (await readableCollections()).get(collection);
+  return c ? [...c.fields, ...(c.write_only_fields ?? [])] : [];
+}
+
+/** A field whose stored value no answer carries, so a form cannot say whether there is one. */
+export const isWriteOnly = (type: unknown) => type === 'secret' || type === 'password';
 
 export interface RunnableAction {
   extension: string;
@@ -472,7 +483,8 @@ export function formPayload(
     const v = values[f.name];
     if (v === undefined) continue;
     if (v === '') {
-      if (edit) out[f.name] = null;
+      // Typed and taken back: what is stored was never here to be cleared.
+      if (edit && !isWriteOnly(f.fieldType)) out[f.name] = null;
       continue;
     }
     if (typeof v !== 'string') {
@@ -530,6 +542,12 @@ export function fieldHints(
     typeof f === 'string' ? { name: f, hint: null } : { name: f.field, hint: f },
   );
 }
+
+type Hint = Exclude<Field, string>;
+/** A `richtext` field's `remote`: whose remote images are shown without asking. */
+export type RemoteHint = NonNullable<Hint['remote']>;
+/** A text field's `suggest`. */
+export type SuggestHint = NonNullable<Hint['suggest']>;
 
 /** What the components of one drawn view share: set up by `ViewPage.svelte`. */
 export interface ViewHost {

@@ -32,10 +32,12 @@ switched off on one table, five of the probes fail.
 | Door | What is asserted |
 |---|---|
 | `GET /api/data/:collection` | List, `?search=`, `?filter=`, the total count and `?as_of=` time travel show nothing of B |
+| `?filter=` on a related record (`customer.city`) | A related record of B matches nothing, whatever the operator |
 | `?expand=` on list and single reads | An m2o, o2m and m2m link into B expands to nothing |
 | `GET` / `PATCH` / `PUT` / `DELETE /api/data/:collection/:id` | B's row is not found, and is left unchanged |
 | `POST /api/data/:collection` and `/bulk` | A create lands in the request's tenant, whatever `tenant_id` the body names |
 | `PATCH` / `DELETE /api/data/:collection/bulk` | B's ids are not reached |
+| `POST /api/data` (several operations) | Each is the single write it names, under the same rules; B's ids answer 404 and undo the rest |
 | API key scoped to A | Reads A only, and is refused in B |
 | `POST /api/sync/pull` / `push` | A pull carries nothing of B, and a push does not change B's row |
 | `POST /api/sync/held` | Names no row of B; a collection the caller may not read is empty |
@@ -66,7 +68,8 @@ absent or refused:
 | `/api/storage` list, read, delete | `storage-tenant-isolation.test.ts` |
 | `/api/storage/uploads` create, read, send, give up | `uploads-resumable.test.ts` |
 | `/api/revisions` list | `revisions-tenant-isolation.test.ts` |
-| `/api/realtime/presence`, `/broadcast` | `realtime-channel-routes.test.ts` |
+| `/api/realtime/broadcast` | `realtime-channel-routes.test.ts` |
+| Presence on a record (`record:<collection>:<id>`) | `realtime-presence.test.ts` |
 | `POST /api/notifications/broadcast` | `tenant-membership-validity.test.ts` |
 
 ## Satellites follow the row's read set

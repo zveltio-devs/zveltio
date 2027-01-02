@@ -4,17 +4,979 @@ All notable changes to Zveltio will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+**The Advisor says when Studio shares the App's address.** In production, without `ZVELTIO_CONSOLE_HOST`, a script that gets into a page of the App could act as an administrator who is signed in. Whether there is a newer release (`GET /api/health/update-check`) is now answered to administrators of the instance only.
+
+**A unit's administrator creates organizations below it** (ADR 0110). The installation's administrator sets how many on the Tenants screen; it is 0 until then, so nothing changes by itself. Each new one gets its first administrator by e-mail, and the person who created it has no access to its data. Studio: **Members**, "Organizations below this one". API: `/api/tenants/current/children`. Migration 174.
+
+**`extension-api v2` is frozen, as published in 3.0.0-beta.158** (ADR 0108). An extension written for it keeps working on later versions: the API only grows, and a breaking change needs a v3. What it covers is in `docs/extensions/authoring.md`, "What stays stable". Signing a person in from an extension (`signIn`, `signInRefused`, `signInProviders`, the permission `auth:session`) stays experimental, outside the promise.
+
+**A virtual collection's records have a history.** Each write made through Zveltio keeps a revision, listed with the others, and a record can be taken back to one. Changes made directly at the source are not in it, so `?as_of=` on a virtual collection answers 400.
+
+**Mail shows a message's images when you ask, and offers your contacts while you write** (extension 5.1.0). Images from the internet stay blocked, because they tell the sender the message was opened; **Show images** loads those of one message and **Always show from this sender** remembers the choice on the sender's contact. To, Cc and Bcc offer contacts as you type, and the lists of identities and folders hold only those of the account in use.
+
+**A new collection's reach across the unit tree is chosen when it is created**, and its Settings tab names the unique fields a wider reach makes instance-wide, with the records that stand in the way (`GET /api/collections/:name/reach-keys`).
+
+**Every address of a public site works, and its text is complete from the first answer** (`content/pages` 2.20.0). A page whose address has `/` in it (`shop/chairs`) and a page that shows a record (`/product/chair`) answered 404 on the site Zveltio serves; now they open. Headings, links and lists of a text are in what the server sends, where search engines and link previews read them, and not only after the page's script ran. In the App, `/app/pages/<site>` opens a members' site at its homepage.
+
+**The App saves without a connection.** A record added, changed or deleted while the engine cannot be reached is kept in the browser, shown in the lists and forms, and sent when the connection returns; the bar at the top counts what waits. What the engine then refuses stays with its reason, to correct, send again or give up. Signing out or changing unit asks before losing anything. Files, changes to several records at once and extensions' actions still need a connection. For your own application: `sync.keep`, `waiting`, `retry` and `discard` in the SDK.
+
+**A new record can be given its id by the client:** `POST /api/data/:collection?id=<uuid>`. A request whose answer was lost can be sent again without making a second record.
+
+**Three additions to `view/2`**, for any extension: `remote` on a `richtext` field (whose images are shown without asking), `suggest` on a text or `tags` field (records offered while typing), and `among` on a relation field or a picked input (which records the picker offers). See `docs/extensions/ui-model.md`.
+
+**An extension's action can say which fields it refused.** `ActionRefusal` takes a fourth argument, `errors`: a list of `{ pointer, detail, code? }`, answered next to the message as the data API does, and shown by Studio and the App under the message (the first ten). A field the person may not write is refused with `column_write_denied` on every path.
+
+**Passkeys in the App.** A person adds and deletes passkeys on their account page, and signs in with one on the App's sign-in page. Until now a passkey could be added only in Studio. A passkey belongs to one address (`PASSKEY_RP_ID`): on another address of the App, and in Studio, the page says so instead of showing the browser's error.
+
+**One request can write lists of records in several collections** (ADR 0086). In `POST /api/data`, a `create` takes `records`, a list, in place of `data`, and a later operation names one of them by its place: `{ "$ref": "rows", "index": 3 }`. A `uuid` field takes a `$ref` too. All the lists of a request hold at most 1000 records.
+
+**A file upload can go on in another run** (`uploadInParts` of `@zveltio/sdk/upload`): `onOpened` gives the upload's id before the first byte, `resume` takes it back. What is sent may be anything with a size and a `slice`.
+**Supplier invoices go into stock, and returns know reverse charge at 11%.** The lines of a supplier invoice name products and can be received into a warehouse, orders are linked to their invoices, and a lot is proposed from an invoice by earliest expiry (`finance/purchases` 1.1.0, `operations/inventory` 5.2.0, `compliance/ro/procurement` 5.1.0, `operations/traceability` 4.1.0). Accounting 4.11.0 books reverse charge at 11% for a whole purchase, a part of it or a supplier, and SAF-T 3.7.0 files it with ANAF's codes, with tariff codes of products and five more charts of accounts. Fixed assets, Helpdesk and e-Transport pick partners and products from Partners and products, which they now need.
+
+**An extension shows files and chats as views** (`view/2`, ADR 0109). `files` is the engine's stored files by folder: upload, open, share, delete and the space used, with the extension's own actions on a file and a star. `chat` draws a collection's records as messages with a box for the next one, sent by an action. Studio, the App, `@zveltio/react` and `@zveltio/vue` draw both. Set `zveltioMinVersion` to this version in an extension that uses them.
+
+**Studio's home and command palette show what extensions bring.** A page marked `"home": true` is drawn on Studio's home as on the App's, and the palette offers to send what was typed to a chat the person can write in.
+
+### Breaking
+
+- **`POST /api/admin/api-keys` no longer answers `key_hash`.** No client could use it: the key itself is in `key`, shown once, as before.
+- **`POST /api/data` answers `records`, and no `record`, for an operation that sends `records`** (ADR 0086). Every operation a client could send before is answered as before; a generated type now has `results[].record` as optional.
+- **No extension code is built into Studio any more** (ADR 0109). Code pages (`studio/pages/*.svelte`) and slot widgets (`studio/src/contribute.ts`) are not copied into it: a page is a view. `@zveltio/sdk/studio` keeps `FormSchema` and `FormField`; the types of slots, form alters, routes and field types are gone with what they described. An extension at a version before its move to views loses its code page in Studio, and nothing else.
+
+### Fixed
+
+**The engine downloads nothing from npm.** At its first start it installed `hono`, `zod`, `kysely` and `@hono/zod-validator` beside the extensions, and a manifest's `peerDependencies` at each load, by running `bun` or `npm`. Nothing imported them: an extension's bundle holds all it uses. A server without access to npm logged a failure and could refuse an extension over it.
+
+**An extension or an edge function can no longer fill the server's disk.** Its memory, CPU and processes were limited and its temporary folder was not: `/tmp` is the server's disk on most systems, and a full one stops the database. Their processes write no files now. Jobs never could.
+
+**An update brings Valkey's security fixes too, where the installer built it.** On a system without a Valkey package (Debian 12) an install kept the Valkey of the day it was made. `update.sh` now builds the version of its release while Zveltio still runs, and keeps the data. The source is checked against a known checksum, also at install.
+
+**An extension of your own can be published, and updated.** The registry refused every archive `zveltio extension publish` sends, and could not hold a second version of an extension. It now checks each version: it builds the bundle again from your sources, runs your tests and scans the dependencies. An update that asks for nothing new is published when the checks pass; the first version waits for a person. `zveltio admin marketplace approve --certify` and `certify` mark a version whose source was read. See `docs/extensions/marketplace-policy.md`.
+
+**A trusted device gives the code again after the authenticator is replaced.** A device trusted for 30 days went on skipping the code when an authenticator was removed, or reset by an administrator, and another was set up. Setting one up now ends every trusted device of the account, with the links and codes already mailed for it.
+
+**With Valkey, two changes of one session at the same moment are both kept.** The later one used to put back what it had read, so a second factor just proved could be forgotten, a session just ended could come back, and a sign-in could be missing from the sessions that "sign out everywhere" ends.
+
+**A factor or an API key added by a session that ends in that moment is taken back.** A request to add a passkey, an authenticator or a key, let in just before a password reset and finished just after it, left that factor or key on the account. It now answers 401 and adds nothing.
+
+**An AI agent can propose a schema change, and a person applies it.** `zveltio mcp --schema <dir>` adds two tools: `read_schema` answers the schema files, and `propose_schema` checks a change, writes its files in `<dir>` and answers the steps. Nothing changes in the instance until somebody runs `zveltio schema apply --dir <dir>`.
+
+**`zveltio adopt users` keeps one person one account, and changes nobody's role.** A single sign-on user and a password user with the same confirmed address are one account; they were refused as two people. A user the source bars, whose address is an active account's already, gets no membership with `--tenant`. Someone who became a member while the command ran keeps their role: `POST /api/tenants/:id/members` takes `if_absent`.
+
+**`zveltio adopt data` can be stopped at any moment and run again.** A batch of rows and the record of where they came from are now written in one request, so a lost connection no longer makes the next run copy them twice. The links it writes at the end (a row that points at a later one, or at its own table) are finished by the next run, and by `adopt sync`. Its key maps are kept on disk, not in memory, and read by cursor. A PostgreSQL column of a domain, nested ones too, is read as the type under it: `money` and `timestamp` under a domain failed or lost their time zone.
+
+**A row rule on a number field compares numbers everywhere.** A rule such as `level neq static:5.0` hid the rows that hold 5 from `/api/data`, and showed them in realtime, with `?as_of=` and on a virtual collection, where the two were compared as text. A rule with a decimal value on an integer field is refused when it is saved: it made every request to the collection fail.
+
+**A flow started by a public form or webhook links only what the public may.** The job of an extension's public route could link only records that `public` may read, but a flow on the record it wrote could link any, with an id the stranger had sent. What such a job starts is asked the same now, and may link the record that started it. **If such a flow links other records**, an administrator permits that field (`docs/engine/authorization.md`, "Permit a field to link records its writer cannot read").
+
+**A relation with no foreign key behind it accepts only records that exist.** One whose target collection was dropped, or dropped and made again, took any id.
+
+**An update of an extension no longer widens what an administrator allowed.** When it lets a field link to more collections, the permit to link unreadable records is removed from that field. A collection that an older version kept closed with `sensitiveResources` stays closed, and a later version may set `"defaultGrants": false` on a collection that already exists. Rights to run actions on collections that have none, left by older engines, are removed.
+
+**The engine says at start how many active API keys read past row rules.**
+
+**Adding your first authenticator app or passkey no longer asks for a second confirmation right after.** The change that was waiting for it goes on. Adding a factor opens the five minutes for configuration changes, as confirming one does.
+
+**Adding somebody to a tenant says when nobody has confirmed their address.** `POST /api/tenants/:id/members` and `POST /api/tenants` answer `email_verified`; Studio and `zveltio tenant create` warn when it is false.
+
+**A configuration change refused for want of a second factor says what adds the first one** (`errors.first_factor`), as `POST /api/auth/step-up/options` already did.
+
+**A file can be attached to a record that another organization shares with yours.** A record owns only files of its own organization, and whoever it was shared with could not upload one there. `POST /api/storage/upload` and `/api/storage/uploads` take `collection` beside `tenant_id`; in the SDK, `client.storage.upload(file, folder, { tenantId, collection })`.
+
+**The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.
+
+**A record with a code is called by its code and its name.** An account was offered as "Suppliers", while who keeps the books looks for 401; pickers, lists and the `_label` of an expanded relation now say `401 · Suppliers`, for any collection with a `code` beside a name.
+
+**A screen reader hears why it was refused.** The red message of thirty screens, sign-in, sign-up and the forms of a view among them, appeared without being announced. Found by the browser test that now blocks an account and lets it back in.
+
+**A saved secret can be removed from a form, and the App asks for one.** "Clear", beside a `secret` or `password` field of a stored record, empties it, unless the field is required. The App's own record screens left such fields out; they ask for them now.
+
+**`zveltio extension validate` and `pack` warn of `lines` and `autosave` on an action form.** No front end draws them there: an action's lines come from its input schema.
+
+**`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
+
+**`zveltio schema validate` and `extension validate` check a rule's expression with no engine.** A `custom`, `transition` or `nlp` rule whose CEL expression does not compile was a warning, and the refusal came at apply or at the extension's load; it is an error now, in the engine's words.
+
+**The generated TypeScript types say more.** An `m2a` field takes only the collections it names, and a field's description is its comment (`zveltio generate-types`, `GET /api/admin/types`).
+
+**A virtual collection no longer overwrites a change it has not seen.** Where a rule was checked on a record, and the record then changed at its source, the write answers `409 record_changed` and nothing is written.
+
+**An error of a virtual collection's source no longer carries the source's own text**, which could repeat the credential in a form the masking missed. The answer has the source's status and the code `virtual_source_failed`.
+
+**Extension screens in Vue.** `@zveltio/vue` draws the views extensions declare (`ExtensionView`, `ViewRenderer`, `loadView`, `extensionPages`), the same HTML as `@zveltio/react`. What both share is in `@zveltio/sdk/view/reader`, for any other front end.
+
+**`zveltio local` brings an extension back after the engine refused its new version.** Putting the old files back answered "no changes" and left the refused version in the instance, so the extension stayed off until another edit.
+
+**A rule of an extension that an administrator removed or changed stays that way.** A row rule, a column permission or a validation rule that an extension declares came back, or went back to what the extension says, the next time the extension loaded; switching the extension on for a unit was refused meanwhile. And a rule an administrator had written, equal to one that a version of the extension declared, was deleted by a later version that no longer declared it. The engine now records who wrote each rule (migration 173): an extension's load touches only its own, as long as nobody changed them. `GET /api/admin/column-permissions` shows it as `owner_extension`.
+
+**An engine whose clock is over a day ahead writes no audit anchor.** One dated in the future made every later check of the audit trail fail until that date. The check now names such an anchor and says what to do.
+
+**`GET /api/admin/extensions/health` no longer says an extension runs inside the engine.** An active extension that has no code answered `isolation: "inline"`; it now answers `none`. No extension's code runs in the engine's process (ADR 0062), and the documents that still described it are corrected.
+
+**The engine refuses to start on a connection that carries any preset of its own request settings** (`zveltio.*`): in the options of `DATABASE_URL`, `NATIVE_DATABASE_URL` or `PGOPTIONS`, or stored for the database or for the role that signs in, the role of `DATABASE_URL` behind a pooler included. It used to miss the settings that only row rules read on an instance without a row rule, and the role behind a pooler.
+
+**Nobody counts as a member of a suspended or archived unit any more, on any route.** Requests to such a unit were refused already; a few routes that ask about another unit than the request's own still took its people for members, and so did the sign-in providers it has.
+
+**Two extensions of which one's name continues the other's (`crm` and `crm/mail`) no longer load together.** Both answered under `/ext/crm/mail`, so the permissions of one guarded the code of the other. The second is refused, with the reason in the Marketplace. No catalogue extension is concerned.
+
+**`POST /api/sync/push` no longer tells that a record exists which the caller may not see.** A create under its id answered `conflict`; it answers the `error` of any refused row now.
+
+**A deleted record of the audit trail no longer stops the trail's retention in silence.** When somebody deletes one from the database directly, the nightly purge cannot go past it. It is logged as an error each night and is a critical finding of the Advisor.
+
+**The audit anchor knows the retention window.** A row removed from the audit trail before its window had passed, by someone with the database owner's rights, could pass for the nightly purge's work once a day had gone by. Each anchor now states the chain's window, the purge anchors before it cuts (and purges no audit row when it cannot), and `GET /api/admin/audit/verify` answers `changed` for any other cut. `AUDIT_ANCHOR_INTERVAL_MINUTES` (5 to 60) says how often the chains are anchored. A shorter retention window is the purge's a day after you set it. Nothing is anchored while the engine's clock and the database's are over an hour apart.
+
+**The instance's audit trail shows a purged company's rows**, until retention takes them, and verify finds a row outside every chain whatever tenant it names, also where the engine connects as a role with no superuser rights (migration 176).
+
+**An audit row is not lost when the database does not take it at once:** a job writes it later, with the time of the act (`metadata.occurred_at`). This holds for every audited act whose row is written after the act was saved, among them the shares a moved unit loses and what a public extension route read.
+
+**Somebody who asked for their data, or for its deletion, can take the request back (`compliance/gdpr` 4.2.0)** while it is open, with **Withdraw**; before, only the person who decides requests could record it. A data protection officer who is also a plain member of the tenant is told which grade to ask for, instead of `row_level_security_violation`.
+
+**The hourly and nightly work on the audit trail no longer reads the whole trail** to find whose records it holds.
+
+**`zveltio extension validate` refuses what the engine refuses in a collection file:** a row rule other than the owner-only one, `fieldPermits`, `readReach`, `writeReach`, and a relation that adds a column to a collection the extension does not declare. It let them pass, and the extension then did not load.
+
+**A list from the cache is never older than the access or the write that came after it.** With Valkey, a list answered for up to ten seconds (`query_cache_ttl_seconds`) what the reader could no longer see when the grant that showed it was a role's or a grant to read every row or column. It also answered the old rows when a write finished while the list was being read, and a page in another unit kept the id of a deleted record. None of the three is possible now.
+
+**`testHost` answers a number as the data API does**: a `number`, `integer`, `decimal`, `money` or `float` field given as text (`'12.50'`) comes back as the number 12.5, and as text only where a JSON number would lose a digit. Before, it came back as the test had written it. The engine's own test now compares every value `testHost` answers with the data API's, not the titles alone.
+
+**A built-in backup is written again when a database role appeared while it ran.** Its first lines create the engine's roles and were read just before the dump, so a role made in between was missing and the restore stopped.
+
+**A record goes back to an earlier version even when a record it was linked to is deleted since.** The whole restore was refused; now the rest is put back and the Studio names the fields whose links could not be. `POST /api/revisions/:id/revert` lists them in `skipped`.
+
+**The refusal to start on a preset `zveltio.*` setting says where it was found:** in the connection strings, or on the new connection. Without `NATIVE_DATABASE_URL` it also says that a pooler's old connection can be the cause.
+
+**A collection that was just created says so until its table exists.** `POST /api/collections` answers before the table is made, and for that second or two `/api/data/<name>` answered 500. It answers `503 collection_not_ready` with `Retry-After` now.
+
+**`zveltio adopt files` brings folders and public files as they were, and never a file twice.** A Supabase bucket and the folders in an object's name, or a Directus folder, become folders of the library; the files of a public bucket stay public; `--visibility tenant` shows the others to everyone in the tenant. Files are read and sent a part at a time, those in S3 too, so a large one no longer has to fit in memory. A run stopped anywhere is finished by the next one, in the middle of a file too. Needs `developer/byod` 2.2.0.
+
+**A scheduled job no longer misses its turn because of a bad moment.** A turn that came while the database did not answer, or on an engine instance that had not loaded the extension yet, was skipped. It is tried again for about five minutes, on any instance, and still runs once per organization.
+
+**`POST /api/admin/api-keys` makes the same key as `POST /api/api-keys`.** It dropped `rls_bypass` without a word, so the key was made without it, and its answer carried `key_hash`. Both paths have one handler now.
+
+**A flow started by hand cannot say that a stranger started it.** What `POST /api/flows/:id/run` was sent could carry the engine's own mark (`public_origin`), which names the records the links of such a run are not judged on.
+
+**Sign-in does not wait for a collection to be deleted.** Deleting one locked the accounts' table from its first step to its last; now only for the last one.
+
+**A request the database stopped answers `503 query_canceled`, not 500.** An operator's `statement_timeout` or `pg_cancel_backend` is not a fault of the request, and the answer says when to try again. A request of an extension that timed out is also stopped when every database connection is taken.
+
+**A stable release asks for every proof, on its own commit.** The release gate now also requires E2E, Native install, Upgrade Path, DR Smoke and the extension checks, and the soak of that commit; before, a soak of any commit was enough, and one green job of a matrix hid a red one.
+
+**An extension's process always ends when the engine stops it.** In development, where the engine starts the process itself, it asked it to end (SIGTERM) and a bundle that ignores the signal kept running after the extension was reloaded or disabled. The engine now ends it at once, as the production runner already did.
+
+### Documentation
+
+**What an edge function may do in development and not in production** is in the API reference: without an `egress` list, `fetch` works in development and is refused in production.
+
+## [3.0.0-beta.158] - 2027-01-01
+
+### Breaking
+
+**An extension whose manifest has a key or a permission that does nothing no longer loads** (ADR 0108; extension-api v2 entries 23, 24 and 28). **Update your extensions before the engine:** every version of a catalogue extension published before 2026-12-31 has such a key.
+
+- **Keys removed:** `publicRoutes`, `globalRoutes`, `globalRoutesDynamic`, `capabilityContract`, `contributes.studio`, `contributes.client`, `contributes.fieldTypes`, `contributes.slots`, `contributes.clientComponents`, `contributes.studioComponents`, `contributes.stepTypes`, `contributes.collections`, `quotas.migrationsMax`, `runtime`, `engine.isolation` and `integrity.archiveSha256`.
+- **Any key the manifest does not have** is refused too, at every level, so a misspelt one (`permision`) no longer passes in silence.
+- **Permissions removed:** `db:admin`, `tenant:enter`, `ddl`, `secrets`, `auth:users`, `audit:read`, `notifications`, `edge-functions`, `introspection`, `cron`, `field-types`, `database`, `settings`, `network` and `net:<host>`.
+- **What happens:** `zveltio extension pack` and `validate` refuse the manifest. The engine does not load an installed extension that has one: it starts as usual, with the other extensions, and the error in the log and in the Marketplace names the extension, the key or permission and what to take out. The extension's data stays.
+- **What to do:** in an extension of yours, take the name out, pack it and install the new version. A route that needs no session has `"access": "public"` in `routes`; a job names its hosts in `egress`. The current versions of the extensions in the catalogue have none of these names. An older one stops at the engine's update until you update it, in the Marketplace.
+- An extension without engine code (`contributes.engine: false`) now has its whole manifest checked when it loads, as every other extension does. `extension validate` also refuses a permission that does not exist, which only the engine did.
+
+**`@zveltio/sdk/extension` has only what an extension's engine code uses** (ADR 0108; extension-api v2 entry 26). `ZveltioExtension` no longer has `name`, `category`, `mountStrategy` and `register`, which the engine did not read: take them out of `engine/index.ts`. The types of Studio's own registries (`FormSchema`, `FormField`, `SlotContribution`, `StudioRoute` and the others) are imported from `@zveltio/sdk/studio`. An extension already packed keeps loading.
+
+**A validation rule in a schema file needs a `message`**, the text a person sees when a value is refused. `zveltio schema validate` and `extension validate` let a rule without one through, and the engine then stopped at it: the extension did not load, or the apply failed, with a database error. Now all of them say `message is missing` first. A rule added in Studio or through the API always needed one.
+
+**A misspelt key inside a schema file is refused.** An unknown key in an index, relation, row rule, column permission, field permit, validation rule or validation group was accepted without a word and had no effect; an extension's next load then planned the same change again. The engine, `zveltio schema validate` and `extension validate` now name the key. In an extension's collection file the same holds for a field: `"requierd": true` stops the load instead of leaving the field optional.
+
+### Added
+
+**What an extension can rely on is written down and checked: `extension-api v2`** (ADR 0108).
+
+- **The code:** `packages/sdk/extension-api/v2.d.ts` lists the types and functions for actions, jobs and routes. It replaces `v1.d.ts`.
+- **The files:** `packages/sdk/extension-api/samples` has manifests, collection files, views and action results that use every key, value, field type and rule of the format. They are also examples to copy from.
+- **The promise:** a change to Zveltio that stops one of them from working fails the build. v2 is not frozen yet: that follows a short proof on the next published version.
+- **Experimental, outside the promise:** `host.identity.signIn`, `host.identity.signInRefused`, the manifest's `signInProviders` and the permission `auth:session`. They work, and may still change.
+
+### Fixed
+
+**An extension without engine code that needs a newer engine, or another extension, no longer loads without it.** `zveltioMinVersion`, `dependencies` and `requires` were read only for extensions with engine code. When an extension does not load because of the engine's version, the Extensions page now says so; only the log did.
+
+**`@zveltio/sdk/page` can be imported by a program that runs on Bun.** The published package named a source file for Bun that it did not contain.
+
+**Push notifications also stop on every device when an identity provider removes a person who is left with lapsed memberships only** (`host.identity.remove`): they can sign in nowhere, and their sessions already ended. Where another unit still has them in force, nothing changes.
+
+**A browser or phone registered in the very instant its session was ended could stay registered** and go on receiving notifications.
+
+## [3.0.0-beta.157] - 2026-12-31
+
+### Security
+
+**Somebody who registered another person's address first could keep a way into the account its owner then used** (ADR 0087).
+
+- **Who was affected:** instances with self-registration on (it is off by default) and a mail server set.
+- **What could be done:** register another person's address, and have them open the verification link, or wait until they signed in with a mailed link or
+  code, or reset the password. After the verification link, the stranger's password and session stayed good. After a sign-in by mail, an API key did, and a passkey of the stranger still opened
+  the account, while its owner was asked for a factor they never had; a password reset did not help. The stranger's browser or phone went on receiving the owner's notifications.
+- **What changed:** a verification link confirms the address only where that account is signed in; opened elsewhere it says what to do. A password reset by mail confirms the address, and on
+  an account not confirmed before also deletes the passkeys, the authenticator app, the API keys, the linked providers and the devices that receive push notifications. A sign-in by mail ends the API keys and those devices too. An
+  extension's sign-in provider (LDAP, for example) no longer leaves the old password, sessions, API keys and devices in an account not confirmed before. Google, GitHub, SAML and OpenID Connect already refused such an account.
+- **The update confirms the accounts you invited**, since nobody could have registered those addresses first, and the instance owner. A password reset leaves their passkey or authenticator app
+  in place and still asks for it. An invited account whose address was changed since stays not confirmed, and so do accounts people registered themselves, imported ones not marked `email_verified`, and
+  those made by single sign-on, until their owner, or you, confirm them.
+- **What to do:** update. If self-registration was on, look for people who say they cannot get past a passkey or code they never set up. On an account not confirmed, a password reset by mail
+  now gives it back. On a confirmed one (`"emailVerified"`), an administrator resets its sign-in methods in Users, then the person resets the password.
+- **What behaves differently:** a front end that mails a verification link must have the person signed in, in that browser, when they open it: signed out it answers 403 `sign_in_to_verify`.
+  Whoever registered themselves, was imported, or came in by single sign-on, and has a passkey or an authenticator app on an address never confirmed, loses it at a password reset, and adds it again; to keep it,
+  confirm the address first. Push notifications are turned on again after the first sign-in by mail or password reset of such an account. An imported account not marked `email_verified` loses its imported
+  password at its first sign-in through an extension's provider.
+
+**Push notifications now stop on every device of an account when its password or sign-in methods are reset, when it is blocked or deactivated, and when it signs out everywhere.**
+
+- **What could happen:** after a password reset, a reset of the sign-in methods (by an administrator or by recovery with `clear_factors`), a block or deactivation (by an administrator or an identity provider), or "sign out everywhere", a lost or stolen browser or phone went on receiving the account's notifications, although it was signed out.
+- **What changed:** each deletes every browser and phone the account registered. `POST /api/users/:id/factors/reset` and the audit log say how many (`push_devices`).
+- **What behaves differently:** the person turns notifications on again on each device, after signing in; lifting a block does not bring them back. "Sign out everywhere else" (`/api/auth/revoke-other-sessions`) leaves them on, the browser in use included. Studio shows them as off there, from the new `GET /api/notifications/push/subscriptions` (`client.notifications.webPush.list()`).
+  A deleted account's phones are deleted with it; migrations 171 and 172 remove those left from before.
+  A native app or a front end of yours: register the device after each sign-in, and do not take the browser's own `getSubscription()` as proof that notifications are on.
+
+### Added, changed and fixed
+
+**A first passkey or authenticator app now waits for a confirmed address, where a mail server is set** (ADR 0087). Until now whoever
+registered another person's address could put their own factor on it.
+
+- **What behaves differently:** an account with no factor whose address is not confirmed gets 403 `address_not_confirmed` when it adds one, and confirms the address
+  first, from the mail. Without a mail server, and for an account that has a factor, nothing changes. A front end of yours: read `emailVerified`, and
+  `errors.first_factor` = `confirm_address`, both before the person types anything; the refusal while a second factor is mandatory keeps its code, `second_factor_enrollment_required`, and
+  the confirmation mail can now be asked for from there. The SDK has `client.auth.sendVerificationEmail`.
+- **Before you update**, if a second factor is mandatory and people who registered themselves or were imported have not added theirs yet: check that mail goes out (Settings, test message). Accounts you invited are confirmed by the update.
+- **An administrator confirms an address by hand** when no mail arrives: `POST /api/users/:id/confirm-address`, with a step-up, in the audit log as `user.address_confirmed`, or **Confirm address** in Studio's Users. The user's
+  record now says what signs in to the account (`holds`), its working API keys included.
+- **An invitation accepted from the mail confirms the address.** The link an administrator is shown and hands over is now another one, and does not; nor do links mailed before the update,
+  which still open. An account made by SAML or OpenID Connect is confirmed when its address is in the provider's proven domain.
+- **The first administrator is never stopped**: `create-god` and recovery confirm their address, and the instance owner adds a factor without a mail.
+
+**Fixed: with a second factor mandatory, a backup code of an authenticator app never finished being set up let the session in.** It now gives nothing: the account has no factor yet.
+
+**A unit's owner or administrator can invite colleagues and manage the unit's members** (ADR 0105), through `/api/tenants/current/members` and
+`/api/tenants/current/invitations`; until now only the installation's administrator could. They give roles up to their own, in their own unit. The answer never says
+whether an address already has an account, and the link goes only into the mail, so a mail server is needed.
+
+**An invitation opens an existing account too**: a person who already has one signs in and accepts, where it answered 409 `email_taken`.
+
+**An invitation is worth what its author is worth when it is accepted.** One whose author was removed, banned or deleted, or could no longer give that role, answers 410,
+and so does one into a suspended or closed unit. This includes those made by the installation's administrator: invite again if a colleague who left had sent some.
+
+**Fixed: an extension whose collection file wrote a link only on its field (`options.related_collection`), with no `relations` entry, did not load again
+after a restart**, or had the field without its column when the collection it points at did not exist yet or came later in the alphabet. The field alone is now enough, and a target
+that does not exist refuses the enable and is named. Fields left without a column get it when the extension loads again. No extension of the catalogue was concerned.
+
+**Fixed: `zveltio adopt data` and `adopt sync` stopped at the write limit** (429) and had to be run again; they wait, as `adopt files` did.
+
+**Every computed report can be saved as Excel**: the trial balance, profit and loss, the balance sheet, the stock's value, leave balances, spending on purchases and any
+report of your own extension have **Save as Excel** above the table, in Studio and in the App. Numbers add up, days sort, an account's code keeps its zeros, and the totals
+are on a second sheet. The file is made in the browser from the rows on screen.
+
+**The audit trail of a unit no longer tells that a stranger's address has an account**: a failed sign-in at a unit names the person only when they are, or were, of that unit.
+
+**For authors of extensions, four smaller things.** A `timeline` view takes `label`, the field that names a record on it (it was the first field). `host.enqueue` refuses an input
+the job does not take with `status` 400 and `code` `invalid_input`; an action that passes one on answers 400, not 500. `host.collections.read<T>` and `list<T>` take the
+record's type. The cookbook shows how to hold a rule over several rows, such as no two bookings at once.
+
+**`zveltio extension run-job <job>`** runs a scheduled job at once while it is being written, as its clock would. Only on an engine started with
+`NODE_ENV=development`.
+
+**A job of an extension may queue another** (`host.enqueue`, for the jobs its manifest entry lists in `enqueues`): one job writes several records together,
+and the one it queues sends the mail. In `testHost`, a job with `mail` keeps what it wrote before it failed, as the engine does.
+
+**Studio has a Members screen for a unit's owner or administrator**: who is in the unit, their roles, the invitations that wait, and a new invitation. The App's invitation
+page also takes someone who already has an account: they sign in and accept, without a second password.
+
+**A view of an extension may show a collection of an extension it requires**, a job's customer beside the job, for example. Each person sees what their own
+rights allow, and the view cannot change those records: the other extension's actions do. `zveltio extension validate` also checks the field names there.
+
+**`zveltio adopt` brings a table into a collection an extension declares**, not only into a new one: name it in `plan.json`, and the field each column
+fills. The report says which columns found no field; before, a table renamed there was skipped without a word.
+
+**`update.sh` ends when the engine answers**, up to two minutes; it said "is running" as soon as systemd had started the service, even when the engine then died at boot.
+
+**A receipt from the till, on paper** (`operations/pos` 4.1.0): **Print receipt**, on a sale and in the list of sales, makes a PDF as wide as a till printer's 80 mm
+roll, with the firm, the goods, the VAT of each rate and how it was paid, in any of the nine languages. It is not a fiscal receipt, and says so. The update asks to approve
+`documents` and `files`. For authors of extensions: `host.pdf.render` takes `pageSize: '80mm'`, one page as long as its text.
+
+## [3.0.0-beta.156] - 2026-12-29
+
+### Breaking
+
+**A job that an extension's public route queued links only to records the `public` role can read, or that its own run created** (ADR 0102), jobs in the queue at the update included. Right after
+the update, permit `plan_id` of `billing_subscriptions` if you use Billing and `webhook_id` of `connector_webhook_events` if you use the API
+connector, or the jobs of their webhooks fail.
+
+**A relation can point only at a record its writer may read** (ADR 0102). A write that links a record (an `m2o`, `reference`, `m2m` or `m2a` field) to one
+that the writer may not read is refused as if the record did not exist, 422 `foreign_key_violation`. Until now it passed, and the answer told whether an id
+exists. So a write that used to pass may be refused: an API key that may only create has to hold `read` on the collection its relation
+points at, and so does a person who creates records in it. A link the record already holds, or a removed one, is not asked about; flows and scheduled jobs are
+not affected. A bulk write that names a missing record now answers `bulk_refused`, with an entry for each such row, where it stopped at the first with
+`foreign_key_violation`. A job or a flow that links a missing record in an `m2m` field is told so; it failed on `JSON Parse error`.
+An action that catches the refusal and goes on no longer keeps the record without its links.
+What a run of an extension's action created itself, that run may link: who may only send a form, or only sell at a till, needs no `read` for it.
+
+**A `date` field reads as a day, `2026-12-28`** (extension API v2, entry 21). The data API, events, webhooks, flows and extensions got it back as
+`2026-12-28T00:00:00.000Z`, though it was written as a day. It now reads as it is written. `datetime` fields do not change. Code that
+takes the first ten characters of the value, or passes it to `new Date()`, goes on working.
+
+**For authors of extensions: a refusal of the database has the same `code` everywhere** (extension API v2, entry 17). A write through
+`host.collections` that repeats a unique value threw `code: '23505'`; it now throws `unique_violation`, as `/api/data` answers, and so do the
+others (`foreign_key_violation`, `not_null_violation`, `check_violation`). `testHost` does the same. An extension that catches `'23505'` changes that word.
+
+**For authors of extensions: `resources`, `sensitiveResources` and `ctx.checkPermission` are gone** (extension API v2, entries 3 and 4). A
+manifest that still has one of the two keys does not load, and the message says what to use: `collections`, and `"defaultGrants": false` in the
+collection's file. An action's `permission.resource` must be one of the extension's own collections. Members get `execute` by default only on a
+collection the extension owns, not on one of the same name that somebody else made. `zveltio extension validate` reports all three. No first-party
+extension used them, and the upgrade opens nothing that was closed.
+
+**For authors of extensions: an extension's jobs live in `engine/jobs.ts`, and nowhere else.** `jobs` is gone from the type
+`ZveltioExtension`, where the engine never read it, and `zveltio extension pack` and `validate` refuse a manifest that declares jobs beside no
+`engine/jobs.ts`; only the enable did. The cookbook has a job that calls an external service, from the manifest to the approval, and the
+pages that showed jobs in `engine/index.ts` are right.
+
+### Added, changed and fixed
+
+**e-Factura for firms with many invoices, and the books after a deletion.** `compliance/ro/efactura` 5.5.3 reads ANAF's message list page by page: past
+500 messages in the period ANAF answers its plain list with an error, so neither messages nor supplier invoices came in. `finance/accounting` takes back,
+within a day, what it posted for a document that was deleted since.
+
+**Exchange rates of the BNR come by themselves** (`finance/accounting` 4.10.0): **Take rates from the BNR** names the currencies and the day to start from;
+a rate typed for a day stays. It is off until chosen, and the update asks to approve the address `curs.bnr.ro`. Tried against the bank's own site: a year of euro and dollar rates.
+
+**New: `operations/fleet`**, the firm's vehicles, their papers that expire (inspection, insurance, vignette) and what each visit to the workshop cost.
+One e-mail each morning lists the papers whose end is near or has passed.
+
+**New: `operations/appointments`**, services booked with a person or a room, within working hours and days off, never two at once, with reminders by
+e-mail. A website can show the free times and book: it is off until turned on, and then two fields need the administrator's permit
+(the extension's guide says which).
+
+**Salaries post themselves.** Accounting 4.9.0 books a month of **Payroll** when it is approved: salaries, sick leave with what the health
+fund gives back, meal vouchers, what is withheld and what the employer owes, as one entry of totals; then its payment, when it is marked as
+paid. Choose it with **Post documents from a day on**; it is off until then. D406 holds it. An accountant should look at the first month.
+
+**`ecommerce/store` 5.1.0: the courier's own price at checkout.** A delivery rate of the new type "The courier's price" is asked of Sameday,
+Cargus or FAN Courier for the buyer's cart and town, or locker. When the courier does not answer, the rate's own price stands. The site
+asks with `askDeliveryPrice` and gives the answer to `checkout`; the steps are in the extension's README. Not tried with a real account
+yet.
+
+**Payroll covers what declaration 112 still lacked** (`hr/payroll` 4.1.0): a payslip for each contract of a person in the month (until now only the
+newest contract was paid), particular and special working conditions with the employer's 4% or 8% CAS, the income tax of secondary offices, and work
+accidents confirmed by the pension house. ANAF's own validator accepts the file.
+
+**D406 for fixed assets and for stocks** (`compliance/ro/saft` 3.6.0, `operations/assets` 3.3.0): the yearly file of assets, and the file of stocks that ANAF asks for by
+letter, are made from the registers of Assets and Inventory. ANAF's own validator accepts both.
+
+**A record opens the file it owns to whoever may read the record.** `GET /api/data/:collection/:id/files/:field` is an address that stays the same when the file is
+replaced, and stops answering when the record is withdrawn. It works for visitors too, where the `public` role may read the record, so a published document no longer needs a
+file with a permanent public address. It is off until an administrator turns it on for a field, in Studio (the collection's Schema tab) or with the field permit `open_file`, so an
+upgrade opens nothing; an API key also needs `$storage` `read`. In the SDK: `client.collection(name).fileUrl(id, field)`. An extension's action shares a file it was handed with `host.files.share(id)`, which answers its name, type and size.
+
+**A document library in Cloud Storage** (`storage/cloud` 4.1.1): a document has an address that stays the same when its file is replaced, its last 10 versions, a category,
+and is a draft, published or withdrawn. Several files at once: a file whose name is known replaces, the others are added, and the list is shown first. Visitors open published
+documents after an administrator opens the library to them ([how](https://github.com/zveltio-devs/zveltio-extensions/blob/master/storage/cloud/README.md)).
+
+**A list on a page has a search box** (`content/pages` 2.19.0): in the page builder, give a data block the text of its **Search box**. It searches the whole collection, as the visitor.
+
+**Fixed: sharing with the first unit of an installation.** The unit every installation starts with was answered as unknown (404) by `/api/tenants/:id/shares`
+and `shared-with-me`, and refused (400) as a grantee, as a parent and in a member's list of units: its id was taken for a malformed one. Data Import
+3.1.1 says in words which field of a row was refused and why.
+
+**Expense reports are posted by themselves** (`finance/accounting` 4.8.0, `compliance/ro/saft` 3.5.0): an approved report of Expenses and what is paid back on it are
+entries, with the VAT of its receipts in D300 and D406. It is off until it is chosen in **Post documents from a day on**.
+
+**What a till sells is posted by itself** (`finance/accounting` 4.7.0, `compliance/ro/saft` 3.4.0): when a session of Point of Sale is closed, its money, its income
+and its VAT by rate are one entry, and D300 and D406 hold it. It is off until it is chosen in **Post documents from a day on**.
+
+**VAT booked by hand is in the returns** (`finance/accounting` 4.6.0, `compliance/ro/saft` 3.3.0): the line of 4426 or 4427 says whether it is for something sold, bought or
+imported, and D300 and D406 hold it. This covers customs declarations, the till and expenses until they post by themselves.
+
+**A line of an accounting entry names its partner** (`finance/accounting` 4.5.0, `compliance/ro/saft` 3.2.0), by tax code, name or id, so D406 has what was booked by hand on
+customers and suppliers, opening balances included, in their balances.
+
+**Accounting splits supplier invoices** (`finance/accounting` 4.4.0, `compliance/ro/saft` 3.1.0): each line, or part of a line, has an account of its own and says how much
+of its VAT is taken back: all, half (cars) or none, and a supplier's next invoices can follow. D300 row 31 and the D406 tax codes follow from it. An invoice that is mostly
+for assets is owed on 404.
+
+**Advances have an invoice of their own** (`finance/invoicing` 4.1.0, `finance/accounting` 4.3.0, `compliance/ro/saft` 3.0.3): **Invoice an advance** on a proforma makes
+an invoice for a percentage or an amount of it, with its VAT, and **Convert to invoice** takes the advances off. They are posted to 419, and D406 reports them there with the
+tax code of their rate. Until now an advance went to 419 without VAT.
+
+**Accounting revalues other currencies at each month end** (`finance/accounting` 4.2.0, `compliance/ro/saft` 3.0.2): what customers and suppliers
+owe and what the bank and cash hold in another currency, at the rate of the month's last day, as income or expense of that month. The
+difference used to appear only when the invoice was paid.
+
+**Fixed: `zveltio extension dev` says it reloaded only when the engine did.** On an engine without the reload endpoint it read the app's page as
+a success; it now stops and says why, and a signed extension with jobs no longer reloads without end. The engine answers 404, not a page, to
+a `POST`, `PUT`, `PATCH` or `DELETE` on a path that does not exist. A job whose host waits for an administrator says so, with the capability to
+approve, and `host.collections.read` with an empty id finds nothing instead of failing.
+
+**Changed: creating, editing or deleting a record makes fewer trips to the database.** The history entry and the search for webhooks and flows
+go in one statement, and the answer no longer waits until the other servers of the installation are told of the change. With the database on
+another machine (1.5 ms away) a create took 18 ms instead of 22; with both on one machine it takes as long as before.
+
+**An administrator can permit one field to link records its writer cannot read** (ADR 0102), for a form or a key that may only create: the button on the
+field in the collection's **Schema** tab, `POST /api/admin/field-permits`, or `fieldPermits` in the schema file. Then only that the record exists is asked, so who
+writes the field can learn whether an id exists. The page that makes an API key says when the key needs it.
+
+**Fixed: `zveltio adopt plan` dropped a column's default and its rules without a word**, so an insert that worked in the old database was refused
+in the new one. Constant defaults, now, today and random keys are carried; a PostgreSQL text column checked against a list becomes a choice of those
+values; every other default and CHECK is in the report by name. A row's own `created_at` and `updated_at`, lost until now, are kept as
+`source_created_at` and `source_updated_at`.
+
+**Fixed: changing a row or column rule while an index is built on the collection could answer 500** ("deadlock detected"). The change is made
+again by itself. Any other request PostgreSQL ends for the same reason answers `409 write_conflict` and can be sent again.
+
+**Fixed: an extension could change another's words, or Studio's `common.*`, on every extension screen.** The engine now sends only the texts
+under the `i18nPrefixes` an extension declares.
+
+**Fixed: `install.sh` with a new site name kept an old `PASSKEY_RP_ID`** from `.env`, and no passkey could be made on the new name. With a
+Caddyfile of your own it no longer says that Zveltio answers there before the site is in it.
+
+**Fixed: an extension of your own, enabled without an install, had no approval on record**, so its next version got every capability it added,
+without being asked. The enable records what the extension declares, and answers it; `zveltio extensions enable` prints it, with what still waits
+for you. An extension enabled before this keeps what it has until it is disabled and enabled again, or approved in the Marketplace.
+
+**`zveltio local` runs your own extensions.** It packs, signs, copies in and enables each directory of `./extensions`, and a second run brings what
+changed, code and collections, with the records kept. Until now an extension of your own had to be copied into the Docker volume by hand.
+
+**Excel files in and out.** Data Export 3.1.0 saves a collection as an `.xlsx` whose numbers add up and whose dates sort, and Data Import
+3.1.0 reads one: choose the file, and the titles in its first row say which field each column is. An exported file can be changed and
+brought back. The reader and the writer are in the SDK, `@zveltio/sdk/xlsx`, for any extension (`docs/engine/sdk.md`).
+
+**`zveltio install` from a script:** `--totp` takes a code for each confirmation, `--totp 123456,654321`. It took one, and the enable that
+follows the install asked for the second at a terminal.
+
+**The shop sells from the warehouse, and a variant is a product** (`masterdata` 1.1.0, `operations/inventory` 5.0.0, `ecommerce/store` 5.0.0).
+A size or a colour has its own code, barcode, price and stock everywhere a product is named; it was kept twice, once in Inventory, where it
+could not be stocked, and once in the shop. Tick **Supplies the shop** on a warehouse, and the shop offers what is there, less what is ordered:
+the goods leave the warehouse when the order is sent and return when it is cancelled or refunded as fit to sell. A shop with variants made
+before is removed with its data and installed again.
+
+**Added: the Advisor lists the extension routes anyone can call.** An extension may serve a shop, a form or a webhook without a sign-in. Those
+routes stood only in its manifest; Advisor now shows each one, with its method and address, for information.
+
+**Accounting posts the cost of the goods sold** (`finance/accounting` 4.1.0, `operations/inventory` 5.1.0): 607 = 371, one entry a day from what
+left the stock at its average cost, less what customers returned. Tick it when you choose the day documents are posted from. Until now a
+sale showed its income and never its cost, so profit was overstated. In Inventory, goods a customer returned are a movement of their own, and
+an order in another currency asks for the day's exchange rate when it is received: its price entered the stock as if it were in lei.
+
+**Fixed: a validation rule the engine does not know is refused when the schema is applied.** A schema file with a rule such as `regex`, or a
+`pattern` rule without its pattern, was applied without a word. An unknown rule then refused every save in that collection. `zveltio schema validate`,
+`plan` and `apply` now name the rule and the ones that exist. `zveltio extension validate` reads the collection files of an extension the same way.
+Both warn about a field key the engine does not read, such as `requierd`.
+
+## [3.0.0-beta.155] - 2026-12-28
+
+### Breaking
+
+- **Operators who have `content/pages`:** update it right after the upgrade, from Studio or with `zveltio extensions update content/pages`. The
+  version you have now draws its screens in the old format, so it shows none until then.
+- **`forms`:** there is no upgrade from 3.x to 4.0.0, and 3.x shows no screens on this engine. Before you upgrade the engine, note the fields of
+  your forms and export the responses you want to keep. Then remove the extension with its data and install it again.
+- **`crm`:** there is no upgrade from 3.x to 4.0.0. Remove the extension with its data and install it again; export the contacts and
+  `transactions` you want to keep first. `GET /api/briefing`, which only said where it had moved, is gone.
+- **Extension authors:** a page in the old screen format (`"sduiSchema": 1`) is no longer served. See "Removed" below.
+- **Extension authors:** the SDK no longer has the `ctx` of `register`, `defineExtension`, `permissionGate`, `@zveltio/sdk/ddl` and more, and `extension validate`
+  refuses SQL migrations. Extensions already built keep loading. The list is below, under "extension API v2".
+- **Operators:** `EXTENSION_RBAC` is not read any more. Remove it from `.env`.
+- **Operators:** a new native install needs Ubuntu 24.04 or Debian 12, or newer. See "Changed" below.
+
+**Fixed: "Sign in with passkey" in Studio.** The button always ended in "Failed to start passkey sign-in: HTTP 404". Confirming a change
+with a passkey, and adding one, worked.
+
+**Fixed: a running native install takes a new site name.** Running the installer again with another `ZVELTIO_DOMAIN` said the name
+changes, then ended without changing anything. It now rewrites the Caddyfile and the addresses in `.env`, restarts the engine, and
+leaves the version and every other setting as they are.
+
+**Fixed: the App opens without a connection after the first sign-in.** It kept nothing until a page of it was loaded a second time, so
+a phone that signed in and then lost its connection was shown the sign-in page.
+
+**Fixed: a read that names fields of a collection that is not there answers 404.** `GET /api/data/<collection>?fields=…` said the fields were
+unknown (400), so an extension could not tell that another one is not installed: **Accounting** without **Purchases** or **Invoicing** posted
+no document at all.
+
+**Fixed: one bad document no longer holds back the rest.** When the database itself refused something a background job of an extension
+stored, everything the job had done was undone, and the same document stopped it again at the next run: one supplier invoice with an
+impossible date kept every later one out. The job now lists that one and goes on.
+
+**Changed: a native install needs Ubuntu 24.04 or Debian 12, or newer.** On Ubuntu 22.04 and Debian 11 no extension could start, because their
+polkit cannot let the engine start only the extensions' own services. The installer now refuses them and says what to use instead. `update.sh`
+still updates an installation made there before, with a warning. Docker is not affected.
+
+**Fixed: files open when they are kept in the object store that comes with Zveltio** (`STORAGE_DRIVER=s3` with SeaweedFS, native or Docker). Their
+links led to `http://127.0.0.1:8333` or `http://storage:8333`, which no browser reaches. The engine now serves them itself, under the same
+time-limited signature as files on disk. A bucket with an address of its own is used as before. A store that is down is asked once and
+answered with a 502, and one named inside a cluster (`*.svc.cluster.local`) is served by the engine too.
+
+**Fixed: "deadlock detected" when a field was added, changed or removed while people were working in the collection.** The change failed with 400, or a
+person's save with 409, because the two took the collection's locks in opposite order.
+
+**Lists stay fast when each person sees only their own records.** A row rule that names the caller now gets an index on its field, made
+in the background; before, a person's list slowed down with every record the others added (24 to 73 ms at 320,000 records, now about 5 for most people). Rules that
+already exist get theirs at the next start.
+
+**Studio and the App load faster on every install.** The engine sends their files compressed, from copies made when they are built: the first
+visit to Studio takes 597 KB instead of 2,847, and on a 10 Mbit/s line its sign-in page shows in 1.4 s instead of 2.9. Nothing to set, and a
+proxy in front needs no compression of its own for them. API answers are not compressed.
+
+**Studio and the App load one language, not nine.** Every text of every extension in nine languages came with the first page: the scripts of
+Studio's sign-in page were 2,535 KB before compression and are 458 KB. Another language is loaded when a person chooses it. A hint in the
+page builder that read "Write undefined} anywhere on this page" says `{{field}}` again.
+
+**Fixed: `ecommerce/store` 4.3.0 reads a returned parcel as returned.** One that came back, or was not delivered, could be taken for
+delivered, and its cash-on-delivery order for paid. The order is now paid only on Sameday's own flag or FAN Courier's own code; for
+Cargus, or money in cash, a person presses **The money came**. After an AWB whose answer was lost, another courier is not asked for a
+second one, and Stripe is asked about its payments however many NETOPIA payments are open.
+
+**The engine answers more requests a second in production.** It no longer prints two lines on the console for each one, only one for an
+answer of 400 and up. Studio, **Request Logs** is as before; `ZVELTIO_LOG_REQUESTS=1` brings the lines back.
+
+**Removed: the old screen format of extensions** (`"sduiSchema": 1`). Every page of an extension is now a `zveltio.view/2` view, drawn by one
+renderer in Studio, in the App and in React (ADR 0042). A page in the old format is refused by `extension validate` and `extension pack`,
+and the engine does not serve it; its log says why. An extension of your own that still has one: `docs/extensions/ui-model.md`.
+`@zveltio/sdk/validate` no longer has `validateSduiSchema`, `extractEngineRoutes`, `SDUI_I18N_SLOTS` and `SDUI_SHARED_READ_ALLOWLIST`.
+
+**Extension API v2: an extension module is its actions, jobs and routes** (entries 13, 18, 19 and 20 of
+`docs/extensions/v2-candidates.md`). The `ctx` of `register(app, ctx)` has reached nothing since every extension runs as a worker, and it is now gone from the
+SDK, with `defineExtension`, `permissionGate`, `readMultipart`, `toJsonb`, `@zveltio/sdk/ddl`, the mock `ctx` of `@zveltio/sdk/testing`
+(`testHost` stays) and `zveltio extension types`. The engine loads a module without `register`; extensions already built keep loading.
+
+**The App and Studio are checked against WCAG 2.1 AA** in every pull request: the sign-in screens, the App and 31 screens of Studio, wide, at
+320 pixels, Studio in dark too, and by the keyboard (`e2e/tests/zz-accessibility.spec.ts`). What it found is fixed:
+- Studio's tab said nothing: every screen now has a title, with the name of the collection when it is of one.
+- Pale status texts, notes and menu headings are darker, in every theme; a badge on the fields screen was invisible in dark.
+- The menu of the App shows where the keyboard is, and has a link past it.
+- In the diagram of collections, a card opens and a field is renamed from the keyboard.
+
+**Studio shows whoever administers one organization only what they may use.** Their menu had fourteen screens the engine refuses them, some
+drawn as an empty list. Their first screen now has their organization's members, today's events and collections; a link to another
+screen says whose it is; and **Settings** opens on their time zone, colours and limits, which an error had hidden from them.
+
+**New: two user guides,** in `docs/guides/`: for a member, and for the administrator of an organization.
+
+**New: a person chooses the App's language** under Account. Until now it was the browser's. Seven of the nine are marked as not checked by a
+person yet, as in Studio; Romanian and English are.
+
+**`forms` 4.0.0: a form's fields are records**, added as lines under the form, and a response is answered on its own page. There is no
+upgrade from 3.x: see Breaking. **`content/pages` 2.18.0**: the lists of sites and pages are searched and paged, and a page is taken off
+the site by an action, `unpublish`.
+
+**New: `compliance/ro/handover`, the month for an outside accountant**, as one ZIP: a workbook with the invoices issued and received, receipts,
+payments and VAT by rate, the files SAGA C. imports, and the e-Factura documents. It says first what is still to be checked: drafts, invoices
+not accepted in e-Factura, invoices entered by hand, and those that came after their month was handed over. The SAGA files follow SAGA's
+manual and were not yet imported in SAGA.
+
+**Fixed: an extension that works without an optional one works so for every user.** An action that read a collection of an extension that is
+not installed was answered 404 for an administrator and 403 for anyone else, so the SAF-T file of a firm without Supplier invoices could be
+made by an administrator only. A collection an action names in `reads` and that is not there now answers 404 to every caller.
+
+**Fixed: Studio shows the texts of an extension newer than the engine.** An extension published after the engine's release had tabs and
+buttons named by their keys (`ecommerce.store.tab.payments`). Studio now takes an extension's texts from the installed extension, as the
+App does.
+
+**`crm` 4.0.0 is a sales pipeline.** Deals have a stage, a value, an expected close and who follows them, on a board where a card is dragged
+from stage to stage. Calls, meetings and tasks belong to a deal, a contact or a partner, in a list of what is still to be done and in a
+calendar. A deal of a partner begins a draft quote in `finance/quotes` 3.1.0. The old "deals" were a second list of invoices and payments
+(`transactions`): it is gone, with its card on Studio's home. The invoices past their date stay on the card of `finance/invoicing`.
+
+## [3.0.0-beta.154] - 2026-12-27
+
+**Fixed: what the App keeps in the browser belongs to one person.** The records it keeps for when there is no connection, and the
+local store, are deleted when someone else signs in, not only when the person before signs out.
+
+**`operations/pos` 4.0.1: the till takes no price in another currency from a product.** It was sold as if the price were in lei.
+
+**Fixed: the installer runs without a terminal** (cloud-init, `ssh host command`). It stopped at its first line, with no reason, when
+`TERM` was not set.
+
+**Fixed: the native installer can be run again on a server where it built Valkey**, such as Ubuntu 22.04. The second run wrote a new
+password for Valkey while the running one kept the old, and stopped at the administrator's account; on a working instance the
+engine did not start again. The passwords of Valkey and PostgreSQL are now kept.
+
+**Security: a native install that builds Valkey takes 8.0.14**, not 8.0.2, which had CVE-2025-49844. It concerns systems whose
+distribution has no Valkey package, such as Ubuntu 22.04. An existing install there keeps the version it built; Valkey listens on
+the server itself only and asks for a password.
+
+**Added: supplier invoices** (the new extension `finance/purchases`). The e-Facturi received through SPV are recorded by
+themselves, tied to the shared partner, then approved and paid; one can also be read from its file or entered by hand.
+
+**`finance/accounting` 3.4.0: invoices and payments post themselves.** From the day you give under Accounting, Documents, issued
+invoices, credit notes, approved supplier invoices and their payments become journal entries every five minutes. A document that
+changes or is cancelled has its entry reversed. One that cannot be posted is listed with the reason, and a new supplier's
+invoice waits under "To check" until you name its account once.
+
+**`finance/accounting` 4.0.0: the VAT return (D300) ANAF takes.** Under Accounting, Tax reports, the return is worked out from
+the invoices, credit notes, supplier invoices and payments on the form in use since January 2026, listed row by row with the
+documents behind each, and downloaded as the XML that ANAF's validator accepts. You file it yourself. What changes in a period
+already filed goes into the next return's correction rows.
+
+**`hr/payroll` 4.0.0: the declaration 112 ANAF takes.** The payroll of a month becomes the XML that ANAF's validator accepts, with
+medical certificates, the minimum base for part-time work and the tax-free 200 lei. You file it yourself. Certificates are now
+recorded one by one, instead of a number of sick days.
+
+**`compliance/ro/saft` 3.0.0: the SAF-T file (D406) ANAF takes.** Monthly or quarterly, from the ledger, the sales and supplier
+invoices and their payments, with a list of what to check before you file it. The file made by earlier versions was a draft
+that ANAF refuses; make it again.
+
+**Fixed: an extension's action or job reads its own writes.** On an instance with Valkey, a list inside an action or a job could
+be answered from the query cache, without the records the same run had just written, so a run could make the same record twice
+and be refused. It also left in that cache records that might still be undone. Such a list now always reads the table.
+`finance/purchases` 1.0.2, `finance/accounting` 4.0.2 and `hr/payroll` 4.0.2 need it, so they ask for this version of the engine.
+
+**Faster: a request asks for less before it answers.** On one machine, before and after: a record read by id 6.8 to 4.1 ms, a
+create 14.3 to 8.9 ms, a list 5.2 to 3.1 ms, a list with a related record 11.4 to 6.4 ms; with ten clients at once, 1.6 to 1.9
+times as many answers a second. The access rules, the tenant boundary, revocation and the history are what they were:
+
+- Permission and role answers are kept in the engine's own memory. They were in Valkey under keys only the same process could
+  read, so nothing is fresher or staler; an entry forged there is no longer read at all.
+- A live session is recognised without Better Auth's endpoint around it. Anything else (ended, revoked, due for renewal, a
+  signature that does not verify) is still answered by Better Auth.
+- What a request will need from Valkey is asked for together, while it waits for the database.
+- A create makes 8 trips to the database, not 14. Migration 167 adds two functions for that.
+
+**Added: one record per partner and one per product** (the new extension `masterdata`, "Partners and products"). CRM, invoicing,
+quotes, subscriptions, inventory, point of sale, traceability, procurement, the shop, projects and time tracking point at it and
+no longer keep their own customers, suppliers and catalogues. There is no upgrade from their old major versions: remove each
+with its data, enable `masterdata`, then install them again. What changed in each is in its own changelog.
+
+**Fixed: a form draws a related record's picker, a file or a rich text where the page puts it**, not after all the other fields.
+
+**The first quarter of an hour with a new instance** (a journey in the browser now holds it, `e2e/tests/zz-first-run.spec.ts`):
+
+- The first change an administrator makes, such as the wizard's first collection, was refused for want of a second factor, with a
+  sentence and no way on. Studio now offers to add a passkey or an authenticator app there, and the change goes on.
+- Invitation links lead to the instance. A new instance held `http://localhost:3000` as its saved site address, which won over
+  its own; migration 165 removes it where nobody saved another.
+- The role `member`, which every account has, is in the permission matrix, first. `GET /api/admin/roles` marks the roles that
+  cannot be deleted (`builtin`), and Studio no longer offers to.
+- "Lucrări" becomes `lucrari` (it became `lucrri`), and the collection keeps the name it was given.
+- The audit log and the dashboard show what changed; what an owner only viewed is one tick away
+  (`GET /api/admin/audit?reads=0`). Request logs name the account.
+- A collection that does not exist says so. The menu shows the page in use. The App's home lists the collections when no
+  extension draws figures there.
+
+**Fixed: a new e-mail without a default account is written from the account added first**, not last (`communications/mail` 5.0.1).
+
+**Added: the App opens without a connection** and shows the records it showed last. Signing out leaves none of them in the
+browser. See "The App without a connection" in `docs/engine/offline-sync.md`.
+
+**Changed: a password set by a reset link asks for the account's second factor.** On an account that had one, each sign-in with
+that password confirms it, until the password is changed from inside the account.
+
+**Changed: a webhook that moves to another server is given its headers again.** `PATCH /api/webhooks/:id` with a `url` on another
+origin answers 400 while a masked header value would be carried over: send `headers` with the values, or without them.
+
+**Fixed: an install that stopped half way is finished by running the installer again.** With `--mode docker` or `native`, a run that found the
+administrator already made ended at `create-god refused`, before the engine was started.
+
+**Fixed: `<name>_more` of a backward `expand` counts only records the caller may read**, also where an extension's check judges them
+one by one, and the records it hides no longer take a place among the 100.
+
+**Added: `zveltio translate` drafts the texts a language does not have yet.** It asks any command you name, or prints the
+requests for a person to answer, with a glossary per language, and never touches a text that is there. A draft that loses a
+placeholder or a plural form is not written, and the drafts nobody has read are listed. Studio's language list now says which
+languages nobody has checked yet: all but English and Romanian.
+
+**Fixed: extensions read some lists back to front.** An e-Factura was sent to ANAF with its lines last to first, and a
+subscriber cancelled at the end of a period could be held back by newer ones. Also hourly jobs in quotes, contracts and
+maintenance, and the holidays inside a leave. `finance/subscriptions` 2.7.1, `finance/quotes` 2.5.1,
+`compliance/ro/efactura` 5.0.1, `compliance/ro/procurement` 4.2.1, `operations/assets` 3.2.1, `hr/leave` 3.0.1.
+
+**Drafts of Romanian declarations say that they are drafts.** The D300, SAF-T (D406) and Revisal files are made only after a
+notice that ANAF or REGES-Online does not take them. `finance/accounting` 3.3.1, `compliance/ro/saft` 2.1.2, `hr/payroll` 3.0.1.
+
+**Fixed: one thing has one word in each language.** About 200 texts of the Studio and the App said it in two or more ways,
+such as "firmă" and "tenant" in Romanian or four words for a passkey in Hungarian. CI holds them to the glossary.
+
+**Fixed: a text that counts agrees with its number, in every language.** "1 rule(s)" is now "1 rule", and Romanian says
+"20 de fișiere". The Studio's and the App's counted texts have each language's own forms, picked by the browser's rules, and
+a check in CI holds them to it. Extensions can write theirs the same way (developer guide, section 10.5).
+
+**`finance/invoicing` 3.5.0: an invoice the clock issues can be e-mailed to its client, with the PDF.** A recurring invoice's
+"Next invoice" takes a new choice, "Issue and e-mail it"; it is off unless chosen. The message goes through the engine's own
+mail server and an answer goes to the firm's address. The invoice shows whether the e-mail went, when, and why not, and one
+that did not go is sent again from its page. The update asks an administrator to approve `mail:send`. Fixed too: a printed document
+listed its lines last to first.
+
+**`finance/invoicing` 3.6.0 and `compliance/ro/efactura` 5.1.0: the firm's VAT regime reaches the invoice and ANAF.** A firm that
+the company profile calls not registered for VAT now issues invoices without it, with the legal basis printed; the setting was
+never read and such a firm charged 21%. VAT on collection is read too, and a credit note gives back no VAT its invoice did not
+charge. An e-Factura takes every VAT regime, a discount and another currency, which were refused or filed as zero-rated, and
+names the account to pay into. Not yet: exports and intra-Community supplies.
+
+**Fixed: a firm that is not registered for VAT writes quotes without it**, as its invoices already are (`finance/quotes` 2.5.2).
+
+**`compliance/ro/efactura` 5.2.0: ANAF's answers arrive by themselves.** Every hour, once connected, the invoices sent are asked
+about and the new messages listed, so a refused invoice shows the same day. Sending one stays a person's step.
+
+**`compliance/ro/efactura` 5.3.0: an invoice a supplier sent arrives whole.** Its archive is fetched from ANAF every hour, not only
+its line in the message list. With more than 50 invoices waiting for a verdict, an hourly run no longer runs out of requests.
+
+**`compliance/ro/efactura` 5.4.0: private persons and credit notes.** An invoice to a person is filed, with thirteen zeros where
+they give no tax code, through ANAF's service for private persons. An issued credit note is drafted as an e-Factura, and it and a
+storno name the invoice they correct, which ANAF requires.
+
+**`compliance/ro/efactura` 5.5.0: no invoice misses ANAF's five working days unseen.** What invoicing issues is drafted as an
+e-Factura by itself, each unfiled invoice shows its last day, and a message lists the urgent ones each working morning. Sending
+by itself, 0 to 5 days after the invoice's date, is there for whoever turns it on.
+
+**Fixed: the next invoice of a recurring one names the firm as it is now** (`finance/invoicing` 3.6.1): its address and bank account were the old ones. When the firm was registered for VAT since, or left it, the amounts follow and the invoice waits as a draft.
+
+**Added: `testHost`, one host for testing an extension's actions and jobs** (`@zveltio/sdk/testing`). It keeps records in memory
+and answers from the extension's own manifest and collections: what it may reach, its input schema, defaults, pages of 20, and a
+throw that undoes the writes. Its answers are compared with the data API's in the engine's tests.
+
+**`communications/mail` 5.0.0: the messages a mailbox receives are their owner's.** Every colleague could read them. Each now
+sees only what is theirs; an administrator still sees everything. The background sync runs in the name of the person who added
+the mailbox.
+
+**`content/pages` 2.17.0: an address that changed still works, and search engines learn the languages.** A page published under a
+new address sends visitors of the old one to it for good (301). Pages that are translations of one another name each other to
+search engines (`hreflang`), in the page and in the sitemap.
+
+**Fixed: an extension's form asks for its secrets.** A key or a password an extension keeps in a `secret` field could not be typed
+in its settings page in Studio, because the field was missing from the form. It is drawn as an empty password field; left empty,
+the saved value stays. `GET /api/data` lists such fields apart, in `write_only_fields`, for those who may write the collection.
+
+**`ecommerce/store` 4.2.0: card payments and couriers.** A shop takes cards through Stripe or NETOPIA Payments, on the provider's
+own page, and a refund through Stripe gives the money back. Parcels are sent with Sameday, Cargus or FAN Courier: the AWB, its label, the
+tracking and the lockers. Asking twice makes one payment and one AWB. None was tried with a real account yet.
+
+**Extensions: a user's guide for each.** 47 extensions got a `README.md`: the first steps, what the buttons do, and what the extension
+does not do.
+
+## [3.0.0-beta.153] - 2026-12-27
+
 ### Breaking
 
 - **API clients:** the values of a webhook's `headers` and of an edge function's `env_vars` are answered as `••••••••`, so an API key kept there is no longer readable. The names stay, and so do `Accept`, `Accept-Language`, `Content-Type`, `User-Agent` and `ZVELTIO_PUBLIC`. A mask sent back keeps the stored value; under a new name it is refused.
+- **API clients:** `POST`, `GET` and `DELETE /api/realtime/presence/:channel` and the `presence:` channels are gone. Anyone signed in could
+  join any of them, and what they sent was kept. Presence is now on a record: see below.
 - **Operators:** `/metrics` takes `METRICS_TOKEN` in the `Authorization: Bearer` header only, no longer as `?token=`, which ended up in proxy logs.
+- **Edge functions:** a page a function answers runs in an origin of its own, without the cookies, the `localStorage` or
+  the session of the person who opens it, and a function can no longer set a cookie.
 - **Operators:** the Compose stack publishes Grafana on `127.0.0.1` only. From another machine, use an SSH tunnel or a
   reverse proxy.
+- **Everyone who sets a password:** a new password has at least 12 characters (8 before), is not a common one and is not made
+  of the account's name or address. The new codes are `password_too_common` and `password_too_personal`. Passwords already
+  set keep working.
+- **Operators behind more than one proxy:** the client's address is read from the end of `X-Forwarded-For`, no longer from its
+  start. With a CDN before your own proxy, set `TRUSTED_PROXY_HOPS=2`. One proxy needs nothing.
+- **Operators of the stack of `scripts/generate-compose.sh`:** the SeaweedFS filer keeps its index in a new volume, which starts empty. Copy
+  the uploaded files out before the update.
+- **Mail (`communications/mail` 4.0.0):** a member no longer reads or changes a colleague's accounts, drafts, identities, signatures,
+  contacts and filters. A mailbox a team shares needs the roles its README describes.
+- **API clients:** `GET /api/backup/:id/download` answers 403 `step_up_required` until the person confirms.
+
+**Fixed: the front page of an instance offers "Sign in".** It showed a spinner that never ended.
+
+**Changed: public pages are drawn on the server.** A search engine finds their text in the answer, a visitor sees them at once, and
+an address that names no page answers 404 (it answered 200). `ZVELTIO_CLIENT_SSR=0` sends the empty shell, as before.
+
+**Changed: a sign-in link no longer passes an account's second factor.** An account that has one is asked for it after the
+link, whether or not the instance makes it mandatory. Accounts without a factor sign in as before.
+
+**Changed: a passkey is added only if it checks who is using it** (PIN, fingerprint or face). A security key without a PIN is
+asked to set one; before, it was accepted and then refused at the next confirmation.
+
+**Added: the mails about an account are in the person's language, and their texts can be changed.** Resets, invitations,
+sign-in links and security notices are written in the account's language, in nine languages; sign-up in
+the App and the language selector of Studio save it, and an invitation takes `language`. Each text can be replaced in Studio, under Settings, SMTP
+(`account_mail_texts`).
+
+**Added: a mail about a sign-in from a new browser**, with the browser, the address and the time. Not for single sign-on.
+
+**Added: sign-in to the App with an e-mailed code**, off by default (`email_code_sign_in`). An account with a second factor is
+still asked for it.
+
+**Added: failed sign-ins are counted for each account.** After five wrong passwords or codes, the next try waits 1 second, then
+2, 4 and so on up to a minute (429, `too_many_attempts`, `Retry-After`), from whatever address it comes. A browser that has
+signed in before has its own count, so nobody can keep a person out by guessing.
+
+**Changed: passwords are stored with a stronger Argon2id** (19 MiB and two passes, from 4 MiB and three). An older one is stored
+again at the next sign-in.
+
+**Added: the setting "refuse passwords known from data breaches"**, off by default, asks Have I Been Pwned about a new password.
+Only the first five characters of its SHA-1 leave the server.
+
+**Added: the SDK reaches the whole API an app uses.** `createZveltioClient` gains, on a collection, `all()` (every record,
+page after page), `createMany`, `updateMany`, `deleteMany`, `getAsOf`, and `expand`, `fields`, `asOf` and `count` where they
+apply; and `actions.run`, `rpc`, `functions.invoke`, `savedQueries`, `revisions` (with comments), `notifications` (with web push
+and devices), sign-in with a provider, SSO or a mailed link, password reset, second factor and step-up, invitations, the own
+account, and for files `download`, `signedUrl`, `image`, `imageUrl` and `folders`. A test calls every method against the engine
+and fails when a route of these groups has neither a method nor a written reason.
+
+**Changed: downloading a backup asks for the step-up confirmation**, as creating or restoring one does. An invitation link
+starts with `BETTER_AUTH_URL` when neither `SITE_URL` nor the site address is set; it started with `http://localhost:3000`.
+
+**Added: notifications in the App.** The workspace shows how many are unread, and `/app/notifications` lists them, opens what
+they point to, marks them read and deletes them. Until now only Studio showed them, so a person without access to Studio never
+saw one sent by a flow or an extension.
+
+**Added: `expand` goes backwards and two levels deep.** `GET /api/data/customers?expand=invoices` brings the invoices that point
+at each customer, newest first and at most 100 (`invoices_more` says when there are others), by an `o2m` field or by the
+collection's name; `expand=customer.region` expands the expanded record too. Every level is read under its own collection's
+rules, and `fields` narrows each of them.
+
+**Added: a quick start that is run on every change** (`docs/platform/quick-start.md`), from an empty folder to a page with accounts, and
+a page for those who come from Supabase. `zveltio adopt`, which brings a database over, is in the CLI reference.
+
+**Added: an extension says how far it is.** `maturity` in its manifest is `preview`, `ready` or `proven`, each by what someone has done
+with it; without it, `preview`. The Marketplace and `docs/extensions/catalog.md` show it. The first-party extensions all start at
+`preview`, and the README says so.
+
+**Changed: each request costs the engine less.** It no longer looks up the tenant's environment, which nothing read
+(`X-Environment` had no effect), and four smaller things. The same work measured on Zveltio and on Supabase is in
+`docs/platform/benchmarks.md`.
+
+**Changed: `zveltio local` lets a page on the usual development ports call it** (`CORS_ORIGINS` in `.zveltio/.env` for others).
+
+**Fixed: a schema file that did not name `admin`, `tenant_admin` or `tenant_owner` took away everything they may do.** They stay as they
+are unless the file names them; `zveltio schema pull` always does.
 
 **Changed: SeaweedFS 4.59 and Grafana 13.4.1**, up from 3.68 and 10.4.2, which have published vulnerabilities. Files stored by
 3.68 are read by 4.59. In the stack of `scripts/generate-compose.sh`, the filer now keeps its index of stored files in a volume
 of its own (`seaweedfs_filer`), and starts with an empty one: copy the files out before the update if you need them. Fixed: a
 native install with `STORAGE_DRIVER=s3` never started SeaweedFS.
+
+**Added: see who else has a record open.** Subscribe to `record:<collection>:<id>` on the WebSocket or the SSE stream, as any
+signed-in user who may read that record. The list holds ids and names, of your own tenant only, and follows access: a person
+who may no longer read the record leaves it at once. In the SDK: `presence()` on `ZveltioRealtime`.
+
+**Added: a filter can ask about a related record** (ADR 0085). `?filter={"customer.city":"Cluj"}` or
+`?customer.city[eq]=Cluj` lists the orders of customers in Cluj, on the list, the aggregate and an offline client's `filters`,
+through m2o, `reference` and m2m fields. The related record is read under its own collection's rules: one the caller may not
+read matches nothing, and a field or collection they may not read answers as one that does not exist.
+
+**Added: one request can write several collections** (ADR 0086). `POST /api/data` takes up to 100 creates, updates and
+deletes and keeps all of them or none: an order and its lines, with `{"$ref":"order"}` in place of the id the order just got.
+Each one is held to the same permissions and rules as on its own.
+
+**Added: create a record, or update the one with the same unique key** (ADR 0086). `POST /api/data/customers?on=code`, the
+same on `/bulk` for up to 500 records, and `upsert` among the operations of `POST /api/data`. It needs `read`, `create` and
+`update`, changes only the fields sent, and is safe to repeat. In the SDK: `client.batch`, and `upsert` and `upsertMany` on a
+collection.
+
+**Changed: a write PostgreSQL ends to break a deadlock can be repeated.** Two writes that block each other answer
+`409 write_conflict`, not 500; the refused one can be sent again.
+
+**Added: an extension screen can filter by a related record.** A view's `filter` takes `customer.city` as a field, in a list,
+a board, a map, a timeline or a stat. No change to the screens that exist.
+
+**Changed: a realtime stream refuses a filter on a name with a dot.** With `neq` it matched every event.
+
+**Added: a flow step creates, changes or deletes a record, or runs an extension's action** (ADR 0094), with the rights of the
+flow's role and through the same checks as the API. The record has no author. A flow is never started by its own writes, and at
+most five flows can start one another. In Studio they are in the
+flow editor; the API names them `create_record`, `update_record`, `delete_record` and `run_action`.
+
+**Added: charts, and figures on the App's home** (ADR 0051). An extension's screen can be a `chart`: bars, lines, areas or a pie
+of a collection's numbers by category or by day, week, month or year, from one aggregate call, with a table of the same numbers.
+Studio, the App and `@zveltio/react` draw it. A page marked `"home": true` in the manifest is also drawn on the App's home, for
+whoever can read what it shows. Fixed: the panes of a `split` stand one under the other on a phone.
+
+**Added: search by words and by meaning together.** `near` on a `vector` field takes `"blend": true` beside `search`: a record
+that either finds is listed, one that both find comes first, under the same rules as any list
+([api-reference.md](docs/engine/api-reference.md#get-apidatacollection)).
+
+**Added: one id for a request.** `X-Request-Id` on every answer is the `traceId` of an error, the id of the trace, and what
+**Request Logs** in Studio searches for: the request's line and the functions it ran. A function gets it as a header
+(migration 164; [monitoring.md](docs/platform/monitoring.md#from-an-error-to-its-trace)).
+
+**Added: `zveltio functions`,** edge functions as files. `pull`, `diff` and `deploy` work as for the schema; `dev` deploys each
+file as it is saved, to the engine of `zveltio local`, so a function is written against the same limits it will run under; and a
+function may import other files and packages ([cli.md](docs/engine/cli.md#zveltio-functions)).
+
+**Added: what every contract route answers is described** in the OpenAPI document, made from what the engine does answer: it had
+a success answer for 12 operations. A change a client may not survive now fails CI unless the changelog says it
+([api-compatibility.md](docs/platform/api-compatibility.md#how-it-is-held)).
+
+**Fixed: `POST /api/tenants/:id/enable-rls/:collection` always answered 500.**
+
+**Added: the Advisor.** A page in Studio names what the instance leaves open, lacks or lets fail, at three levels, each with a
+link to its repair: what a visitor may read, create or change, a missing or failed backup, API keys that pass the row rules, are
+old or unused, a webhook that keeps failing, relations without an index, indexes nobody uses, idle accounts, people without a
+second factor. What is meant can be accepted. While something critical is open, `/api/health/deep` is degraded and the dashboard
+says so.
+
+**Added: `zveltio local`,** an instance on your machine in one command. It starts Postgres, Valkey and the engine in Docker,
+makes an administrator, applies `./schema` and adds the records of `./seed`, whose relations may name records of the seed
+itself. `local stop`, `local reset` and `local code` do the rest.
+
+**Added: reusable page sections** (ADR 0078, with `content/pages` 2.16.0). A block of a page, with everything in it, is saved
+once and placed on any page of the site, or before and after every page of a layout; a change to it shows on all of them at
+once. In the page editor: "Save as a reusable section" on a selected block, and the Sections tab of the library. Visitors see
+sections only where their role may read `page_sections`. `@zveltio/sdk/page` gains `sectionIds`, `resolveSections` and
+`validateSection`.
+
+**Added: a new instance backs itself up every day**, at 02:00 on the server's clock, keeping seven. The schedule is made with
+the first administrator, who gets a mail when a run fails, once a mail server is set. Change, pause or delete it in Studio
+under Backups. Existing instances are not changed. The backups are on the server itself: copy them elsewhere.
+
+**Fixed: a Docker install that stopped answering after a restart.** The compose file of a release gave the connection pooler
+20 server connections, while the engine opens up to 48 there. Once 20 were taken the others waited until "checkout timeout",
+and `/health` did not answer. The pooler now has 60, as the repository's own `docker-compose.yml` already did. On an existing
+install, run the installer again, or change `default_pool_size` in `docker-compose.yml` and run `docker compose up -d
+--force-recreate`.
+
+**Added: a daily encrypted copy off the server** for a native install: `bash /opt/zveltio/offsite-backup.sh setup` asks for an
+S3-compatible bucket and copies the database backups, the uploaded files and the extensions there every night. `.env` is left
+out on purpose. A copy that fails, or finds no fresh database backup, is mailed to the addresses of the backup schedules.
+`offsite-backup.sh restore` brings it back on another server (disaster recovery runbook, Scenario B2).
+
+**Fixed: backups on a native install.** Every one failed: PostgreSQL refuses to dump the database as the engine's own role,
+and the installer never made the role that can. `install.sh` now creates it, and `update.sh` adds it to an install that lacks
+it. After updating, take one backup and see it completed.
+
+**Fixed: `update.sh` replaces itself with the target version's before it updates.** The installer put it in place once, so an
+install kept the updater of the day it was made and never got what a later one repairs, such as the backup role above.
+**Operators of a native install made up to 3.0.0-beta.152:** its script cannot do this yet. Fetch the new one once, then update:
+`sudo curl -fsSL https://raw.githubusercontent.com/zveltio-devs/zveltio/master/install/update.sh -o /opt/zveltio/update.sh`
+
+**Fixed: the archive a server was restored from is no longer deleted.** The restored database lists that backup as still
+running, and within a minute of starting the engine took it for an interrupted one and removed the file.
+
+**Fixed: installing again over a kept `.env` keeps where the files are** (`STORAGE_DRIVER`, `S3_ENDPOINT`, `S3_REGION`,
+`S3_BUCKET`, `S3_PUBLIC_URL`) and secrets given as `<NAME>_FILE`. `get.zveltio.com/install.sh --version` takes `v3.0.0` too.
+
+**Docs: rebuilding a lost server**, step by step, in the disaster recovery runbook (Scenario B2).
+
+**Fixed: a webhook that names a deleted collection can be edited again.** The engine refused every change to it
+(`collection_not_found`), and Studio had no box to take the name off. An edit now keeps the names the webhook already has, and
+Studio shows the deleted ones, struck through. A name that never existed is still refused.
+
+**Fixed: a cached list no longer keeps the id of a deleted record** in its `m2o`, `reference` and `m2m` fields until the cache
+runs out (`query_cache_ttl_seconds`).
+
+**Fixed: a create that names its `id` on a virtual collection** works on a source that answers `410` for a record it does not have.
+
+**Fixed: a validation rule that checks every item of a list with a pattern no longer runs out of time on a long list.** The
+pattern was compiled again for each item.
+
+**Fixed: `zveltio extension validate --dir <relative path>` no longer calls a fresh bundle stale** when the extension's
+engine imports files from outside `engine/`.
+
+**Fixed: the App works in the tenant of the person signed in.** Someone whose only tenant is not the one the address answers
+from was shown the default tenant's workspace. The App now works in theirs, with its name, theme and time zone; someone with
+several has a selector in the sidebar, and the choice is shared with Studio on the same address. Live updates follow the same
+tenant, in the App and in Studio: `/api/ws` takes `?tenant=<slug>`, for members only. `GET /api/tenants/me` also answers
+`current`, and the SDK takes `tenant` on `ZveltioClient` and `ZveltioRealtime`.
+
+**Fixed: a tenant's administrator works with the records in Studio.** A collection's page was empty, with "Admin access
+required". Studio now shows the collections they may read, with search, filters and forms, and without the changes of the
+schema, which stay the instance administrator's. An administrator whose only tenant is not the default one stands in it from
+the first screen: Studio stayed in the default tenant, with nothing to switch with. `GET /api/data` also says which
+operators a filter on each field may use (`filterOperators`).
+
+**Added: a tenant's administrator tests a virtual collection's source before saving it.** The error a source answers hides
+the credential when the source repeats it URL-encoded, in a JSON string or in base64 too.
+
+**Fixed: a rule written while an extension is purged no longer returns when it is installed again, and an extension's
+schedule starts nothing when the database cannot say which tenants have it on**; the occurrence is tried again.
 
 **Added: an extension's scheduled job can run once for each person it serves** (ADR 0093). `scheduleFor` beside
 `schedule` names one of the extension's collections: the job runs in the name of each person who created records in it,
@@ -7623,6 +8585,10 @@ version number. The extensions + marketplace API remain API-stable;
 engine internals + Studio keep iterating toward stable `3.0.0`.
 
 Everything in `1.0.0-beta.3` below ships unchanged under this version.
+
+## Before 3.0.0
+
+The versions below, 1.0.0-alpha and 1.0.0-beta, are kept as history. Their sections were never given a `### Breaking` list, and the documents some of them link to no longer exist. None of them can be upgraded to 3.0.0: the migrations were rewritten in between, and the engine refuses to start on a database from that time. Install a new instance and import the data.
 
 ## [1.0.0-beta.3] - 2026-06-14
 

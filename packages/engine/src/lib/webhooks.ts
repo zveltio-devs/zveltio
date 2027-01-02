@@ -1,4 +1,4 @@
-import { CompiledQuery, sql } from 'kysely';
+import { CompiledQuery, type RawBuilder, sql } from 'kysely';
 import type { Database } from '../db/index.js';
 import { webhookDeliveries, webhookDeliveryDuration, webhookRetries } from './runtime/index.js';
 import {
@@ -15,11 +15,13 @@ import {
   principalRecord,
 } from './data/index.js';
 import { DEFAULT_TENANT_ID } from './route-db.js';
-import { ensureFlowQueue, FLOW_QUEUE, type FlowJob, triggeredFlows } from './flows/index.js';
+import { ensureFlowQueue, FLOW_QUEUE, type FlowJob, flowTriggerType } from './flows/index.js';
+import { handedOn, parseFlowChain, strangersRunOf } from './flow-chain.js';
 import { storableText, toJsonb } from './jsonb.js';
 import { problem, ProblemException } from './problem.js';
 import { asEngineRole } from './role-window.js';
 import {
+  getCurrentTenantTrx,
   inRowUnit,
   reconcilePolicies,
   rolePrincipal,
@@ -215,7 +217,7 @@ function ensureQueue(boss: JobQueue): Promise<void> {
 }
 
 type Hook = { id: string; retry_attempts: number };
-type Subscribers = { hooks: Hook[]; flows: string[] };
+type Subscribers = { hooks: Hook[]; flows: string[]; chain: string[] };
 
 // One lookup per collection and event per transaction: a bulk write of 500 rows
 // asks once.
@@ -260,47 +262,95 @@ export async function enqueueChangeEvent(
   }
   const tenant = tenantId ?? DEFAULT_TENANT_ID;
   if (!changes.some((c) => c.unit && c.unit !== tenant)) {
-    await asEngineRole(db, () => enqueueOn(db, tenant, changes));
+    await enqueueOn(db, tenant, changes);
     return;
   }
   // A batch that writes other units' rows: each unit's events in its window.
   const byUnit = Map.groupBy(changes, (c) => c.unit ?? tenant);
   for (const [unit, list] of byUnit) {
-    await inRowUnit(db, tenant, unit, () => asEngineRole(db, () => enqueueOn(db, unit, list)));
+    await inRowUnit(db, tenant, unit, () => enqueueOn(db, unit, list));
   }
 }
 
-function subscribers(trx: Database, tenant: string, change: ChangeEvent): Promise<Subscribers> {
-  const key = `${tenant}\u0000${change.event}\u0000${change.collection}`;
+type SubscriberRow = {
+  hooks: { id: string; retry_attempts: number | null }[] | null;
+  flows: string[] | null;
+  chain: string | null;
+};
+
+const lookupKey = (tenant: string, event: string, collection: string) =>
+  `${tenant}\u0000${event}\u0000${collection}`;
+
+function lookupsOf(trx: Database): Map<string, Promise<Subscribers>> {
   let byKey = lookups.get(trx);
   if (!byKey) {
     byKey = new Map();
     lookups.set(trx, byKey);
   }
+  return byKey;
+}
+
+// The request role reads neither table: the function steps out of it for them
+// (migration 167). Most writes have no subscriber.
+const subscribersOf = (tenant: string, event: string, collection: string) =>
+  sql`zveltio_change_subscribers(${tenant}::uuid, ${event}::text,
+                                 ${flowTriggerType(event)}::text, ${collection}::text)`;
+
+function toSubscribers(row: SubscriberRow | undefined): Subscribers {
+  // A flow the write's own chain names is left out (ADR 0094): no flow starts itself.
+  const chain = parseFlowChain(row?.chain);
+  return {
+    hooks: (row?.hooks ?? []).map((h) => ({ id: h.id, retry_attempts: h.retry_attempts ?? 3 })),
+    flows: (row?.flows ?? []).filter((id) => !chain.includes(id)),
+    chain,
+  };
+}
+
+function subscribers(trx: Database, tenant: string, change: ChangeEvent): Promise<Subscribers> {
+  const byKey = lookupsOf(trx);
+  const key = lookupKey(tenant, change.event, change.collection);
   let found = byKey.get(key);
   if (!found) {
-    found = (async () => {
-      const hooks = await sql<{ id: string; retry_attempts: number | null }>`
-        SELECT id::text AS id, retry_attempts FROM zvd_webhooks
-        WHERE active = true
-          AND tenant_id = ${tenant}::uuid
-          AND (events @> ARRAY[${change.event}]::text[] OR events @> ARRAY['*']::text[])
-          AND (
-            collections IS NULL
-            OR cardinality(collections) = 0
-            OR collections @> ARRAY[${change.collection}]::text[]
-            OR collections @> ARRAY['*']::text[]
-          )
-      `.execute(trx);
-      return {
-        hooks: hooks.rows.map((h) => ({ id: h.id, retry_attempts: h.retry_attempts ?? 3 })),
-        flows: await triggeredFlows(trx, tenant, change.event, change.collection),
-      };
-    })();
+    found = sql<SubscriberRow>`
+      SELECT hooks, flows, chain
+        FROM ${subscribersOf(tenant, change.event, change.collection)}`
+      .execute(trx)
+      .then(({ rows }) => toSubscribers(rows[0]));
     byKey.set(key, found);
     found.catch(() => byKey.delete(key));
   }
   return found;
+}
+
+/**
+ * Run `expression` (a write's revision) in the statement that looks up who hears of
+ * the write, so the two cost one trip; `enqueueChangeEvent` on the same transaction
+ * then finds the answer here. `expression` runs alone when the transaction has asked
+ * already. A lookup that fails refuses the write, as it does in `enqueueChangeEvent`.
+ */
+export async function withSubscriberLookup<T>(
+  trx: Database,
+  tenantId: string | null,
+  event: string,
+  collection: string,
+  expression: RawBuilder<T>,
+): Promise<T | undefined> {
+  const tenant = tenantId ?? DEFAULT_TENANT_ID;
+  const byKey = lookupsOf(trx);
+  const key = lookupKey(tenant, event, collection);
+  if (byKey.has(key)) {
+    const { rows } = await sql<{ value: T }>`SELECT ${expression} AS value`.execute(trx);
+    return rows[0]?.value;
+  }
+  try {
+    const { rows } = await sql<SubscriberRow & { value: T }>`
+      SELECT ${expression} AS value, s.hooks, s.flows, s.chain
+        FROM ${subscribersOf(tenant, event, collection)} s`.execute(trx);
+    byKey.set(key, Promise.resolve(toSubscribers(rows[0])));
+    return rows[0]?.value;
+  } catch (err) {
+    return refuse(err instanceof Error ? err.message : String(err));
+  }
 }
 
 /** pg-boss's INSERT, run on the write's transaction. */
@@ -309,6 +359,7 @@ const onTrx = (trx: Database) => ({
     trx.executeQuery(CompiledQuery.raw(text, values ?? [])) as Promise<{ rows: never[] }>,
 });
 
+/** `changes` of `tenant`, looked up for their subscribers and queued for those they have. */
 async function enqueueOn(
   trx: Database,
   tenant: string,
@@ -322,6 +373,13 @@ async function enqueueOn(
       if (subs.hooks.length > 0 || subs.flows.length > 0) matched.push({ change, subs });
     }
     if (matched.length === 0) return;
+    await asEngineRole(trx, () => queueJobs(matched));
+  } catch (err) {
+    if (err instanceof ProblemException) throw err;
+    refuse(err instanceof Error ? err.message : String(err), consumer);
+  }
+
+  async function queueJobs(matched: { change: ChangeEvent; subs: Subscribers }[]): Promise<void> {
     if (!matched.some((m) => m.subs.hooks.length > 0)) consumer = 'flows';
     const boss = jobQueue();
     if (!boss) return refuse('the job queue is not running', consumer);
@@ -330,6 +388,7 @@ async function enqueueOn(
     const seq = await sql<{ n: string }>`
       SELECT nextval('zv_change_event_seq')::text AS n
         FROM generate_series(1, ${matched.length}::int)`.execute(trx);
+    const linkable = strangersRunOf(getCurrentTenantTrx());
     const hookJobs = matched.flatMap(({ change, subs }, i) =>
       subs.hooks.map((h) => ({
         data: {
@@ -358,6 +417,8 @@ async function enqueueOn(
           collection: change.collection,
           data: change.data,
           timestamp: change.timestamp,
+          ...(subs.chain.length > 0 ? { chain: subs.chain } : {}),
+          ...(linkable ? { linkable: handedOn(linkable) } : {}),
         } satisfies FlowJob,
         // A retry before the run row exists; after it, a redelivery runs nothing.
         // With the backoff, 8 to 17 minutes: three were over in about ten seconds,
@@ -378,9 +439,6 @@ async function enqueueOn(
       const ids = await boss.insert(FLOW_QUEUE, flowJobs, { returnId: true, db: onTrx(trx) });
       if (!ids || ids.length !== flowJobs.length) refuse('pg-boss inserted no job', consumer);
     }
-  } catch (err) {
-    if (err instanceof ProblemException) throw err;
-    refuse(err instanceof Error ? err.message : String(err), consumer);
   }
 }
 

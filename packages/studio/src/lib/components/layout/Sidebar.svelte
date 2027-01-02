@@ -14,7 +14,6 @@
 import { resolve } from '$app/paths';
 import { basePath } from '#lib/paths.js';
 import { page } from '$app/state';
-import Slot from '#lib/components/common/Slot.svelte';
 import { m, i18n } from '#lib/i18n.svelte.js';
 import { navLabel } from '#lib/nav-i18n.js';
 import type { ExtensionNavGroup, ExtensionNavGroupId, NavGroup } from '#lib/nav-model.js';
@@ -67,6 +66,15 @@ function isActive(href: string): boolean {
   // Boundary-aware — see MobileSidebar for the reason.
   return cur === href || cur.startsWith(`${href}/`);
 }
+
+// The list is longer than most screens: the page in use is brought into view, or
+// the menu shows nothing chosen.
+let list = $state<HTMLElement>();
+$effect(() => {
+  void page.url.pathname;
+  void nav;
+  list?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest' });
+});
 </script>
 
 <aside class="
@@ -102,7 +110,7 @@ function isActive(href: string): boolean {
   </div>
 
   <!-- Navigation -->
-  <nav class="flex-1 overflow-y-auto overflow-x-hidden py-2" aria-label={m['nav.primary']()}>
+  <nav bind:this={list} class="flex-1 overflow-y-auto overflow-x-hidden py-2" aria-label={m['nav.primary']()}>
     {#each nav as group, gi}
       {#if group.labelKey}
         {#if !collapsed}
@@ -175,11 +183,6 @@ function isActive(href: string): boolean {
       {/each}
     {/each}
   </nav>
-
-  <!-- Extension slot — above the footer -->
-  <div class="shrink-0 px-2 py-1">
-    <Slot name="sidebar.bottom" ctx={{ user, collapsed }} />
-  </div>
 
   <!-- Footer -->
   <div class="shrink-0 px-2 py-2 space-y-0.5 bg-base-200/40">

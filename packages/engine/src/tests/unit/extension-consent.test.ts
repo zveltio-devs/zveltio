@@ -106,12 +106,12 @@ describe('parseGranted', () => {
 });
 
 describe('the denial tells the operator where to go', () => {
-  const internals = { decryptSecret: () => 'plaintext' };
+  const internals = { createRecord: () => 'created' };
 
   it('says "approve it" when the manifest declares but nobody approved', () => {
-    const g = gateInternals('ai', internals, [], ['secrets']);
+    const g = gateInternals('ai', internals, [], ['data:write']);
     try {
-      g.decryptSecret();
+      g.createRecord();
       throw new Error('should have thrown');
     } catch (e) {
       const msg = (e as Error).message;
@@ -126,7 +126,7 @@ describe('the denial tells the operator where to go', () => {
     // there sends them to the wrong place entirely.
     const g = gateInternals('ai', internals, [], []);
     try {
-      g.decryptSecret();
+      g.createRecord();
       throw new Error('should have thrown');
     } catch (e) {
       const msg = (e as Error).message;
@@ -137,8 +137,8 @@ describe('the denial tells the operator where to go', () => {
   });
 
   it('still denies — a pending capability is described, not granted', () => {
-    const g = gateInternals('ai', internals, [], ['secrets']);
-    expect(() => g.decryptSecret()).toThrow(CapabilityDeniedError);
+    const g = gateInternals('ai', internals, [], ['data:write']);
+    expect(() => g.createRecord()).toThrow(CapabilityDeniedError);
   });
 });
 
@@ -373,7 +373,7 @@ describe('an action reaching any collection as its caller (ADR 0047)', () => {
 
   it('the manifest refuses it in a job, and as an action gate; it is no capability to list', () => {
     const parse = (m: Record<string, unknown>) => ManifestSchema.safeParse({ name: 'x', ...m });
-    expect(parse({ actions: [action(['*'], ['*'])], resources: ['items'] }).success).toBe(true);
+    expect(parse({ actions: [action(['*'], ['*'])], collections: ['items'] }).success).toBe(true);
     for (const kind of ['reads', 'writes']) {
       const r = parse({ jobs: [{ name: 'j', input: { type: 'object' }, [kind]: ['*'] }] });
       expect(r.success).toBe(false);

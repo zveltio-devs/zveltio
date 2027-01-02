@@ -10,7 +10,14 @@ import { onDestroy, onMount } from 'svelte';
 import { ArrowLeft, Monitor, Save, Smartphone, Tablet, Undo2, Redo2 } from '@lucide/svelte';
 import { type PageBuilderHost, setHost } from './host.js';
 import type { Block } from './lib/builder-types.js';
-import { ensureIds, findById, patchById, removeById, takesChildren } from '@zveltio/sdk/page';
+import {
+  ensureIds,
+  findById,
+  patchById,
+  removeById,
+  SECTION_TYPE,
+  takesChildren,
+} from '@zveltio/sdk/page';
 import { word } from './lib/builder-types.js';
 import { insertAll } from './lib/ready.js';
 import type { Breakpoint } from '@zveltio/sdk/page';
@@ -34,6 +41,15 @@ import {
   layoutOf,
   layoutRow,
 } from './lib/frame.js';
+import {
+  type SectionRow,
+  asSection,
+  canBeSection,
+  detached,
+  sectionRow,
+  toReference,
+} from './lib/sections.js';
+import SectionPanel from './builder/SectionPanel.svelte';
 import FramePanel from './builder/FramePanel.svelte';
 import BlockLibrary from './builder/BlockLibrary.svelte';
 import Canvas from './builder/Canvas.svelte';
@@ -42,6 +58,7 @@ import PropertiesPanel from './builder/PropertiesPanel.svelte';
 const PAGES = '/api/data/pages';
 const SITES = '/api/data/page_sites';
 const LAYOUTS = '/api/data/page_layouts';
+const SECTIONS = '/api/data/page_sections';
 const MENUS = '/api/data/page_menus';
 const EXT = '/ext/content/pages';
 
@@ -140,6 +157,18 @@ const theme = $derived(siteOwnTheme ?? baseTheme);
 /** The frame panel open on the right, instead of a block's properties. */
 let panel = $state<FramePart | null>(null);
 
+/** The site's reusable sections (ADR 0078 slice d), by name. */
+let sections = $state.raw<SectionRow[]>([]);
+/**
+ * The section open for editing in place of the page, and the page as it was
+ * left. The canvas, undo and Save then work on the section's blocks.
+ */
+let editing = $state.raw<{
+  id: string;
+  name: string;
+  page: { blocks: Block[]; savedBlocks: Block[]; history: Block[][]; future: Block[][] };
+} | null>(null);
+
 const drawnLayout = $derived(frame ? layoutOf(frame.layouts, frame.pageLayoutId) : null);
 const canvasFrame = $derived<CanvasFrame | null>(
   frame
@@ -171,19 +200,26 @@ const filter = (f: Record<string, unknown>) => encodeURIComponent(JSON.stringify
 async function loadFrame(page: PageMeta): Promise<void> {
   frame = null;
   siteOwnTheme = null;
+  sections = [];
   if (!page.site_id) return;
   try {
     const site = await api.get<SiteRow>(`${SITES}/${page.site_id}`);
     if (!site?.id) return;
     siteOwnTheme = themeOf(site.theme);
-    const [layoutRes, menuRes] = await Promise.all([
+    const [layoutRes, menuRes, sectionRes] = await Promise.all([
       api
         .get<unknown>(
           `${LAYOUTS}?filter=${filter({ site_id: site.id })}&limit=200&sort=name&order=asc`,
         )
         .catch(() => null),
       api.get<unknown>(`${MENUS}?limit=50`).catch(() => null),
+      api
+        .get<unknown>(
+          `${SECTIONS}?filter=${filter({ site_id: site.id })}&limit=200&sort=name&order=asc`,
+        )
+        .catch(() => null),
     ]);
+    sections = records(sectionRes).flatMap((r) => sectionRow(r) ?? []);
     const layouts = records(layoutRes).flatMap((r) => layoutRow(r) ?? []);
     const menuRows = records(menuRes) as Array<{ menu_key?: string; items?: unknown }>;
     const menu = (key: string) => siteMenu(menuRows.find((r) => r.menu_key === key)?.items);
@@ -253,6 +289,82 @@ async function addLayout(): Promise<void> {
   }
 }
 
+/** Runs the extension's `saveSection`, which checks and sanitizes the blocks, and answers the saved row. */
+async function postSection(body: Record<string, unknown>): Promise<SectionRow> {
+  const res = await api.post<{ result?: unknown }>(`${EXT}/actions/saveSection`, body);
+  const row = sectionRow(res?.result);
+  if (!row) throw new Error(m['pageBuilder.failed']!());
+  return row;
+}
+
+/** Saves the selected block as a section of the site, and leaves the page showing that section in its place. */
+async function saveAsSection(block: Block, name: string): Promise<void> {
+  if (!frame || saving) return;
+  saving = true;
+  try {
+    const row = await postSection({ site_id: frame.site.id, name, blocks: asSection(block) });
+    sections = [...sections, row].sort((a, b) => a.name.localeCompare(b.name));
+    // A block deleted while the request ran has no place left to take.
+    if (!findById(blocks, block.id)) return;
+    const reference = toReference(block, row.id);
+    commit(patchById(blocks, block.id, () => reference));
+    selectedId = reference.id;
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : m['pageBuilder.failed']!());
+  } finally {
+    saving = false;
+  }
+}
+
+function openSection(section: SectionRow) {
+  editing = {
+    id: section.id,
+    name: section.name,
+    page: { blocks, savedBlocks, history, future },
+  };
+  blocks = section.blocks;
+  savedBlocks = blocks;
+  history = [];
+  future = [];
+  selectedId = null;
+  panel = null;
+}
+
+function closeSection() {
+  if (!editing) return;
+  if (blocks !== savedBlocks && !confirm(m['pageBuilder.sectionUnsavedConfirm']!())) return;
+  ({ blocks, savedBlocks, history, future } = editing.page);
+  editing = null;
+  selectedId = null;
+}
+
+function detachSection(block: Block, section: SectionRow) {
+  const copy = detached(block, section);
+  commit(patchById(blocks, block.id, () => copy));
+  selectedId = copy.id;
+}
+
+/** Writes the open section; every page that holds it shows the change at once. */
+async function saveSection(): Promise<void> {
+  if (!editing || saving) return;
+  saving = true;
+  const { id, name } = editing;
+  const sent = blocks;
+  try {
+    const row = await postSection({ id, name, blocks: sent });
+    savedBlocks = sent;
+    sections = sections.map((s) => (s.id === id ? row : s));
+    toast.success(m['common.saved']?.() ?? 'Saved');
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : m['pageBuilder.failed']!());
+  } finally {
+    saving = false;
+  }
+}
+
+/** Save, for what the canvas shows: the page, or the section opened in its place. */
+const save = () => (editing ? saveSection() : savePage());
+
 /** Writes what the frame panels changed: the site's header and footer, then each layout. */
 async function saveFrame(): Promise<void> {
   if (!frame) return;
@@ -282,7 +394,10 @@ const frameUnsaved = $derived(
       frame.layouts.some((l) => JSON.stringify(layoutBody(l)) !== frame!.saved.layouts[l.id])),
 );
 $effect(() => {
-  unsaved = blocks !== savedBlocks || frameUnsaved;
+  unsaved =
+    blocks !== savedBlocks ||
+    (editing !== null && editing.page.blocks !== editing.page.savedBlocks) ||
+    frameUnsaved;
 });
 
 const selectedBlock = $derived(findById(blocks, selectedId));
@@ -339,6 +454,7 @@ async function loadPage(): Promise<void> {
     future = [];
     selectedId = null;
     panel = null;
+    editing = null;
     void loadFrame(meta);
   } catch (err) {
     toast.error(err instanceof Error ? err.message : m['pageBuilder.failed']!());
@@ -421,7 +537,7 @@ function onKeydown(e: KeyboardEvent) {
   }
   if (mod && e.key === 's') {
     e.preventDefault();
-    void savePage();
+    void save();
     return;
   }
   if (e.key === 'Escape') {
@@ -458,9 +574,9 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
     <div class="min-w-0 flex-1">
       {#if meta}
         <div class="font-medium text-sm truncate">{meta.title}</div>
-        <div class="text-xs opacity-50 font-mono truncate">/{meta.slug}</div>
+        <div class="text-xs opacity-75 font-mono truncate">/{meta.slug}</div>
       {:else}
-        <div class="text-sm opacity-50">…</div>
+        <div class="text-sm opacity-75">…</div>
       {/if}
     </div>
 
@@ -483,25 +599,34 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
       <Redo2 size={14} />
     </button>
 
-    <button type="button" class="btn btn-primary btn-sm gap-1" disabled={saving || !meta} onclick={() => void savePage()}>
+    <button type="button" class="btn btn-primary btn-sm gap-1" disabled={saving || !meta} onclick={() => void save()}>
       <Save size={14} />
       {saving ? '…' : (m['common.save']?.() ?? 'Save')}
     </button>
-    <button type="button" class="btn btn-success btn-sm" disabled={saving || !meta} onclick={() => void savePage(true)}>
-      {m['common.publish']?.() ?? 'Publish'}
-    </button>
+    {#if !editing}
+      <button type="button" class="btn btn-success btn-sm" disabled={saving || !meta} onclick={() => void savePage(true)}>
+        {m['common.publish']?.() ?? 'Publish'}
+      </button>
+    {/if}
   </header>
 
+  {#if editing}
+    <div class="flex items-center gap-3 px-3 py-2 border-b border-base-300 bg-info/10 text-sm shrink-0 flex-wrap" role="status" data-testid="editing-section">
+      <span class="font-medium">{m['pageBuilder.editingSection']!({ name: editing.name })}</span>
+      <span class="flex-1 text-xs text-base-content/65">{m['pageBuilder.sectionEverywhere']!()}</span>
+      <button type="button" class="btn btn-xs" disabled={saving} onclick={closeSection}>{m['pageBuilder.backToPage']!()}</button>
+    </div>
+  {/if}
   {#if loading}
     <div class="flex-1 flex items-center justify-center">
       <span class="loading loading-spinner loading-lg opacity-40"></span>
     </div>
   {:else if !meta}
-    <div class="flex-1 flex items-center justify-center text-sm opacity-60">{m['pageBuilder.pageNotFound']!()}</div>
+    <div class="flex-1 flex items-center justify-center text-sm opacity-75">{m['pageBuilder.pageNotFound']!()}</div>
   {:else}
     <div class="flex-1 flex min-h-0">
       <aside class="w-56 shrink-0 border-r border-base-300 overflow-y-auto bg-base-200/30">
-        <BlockLibrary {onAdd} />
+        <BlockLibrary {onAdd} sections={frame && !editing ? sections : null} />
       </aside>
       <div class="flex-1 min-w-0 overflow-auto bg-base-200/20">
         <Canvas
@@ -510,7 +635,8 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
           {device}
           icons={iconPaths}
           onChange={commit}
-          frame={canvasFrame}
+          {sections}
+          frame={editing ? null : canvasFrame}
           {theme}
           onFrame={openPanel}
           onSelect={(id) => {
@@ -521,6 +647,19 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
       </div>
       <aside class="w-72 shrink-0 border-l border-base-300 overflow-y-auto bg-base-100">
         {#if selectedBlock}
+          {#if frame && !editing && (selectedBlock.type === SECTION_TYPE || canBeSection(blocks, selectedBlock))}
+            {const block = $derived(selectedBlock)}
+            {#key block.id}
+              <SectionPanel
+                {block}
+                {sections}
+                {saving}
+                onSave={(name) => void saveAsSection(block, name)}
+                onEdit={openSection}
+                onDetach={(section) => detachSection(block, section)}
+              />
+            {/key}
+          {/if}
           <PropertiesPanel
             block={selectedBlock}
             {theme}
@@ -531,7 +670,7 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
             {iconNames}
             {motionTypes}
           />
-        {:else if frame}
+        {:else if frame && !editing}
           <div class="flex border-b border-base-300" role="tablist" aria-label={m['pageBuilder.frameSite']!()}>
             {#each [['header', 'pageBuilder.frameHeader'], ['footer', 'pageBuilder.frameFooter'], ['layout', 'pageBuilder.layout']] as const as [part, key] (part)}
               <button
@@ -554,6 +693,7 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
                 layouts={frame.layouts}
                 pageLayoutId={frame.pageLayoutId}
                 layout={drawnLayout}
+                {sections}
                 onHeader={(h) => { if (frame) frame.header = h; }}
                 onFooter={(f) => { if (frame) frame.footer = f; }}
                 onPageLayout={(id) => { if (frame) frame.pageLayoutId = id; }}
@@ -562,10 +702,10 @@ onDestroy(() => window.removeEventListener('keydown', onKeydown));
               />
             {/key}
           {:else}
-            <div class="p-4 text-sm opacity-50">{m['pageBuilder.frameHint']!()}</div>
+            <div class="p-4 text-sm opacity-75">{m['pageBuilder.frameHint']!()}</div>
           {/if}
         {:else}
-          <div class="p-4 text-sm opacity-50">{m['pageBuilder.selectBlock']!()}</div>
+          <div class="p-4 text-sm opacity-75">{m['pageBuilder.selectBlock']!()}</div>
         {/if}
       </aside>
     </div>

@@ -48,6 +48,75 @@ function engine(faults: Record<number, (keep: () => Promise<void>) => Promise<Re
 }
 
 describe('uploadInParts', () => {
+  it('names the upload before a byte is sent, and another run goes on with it', async () => {
+    const stop = new AbortController();
+    const e = engine({});
+    const ids: string[] = [];
+    // The first run dies after 16 MB: nothing of it is removed, as a killed process removes nothing.
+    const dying: typeof e.send = async (path, init) => {
+      if (init.method === 'DELETE' || e.kept().length) throw new Error('killed');
+      return e.send(path, init);
+    };
+    await expect(
+      uploadInParts(dying, blob, {
+        name: 'f',
+        signal: stop.signal,
+        retryMs: 0,
+        onOpened: (id) => {
+          expect(e.kept().length).toBe(0);
+          ids.push(id);
+        },
+      }),
+    ).rejects.toThrow('killed');
+    expect(ids).toEqual(['u1']);
+    e.log.length = 0;
+    const more = { name: 'f', resume: 'u1', onOpened: (id: string) => void ids.push(id) };
+    expect((await uploadInParts(e.send, blob, more)).file.id).toBe('u1');
+    expect(e.log).toEqual(['HEAD', 'PATCH', 'GET']);
+    expect(e.kept().length).toBe(SIZE);
+    // Whole: nothing is sent.
+    e.log.length = 0;
+    await uploadInParts(e.send, blob, more);
+    expect(e.log).toEqual(['HEAD', 'GET']);
+    expect(ids).toEqual(['u1']);
+  });
+
+  it('opens a new one for an upload the engine no longer has, or that was for other bytes', async () => {
+    for (const other of [false, true]) {
+      const e = engine({});
+      const send: typeof e.send = async (path, init) => {
+        if (!path.endsWith('/old')) return e.send(path, init);
+        e.log.push(`${init.method} old`);
+        if (init.method === 'DELETE') return new Response(null, { status: 204 });
+        return other
+          ? new Response(null, { headers: { 'upload-offset': '5', 'upload-length': '9' } })
+          : e.problem(404);
+      };
+      const ids: string[] = [];
+      await uploadInParts(send, blob, {
+        name: 'f',
+        resume: 'old',
+        onOpened: (id) => void ids.push(id),
+      });
+      expect(ids).toEqual(['u1']);
+      expect(e.log).toEqual([
+        'HEAD old',
+        ...(other ? ['DELETE old'] : []),
+        'POST',
+        'PATCH',
+        'PATCH',
+        'GET',
+      ]);
+    }
+  });
+
+  it('gives the upload up when its id cannot be kept', async () => {
+    const e = engine({});
+    const onOpened = () => Promise.reject(new Error('not kept'));
+    await expect(uploadInParts(e.send, blob, { name: 'f', onOpened })).rejects.toThrow('not kept');
+    expect(e.log).toEqual(['POST', 'DELETE']);
+  });
+
   it('goes on from what the engine kept when the connection drops', async () => {
     const e = engine({
       0: async (keep) => {
@@ -66,6 +135,37 @@ describe('uploadInParts', () => {
     expect(Buffer.compare(e.kept(), new Uint8Array(await blob.arrayBuffer()))).toBe(0);
     expect(e.log).toEqual(['POST', 'PATCH', 'HEAD', 'PATCH', 'HEAD', 'PATCH', 'GET']);
     expect(seen).toEqual([SIZE]);
+  });
+
+  it('keeps the query of the address the engine gave, on every step', async () => {
+    const e = engine({});
+    const query = '?tenant_id=t1&collection=plans';
+    const paths: string[] = [];
+    await uploadInParts(
+      async (path, init) => {
+        paths.push(`${init.method} ${path}`);
+        if (init.method !== 'POST') return e.send(path, init);
+        return new Response(null, {
+          status: 201,
+          headers: { location: `/api/storage/uploads/u1${query}` },
+        });
+      },
+      blob,
+      { name: 'f', tenantId: 't1', collection: 'plans' },
+    );
+    expect(paths.at(-2)).toBe(`PATCH /api/storage/uploads/u1${query}`);
+    expect(paths.at(-1)).toBe(`GET /api/storage/u1${query}`);
+    // A resumed upload names the same, with no answer to take it from.
+    paths.length = 0;
+    await uploadInParts(
+      async (path, init) => {
+        paths.push(`${init.method} ${path}`);
+        return e.send(path, init);
+      },
+      blob,
+      { name: 'f', tenantId: 't1', collection: 'plans', resume: 'u1' },
+    );
+    expect(paths).toEqual([`HEAD /api/storage/uploads/u1${query}`, `GET /api/storage/u1${query}`]);
   });
 
   it('gives up on a refusal, with the engine’s reason, and removes the upload', async () => {

@@ -1,0 +1,36 @@
+{
+  "spec": "zveltio.view/2",
+  "type": "timeline",
+  "id": "services.plan",
+  "title": "Plan",
+  "collection": "repairs",
+  "start": "received_on",
+  "end": "due_on",
+  "groupBy": "technician",
+  "label": "title",
+  "scale": "week",
+  "filter": [
+    {
+      "field": "status",
+      "op": "neq",
+      "value": "done"
+    }
+  ],
+  "move": {
+    "action": "finish",
+    "input": {
+      "id": {
+        "$record": "id"
+      }
+    }
+  },
+  "actions": [
+    {
+      "action": "summary"
+    }
+  ],
+  "fallback": {
+    "type": "list",
+    "collection": "repairs"
+  }
+}

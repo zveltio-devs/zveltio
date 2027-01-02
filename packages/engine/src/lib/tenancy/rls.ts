@@ -12,7 +12,8 @@
 
 import { type RawBuilder, sql } from 'kysely';
 import type { Database } from '../../db/index.js';
-import { getCache } from '../runtime/index.js';
+import { retryDeadlock } from '../../db/deadlock.js';
+import { getCache, readCache } from '../runtime/index.js';
 import { decodeSigned, encodeSigned } from './signed-cache.js';
 import { noteReconcile, startReconcile } from './reconcile-failures.js';
 import { getCurrentTenantTrx, onAfterCommit } from './tenant-context.js';
@@ -24,20 +25,31 @@ import {
   principalRole,
   readUserRow,
   revalidateSocketsEverywhere,
+  isRoleSubject,
 } from './permissions.js';
 import type { FilterCondition } from '../../db/dynamic.js';
+import { holdsNumber } from '../numeric-fields.js';
 import {
   droppedForMissingValue,
   foldsCase,
   isRuleOperator,
   keepsEveryPresent,
   keepsNothing,
+  numericText,
   RULE_OPERATORS,
   unsupportedOperator,
 } from './rule-operators.js';
 
-/** One resolved rule. `caseless`: its value is lower case, and the field is folded to match. */
-export type RuleFilter = { field: string; condition: FilterCondition; caseless?: boolean };
+/**
+ * One resolved rule. `caseless`: its value is lower case, and the field is folded
+ * to match. `numeric`: the field holds a number, compared as one.
+ */
+export type RuleFilter = {
+  field: string;
+  condition: FilterCondition;
+  caseless?: boolean;
+  numeric?: boolean;
+};
 
 const RLS_CACHE_TTL = 30; // seconds — short TTL so policy changes apply quickly
 
@@ -50,6 +62,8 @@ export interface RlsPolicy {
   filter_value_source: string;
   is_enabled: boolean;
   description?: string | null;
+  /** The field holds a number in the collection asked about (`loadPolicies`). */
+  numeric?: boolean;
 }
 
 let _db: Database;
@@ -92,14 +106,17 @@ function resolveValue(
   return null;
 }
 
+/** Where a collection's row rules are cached. */
+export const rowRulesKey = (collection: string): string => `rls:policies:${collection}`;
+
 /** Load all enabled policies for a collection from DB (with cache). */
 async function loadPolicies(collection: string): Promise<RlsPolicy[]> {
   const cache = getCache();
-  const cacheKey = `rls:policies:${collection}`;
+  const cacheKey = rowRulesKey(collection);
 
   if (cache) {
     try {
-      const raw = await cache.get(cacheKey);
+      const raw = await readCache(cache, cacheKey);
       // Signed: this cache decides which row filters are applied, so anyone
       // who can write the key can remove them. A tampered entry decodes to
       // null and we fall through to the database.
@@ -112,15 +129,23 @@ async function loadPolicies(collection: string): Promise<RlsPolicy[]> {
     }
   }
 
-  const rows = await sql<RlsPolicy>`
-    SELECT id, collection, role, filter_field, filter_op, filter_value_source, is_enabled, description
-    FROM zvd_rls_policies
+  const rows = await sql<RlsPolicy & { field: { type?: string; result?: string } | null }>`
+    SELECT id, collection, role, filter_field, filter_op, filter_value_source, is_enabled, description,
+           (SELECT jsonb_build_object('type', f->>'type', 'result', f->'options'->>'result')
+              FROM zvd_collections c
+             CROSS JOIN LATERAL jsonb_array_elements(
+               CASE WHEN jsonb_typeof(c.fields) = 'array' THEN c.fields ELSE '[]' END) f
+             WHERE c.name = ${collection} AND f->>'name' = p.filter_field
+             LIMIT 1) AS field
+    FROM zvd_rls_policies p
     WHERE is_enabled = TRUE
       AND (collection = ${collection} OR collection = '*')
     ORDER BY collection DESC, role
   `.execute(rlsDb()); // the request's own transaction when it holds one — see `rlsDb`
 
-  const policies = rows.rows;
+  const policies = rows.rows.map(({ field, ...p }) =>
+    holdsNumber(field) ? { ...p, numeric: true } : p,
+  );
 
   if (cache) {
     try {
@@ -367,6 +392,8 @@ export async function rowActor(
   user: { id: string; email?: string; authorUserId?: string | null },
   withEmail = true,
 ): Promise<{ id: string; email: string }> {
+  // A flow's role is nobody (ADR 0094), as `rolePrincipal` publishes it.
+  if (isRoleSubject(user.id)) return { id: '', email: '' };
   if (!user.id.startsWith('apikey:')) return { id: user.id, email: user.email ?? '' };
   const author = user.authorUserId ?? '';
   return { id: author, email: author && withEmail ? await issuerEmail(author) : '' };
@@ -546,11 +573,19 @@ function rulesFor(
     if (foldsCase(policy.filter_value_source)) {
       const lower = String(condValue).toLowerCase();
       result.push({ field: policy.filter_field, condition: { op, value: lower }, caseless: true });
+    } else if (policy.numeric) {
+      const one = Array.isArray(condValue) ? condValue.map(numericText) : numericText(condValue);
+      result.push({ field: policy.filter_field, condition: { op, value: one }, numeric: true });
     } else result.push({ field: policy.filter_field, condition: { op, value: condValue } });
   }
 
   return result;
 }
+
+/** `numericText` of `at`, by the database. */
+const numericTextSql = (at: RawBuilder<unknown>) =>
+  sql`CASE WHEN ${at} ~* ${'^-?[0-9]+([.][0-9]+)?(e[+-]?[0-9]{1,3})?$'}::text
+           THEN trim_scale(${at}::numeric)::text ELSE ${at} END`;
 
 /** Policies already reported, so a broken one warns once, not per request. */
 const warnedUnknownSource = new Set<string>();
@@ -610,7 +645,7 @@ export function applyRlsFilters<Q>(query: Q, filters: RuleFilter[]): Q {
  * policy means. Kept next to it for the same reason.
  */
 export function matchesRlsFilters(record: Record<string, unknown>, filters: RuleFilter[]): boolean {
-  for (const { field, condition, caseless } of filters) {
+  for (const { field, condition, caseless, numeric } of filters) {
     if (!isRuleOperator(condition.op)) throw unsupportedOperator(field, condition.op);
     const raw = record[field];
     const value = caseless && !droppedForMissingValue(raw) ? String(raw).toLowerCase() : raw;
@@ -621,7 +656,13 @@ export function matchesRlsFilters(record: Record<string, unknown>, filters: Rule
     // A list or an object is no value a rule compares, and the database policy
     // hides it: `String(['x'])` is `'x'`, so a one-item list passed as its item.
     if (typeof raw === 'object' && !(raw instanceof Date)) return false;
-    if (!RULE_OPERATORS[condition.op].keep(value, condition.value)) return false;
+    // A number whatever the field says: a virtual record's `id` has no type.
+    const asNumber = numeric || typeof raw === 'number' || typeof raw === 'bigint';
+    const spelled = (v: unknown) => (asNumber ? numericText(v) : v);
+    const wanted = Array.isArray(condition.value)
+      ? condition.value.map(spelled)
+      : spelled(condition.value);
+    if (!RULE_OPERATORS[condition.op].keep(spelled(value), wanted)) return false;
   }
   return true;
 }
@@ -680,7 +721,7 @@ export function rlsJsonConditions(
 ): Array<ReturnType<typeof sql<boolean>>> {
   const col = sql.ref(column);
   const out: Array<ReturnType<typeof sql<boolean>>> = [];
-  for (const { field, condition, caseless } of filters) {
+  for (const { field, condition, caseless, numeric } of filters) {
     if (!isRuleOperator(condition.op)) throw unsupportedOperator(field, condition.op);
     if (keepsNothing(condition.op, condition.value)) {
       out.push(sql<boolean>`false`);
@@ -697,7 +738,8 @@ export function rlsJsonConditions(
     // row. That is silent: the query succeeds and the page comes back empty,
     // and a suite that only checks "these rows are hidden" passes for entirely
     // the wrong reason.
-    const at = caseless ? sql`lower(${col} ->> ${field}::text)` : sql`${col} ->> ${field}::text`;
+    const text = sql`(${col} ->> ${field}::text)`;
+    const at = caseless ? sql`lower(${text})` : numeric ? numericTextSql(text) : text;
     const one = (v: unknown) => sql`${String(v)}::text`;
     const rendered = sql.raw(op.sql);
     // No special case for a missing key on any of the four: `->>` gives NULL,
@@ -809,34 +851,46 @@ async function writeRowRules<T>(
   write: (trx: Database) => Promise<{ result: T; collections: string[] }>,
 ): Promise<T> {
   const { applyRowRulePolicies, lockRowRules } = await import('./row-rule-policy.js');
-  const out = await _db.transaction().execute(async (trx) => {
-    // Against a create or adoption in flight: neither would see the other.
-    await lockRowRules(trx, 'write');
-    const done = await write(trx);
-    await applyRowRulePolicies(trx, done.collections);
-    return done;
-  });
+  // An index build on the table (`queueRuleIndexes`, after the rule before this
+  // one) waits for this transaction while this one waits for its lock.
+  const out = await retryDeadlock('row-rules', () =>
+    _db.transaction().execute(async (trx) => {
+      // Against a create or adoption in flight: neither would see the other.
+      await lockRowRules(trx, 'write');
+      const done = await write(trx);
+      await applyRowRulePolicies(trx, done.collections);
+      return done;
+    }),
+  );
   for (const c of new Set(out.collections)) await invalidateRlsCache(c, { policyRebuilt: true });
   return out.result;
 }
 
-export async function createRlsPolicy(data: {
-  collection: string;
-  role: string;
-  filter_field: string;
-  filter_op: string;
-  filter_value_source: string;
-  is_enabled?: boolean;
-  description?: string;
-}): Promise<RlsPolicy> {
+/**
+ * `owner`, here and in `updateRlsPolicy`: the extension whose load writes the
+ * rule. Without one the rule is an administrator's, also where an extension's
+ * stood (migration 173).
+ */
+export async function createRlsPolicy(
+  data: {
+    collection: string;
+    role: string;
+    filter_field: string;
+    filter_op: string;
+    filter_value_source: string;
+    is_enabled?: boolean;
+    description?: string;
+  },
+  owner: string | null = null,
+): Promise<RlsPolicy> {
   return writeRowRules(async (trx) => {
     await assertEnforceable(data, trx);
     const rows = await sql<RlsPolicy>`
-      INSERT INTO zvd_rls_policies (collection, role, filter_field, filter_op, filter_value_source, is_enabled, description)
+      INSERT INTO zvd_rls_policies (collection, role, filter_field, filter_op, filter_value_source, is_enabled, description, owner_extension)
       VALUES (
         ${data.collection}, ${data.role}, ${data.filter_field},
         ${data.filter_op}, ${data.filter_value_source},
-        ${data.is_enabled ?? true}, ${data.description ?? null}
+        ${data.is_enabled ?? true}, ${data.description ?? null}, ${owner}
       )
       RETURNING id, collection, role, filter_field, filter_op, filter_value_source, is_enabled, description
     `.execute(trx);
@@ -847,6 +901,7 @@ export async function createRlsPolicy(data: {
 export async function updateRlsPolicy(
   id: string,
   data: Partial<Omit<RlsPolicy, 'id'>>,
+  owner: string | null = null,
 ): Promise<RlsPolicy | null> {
   // Read, checked and written in one transaction, the row locked from the read.
   //
@@ -887,6 +942,7 @@ export async function updateRlsPolicy(
           filter_value_source = COALESCE(${data.filter_value_source ?? null}, filter_value_source),
           is_enabled          = COALESCE(${data.is_enabled ?? null}, is_enabled),
           description         = COALESCE(${data.description ?? null}, description),
+          owner_extension     = ${owner},
           updated_at          = NOW()
         WHERE id = ${id}
         RETURNING id, collection, role, filter_field, filter_op, filter_value_source, is_enabled, description

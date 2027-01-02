@@ -343,7 +343,7 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
       actionsCode(DEP),
       {
         permissions: ['data:system', 'files'],
-        resources: [RES],
+        collections: [RES],
         actions: [action('send')],
         jobs: [{ ...probeJob, fromPublicRoutes: [] }],
       },
@@ -358,7 +358,7 @@ d('a job reaches only the stored files its user hands it (ADR 0032)', () => {
         FULL_ACTIONS(name),
         {
           permissions: [...permissions],
-          resources: [RES],
+          collections: [RES],
           dependencies: [{ name: DEP }],
           routes: [{ method: 'POST', path: '/hook', access: 'public', handler: 'hook' }],
           actions: [

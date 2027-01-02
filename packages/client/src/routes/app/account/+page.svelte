@@ -2,11 +2,14 @@
 import type { MemberApiKey } from '@zveltio/sdk';
 import { authClient } from '#lib/auth-client.js';
 import DeleteSection from '#lib/components/account/DeleteSection.svelte';
+import LanguageSection from '#lib/components/account/LanguageSection.svelte';
+import PasskeysSection from '#lib/components/account/PasskeysSection.svelte';
 import PasswordSection from '#lib/components/account/PasswordSection.svelte';
 import SecondFactorSection from '#lib/components/account/SecondFactorSection.svelte';
 import { dateText, dateTimeText } from '@zveltio/ui/dates';
 import { i18n, m } from '#lib/i18n.svelte.js';
 import { StepUpCancelled, StepUpEnrollmentRequired } from '#lib/step-up.svelte.js';
+import { workspaceFetch } from '#lib/tenant.js';
 import { client } from '#lib/zveltio.js';
 import { invalidateAll } from '$app/navigation';
 import type { PageData } from './$types';
@@ -65,7 +68,7 @@ async function saveProfile(e: SubmitEvent) {
   e.preventDefault();
   problem = null;
   saved = false;
-  const res = await fetch(`${data.engineUrl}/api/me`, {
+  const res = await workspaceFetch(fetch)(`${data.engineUrl}/api/me`, {
     method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -184,6 +187,8 @@ async function revoke(token: string) {
     </div>
   </form>
 
+  <LanguageSection engineUrl={data.engineUrl} />
+
   {#if hasPassword}<PasswordSection onchanged={loadSessions} />{/if}
   {#if hasPassword !== null}
     <SecondFactorSection
@@ -195,6 +200,7 @@ async function revoke(token: string) {
       }}
     />
   {/if}
+  <PasskeysSection {dates} />
 
   <div class="card bg-base-100 shadow">
     <div class="card-body">

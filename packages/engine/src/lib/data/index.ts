@@ -54,7 +54,8 @@ export { describeWriteRefusal, isRlsRefusal, readOnlyBody } from './write-pipeli
 //   - `normalizeFields` so the extension write proxy can tell a collection's
 //     declared fields from the system columns an extension passes alongside
 //     them (`id`, `created_by`); `processInput` returns only the former.
-export { normalizeFields, NUMERIC_FIELD_TYPES, withheldColumns } from './shape.js';
+export { NUMERIC_FIELD_TYPES } from '../numeric-fields.js';
+export { normalizeFields, withheldColumns } from './shape.js';
 //   - `serializeRecord` so the sync PULL path shapes rows the way every other
 //     read does — it was shipping `enc:v1:…` to offline clients that have no
 //     key to read it with.
@@ -91,10 +92,11 @@ export {
   dataApiRead,
   dataApiWrite,
   dataApiWriteDetached,
+  undoneIfRefused,
   type ReadQuery,
   type WriteRequest,
 } from './api-write.js';
-export { validateApiKey } from './auth.js';
+export { validateApiKey, warnRlsBypassKeys } from './auth.js';
 //   - `findApiKey`/`requestApiKey` so `sessionPrefetch` resolves the key once,
 //     before the rate limiters, and `authenticate` reuses that row.
 export { apiKeyUsable, findApiKey, requestApiKey } from './auth.js';
@@ -103,6 +105,7 @@ export { apiKeyUsable, findApiKey, requestApiKey } from './auth.js';
 //     re-implemented the authorisation model as a single predicate: a view on
 //     a page published its collection to everyone who could open the page.
 export { checkAccess } from './auth.js';
+export { ownedFileFields } from './owned-files.js';
 //   - `apiKeyMayWatchSchema` so the collections read and the `$schema` socket
 //     channel admit the same keys; `apiKeyHoldsScope` for every other `$` surface.
 export {
@@ -136,8 +139,21 @@ export type { CollectionDef, RequestUser } from './types.js';
 export { rowAuthorId } from './auth.js';
 export { definitionRefusal } from './definition-check.js';
 export * from './field-changes.js';
+export * from './field-permits.js';
 export * from './relations.js';
+export { linkTargets, missingTargetProblem, ownIds, withoutHeld } from './link-targets.js';
 export { releaseOwnedFiles, releaseRowFiles } from './owned-files.js';
 export { DEFAULT_DIMENSIONS, vectorDimensions, vectorRefusal } from './vector-near.js';
 
 export { requireCollections } from './known-collections.js';
+export {
+  joinPresence,
+  leavePresence,
+  type PresenceClient,
+  type PresentUser,
+  presenceChannel,
+  presenceRecordChanged,
+  receivePresence,
+  resyncPresence,
+  revalidatePresence,
+} from './presence.js';

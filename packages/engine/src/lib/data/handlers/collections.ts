@@ -1,6 +1,8 @@
 import type { Context } from 'hono';
 import type { Database } from '../../../db/index.js';
+import { computedResult } from '../computed.js';
 import { DDLManager } from '../ddl-manager.js';
+import { fieldTypeRegistry } from '../field-type-registry.js';
 import { readScope } from '../read-scope.js';
 import { getDb } from '../write-pipeline.js';
 import { checkAccess } from '../auth.js';
@@ -19,6 +21,10 @@ import type { CollectionField } from '../types.js';
  * write is marked `readonly`: by a column permission, or because only the owning
  * extension's actions write it (`writtenBy`), which holds for everyone. A form
  * that sends such a field is refused whole.
+ *
+ * A field served to no one (`password`, `secret`) is no field to read, so it is
+ * not among `fields`; whoever may write the collection has it in
+ * `write_only_fields`, for a form to ask for.
  *
  * Only display metadata is copied out; collection internals (`virtual_config`
  * with its upstream credential, routing, AI settings) never are.
@@ -40,6 +46,15 @@ export async function listReadableCollections(c: Context, db: Database): Promise
     }
     if (!(await checkAccess(conn, user, def.name, 'read'))) continue;
     const scope = await readScope(conn, def.name, user, c.get('authType'));
+    const mayWrite = (f: CollectionField) =>
+      !(scope.columns.readOnly.has(f.name) || f.writtenBy || def.written_by);
+    const asked = (def.fields as CollectionField[]).filter(
+      (f) => scope.unserved.includes(f.name) && mayWrite(f),
+    );
+    const writes =
+      asked.length > 0 &&
+      ((await checkAccess(conn, user, def.name, 'update')) ||
+        (await checkAccess(conn, user, def.name, 'create')));
     const fields = (def.fields as CollectionField[])
       .filter((f) => scope.readable(f.name))
       .map((f) => ({
@@ -50,11 +65,14 @@ export async function listReadableCollections(c: Context, db: Database): Promise
         required: f.required === true,
         options: f.options ?? null,
         translations: f.translations ?? {},
+        // What a filter on it may ask; none on an encrypted field, whose filter compares ciphertext.
+        filterOperators: f.encrypted
+          ? []
+          : (fieldTypeRegistry.get(f.type === 'computed' ? computedResult(f) : f.type)?.api
+              .filterOperators ?? []),
         // What a create that leaves the field out stores, so a form can start from it.
         ...(f.defaultValue != null ? { defaultValue: f.defaultValue } : {}),
-        ...(scope.columns.readOnly.has(f.name) || f.writtenBy || def.written_by
-          ? { readonly: true }
-          : {}),
+        ...(mayWrite(f) ? {} : { readonly: true }),
         // The row will own the file (ADR 0061): a form offers no file used elsewhere.
         ...(f.ownsFile === true ? { ownsFile: true } : {}),
       }));
@@ -64,7 +82,21 @@ export async function listReadableCollections(c: Context, db: Database): Promise
       singular_name: def.singular_name ?? null,
       icon: def.icon ?? null,
       translations: def.translations ?? {},
+      // Its records have no engine columns, and are written one at a time.
+      ...(def.source_type === 'virtual' ? { source_type: 'virtual' } : {}),
       fields,
+      ...(writes
+        ? {
+            write_only_fields: asked.map((f) => ({
+              name: f.name,
+              type: f.type,
+              label: f.label ?? null,
+              description: f.description ?? null,
+              required: f.required === true,
+              translations: f.translations ?? {},
+            })),
+          }
+        : {}),
     });
   }
   return c.json({ collections: out });

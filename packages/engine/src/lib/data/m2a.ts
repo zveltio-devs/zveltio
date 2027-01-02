@@ -4,7 +4,8 @@
  * be about an invoice or about a client.
  *
  * No foreign key can point at several tables, so the engine checks a link when
- * it is written: its collection is one the field allows and the record exists.
+ * it is written: its collection is one the field allows, and the writer may read
+ * the record (`linkTargets`, ADR 0102).
  * A record deleted later leaves its link behind; `?expand=` leaves it out.
  */
 
@@ -12,9 +13,9 @@ import { sql } from 'kysely';
 import type { FilterCondition } from '../../db/dynamic.js';
 import type { Database } from '../../db/index.js';
 import { type FieldError, fieldError } from '../problem.js';
+import { withoutRowRules } from '../role-window.js';
 import { withCollectionRead } from '../tenancy/index.js';
 import { DDLManager } from './ddl-manager.js';
-import type { CollectionDef } from './types.js';
 
 export interface AnyLink {
   collection: string;
@@ -102,60 +103,24 @@ export function parseAnyLinks(
   return { links: links.size > 0 ? [...links.values()] : null };
 }
 
-/** The ids of `ids` that exist in `collection` where the write runs: its unit's rows, whoever may read them. */
-async function existing(db: Database, collection: string, ids: string[]): Promise<Set<string>> {
-  if (!NAME.test(collection)) return new Set();
-  const def = (await DDLManager.getCollection(db, collection)) as CollectionDef | null;
-  if (!def || def.source_type === 'virtual') return new Set();
-  const found = await withCollectionRead(db, collection, () =>
-    sql<{ id: string }>`
-      SELECT id::text AS id FROM ${sql.table(DDLManager.getTableName(collection))}
-       WHERE id = ANY(${ids}::uuid[])`.execute(db),
-  );
-  return new Set(found.rows.map((r) => r.id));
-}
-
 /**
- * The links of `sent` that name no record, refused in place, as a foreign key
- * would. One the row holds already is kept: its record may have been deleted
- * since, and that must not stop a write that sends the field back unchanged.
+ * Those of `ids` that `collection` holds where the write runs: its unit's rows,
+ * the ones a row rule hides too. For a link asked for existence only: no person
+ * stands behind the write, or an administrator permits it (ADR 0102 d4, d5).
  */
-export async function missingLinks(
+export async function existing(
   db: Database,
-  sent: unknown[],
-  field: string,
-  links: AnyLink[],
-  row: { collection: string; id: string } | null,
-): Promise<FieldError[]> {
-  const byCollection = new Map<string, string[]>();
-  for (const l of links) {
-    byCollection.set(l.collection, [...(byCollection.get(l.collection) ?? []), l.id]);
-  }
-  const missing = new Set<string>();
-  for (const [collection, ids] of byCollection) {
-    const found = await existing(db, collection, ids);
-    for (const id of ids) if (!found.has(id)) missing.add(`${collection}:${id}`);
-  }
-  if (missing.size > 0 && row) {
-    const held = await withCollectionRead(db, row.collection, () =>
-      sql<{ v: AnyLink[] | null }>`
-        SELECT ${sql.id(field)} AS v FROM ${sql.table(DDLManager.getTableName(row.collection))}
-         WHERE id = ${row.id}`.execute(db),
-    );
-    for (const l of held.rows[0]?.v ?? []) missing.delete(`${l.collection}:${l.id}`);
-  }
-  return sent.flatMap((v, i) => {
-    const l = v as AnyLink;
-    return missing.has(`${l.collection}:${l.id.toLowerCase()}`)
-      ? [
-          fieldError(
-            [field, i],
-            `no record with this id exists in "${l.collection}"`,
-            'foreign_key_violation',
-          ),
-        ]
-      : [];
-  });
+  collection: string,
+  ids: string[],
+): Promise<{ id: string }[]> {
+  const found = await withoutRowRules(db, () =>
+    withCollectionRead(db, collection, () =>
+      sql<{ id: string }>`
+        SELECT id::text AS id FROM ${sql.table(DDLManager.getTableName(collection))}
+         WHERE id = ANY(${ids}::uuid[])`.execute(db),
+    ),
+  );
+  return found.rows;
 }
 
 const CONTAINS_FORMAT =

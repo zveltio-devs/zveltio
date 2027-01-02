@@ -45,7 +45,7 @@ bun run bench/runner.ts
 | -------------------- | ------------------------------- | ---------------------------------- |
 | `BENCH_BASE_URL`     | `http://localhost:3000`         | Engine endpoint                    |
 | `BENCH_EMAIL`        | `admin@example.com`             | Login for API token                |
-| `BENCH_PASSWORD`     | `admin1234`                     | Login for API token                |
+| `BENCH_PASSWORD`     | `bench-4821-pass`                     | Login for API token                |
 | `BENCH_WARMUP`       | `20`                            | Throwaway iterations per phase     |
 | `BENCH_ITERATIONS`   | `200`                           | Measured iterations per phase      |
 | `BENCH_CONCURRENCY`  | `1`                             | Parallel in-flight requests        |
@@ -64,7 +64,7 @@ docker compose -f bench/compare/pocketbase/docker-compose.yml up -d
 
 BENCH_TAG=zveltio bun run bench/runner.ts
 BENCH_VARIANT=pocketbase BENCH_BASE_URL=http://localhost:8090 \
-  BENCH_EMAIL=admin@example.com BENCH_PASSWORD=admin12345678 \
+  BENCH_EMAIL=admin@example.com BENCH_PASSWORD=bench-4821-pass \
   BENCH_TAG=pocketbase bun run bench/runner.ts
 ```
 

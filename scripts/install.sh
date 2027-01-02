@@ -16,11 +16,10 @@ set -euo pipefail
 REPO="zveltio-devs/zveltio"
 RELEASES_BASE="https://github.com/${REPO}/releases/download"
 DEFAULT_PORT=3000
-# The admin password length create-god accepts. The engine sets no
-# `minPasswordLength`/`maxPasswordLength` (packages/engine/src/lib/auth.ts,
-# `emailAndPassword`), so these are better-auth's defaults; checked here only
-# so a short password is asked again instead of failing after the prompt.
-ADMIN_PASSWORD_MIN=8
+# The admin password length create-god accepts (MIN_PASSWORD_LENGTH in
+# packages/engine/src/lib/security/password-policy.ts), checked here so a short
+# one is asked again at once. create-god also refuses a common one.
+ADMIN_PASSWORD_MIN=12
 ADMIN_PASSWORD_MAX=128
 INSTALL_DIR="$(pwd)/zveltio"
 
@@ -64,7 +63,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 # ── Banner ────────────────────────────────────────────────────
-clear
+# Fails without a TERM (cloud-init, `ssh host command`), and `set -e` then ended the install here.
+clear 2>/dev/null || true
 echo -e "${BOLD}"
 cat << 'BANNER'
   ╔═══════════════════════════════════════╗
@@ -127,6 +127,18 @@ verify_checksum() {
 generate_secret() {
   openssl rand -hex "${1:-32}" 2>/dev/null \
     || dd if=/dev/urandom bs=1 count="${1:-32}" 2>/dev/null | xxd -p | tr -d '\n'
+}
+
+# An install stopped after its administrator was made (the engine's port was
+# taken, say) is run again to finish it: create-god refuses a second one.
+# `</dev/null`: under `curl … | bash` stdin is the rest of this script.
+admin_exists() {
+  local email
+  email=$(docker compose -f "$COMPOSE_FILE" exec -T postgres psql \
+    -U "${POSTGRES_USER:-zveltio}" -d "${POSTGRES_DB:-zveltio}" \
+    -tAc "SELECT email FROM \"user\" WHERE role = 'god' LIMIT 1" </dev/null) || return 1
+  [[ -n "$email" ]] || return 1
+  ok "The administrator is already there: ${email}, with the password the earlier run took or printed"
 }
 
 wait_for_service() {
@@ -209,6 +221,8 @@ fi
 echo ""
 echo -e "  Mode: ${BOLD}${MODE}${NC}"
 
+# Tags carry a `v` and so does an install's .version; the URLs below add their own.
+VERSION="${VERSION#v}"
 if [[ "$VERSION" == "latest" ]]; then
   echo -n "  Fetching latest version..."
   VERSION=$(get_latest_version)
@@ -568,7 +582,7 @@ if [[ "$SKIP_INFRA" == "false" ]]; then
     ok "Migrations complete"
 
     # 3. Create admin account (fresh install only)
-    if [[ "$IS_UPDATE" == "false" && "$SKIP_ENGINE" == "false" ]]; then
+    if [[ "$IS_UPDATE" == "false" && "$SKIP_ENGINE" == "false" ]] && ! admin_exists; then
       section "👤 Create Admin Account"
       if [[ "$UNATTENDED" == "false" ]]; then
         echo -n "  Email: "
@@ -648,7 +662,7 @@ if [[ "$SKIP_INFRA" == "false" ]]; then
       ./zveltio-engine migrate
       ok "Migrations complete"
 
-      if [[ "$IS_UPDATE" == "false" ]]; then
+      if [[ "$IS_UPDATE" == "false" ]] && ! admin_exists; then
         section "👤 Create Admin Account"
         if [[ "$UNATTENDED" == "false" ]]; then
           echo -n "  Email: "

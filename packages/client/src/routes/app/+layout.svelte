@@ -1,7 +1,8 @@
 <script lang="ts">
 import Toaster from '@zveltio/ui/Toaster.svelte';
 import type { Snippet } from 'svelte';
-import { Database, LayoutDashboard, LogOut, Menu, UserRound } from '@lucide/svelte';
+import { Bell, Database, LayoutDashboard, LogOut, Menu, UserRound } from '@lucide/svelte';
+import { invalidateAll } from '$app/navigation';
 import { page } from '$app/state';
 import StepUpDialog from '@zveltio/ui/StepUpDialog.svelte';
 import { localized } from '@zveltio/ui/fields';
@@ -10,8 +11,13 @@ import { EXT_NAV_GROUP_ORDER, menuPage, resolveExtensionNavGroup } from '@zvelti
 import { extensions } from '#lib/extensions.svelte.js';
 import { labelText, reader } from '#lib/view-host.svelte.js';
 import { i18n, m } from '#lib/i18n.svelte.js';
+import { inbox } from '#lib/stores/inbox.svelte.js';
+import { forgetWorkspace, keepWorkspace } from '#lib/offline.js';
+import { mayLose, waiting } from '#lib/offline-writes.svelte.js';
 import { stepUp, stepUpLabels } from '#lib/step-up.svelte.js';
 import { safeImageUrl } from '#lib/sanitize.js';
+import { chooseUnit } from '#lib/tenant.js';
+import { sync } from '#lib/zveltio.js';
 import { useAuth } from '#lib/stores/auth.svelte.js';
 import type { LayoutData } from './$types';
 
@@ -47,6 +53,28 @@ const screens = $derived.by(() => {
     pages: entries.filter((e) => e.group === id).map((e) => e.page),
   })).filter((g) => g.pages.length > 0);
 });
+/** Another unit is another workspace: nothing drawn or kept here from this one may stay. */
+async function moveTo(slug: string) {
+  if (!(await mayLose((count) => confirm(m['offline.lose']({ count }))))) return false;
+  await sync.clearLocalData().catch(() => {});
+  await forgetWorkspace();
+  chooseUnit(slug);
+  window.location.assign('/app');
+  return true;
+}
+/** What was sent is the engine's now: read it again, but not under a form somebody is filling in. */
+let waited = 0;
+$effect(() => {
+  const now = waiting.writes.length;
+  if (now < waited && !page.params.id) void invalidateAll();
+  waited = now;
+});
+$effect(() => inbox.watch());
+$effect(() => keepWorkspace(invalidateAll));
+$effect(() => {
+  page.url.pathname;
+  void inbox.refresh();
+});
 let drawerOpen = $state(false);
 // The layout outlives navigation; on a narrow screen the drawer would stay open
 // over the page a sidebar link just opened.
@@ -56,22 +84,39 @@ $effect(() => {
 });
 </script>
 
+{#snippet unreadBadge(place = '')}
+  <span class="badge badge-primary badge-sm {place}">{inbox.unread > 99 ? '99+' : inbox.unread}</span>
+{/snippet}
+
+<!-- Seen once it has the focus: past the navigation, for whoever comes by the keyboard. -->
+<a
+  href="#content"
+  class="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:btn focus:btn-primary"
+>{m['app.skip']()}</a>
 <div class="drawer lg:drawer-open">
-  <input id="sidebar" type="checkbox" class="drawer-toggle" bind:checked={drawerOpen} />
+  <input id="sidebar" type="checkbox" aria-label={m['app.menu']()} class="drawer-toggle" bind:checked={drawerOpen} />
 
   <div class="drawer-content">
     <!-- Navbar -->
     <div class="navbar bg-base-100 shadow-sm lg:hidden">
-      <label for="sidebar" class="btn btn-ghost btn-square">
+      <label for="sidebar" class="btn btn-ghost btn-square" title={m['app.menu']()}>
         <Menu size={20} />
       </label>
       <span class="flex-1 text-lg font-semibold px-2">
         {appName}
       </span>
+      <a
+        href="/app/notifications"
+        class="btn btn-ghost btn-square relative"
+        aria-label={inbox.unread > 0 ? m['notifications.link_unread']({ count: inbox.unread }) : m['app.notifications']()}
+      >
+        <Bell size={20} />
+        {#if inbox.unread > 0}{@render unreadBadge('absolute top-0 right-0')}{/if}
+      </a>
     </div>
 
     <!-- Page content -->
-    <main class="p-4 lg:p-8">
+    <main id="content" tabindex="-1" class="p-4 lg:p-8 outline-none">
       {@render children()}
       <Toaster dismissLabel={m['common.close']()} />
     </main>
@@ -89,11 +134,38 @@ $effect(() => {
         {/if}
       </div>
 
+      {#if data.units.length > 1}
+        <select
+          class="select select-sm w-full mb-4"
+          aria-label={m['app.unit']()}
+          value={data.unit?.slug}
+          onchange={async (e) => {
+            const select = e.currentTarget;
+            if (!(await moveTo(select.value))) select.value = data.unit?.slug ?? '';
+          }}
+        >
+          {#each data.units as u (u.slug)}
+            <option value={u.slug}>{u.name}</option>
+          {/each}
+        </select>
+      {/if}
+
       <ul class="menu flex-1 w-full">
         <li>
           <a href="/app" class={['gap-2', { 'menu-active': page.url.pathname === '/app' }]}>
             <LayoutDashboard size={18} />
             {m['app.dashboard']()}
+          </a>
+        </li>
+        <li>
+          <a
+            href="/app/notifications"
+            class={['gap-2', { 'menu-active': page.url.pathname === '/app/notifications' }]}
+            aria-label={inbox.unread > 0 ? m['notifications.link_unread']({ count: inbox.unread }) : undefined}
+          >
+            <Bell size={18} />
+            {m['app.notifications']()}
+            {#if inbox.unread > 0}{@render unreadBadge()}{/if}
           </a>
         </li>
         {#each screens as g (g.id)}
@@ -124,7 +196,7 @@ $effect(() => {
                   <li>
                     <a
                       href="/app/data/{encodeURIComponent(c.name)}"
-                      class={['gap-2', { 'menu-active': page.url.pathname.startsWith(`/app/data/${encodeURIComponent(c.name)}`) }]}
+                      class={['gap-2', { 'menu-active': page.params.collection === c.name }]}
                     >
                       <Database size={18} />
                       {localized(c, i18n.locale).display_name}

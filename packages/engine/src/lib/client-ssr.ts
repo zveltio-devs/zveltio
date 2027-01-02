@@ -4,8 +4,8 @@
  * `packages/client` builds with an in-repo adapter that writes, next to the
  * static files, `_server/entry.js`: a SvelteKit server instance. The engine
  * imports it and renders public pages in its own process, so there is one
- * process, one origin and one session cookie. Off unless
- * `ZVELTIO_CLIENT_SSR=1`; the caller falls back to the SPA shell whenever this
+ * process, one origin and one session cookie. On unless
+ * `ZVELTIO_CLIENT_SSR=0`; the caller falls back to the SPA shell whenever this
  * returns null.
  */
 import { join, sep } from 'path';
@@ -51,7 +51,7 @@ export function isServerBundlePath(root: string, resolved: string): boolean {
 }
 
 export function clientSsrEnabled(): boolean {
-  return process.env.ZVELTIO_CLIENT_SSR === '1';
+  return process.env.ZVELTIO_CLIENT_SSR !== '0';
 }
 
 /** Loaded once per dist root. A bundle that is missing or fails to start stays off until restart. */
@@ -77,6 +77,20 @@ function loadServer(distRoot: string): Promise<KitServer | null> {
     servers.set(distRoot, server);
   }
   return server;
+}
+
+/**
+ * The request at the address the visitor typed. Behind a proxy that ends TLS the
+ * engine is asked over `http`, and a page that names its own address (`hreflang`)
+ * would name that one. Only the scheme is taken from the proxy, and only `http`
+ * or `https`; the answer is for this visitor alone (`no-store`).
+ */
+export function asVisited(request: Request): Request {
+  const proto = request.headers.get('x-forwarded-proto');
+  const url = new URL(request.url);
+  if ((proto !== 'https' && proto !== 'http') || url.protocol === `${proto}:`) return request;
+  url.protocol = proto;
+  return new Request(url, request);
 }
 
 /**
@@ -120,7 +134,7 @@ export async function renderClient(
   };
 
   try {
-    const res = await server.respond(outer, {
+    const res = await server.respond(asVisited(outer), {
       getClientAddress: () => resolveClientIp(c),
       platform: { engineFetch },
     });

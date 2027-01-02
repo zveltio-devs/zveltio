@@ -137,14 +137,14 @@ d('SSE stream with an API key', () => {
     expect(body.errors.denied).toEqual([UNSCOPED]);
     // The wildcard stream and non-data channels are tenant admin only; a key is none.
     expect((await stream('', { 'X-API-Key': key })).status).toBe(403);
-    const presence = await stream(`collection=${SCOPED}&channel=presence:room`, {
+    const beside = await stream(`collection=${SCOPED}&channel=broadcast:room`, {
       'X-API-Key': key,
     });
-    expect(presence.status).toBe(200);
-    const first = new TextDecoder().decode((await presence.body!.getReader().read()).value);
+    expect(beside.status).toBe(200);
+    const first = new TextDecoder().decode((await beside.body!.getReader().read()).value);
     const connected = JSON.parse(/data: (.*)/.exec(first)![1]!) as { denied: string[] };
-    expect(connected.denied).toEqual(['zveltio:presence:room']);
-    await presence.body!.cancel().catch(() => {});
+    expect(connected.denied).toEqual(['zveltio:broadcast:room']);
+    await beside.body!.cancel().catch(() => {});
   });
 
   it('applies row rules to a key that is not exempt from them', async () => {

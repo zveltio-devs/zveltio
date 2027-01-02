@@ -23,6 +23,7 @@ vi.mock('$app/state', () => ({
   page: { url: new URL('http://localhost/admin/api-keys?new=1') },
 }));
 
+import { m } from '#lib/i18n.svelte.js';
 import Page from './+page.svelte';
 
 afterEach(() => {
@@ -51,4 +52,17 @@ it('a typed action rides next to the ticked ones', async () => {
   expect(body.scopes).toEqual([
     { collection: '*', actions: ['read', 'create', 'update', 'delete', 'approve'] },
   ]);
+});
+
+it('says that a key which reads less than it writes has its relations refused (ADR 0102)', async () => {
+  render(Page);
+  const hint = () => document.body.textContent?.includes(m['apiKeys.relationsHint']());
+  const read = await waitFor(() => {
+    const el = document.querySelector<HTMLInputElement>('input.checkbox');
+    if (!el) throw new Error('no action checkbox');
+    return el;
+  });
+  expect(hint()).toBe(false);
+  await fireEvent.click(read);
+  expect(hint()).toBe(true);
 });

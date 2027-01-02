@@ -8,6 +8,9 @@
  *    nullable one under a required field is planned as drift and repaired.
  * C. A relation entry that leaves out the engine's defaults (`targetField`,
  *    `onUpdate`, `metadata`) plans nothing once applied, so a firm may activate.
+ * E. A link written on its field alone (`options.related_collection`, no
+ *    `relations` entry) is that relation: the next load owes nothing, and a target
+ *    that is not there refuses the enable instead of leaving the field out.
  * D. A Studio-only extension (`contributes.engine: false`) gets its declared
  *    collections, under the same rules as any other.
  */
@@ -139,8 +142,9 @@ d('ADR 0012 pilot gaps: seeded names, required keys, relation defaults, Studio-o
       }>`SELECT owner_extension FROM zvd_collections WHERE name = ${name}`.execute(db)
     ).rows[0];
   const forget = async () => {
-    await sql`DELETE FROM zvd_relations WHERE source_collection IN (${sql.join(ALL)})`.execute(db);
+    // The drop first: it finds an m2m's junction table by its relation row.
     for (const c of ALL) await dropTestCollection(db, c);
+    await sql`DELETE FROM zvd_relations WHERE source_collection IN (${sql.join(ALL)})`.execute(db);
   };
   const reset = async () => {
     await extensionLoader.unload(NAME).catch(() => undefined);
@@ -287,7 +291,7 @@ d('ADR 0012 pilot gaps: seeded names, required keys, relation defaults, Studio-o
 
   it('D: a Studio-only extension gets its declared collections, on the same terms', async () => {
     await reset();
-    await ship({ [STUDIO]: [text('title')] }, { contributes: { engine: false, studio: true } });
+    await ship({ [STUDIO]: [text('title')] }, { contributes: { engine: false } });
     const firm = await post('activate');
     expect(firm.status).toBe(409);
     expect(await DDLManager.tableExists(db, STUDIO)).toBe(false);
@@ -295,5 +299,70 @@ d('ADR 0012 pilot gaps: seeded names, required keys, relation defaults, Studio-o
     expect((await post('enable')).status).toBe(200);
     expect(await owner(STUDIO)).toEqual({ owner_extension: NAME });
     expect(await DDLManager.tableExists(db, STUDIO)).toBe(true);
+  }, 60_000);
+
+  const LINKS = {
+    [PARENT]: [text('name')],
+    [CHILD]: {
+      fields: [
+        text('title'),
+        {
+          name: 'parent_id',
+          type: 'm2o',
+          required: true,
+          options: { related_collection: PARENT, on_delete: 'RESTRICT' },
+        },
+        { name: 'parents', type: 'm2m', options: { related_collection: PARENT } },
+      ],
+    },
+  };
+
+  it('E: a link written on its field alone owes nothing at the next load', async () => {
+    await reset();
+    await ship(LINKS);
+    expect((await post('enable')).status).toBe(200);
+    expect(await planExtensionSchema(db, NAME, await files([PARENT, CHILD]))).toEqual([]);
+    // The child is created before its parent (by name), and has its links all the same.
+    const p = (await (await call('POST', `/api/data/${PARENT}`, { name: 'p' })).json()) as {
+      id: string;
+    };
+    const kid = { title: 'kid', parent_id: p.id, parents: [p.id] };
+    expect((await call('POST', `/api/data/${CHILD}`, kid)).status).toBe(201);
+    expect((await call('POST', `/api/data/${CHILD}`, { title: 'none' })).status).toBe(422);
+    await extensionLoader.unload(NAME);
+    const again = await post('enable');
+    expect(`${again.status} ${(await lastLoadError()) ?? ''}`).toBe('200 ');
+    // Written as an entry later, it is the same relation.
+    const named = {
+      ...LINKS[CHILD],
+      relations: CHILD_FILE.relations,
+    };
+    await ship({ ...LINKS, [CHILD]: named });
+    await extensionLoader.unload(NAME);
+    expect((await post('enable')).status).toBe(200);
+    // And back.
+    await ship(LINKS);
+    expect(
+      (await planExtensionSchema(db, NAME, await files([PARENT, CHILD]))).filter((s) => !s.op),
+    ).toEqual([]);
+  }, 60_000);
+
+  it('E: a link to a collection that is not there refuses the enable, and one made later is linked', async () => {
+    await reset();
+    const link = {
+      fields: [
+        text('title'),
+        { name: 'parent_id', type: 'm2o', options: { related_collection: PARENT } },
+      ],
+    };
+    await ship({ [CHILD]: link });
+    expect((await post('enable')).status).not.toBe(200);
+    expect(await lastLoadError()).toContain(PARENT);
+    await DDLManager.createCollection(db, { name: PARENT, fields: [text('name')] } as never);
+    await extensionLoader.unload(NAME).catch(() => undefined);
+    const later = await post('enable');
+    expect(`${later.status} ${(await lastLoadError()) ?? ''}`).toBe('200 ');
+    const made = await call('POST', `/api/data/${CHILD}`, { title: 'kid', parent_id: null });
+    expect(made.status).toBe(201);
   }, 60_000);
 });

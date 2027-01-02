@@ -251,6 +251,57 @@ describe('loadView + ViewRenderer', () => {
     expect(draw(stat)).toContain('>7</output>');
   });
 
+  it('a chart is one aggregate call, drawn with its table; a relation by its records', async () => {
+    const { client, calls } = fakeClient();
+    const ask = client.collection.bind(client);
+    const groups: unknown[] = [];
+    client.collection = ((c: string) => ({
+      ...ask(c),
+      aggregate: async (p: { fn: string[]; groupBy: string[] }) => {
+        groups.push(p);
+        const [by] = p.groupBy as [string];
+        return {
+          data: [
+            { group: { [by]: by === 'deal_id' ? 'b' : 'gold' }, values: { count: 3 } },
+            { group: { [by]: null }, values: { count: 1 } },
+          ],
+          truncated: false,
+        };
+      },
+    })) as unknown as typeof client.collection;
+    const chart: View = {
+      type: 'chart',
+      collection: 'invoices',
+      present: 'bar',
+      groupBy: 'deal_id',
+      values: [{ aggregate: 'count', label: 'Invoices' }],
+      filter: [{ field: 'deal_id', op: 'not_null' }],
+    };
+    const html = draw(await loadView(client, 'crm', chart));
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ fn: ['count'], groupBy: ['deal_id'], limit: 500 });
+    expect(calls).toContain('LIST deals {"id":{"in":["b"]}} 1');
+    expect(html).toContain('data-kind="chart"');
+    expect(html).toContain('<title>Beta: 3</title>');
+    expect(html).toContain('Invoices</th>');
+    expect(html).not.toContain('NaN');
+    const pie = await loadView(client, 'crm', {
+      type: 'chart',
+      collection: 'deals',
+      present: 'pie',
+      groupBy: 'tier',
+      values: [{ aggregate: 'count' }],
+    });
+    expect(draw(pie)).toContain('data-present="pie"');
+    // A reference with no value yet asks nothing.
+    const waiting: View = {
+      ...chart,
+      filter: [{ field: 'deal_id', op: 'eq', value: { $selected: 'deals' } }],
+    };
+    await loadView(client, 'crm', waiting);
+    expect(groups).toHaveLength(2);
+  });
+
   it('a form sends typed values: an empty field is left out, or cleared on an edit', async () => {
     const { client } = fakeClient();
     const inputs = await actionInputs(client, 'other', 'crm.close');
@@ -393,6 +444,21 @@ describe('loadView + ViewRenderer', () => {
     expect(html).toContain('<select name="deal_id"');
     expect(html).toContain('>Alpha</option>');
     expect(html).toContain('<option value="gone" selected="">gone</option>');
+  });
+
+  it('a picker offers only what its `among` allows, and nothing while a reference is empty', async () => {
+    const { client, calls } = fakeClient();
+    const form = (among: Record<string, unknown>) =>
+      loadView(client, 'crm', {
+        type: 'form',
+        action: 'close',
+        pick: { reason: 'deals' },
+        among: { reason: [{ field: 'stage', op: 'eq', value: among }] },
+      } as unknown as View);
+    expect(draw(await form({ $param: 'stage' }))).not.toContain('>Beta</option>');
+    expect(calls.some((c) => c.startsWith('LIST deals'))).toBe(false);
+    await form('won' as never);
+    expect(calls).toContain('LIST deals {"stage":{"eq":"won"}} 100');
   });
 
   it('an action form draws a `pick` input as a picker of the collection', async () => {

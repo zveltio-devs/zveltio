@@ -78,6 +78,23 @@ d('administrator ban and unban', () => {
            FROM "user" u WHERE id = ${id}`.execute(db)
     ).rows[0]!;
 
+  const addDevices = async (userId: string) => {
+    await sql`INSERT INTO zv_push_subscriptions (user_id, endpoint, p256dh, auth)
+              VALUES (${userId}, ${`https://push.example.com/${crypto.randomUUID()}`}, 'x', 'x')`.execute(
+      db,
+    );
+    await sql`INSERT INTO zvd_push_tokens (user_id, token, platform)
+              VALUES (${userId}, ${crypto.randomUUID()}, 'fcm')`.execute(db);
+  };
+  const devicesOf = async (userId: string) =>
+    (
+      await sql<{ n: number }>`
+        SELECT ((SELECT count(*) FROM zv_push_subscriptions WHERE user_id = ${userId})
+              + (SELECT count(*) FROM zvd_push_tokens WHERE user_id = ${userId}))::int AS n`.execute(
+        db,
+      )
+    ).rows[0]?.n;
+
   const audit = async (type: string, id: string) =>
     (
       await asEveryTenant(
@@ -155,6 +172,36 @@ d('administrator ban and unban', () => {
     expect(lifted).toHaveLength(1);
     expect(lifted[0]!.user_id).toBe(godId);
     expect(lifted[0]!.metadata).toMatchObject({ ban_source: 'admin', confirmed_by: 'passkey' });
+  });
+
+  it('a ban stops push on every device of the account only, and lifting it brings none back', async () => {
+    const m = await createMemberSession(app, db);
+    const other = await createMemberSession(app, db);
+    await addDevices(m.userId);
+    await addDevices(other.userId);
+    expect((await asGod('ban', m.userId)).status).toBe(200);
+    expect(await devicesOf(m.userId)).toBe(0);
+    expect(await devicesOf(other.userId)).toBe(2);
+
+    expect((await asGod('unban', m.userId)).status).toBe(200);
+    expect(await devicesOf(m.userId)).toBe(0);
+    // The person signs in and turns it on again.
+    const signedIn = await req('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: m.email, password: PASSWORD }),
+    });
+    const cookie = signedIn.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0])
+      .join('; ');
+    const phone = await req('/api/notifications/push-tokens', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({ token: crypto.randomUUID(), platform: 'fcm' }),
+    });
+    expect(phone.status).toBe(200);
+    expect(await devicesOf(m.userId)).toBe(1);
   });
 
   it('a ban with an end bars until then, and not after', async () => {

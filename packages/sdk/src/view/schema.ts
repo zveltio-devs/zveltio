@@ -59,6 +59,35 @@ const closed = (description: string, properties: Schema, required: string[] = []
   additionalProperties: false,
 });
 
+/** A condition on `field`: what a `when` asks of a row, and what a `filter` asks the data API. */
+const condition = (description: string, field: string): Schema => ({
+  description,
+  anyOf: [
+    closed(
+      'Compares the field with a value.',
+      {
+        field: ref(field),
+        op: { enum: FILTER_OPS.filter((o) => !LIST_OPS.includes(o) && !NULL_OPS.includes(o)) },
+        value: ref('Value'),
+      },
+      ['field', 'op', 'value'],
+    ),
+    closed(
+      'The field is (not) one of a list.',
+      {
+        field: ref(field),
+        op: { enum: [...LIST_OPS] },
+        value: { anyOf: [arrayOf({ anyOf: [ref('Literal'), ref('Ref')] }), ref('Ref')] },
+      },
+      ['field', 'op', 'value'],
+    ),
+    closed('The field is (not) empty.', { field: ref(field), op: { enum: [...NULL_OPS] } }, [
+      'field',
+      'op',
+    ]),
+  ],
+});
+
 /** Keys every view kind accepts. */
 const common: Schema = {
   id: ref('PaneId'),
@@ -103,7 +132,10 @@ const VIEW_KINDS = [
   'MatrixView',
   'MapView',
   'StatView',
+  'ChartView',
   'ReportView',
+  'FilesView',
+  'ChatView',
   'SplitView',
   'TabsView',
 ] as const;
@@ -165,37 +197,39 @@ const defs: Record<string, Schema> = {
     description: "An action's input, or a view's parameters, by name.",
     additionalProperties: ref('Value'),
   },
-  Condition: {
-    description: 'A data API condition on one field; its value is shaped by the operator.',
-    anyOf: [
-      closed(
-        'Compares the field with a value.',
-        {
-          field: ref('Name'),
-          op: { enum: FILTER_OPS.filter((o) => !LIST_OPS.includes(o) && !NULL_OPS.includes(o)) },
-          value: ref('Value'),
-        },
-        ['field', 'op', 'value'],
-      ),
-      closed(
-        'The field is (not) one of a list.',
-        {
-          field: ref('Name'),
-          op: { enum: [...LIST_OPS] },
-          value: { anyOf: [arrayOf({ anyOf: [ref('Literal'), ref('Ref')] }), ref('Ref')] },
-        },
-        ['field', 'op', 'value'],
-      ),
-      closed('The field is (not) empty.', { field: ref('Name'), op: { enum: [...NULL_OPS] } }, [
-        'field',
-        'op',
-      ]),
-    ],
-  },
+  Condition: condition(
+    'A data API condition on one field; its value is shaped by the operator.',
+    'Name',
+  ),
   AnyOf: closed('At least one of these must hold.', { any: arrayOf(ref('Condition'), 1) }, ['any']),
   Conditions: {
     ...arrayOf({ anyOf: [ref('Condition'), ref('AnyOf')] }, 1),
     description: 'All must hold.',
+  },
+  FilterField: {
+    type: 'string',
+    pattern: '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$',
+    maxLength: 127,
+    description:
+      'A field of the collection, or `relation.field`: a field of the record a relation points at (ADR 0085).',
+  },
+  FilterCondition: condition(
+    'A condition the data API answers; it may ask about a related record.',
+    'FilterField',
+  ),
+  FilterAnyOf: closed(
+    'At least one of these must hold.',
+    { any: arrayOf(ref('FilterCondition'), 1) },
+    ['any'],
+  ),
+  Filter: {
+    ...arrayOf({ anyOf: [ref('FilterCondition'), ref('FilterAnyOf')] }, 1),
+    description: 'Which records are read: all must hold.',
+  },
+  Among: {
+    type: 'object',
+    description: 'For an input `pick` draws as a picker: the records it offers, by input name.',
+    additionalProperties: ref('Filter'),
   },
   Sort: {
     description: 'A field, or several; `-field` sorts descending.',
@@ -224,6 +258,36 @@ const defs: Record<string, Schema> = {
             ...ref('Name'),
             description: 'The field shown instead while this one is empty.',
           },
+          among: {
+            ...ref('Filter'),
+            description:
+              'For a relation: the records its picker offers, out of those the user may read (`$record` is the record as edited).',
+          },
+          suggest: closed(
+            'For a text or `tags` field: what to offer while the user types, from the records of a collection of the extension or of a required dependency. Any other text may still be typed.',
+            {
+              collection: ref('Name'),
+              value: { ...ref('Name'), description: 'The field whose value is written.' },
+              label: { ...ref('Name'), description: 'The field shown beside it.' },
+            },
+            ['collection', 'value'],
+          ),
+          remote: closed(
+            'For a `richtext` field: whose remote images are shown without asking. They are blocked otherwise, and the reader may show those of one record.',
+            {
+              trusted: closed(
+                'They are shown when the collection has a record that meets this, read as the user.',
+                { collection: ref('Name'), filter: ref('Filter') },
+                ['collection', 'filter'],
+              ),
+              trust: closed(
+                'Offered beside the blocked images: the action that makes such a record.',
+                { action: ref('ActionName'), label: ref('Text'), input: ref('Input') },
+                ['action', 'label'],
+              ),
+            },
+            ['trusted'],
+          ),
         },
         ['field'],
       ),
@@ -268,6 +332,7 @@ const defs: Record<string, Schema> = {
               'Inputs drawn as a picker of the records of a collection of the extension or of a required dependency (`prompt` names each); the id is the value.',
             additionalProperties: ref('Name'),
           },
+          among: ref('Among'),
           confirm: ref('Text'),
           when: ref('Conditions'),
           busyWhen: {
@@ -318,7 +383,7 @@ const defs: Record<string, Schema> = {
     {
       collection: ref('Name'),
       fields: ref('Fields'),
-      filter: ref('Conditions'),
+      filter: ref('Filter'),
       facets: {
         ...arrayOf(ref('Name'), 1),
         description:
@@ -367,6 +432,7 @@ const defs: Record<string, Schema> = {
               'Inputs drawn as a picker of the records of a collection of the extension or of a required dependency; the id is the value.',
             additionalProperties: ref('Name'),
           },
+          among: ref('Among'),
           ...formProps,
         },
         ['action'],
@@ -396,7 +462,7 @@ const defs: Record<string, Schema> = {
       collection: ref('Name'),
       groupBy: ref('Name'),
       card: ref('Fields'),
-      filter: ref('Conditions'),
+      filter: ref('Filter'),
       move: ref('Change'),
     },
     ['collection', 'groupBy'],
@@ -409,8 +475,9 @@ const defs: Record<string, Schema> = {
       start: ref('Name'),
       end: ref('Name'),
       groupBy: ref('Name'),
+      label: ref('Name'),
       scale: { enum: ['day', 'week', 'month', 'gantt'] },
-      filter: ref('Conditions'),
+      filter: ref('Filter'),
       move: ref('Change'),
     },
     ['collection', 'start'],
@@ -446,7 +513,7 @@ const defs: Record<string, Schema> = {
       collection: ref('Name'),
       location: ref('Name'),
       label: ref('Name'),
-      filter: ref('Conditions'),
+      filter: ref('Filter'),
     },
     ['collection', 'location'],
   ),
@@ -462,7 +529,7 @@ const defs: Record<string, Schema> = {
               collection: ref('Name'),
               aggregate: { enum: ['count', 'sum', 'avg', 'min', 'max'] },
               field: ref('Name'),
-              filter: ref('Conditions'),
+              filter: ref('Filter'),
             },
             ['collection', 'aggregate'],
           ),
@@ -473,6 +540,32 @@ const defs: Record<string, Schema> = {
       tone: ref('Tone'),
     },
     ['source'],
+  ),
+  ChartValue: closed(
+    'One series of a chart: a number per category.',
+    {
+      aggregate: { enum: ['count', 'sum', 'avg', 'min', 'max'] },
+      field: { ...ref('Name'), description: 'A numeric field; only `count` goes without one.' },
+      label: ref('Text'),
+    },
+    ['aggregate'],
+  ),
+  ChartView: kind(
+    'chart',
+    'Numbers of a collection by category or over time, from one aggregate call. All its values share one axis.',
+    {
+      collection: ref('Name'),
+      present: { enum: ['bar', 'line', 'area', 'pie'] },
+      groupBy: { ...ref('Name'), description: 'The field whose values are the categories.' },
+      bucket: {
+        enum: ['day', 'week', 'month', 'year'],
+        description: 'Makes `groupBy`, a date or datetime field, a time axis cut in these periods.',
+      },
+      values: { ...arrayOf(ref('ChartValue'), 1), description: 'The series; a pie has one.' },
+      filter: ref('Conditions'),
+      format: { enum: ['number', 'money'] },
+    },
+    ['collection', 'present', 'groupBy', 'values'],
   ),
   ReportView: kind(
     'report',
@@ -490,6 +583,7 @@ const defs: Record<string, Schema> = {
           'Inputs drawn as a picker of the records of a collection of the extension or of a required dependency (`prompt` names each); the id is the value.',
         additionalProperties: ref('Name'),
       },
+      among: ref('Among'),
       columns: { ...arrayOf(ref('ReportField'), 1), description: 'What it shows of each row.' },
       groupBy: {
         ...ref('Name'),
@@ -498,6 +592,66 @@ const defs: Record<string, Schema> = {
       summary: { ...arrayOf(ref('ReportField'), 1), description: 'What it shows of `totals`.' },
     },
     ['action', 'columns'],
+  ),
+  FilesView: kind(
+    'files',
+    "The engine's stored files, by folder, as the signed-in user. The front end offers what the file API has for everybody: folders, upload, open, share with the unit, delete and the space used.",
+    {
+      rowActions: {
+        ...ref('Buttons'),
+        description:
+          "The extension's actions on a file. `$record` is the file: `id`, `original_name`, `size`, `mimetype`, `visibility`, `created_at`.",
+      },
+      mark: closed(
+        "A star on a file. A marked file is a record of the extension's collection whose `field` is the file's id.",
+        {
+          collection: ref('Name'),
+          field: ref('Name'),
+          label: { ...ref('Text'), description: 'What the star means: `Favourite`.' },
+        },
+        ['collection', 'field', 'label'],
+      ),
+    },
+    [],
+  ),
+  ChatView: kind(
+    'chat',
+    'The records of a collection as messages, oldest first, and a box to write the next one.',
+    {
+      collection: ref('Name'),
+      filter: ref('Filter'),
+      text: { ...ref('Name'), description: 'The field with the words.' },
+      mine: {
+        ...ref('Conditions'),
+        description: "The messages on the reader's side; the others are on the other side.",
+      },
+      error: {
+        ...ref('Name'),
+        description: 'The field shown, when it has a value, as why an answer failed.',
+      },
+      busyWhen: {
+        ...ref('Conditions'),
+        description: 'The messages still being written: nothing is sent meanwhile.',
+      },
+      send: closed(
+        'Runs the action with what was written.',
+        {
+          action: ref('ActionName'),
+          text: { ...ref('Name'), description: 'The input that takes what was written.' },
+          input: ref('Input'),
+          starts: closed(
+            "Lets a conversation begin with none selected: the inputs with no value are left out, and the answer's `field` is selected in the pane.",
+            {
+              pane: { ...ref('PaneId'), description: 'The earlier pane with the conversations.' },
+              field: { ...ref('Name'), description: "The conversation's id in the answer." },
+            },
+            ['pane', 'field'],
+          ),
+        },
+        ['action', 'text'],
+      ),
+    },
+    ['collection', 'text', 'send'],
   ),
   SplitView: kind(
     'split',

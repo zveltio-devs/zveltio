@@ -23,7 +23,7 @@
 # set and a terminal is there. ZVELTIO_TLS=none leaves the engine on http and
 # TLS to whatever the operator puts in front (their proxy, a tunnel).
 #
-# Supported OS: Ubuntu 22.04+, Debian 11/12
+# Supported OS: Ubuntu 24.04+, Debian 12+
 # =============================================================================
 
 set -euo pipefail
@@ -60,25 +60,76 @@ export HOME="${HOME:-/root}"
 DOWNLOADS="$(mktemp -d)"
 trap 'rm -rf "$DOWNLOADS"' EXIT
 
+# >>> valkey from source (the same in install.sh and update.sh: each is downloaded on its own)
+# Only where the distribution has no Valkey package (Debian 12), so nothing else
+# updates it: keep it on the newest patch. 8.0.2 had CVE-2025-49844.
+VALKEY_VER="8.0.14"
+VALKEY_SHA256="a7258b90c79586d2b74300457932f2c6610d0eb568d944f1704c8093d8b1123e"
+
+# valkey_is_current: the one this script built is VALKEY_VER or newer.
+valkey_is_current() {
+  local have
+  have="$(/usr/local/bin/valkey-server --version 2>/dev/null | sed -nE 's/.* v=([0-9.]+).*/\1/p' || true)"
+  [[ -n "$have" && "$(printf '%s\n' "$VALKEY_VER" "$have" | sort -V | tail -1)" == "$have" ]]
+}
+
+build_valkey() {
+  local dir; dir="$(mktemp -d)"
+  apt-get install -y -qq build-essential >/dev/null 2>&1 || true
+  if wget -q "https://github.com/valkey-io/valkey/archive/refs/tags/${VALKEY_VER}.tar.gz" -O "${dir}/src.tar.gz" \
+    && echo "${VALKEY_SHA256}  ${dir}/src.tar.gz" | sha256sum -c --quiet \
+    && tar -xzf "${dir}/src.tar.gz" -C "$dir" \
+    && make -C "${dir}/valkey-${VALKEY_VER}" -j"$(nproc)" install >"${dir}/build.log" 2>&1; then
+    rm -rf "$dir"
+    return 0
+  fi
+  [[ -f "${dir}/build.log" ]] && tail -20 "${dir}/build.log" >&2
+  rm -rf "$dir"
+  return 1
+}
+# <<< valkey from source
+
 # Detect OS
 if [[ -f /etc/os-release ]]; then
   . /etc/os-release
   OS_ID="${ID:-}"
   OS_VERSION="${VERSION_ID:-}"
 else
-  error "Cannot detect OS. Supported: Ubuntu 22+, Debian 11/12."
+  error "Cannot detect OS. Supported: Ubuntu 24.04+, Debian 12+."
   exit 1
 fi
 
 case "$OS_ID" in
   ubuntu|debian) ;;
   *)
-    error "Unsupported OS: ${OS_ID}. Supported: Ubuntu 22+, Debian 11/12."
+    error "Unsupported OS: ${OS_ID}. Supported: Ubuntu 24.04+, Debian 12+."
     exit 1
     ;;
 esac
 
 info "Detected OS: ${OS_ID} ${OS_VERSION}"
+
+# ── polkit 0.106 or newer ─────────────────────────────────────────────────────
+# The engine starts each extension as a systemd unit of its own, by a polkit rule
+# that names those units. Ubuntu 22.04 and Debian 11 have polkit
+# 0.105, which reads no such rule: every extension failed to start. Its older
+# rules cannot name a unit, and would let the engine start any, as root.
+OLD_POLKIT=""
+case "${OS_ID}" in
+  ubuntu) [[ "${OS_VERSION%%.*}" -ge 24 ]] || OLD_POLKIT=1 ;;
+  debian) [[ -z "$OS_VERSION" || "${OS_VERSION%%.*}" -ge 12 ]] || OLD_POLKIT=1 ;;
+esac
+if [[ -n "$OLD_POLKIT" ]]; then
+  if [[ -f "${ZVELTIO_DIR}/.version" ]]; then
+    warn "No extension can start on ${OS_ID} ${OS_VERSION}: its polkit is too old."
+    warn "Move to Ubuntu 24.04 or Debian 12 (docs/platform/disaster-recovery.md, Scenario B2)."
+  else
+    error "${OS_ID} ${OS_VERSION} is not supported: its polkit is too old, and no extension could start."
+    error "Use Ubuntu 24.04 or Debian 12, or install with Docker:"
+    error "  curl -fsSL https://get.zveltio.com/install.sh | bash -s -- --mode docker"
+    exit 1
+  fi
+fi
 
 # ── Native mode needs systemd ─────────────────────────────────────────────────
 # The engine runs as a systemd service. WSL without `systemd=true` in
@@ -105,8 +156,16 @@ FIELD_ENCRYPTION_KEY=$(gen_secret)
 MAIL_ENCRYPTION_KEY=$(gen_secret)
 S3_ACCESS_KEY=$(gen_secret | cut -c1-20)
 S3_SECRET_KEY=$(gen_secret)
+S3_ENDPOINT=http://127.0.0.1:8333
+S3_REGION=us-east-1
+S3_BUCKET=zveltio
+S3_PUBLIC_URL=http://localhost:8333
 # /metrics answers 403 to every scraper without it (.env.example: REQUIRED).
 METRICS_TOKEN=$(gen_secret)
+# pg_dump as the engine's own role refuses this database (FORCE ROW LEVEL
+# SECURITY binds the owner), so backups connect as a read-only role of theirs.
+BACKUP_DB_USER="${ZVELTIO_USER}_backup"
+BACKUP_DB_PASSWORD=$(gen_secret)
 
 # ── Update-safety: preserve an existing install's secrets ─────────────────────
 # Re-running the installer to UPDATE must never rotate secrets. Regenerating the
@@ -125,11 +184,24 @@ if [[ -f "${ZVELTIO_DIR}/.env" ]]; then
   _keep_env() { grep -E "^$1=" "${ZVELTIO_DIR}/.env" | head -1 | cut -d= -f2- || true; }
   for _k in POSTGRES_PASSWORD VALKEY_PASSWORD BETTER_AUTH_SECRET \
             FIELD_ENCRYPTION_KEY MAIL_ENCRYPTION_KEY \
-            S3_ACCESS_KEY S3_SECRET_KEY METRICS_TOKEN; do
+            S3_ACCESS_KEY S3_SECRET_KEY METRICS_TOKEN \
+            BACKUP_DB_USER BACKUP_DB_PASSWORD \
+            S3_ENDPOINT S3_REGION S3_BUCKET S3_PUBLIC_URL; do
     _v="$(_keep_env "$_k")"
+    _f="$(_keep_env "${_k}_FILE")"
+    [[ -z "$_v" && -n "$_f" && -r "$_f" ]] && _v="$(cat "$_f")"
     [[ -n "$_v" ]] && printf -v "$_k" '%s' "$_v"
   done
+  # These two are written only inside an address, so they are read back from it.
+  # An address on another server, or a password that is encoded there, is not
+  # what this installer wrote.
+  _keep_url_password() { sed -nE "s#^$1=[a-z]+://[A-Za-z0-9_]*:([A-Za-z0-9]+)@127\\.0\\.0\\.1:.*#\\1#p" "${ZVELTIO_DIR}/.env" | head -1; }
+  _v="$(_keep_url_password VALKEY_URL)"; [[ -n "$_v" ]] && VALKEY_PASSWORD="$_v"
+  _v="$(_keep_url_password DATABASE_URL)"; [[ -n "$_v" ]] && POSTGRES_PASSWORD="$_v"
   info "Existing ${ZVELTIO_DIR}/.env detected — preserving its secrets (no key rotation on update)."
+  # Where the files are, too: a rerun that went back to the local driver, or to
+  # SeaweedFS on this server, no longer found files kept in a bucket elsewhere.
+  : "${STORAGE_DRIVER:=$(_keep_env STORAGE_DRIVER)}"
   # A rerun keeps the front-end choice made before, unless one is given now.
   : "${ZVELTIO_TLS:=$(_keep_env ZVELTIO_TLS)}"
   _OLD_DOMAIN="$(_keep_env ZVELTIO_DOMAIN)"
@@ -197,6 +269,10 @@ info "RAM: ${TOTAL_RAM_MB}MB → PostgreSQL shared_buffers=${PG_SHARED_BUFFERS}M
 install_native_mode() {
   # Check if already installed
   if systemctl is-active --quiet zveltio 2>/dev/null; then
+    if [[ "$ZVELTIO_TLS" == "caddy" && -n "${_OLD_DOMAIN+x}" && "$_OLD_DOMAIN" != "$ZVELTIO_DOMAIN" ]]; then
+      change_site_name
+      exit 0
+    fi
     warn "Zveltio is already running. Use 'bash ${ZVELTIO_DIR}/update.sh' to update."
     exit 0
   fi
@@ -244,6 +320,11 @@ install_native_mode() {
     error "POSTGRES_PASSWORD contains unsafe characters. Use only alphanumeric, dot, dash, underscore."
     exit 1
   fi
+  # One the operator chose in an earlier .env goes into SQL too.
+  if [[ ! "$BACKUP_DB_USER" =~ ^[a-z][a-z0-9_]*$ ]]; then
+    error "BACKUP_DB_USER must start with a letter and contain only lowercase letters, digits, underscores."
+    exit 1
+  fi
   if [[ ! "$ZVELTIO_USER" =~ ^[a-z][a-z0-9_]*$ ]]; then
     error "ZVELTIO_USER must start with a letter and contain only lowercase letters, digits, underscores."
     exit 1
@@ -277,88 +358,25 @@ EOF
   local VALKEY_PKG_MANAGED=false
   dpkg -s valkey-server &>/dev/null && VALKEY_PKG_MANAGED=true
   if ! command -v valkey-server &>/dev/null; then
-    local VALKEY_VER="8.0.2"
     local VALKEY_INSTALLED=false
 
-    # 1. Package manager — fastest path, works on most distros (valkey.io/topics/installation/)
-    case "${OS_ID:-}" in
-      ubuntu|debian|raspbian|devuan|linuxmint)
-        if apt-get install -y -qq valkey 2>/dev/null; then
-          VALKEY_INSTALLED=true; VALKEY_PKG_MANAGED=true; success "Valkey installed via apt"
-        fi ;;
-      fedora)
-        if dnf install -y -q valkey 2>/dev/null; then
-          VALKEY_INSTALLED=true; VALKEY_PKG_MANAGED=true; success "Valkey installed via dnf"
-        fi ;;
-      centos|rhel|rocky|almalinux)
-        dnf install -y -q epel-release 2>/dev/null || yum install -y -q epel-release 2>/dev/null || true
-        if dnf install -y -q valkey 2>/dev/null || yum install -y -q valkey 2>/dev/null; then
-          VALKEY_INSTALLED=true; VALKEY_PKG_MANAGED=true; success "Valkey installed via yum/dnf"
-        fi ;;
-      arch|manjaro)
-        if pacman -Sy --noconfirm valkey 2>/dev/null; then
-          VALKEY_INSTALLED=true; VALKEY_PKG_MANAGED=true; success "Valkey installed via pacman"
-        fi ;;
-      alpine)
-        if apk add -q valkey 2>/dev/null; then
-          VALKEY_INSTALLED=true; VALKEY_PKG_MANAGED=true; success "Valkey installed via apk"
-        fi ;;
-    esac
-
-    # 2. Pre-built binary — fallback for older distros where package not yet available
-    if [[ "$VALKEY_INSTALLED" == "false" ]]; then
-      warn "Valkey not in package repos — trying pre-built binary..."
-      local ARCH
-      ARCH=$(dpkg --print-architecture 2>/dev/null || uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-
-      if [[ "$ARCH" == "amd64" || "$ARCH" == "arm64" ]]; then
-        local DISTRO_CODENAME
-        DISTRO_CODENAME=$(lsb_release -cs 2>/dev/null || echo "")
-        local URLS=()
-        [[ -n "$DISTRO_CODENAME" ]] && \
-          URLS+=("https://github.com/valkey-io/valkey/releases/download/${VALKEY_VER}/valkey-${VALKEY_VER}-${DISTRO_CODENAME}-${ARCH}.tar.gz")
-        URLS+=("https://github.com/valkey-io/valkey/releases/download/${VALKEY_VER}/valkey-${VALKEY_VER}-noble-${ARCH}.tar.gz")
-        URLS+=("https://github.com/valkey-io/valkey/releases/download/${VALKEY_VER}/valkey-${VALKEY_VER}-bookworm-${ARCH}.tar.gz")
-        URLS+=("https://github.com/valkey-io/valkey/releases/download/${VALKEY_VER}/valkey-${VALKEY_VER}-jammy-${ARCH}.tar.gz")
-
-        for url in "${URLS[@]}"; do
-          info "Trying ${url##*/}..."
-          if wget -q "$url" -O "${DOWNLOADS}/valkey.tar.gz" 2>/dev/null; then
-            local VALKEY_DIR
-            VALKEY_DIR=$(tar -tzf "${DOWNLOADS}/valkey.tar.gz" 2>/dev/null | head -1 | cut -d/ -f1)
-            tar -xzf "${DOWNLOADS}/valkey.tar.gz" -C "$DOWNLOADS"
-            if [[ -f "${DOWNLOADS}/${VALKEY_DIR}/bin/valkey-server" ]]; then
-              mv "${DOWNLOADS}/${VALKEY_DIR}/bin/valkey-server" /usr/local/bin/
-              mv "${DOWNLOADS}/${VALKEY_DIR}/bin/valkey-cli" /usr/local/bin/
-              VALKEY_INSTALLED=true
-            elif [[ -f "${DOWNLOADS}/${VALKEY_DIR}/valkey-server" ]]; then
-              mv "${DOWNLOADS}/${VALKEY_DIR}/valkey-server" /usr/local/bin/
-              mv "${DOWNLOADS}/${VALKEY_DIR}/valkey-cli" /usr/local/bin/
-              VALKEY_INSTALLED=true
-            fi
-            rm -rf "${DOWNLOADS}"/valkey* "${DOWNLOADS}/${VALKEY_DIR}" 2>/dev/null || true
-            if [[ "$VALKEY_INSTALLED" == "true" ]]; then
-              success "Valkey ${VALKEY_VER} binary installed"; break
-            fi
-          fi
-        done
-      fi
+    # 1. The distribution's package
+    if apt-get install -y -qq valkey 2>/dev/null; then
+      VALKEY_INSTALLED=true; VALKEY_PKG_MANAGED=true; success "Valkey installed via apt"
     fi
 
-    # 3. Build from source — last resort
+    # 2. Build from source. (Valkey publishes no binary for the systems without a package.)
     if [[ "$VALKEY_INSTALLED" == "false" ]]; then
       warn "Building Valkey from source (this takes a few minutes)..."
-      apt-get install -y -qq build-essential 2>/dev/null || \
-        dnf install -y -q gcc make 2>/dev/null || \
-        yum install -y -q gcc make 2>/dev/null || \
-        pacman -Sy --noconfirm base-devel 2>/dev/null || true
-      wget -q "https://github.com/valkey-io/valkey/archive/refs/tags/${VALKEY_VER}.tar.gz" \
-        -O "${DOWNLOADS}/valkey-src.tar.gz"
-      tar -xzf "${DOWNLOADS}/valkey-src.tar.gz" -C "$DOWNLOADS"
-      make -C "${DOWNLOADS}/valkey-${VALKEY_VER}" -j"$(nproc)" install
-      rm -rf "${DOWNLOADS}/valkey-src.tar.gz" "${DOWNLOADS}/valkey-${VALKEY_VER}"
+      if ! build_valkey; then
+        error "Valkey ${VALKEY_VER} could not be downloaded, verified or built."
+        exit 1
+      fi
       success "Valkey ${VALKEY_VER} built from source"
     fi
+  elif [[ "$VALKEY_PKG_MANAGED" == "false" && -x /usr/local/bin/valkey-server ]] && ! valkey_is_current; then
+    warn "Building Valkey ${VALKEY_VER} from source (this takes a few minutes)..."
+    build_valkey || warn "Valkey stays on its old version; run the installer again."
   else
     info "Valkey already installed"
   fi
@@ -410,12 +428,13 @@ UNIT
 
     systemctl daemon-reload
     systemctl enable valkey
-    systemctl start valkey
+    # Not `start`: one already running would keep the settings it started with.
+    systemctl restart valkey
   fi
   success "Valkey running (maxmemory=${VALKEY_MAX_MEM}MB)"
 
   # ── SeaweedFS (opt-in; the default is the zero-dependency local driver) ──────
-  if [[ "${STORAGE_DRIVER:-local}" == "s3" ]]; then
+  if [[ "${STORAGE_DRIVER:-local}" == "s3" && "$S3_ENDPOINT" == "http://127.0.0.1:8333" ]]; then
   header "Installing SeaweedFS"
 
   local SWFS_VER="4.59"
@@ -482,6 +501,8 @@ UNIT
   systemctl enable seaweedfs
   systemctl restart seaweedfs
   success "SeaweedFS running"
+  elif [[ "${STORAGE_DRIVER:-local}" == "s3" ]]; then
+    info "Object storage: ${S3_ENDPOINT} (from the existing .env)."
   else
     info "Object storage: local driver (files under ${ZVELTIO_DIR}/storage). SeaweedFS skipped — set STORAGE_DRIVER=s3 to enable it."
   fi
@@ -489,12 +510,9 @@ UNIT
   # ── Bun ──────────────────────────────────────────────────────────────────────
   header "Installing Bun"
 
-  # Install system-wide so the `zveltio` user (running the systemd service) can
-  # exec it. Previously we installed into root's $HOME/.bun and symlinked, but
-  # /root is mode 700 by default — the unprivileged service user cannot read
-  # through it, so `bun install` calls from the engine fail at runtime with
-  # "Executable not found in $PATH". Pinning `BUN_INSTALL` to a system path
-  # avoids this entirely.
+  # Install system-wide: where no binary is downloaded, the service runs
+  # index.js with it as the `zveltio` user, who cannot read /root (mode 700),
+  # where Bun installs itself by default.
   if ! command -v bun &>/dev/null || ! [[ "$(readlink -f "$(command -v bun)")" =~ ^/usr/local/ ]]; then
     info "Installing Bun to /usr/local/share/bun (system-wide)…"
     # The version the release was built and tested with (package.json
@@ -640,7 +658,9 @@ UNIT
     # Peer auth as the postgres OS user. The verified file goes in on stdin,
     # so nothing re-reads it by name; the password travels in the environment
     # (su -m keeps it), not on a command line.
-    ZVELTIO_DB_PASSWORD="$POSTGRES_PASSWORD" su -m postgres -s /bin/bash \
+    ZVELTIO_DB_PASSWORD="$POSTGRES_PASSWORD" \
+    ZVELTIO_BACKUP_ROLE="$BACKUP_DB_USER" ZVELTIO_BACKUP_PASSWORD="$BACKUP_DB_PASSWORD" \
+      su -m postgres -s /bin/bash \
       -c "cd /tmp && bash -s -- '${ZVELTIO_USER}' '${ZVELTIO_USER}'" < "$BOOTSTRAP"
     rm -rf "$BOOTSTRAP_DIR"
     success "Database ${ZVELTIO_USER} and role ${ZVELTIO_USER} bootstrapped (non-superuser)"
@@ -773,6 +793,9 @@ TRUSTED_PROXY=${TRUSTED_PROXY_VALUE}
 
 DATABASE_URL=postgresql://${ZVELTIO_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${ZVELTIO_USER}
 NATIVE_DATABASE_URL=postgresql://${ZVELTIO_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5432/${ZVELTIO_USER}
+# The read-only role backups connect as (docs/platform/disaster-recovery.md §3.1).
+BACKUP_DB_USER=${BACKUP_DB_USER}
+BACKUP_DB_PASSWORD=${BACKUP_DB_PASSWORD}
 
 BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET}
 BETTER_AUTH_URL=${PUBLIC_URL}
@@ -786,12 +809,12 @@ VALKEY_URL=redis://:${VALKEY_PASSWORD}@127.0.0.1:6379
 STORAGE_DRIVER=${STORAGE_DRIVER:-local}
 STORAGE_LOCAL_DIR=${ZVELTIO_DIR}/storage
 
-S3_ENDPOINT=http://127.0.0.1:8333
-S3_REGION=us-east-1
+S3_ENDPOINT=${S3_ENDPOINT}
+S3_REGION=${S3_REGION}
 S3_ACCESS_KEY=${S3_ACCESS_KEY}
 S3_SECRET_KEY=${S3_SECRET_KEY}
-S3_BUCKET=zveltio
-S3_PUBLIC_URL=http://localhost:8333
+S3_BUCKET=${S3_BUCKET}
+S3_PUBLIC_URL=${S3_PUBLIC_URL}
 
 FIELD_ENCRYPTION_KEY=${FIELD_ENCRYPTION_KEY}
 MAIL_ENCRYPTION_KEY=${MAIL_ENCRYPTION_KEY}
@@ -824,13 +847,16 @@ EOF
   if [[ -n "${_OLD_ENV}" ]]; then
     while IFS= read -r _line; do
       [[ "$_line" =~ ^([A-Za-z_][A-Za-z0-9_]*)= ]] || continue
-      grep -q "^${BASH_REMATCH[1]}=" "${ZVELTIO_DIR}/.env" || printf '%s\n' "$_line" >> "${ZVELTIO_DIR}/.env"
+      _k="${BASH_REMATCH[1]}"
+      grep -q "^${_k}=" "${ZVELTIO_DIR}/.env" || printf '%s\n' "$_line" >> "${ZVELTIO_DIR}/.env"
+      # A secret kept in a file stays there: the engine refuses NAME beside NAME_FILE.
+      [[ "$_k" == *_FILE && "$_line" != *= ]] && sed -i "/^${_k%_FILE}=/d" "${ZVELTIO_DIR}/.env"
     done <<< "${_OLD_ENV}"
   fi
 
   # ── Copy helper scripts ───────────────────────────────────────────────────────
   local SCRIPTS_BASE="https://raw.githubusercontent.com/zveltio-devs/zveltio/master/install"
-  for script in update.sh uninstall.sh; do
+  for script in update.sh uninstall.sh offsite-backup.sh; do
     curl -fsSL "${SCRIPTS_BASE}/${script}" -o "${ZVELTIO_DIR}/${script}" 2>/dev/null || \
       cp "$(dirname "$0")/${script}" "${ZVELTIO_DIR}/${script}" 2>/dev/null || true
     chmod +x "${ZVELTIO_DIR}/${script}" 2>/dev/null || true
@@ -889,14 +915,8 @@ WRAPPER_EOF
   # Uploads are tenant data: no other local user — the extension runner's
   # included — reads them.
   chmod 700 "${ZVELTIO_DIR}/storage"
-  # The engine resolves extension imports (kysely, hono) through
-  # <cwd>/node_modules, a link into extensions/. ProtectSystem=strict leaves
-  # this directory read-only to the engine, so root makes the link here; the
-  # engine's own attempt failed with EROFS at every start.
-  [[ -L "${ZVELTIO_DIR}/node_modules" || ! -e "${ZVELTIO_DIR}/node_modules" ]] && \
-    ln -sfn "${ZVELTIO_DIR}/extensions/node_modules" "${ZVELTIO_DIR}/node_modules"
-  # Bun's and npm's caches (extension dependencies): the account's home is the
-  # install dir, which it no longer writes. The unit's CacheDirectory= is this.
+  # Bun's own cache: the account's home is the install dir, which it no longer
+  # writes. The unit's CacheDirectory= is this.
   mkdir -p /var/cache/zveltio
   chown "${ZVELTIO_USER}:${ZVELTIO_USER}" /var/cache/zveltio
   chmod 0700 /var/cache/zveltio
@@ -974,7 +994,6 @@ EnvironmentFile=-/run/zveltio/env.kms
 CacheDirectory=zveltio
 CacheDirectoryMode=0700
 Environment=XDG_CACHE_HOME=/var/cache/zveltio
-Environment=npm_config_cache=/var/cache/zveltio/npm
 ExecStart=${EXEC_START}
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 Restart=always
@@ -1007,46 +1026,16 @@ EOF
   success "Migrations complete"
 
   # ── Extensions directory ──────────────────────────────────────────────────────
-  # Create an empty extensions directory with a package.json so that when
-  # extensions are installed from the marketplace their npm deps resolve correctly.
   # The engine stays slim: official + third-party extensions are delivered from the
   # registry on demand — only what the user installs lands on disk. (Air-gapped
   # installs can drop extension folders here manually; the engine prefers local
   # files when present.)
   header "Setting up extensions directory"
   mkdir -p "${ZVELTIO_DIR}/extensions"
-  if [[ ! -f "${ZVELTIO_DIR}/extensions/package.json" ]]; then
-    cat > "${ZVELTIO_DIR}/extensions/package.json" << 'EOF'
-{
-  "name": "zveltio-extensions",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "@hono/zod-validator": "^0.4.0",
-    "hono": "^4.4.0",
-    "kysely": "^0.27.6",
-    "zod": "^3.22.0"
-  }
-}
-EOF
-  fi
-  # chown before bun install so the zveltio user can create node_modules/
   chown -R "${ZVELTIO_USER}:${ZVELTIO_USER}" "${ZVELTIO_DIR}/extensions"
   # Search only for others: the runners reach no extension's files (the engine
   # closes each entry before every spawn, F15).
   chmod 711 "${ZVELTIO_DIR}/extensions"
-
-  if command -v bun &>/dev/null; then
-    info "Installing extension npm dependencies..."
-    if ! sudo -u "${ZVELTIO_USER}" env XDG_CACHE_HOME=/var/cache/zveltio bash -c "cd '${ZVELTIO_DIR}/extensions' && bun install"; then
-      error "bun install failed for ${ZVELTIO_DIR}/extensions/. The zveltio service user cannot reach Bun — check that /usr/local/bin/bun resolves to a path readable by unprivileged users."
-      exit 1
-    fi
-    success "Extension dependencies ready"
-  else
-    error "Bun was not installed correctly. Engine extensions will fail to load."
-    exit 1
-  fi
 
   header "Creating admin account"
   # A rerun on an instance that already has its administrator keeps it:
@@ -1060,32 +1049,40 @@ EOF
   else
   # GOD_EMAIL + GOD_PASSWORD in the environment skip the prompts (unattended
   # installs, the CI native-install lane).
+  local GOD_ASK=false
   if [[ -z "${GOD_EMAIL:-}" || -z "${GOD_PASSWORD:-}" ]]; then
-  echo -n "  Email: "
-  read -r GOD_EMAIL </dev/tty
+    GOD_ASK=true
+    echo -n "  Email: "
+    read -r GOD_EMAIL </dev/tty
+  fi
+  local CREATE_GOD="./zveltio"
+  [[ -f "${ZVELTIO_DIR}/zveltio" ]] || CREATE_GOD="bun index.js"
   while true; do
-    echo -n "  Password: "
-    read -rs GOD_PASSWORD </dev/tty
-    echo ""
-    echo -n "  Confirm password: "
-    read -rs GOD_PASSWORD_CONFIRM </dev/tty
-    echo ""
-    if [[ "$GOD_PASSWORD" == "$GOD_PASSWORD_CONFIRM" ]]; then
+    if [[ "$GOD_ASK" == "true" ]]; then
+      echo "  The password has at least 12 characters."
+      echo -n "  Password: "
+      read -rs GOD_PASSWORD </dev/tty
+      echo ""
+      echo -n "  Confirm password: "
+      read -rs GOD_PASSWORD_CONFIRM </dev/tty
+      echo ""
+      if [[ "$GOD_PASSWORD" != "$GOD_PASSWORD_CONFIRM" ]]; then
+        warn "Passwords do not match. Please try again."
+        continue
+      fi
+    fi
+    # Pass credentials via environment variables to avoid shell injection
+    if sudo -u "${ZVELTIO_USER}" \
+      GOD_EMAIL="$GOD_EMAIL" GOD_PASSWORD="$GOD_PASSWORD" CREATE_GOD="$CREATE_GOD" \
+      bash -c 'cd '"${ZVELTIO_DIR}"' && env $(grep -v '^\s*#' .env | grep -v '^\s*$' | xargs) $CREATE_GOD create-god --email "$GOD_EMAIL" --password "$GOD_PASSWORD"'; then
       break
     fi
-    warn "Passwords do not match. Please try again."
+    # create-god said why: a common password, say. Nobody to ask: stop.
+    [[ "$GOD_ASK" == "true" ]] || exit 1
+    echo -n "  Email [${GOD_EMAIL}]: "
+    read -r GOD_EMAIL_AGAIN </dev/tty
+    [[ -z "$GOD_EMAIL_AGAIN" ]] || GOD_EMAIL="$GOD_EMAIL_AGAIN"
   done
-  fi
-  # Pass credentials via environment variables to avoid shell injection
-  if [[ -f "${ZVELTIO_DIR}/zveltio" ]]; then
-    sudo -u "${ZVELTIO_USER}" \
-      GOD_EMAIL="$GOD_EMAIL" GOD_PASSWORD="$GOD_PASSWORD" \
-      bash -c 'cd '"${ZVELTIO_DIR}"' && env $(grep -v '^\s*#' .env | grep -v '^\s*$' | xargs) ./zveltio create-god --email "$GOD_EMAIL" --password "$GOD_PASSWORD"'
-  else
-    sudo -u "${ZVELTIO_USER}" \
-      GOD_EMAIL="$GOD_EMAIL" GOD_PASSWORD="$GOD_PASSWORD" \
-      bash -c 'cd '"${ZVELTIO_DIR}"' && env $(grep -v '^\s*#' .env | grep -v '^\s*$' | xargs) bun index.js create-god --email "$GOD_EMAIL" --password "$GOD_PASSWORD"'
-  fi
   fi
 
   systemctl start zveltio
@@ -1139,6 +1136,8 @@ EOF
   echo -e "  Restart:      systemctl restart zveltio"
   echo -e "  Update:       bash ${ZVELTIO_DIR}/update.sh"
   echo -e "  Status:       systemctl status zveltio"
+  echo -e "  Daily copy off this server, encrypted (not set up yet):"
+  echo -e "                bash ${ZVELTIO_DIR}/offsite-backup.sh setup"
   echo ""
 }
 
@@ -1190,6 +1189,9 @@ ${MARK}
 
 ${SITE} {
 ${TLS_LINE}
+	# The interfaces' own files only: an answer that holds a secret is not compressed.
+	@built path */_app/*
+	encode @built zstd gzip
 	reverse_proxy 127.0.0.1:${ZVELTIO_PORT}
 }
 CADDYFILE
@@ -1197,8 +1199,46 @@ CADDYFILE
     systemctl reload-or-restart caddy
     success "Caddy serves ${PUBLIC_URL}"
   else
+    _CADDYFILE_IS_THEIRS=1
     warn "${FILE} is your own; it was left as it is. Add this site to it:"
     echo "  ${SITE} {${TLS_LINE:+ tls internal;} reverse_proxy 127.0.0.1:${ZVELTIO_PORT} }"
+  fi
+}
+
+# A running instance gets a new name and nothing else: no new version, and every
+# other line of .env stays, the operator's own and the older encryption keys too.
+_set_env() {
+  local FILE="${ZVELTIO_DIR}/.env"
+  if grep -q "^$1=" "$FILE"; then sed -i "s#^$1=.*#$1=$2#" "$FILE"; else echo "$1=$2" >> "$FILE"; fi
+}
+change_site_name() {
+  local OLD_URL CORS RP_ID
+  OLD_URL="$(_keep_env BETTER_AUTH_URL)"
+  RP_ID="$(_keep_env PASSKEY_RP_ID)"
+  CORS=",$(_keep_env CORS_ORIGINS),"
+  # First: it stops, with nothing changed yet, when port 443 is another program's.
+  install_caddy
+  if [[ -n "$OLD_URL" && "$CORS" == *",${OLD_URL},"* ]]; then
+    CORS="${CORS/",${OLD_URL},"/",${PUBLIC_URL},"}"
+  else
+    CORS="${CORS%,},${PUBLIC_URL},"
+  fi
+  CORS="${CORS#"${CORS%%[!,]*}"}"
+  _set_env ZVELTIO_TLS "$ZVELTIO_TLS"
+  _set_env ZVELTIO_DOMAIN "$ZVELTIO_DOMAIN"
+  _set_env HOST "$ENGINE_HOST"
+  _set_env TRUSTED_PROXY "$TRUSTED_PROXY_VALUE"
+  _set_env BETTER_AUTH_URL "$PUBLIC_URL"
+  _set_env CORS_ORIGINS "${CORS%,}"
+  # A browser makes a passkey only for the site's own name or a parent of it.
+  if [[ -n "$RP_ID" && ".${ZVELTIO_DOMAIN,,}" != *".${RP_ID,,}" ]]; then
+    _set_env PASSKEY_RP_ID "${ZVELTIO_DOMAIN,,}"
+  fi
+  systemctl restart zveltio
+  if [[ -n "${_CADDYFILE_IS_THEIRS:-}" ]]; then
+    warn "Zveltio answers at ${PUBLIC_URL}/admin once your Caddyfile has the site above."
+  else
+    success "Zveltio answers at ${PUBLIC_URL}/admin"
   fi
 }
 

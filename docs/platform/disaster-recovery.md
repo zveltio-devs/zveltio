@@ -24,8 +24,8 @@ not a backup**. Run the quarterly drill (§ 6).
 - **RTO** (Recovery Time Objective): the maximum acceptable outage. T3's
   "≤ 30 min" is from "PBS restore initiated" to "/api/health returns 200".
 
-An install with a daily backup schedule (§ 3.1) is **T1**; nothing schedules one
-for you. T2 and T3
+An install with a daily backup schedule (§ 3.1) is **T1**. An instance made after
+`3.0.0-beta.152` has one from its first administrator on; an older one needs it made. T2 and T3
 are documented below; T4 is out of scope for v1.
 
 ---
@@ -74,7 +74,11 @@ cluster, so `pg_dump` alone does not carry them; this is what lets the archive
 restore onto a new server in one command (§ 4 Scenario B). It needs no
 superuser to take, unlike `pg_dumpall --roles-only`.
 
-Schedule it daily with a **backup schedule**, not a system `cron` calling the
+A new instance has the schedule *Daily backup*: 02:00 on the engine's clock, seven kept
+on this disk, a mail to the first administrator when a run fails (once a
+[mail server](configuration.md#mail-server) is set). Change, pause or delete it like any other.
+
+To add one, make a **backup schedule**, not a system `cron` calling the
 API. In Studio: Backups, *New schedule*. Over the API, `POST
 /api/backup/schedules`, for example
 `{"name":"nightly","cron_expression":"0 3 * * *","retention_count":7}`, as an
@@ -118,7 +122,14 @@ done
 
 #### The backup role — required on a hardened install
 
-**If you followed `scripts/bootstrap-db-role.sh` (as
+The native installer creates this role, `zveltio_backup`, and names it in `.env`
+(`BACKUP_DB_USER`, `BACKUP_DB_PASSWORD`). An install made up to `3.0.0-beta.152` has
+neither, and **every backup it takes fails**. A new `update.sh` adds both, but the one
+on such an install does not replace itself: fetch it once, as
+[Updating](installation.md#updating) shows, then update. Check with
+`grep BACKUP_DB_USER /opt/zveltio/.env`, and take one backup by hand.
+
+**If you ran `scripts/bootstrap-db-role.sh` yourself (as
 [`deployment-k8s.md`](deployment-k8s.md) recommends), `pg_dump` as the engine's role will fail.** Not eventually, and not
 only once you have data: it fails on a freshly migrated database with no
 collections at all, because `zv_edge_function_logs` ships with
@@ -235,7 +246,9 @@ the RPO.
 ## 4. Restore procedures
 
 Each scenario assumes the operator is on the target host and has shell
-access. Replace `$ZVELTIO_DB`, `$ZVELTIO_USER`, etc. with your values.
+access. Replace `$ZVELTIO_DB`, `$ZVELTIO_USER`, etc. with your values. Where
+PostgreSQL runs on the same host, `-U postgres` is refused to any other system
+user (peer authentication): write `sudo -u postgres psql …` instead.
 
 ### Scenario A — Engine binary lost (no data loss)
 
@@ -355,6 +368,95 @@ roles step.
 `scripts/dr-drill.sh` rehearses the built-in backup onto a new server when
 `DRILL_NEW_CLUSTER` points at a second, role-less cluster (§ 7), and fails
 unless every grant the engine's roles hold there is the source's.
+
+### Scenario B2 — The whole server is lost (native install)
+
+A backup holds the database only. To rebuild a server, three things must be
+somewhere else than on it:
+
+| What | Where it is | Keep it |
+| --- | --- | --- |
+| Files and backups | `/opt/zveltio/storage` (the backups are in `.backups` inside it) | on another machine, copied after each nightly backup |
+| Extensions | `/opt/zveltio/extensions` | with the files |
+| Keys and settings | `/opt/zveltio/.env`, and the version in `/opt/zveltio/.version` | **apart from the other two**: with both, a thief reads the encrypted fields |
+
+`offsite-backup.sh` copies the first two every day, encrypted, to any S3-compatible bucket. Take
+one backup in Studio first, then as root:
+
+```sh
+bash /opt/zveltio/offsite-backup.sh setup    # asks for the bucket and its key, makes the first copy
+bash /opt/zveltio/offsite-backup.sh status   # the copies, and the next run
+```
+
+- **Keep the password it prints**, together with `.env`, apart from both the server and the
+  bucket (a password manager). Without it nobody can open the copy.
+- It runs at 03:30, after the daily backup of 02:00 (a new instance has that schedule), and keeps
+  7 daily, 5 weekly and 12 monthly copies. It uses [restic](https://restic.net), so only what
+  changed is sent.
+- **A run fails when the newest whole database backup is older than 26 hours**, so a daily backup
+  that stopped is noticed here too. A failure is mailed to the addresses of the backup schedules,
+  through the mail server in Settings. `setup` sends a test mail. No mail goes out while the
+  database or the whole server is down: watch the server itself from elsewhere.
+- **The server's key can delete the copies.** Turn on versioning or object lock for the bucket, so
+  that whoever takes over the server cannot also remove them.
+- Files kept in an S3 bucket (`STORAGE_DRIVER=s3`, or set in Studio) are not in this copy: that
+  bucket needs versioning or a copy of its own. With SeaweedFS on this server, `setup` refuses.
+- A server installed before the script existed:
+  `curl -fsSL https://raw.githubusercontent.com/zveltio-devs/zveltio/master/install/offsite-backup.sh -o /opt/zveltio/offsite-backup.sh`.
+  The mail on failure needs an engine that knows `zveltio backup-alert`.
+
+**Get the copy back** on the new server, as root, then put your `.env` in `/root/copy` too:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zveltio-devs/zveltio/master/install/offsite-backup.sh -o /root/offsite-backup.sh
+bash /root/offsite-backup.sh restore /root/copy    # asks for the bucket, its key and the password
+```
+
+**On the new server**, a clean Ubuntu or Debian, as root, with the copies in
+`/root/copy` (`storage/`, `extensions/`, `.version`, `.env`):
+
+```sh
+# 1. The old keys first: the installer keeps the ones it finds.
+install -d -m 0755 /opt/zveltio
+install -m 0600 /root/copy/.env /opt/zveltio/.env
+
+# 2. The same version. It asks for an administrator: any address and password
+#    do, since the database it goes into is replaced below.
+curl -fsSL https://get.zveltio.com/install.sh | bash -s -- --mode native --version "$(cat /root/copy/.version)"
+
+# 3. The database, into an empty one.
+systemctl stop zveltio
+cd /tmp
+sudo -u postgres psql -c 'ALTER DATABASE zveltio RENAME TO zveltio_empty'
+sudo -u postgres createdb -O zveltio zveltio
+ARCHIVE=$(ls -t /root/copy/storage/.backups/*.sql.gz | head -1)   # the newest, or the one you choose
+gunzip -c "$ARCHIVE" | sudo -u postgres psql -q -v ON_ERROR_STOP=1 -d zveltio
+
+# 4. Files and extensions.
+cp -a /root/copy/storage/. /opt/zveltio/storage/
+cp -a /root/copy/extensions/. /opt/zveltio/extensions/
+chown -R zveltio:zveltio /opt/zveltio/storage /opt/zveltio/extensions
+
+# 5. Start, run § 5, take a backup, then drop the empty database.
+#    Last, set the copy off the server up again (offsite-backup.sh setup).
+systemctl start zveltio
+sudo -u postgres dropdb zveltio_empty
+```
+
+- **Everyone signs in again**: sessions live in Valkey, which is not copied. Passwords,
+  authenticator apps and API keys keep working, because the keys in `.env` are the old ones.
+- **Keep the domain.** Passkeys belong to the name of the site, not to the server. Point the
+  DNS name at the new address before step 2, or Caddy cannot get its certificate.
+- The installer gives the database and Valkey new passwords and writes them in `.env`. That is
+  expected.
+- **A restored copy acts like the original.** It sends scheduled mail, calls webhooks and runs
+  the extensions' jobs. For a rehearsal while the first server still runs, cut the copy's way
+  out before step 5, and delete the rule only if the copy becomes the server:
+
+  ```sh
+  iptables -I OUTPUT -m owner --uid-owner zveltio ! -o lo -j REJECT
+  ip6tables -I OUTPUT -m owner --uid-owner zveltio ! -o lo -j REJECT
+  ```
 
 ### Scenario C — PITR to a specific timestamp (T2)
 

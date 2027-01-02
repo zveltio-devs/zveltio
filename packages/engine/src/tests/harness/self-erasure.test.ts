@@ -97,7 +97,7 @@ d('DELETE /api/me erases the caller’s own account (ADR 0046)', () => {
   it('refuses the instance owner (god) with user_protected', async () => {
     const cookie = await createGodSession(app, db, { factor: false });
     const { id } = ((await (await me(cookie)).json()) as { user: { id: string } }).user;
-    const res = await erase({ cookie }, { password: 'HarnessGod123!' });
+    const res = await erase({ cookie }, { password: 'Plum-4821-orchard' });
     expect(res.status).toBe(409);
     expect(await codeOf(res)).toBe('user_protected');
     expect(await exists(id)).toBe(true);

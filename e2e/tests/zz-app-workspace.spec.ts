@@ -11,6 +11,16 @@ import { test, expect } from '@playwright/test';
 import { openAdminWindow } from '../setup/admin-window.js';
 import { E2E } from '../setup/env.js';
 
+test('the front page offers the way in, in the reader’s language', async ({ browser }) => {
+  // It showed a spinner for ever: nothing told the page that the session was known.
+  const context = await browser.newContext({ baseURL: E2E.baseURL, locale: 'ro-RO' });
+  const page = await context.newPage();
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Autentificare' }).click();
+  await page.waitForURL(/\/auth\/login$/);
+  await context.close();
+});
+
 test('the workspace lists a readable collection and creates a record in it', async ({ page }) => {
   test.setTimeout(240_000);
   const failures: string[] = [];
@@ -53,7 +63,7 @@ test('the workspace lists a readable collection and creates a record in it', asy
     .toBe(200);
 
   await page.goto('/app', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('link', { name: 'App probe' }).click();
+  await page.getByRole('link', { name: 'App probe' }).first().click();
   await page.waitForURL(new RegExp(`/app/data/${name}$`));
   await expect(page.getByText('No records')).toBeVisible();
 
@@ -67,4 +77,42 @@ test('the workspace lists a readable collection and creates a record in it', asy
   await expect(page.getByRole('link', { name: 'first from the app' })).toBeVisible();
 
   expect(failures, `Uncaught errors in the workspace:\n${failures.join('\n')}`).toEqual([]);
+});
+
+test('a notification shows in the menu, opens, and is read', async ({ page }) => {
+  await page.goto('/auth/login?returnTo=%2Fapp', { waitUntil: 'domcontentloaded' });
+  await page.locator('input[type=email]').fill(E2E.admin.email);
+  await page.locator('input[type=password]').fill(E2E.admin.password);
+  await page.locator('form button[type=submit]').click();
+  await page.waitForURL(/\/app$/);
+
+  const title = `Order ready ${Date.now()}`;
+  const sent = await page.evaluate(async (t) => {
+    const me = await (await fetch('/api/me')).json();
+    const res = await fetch('/api/notifications/broadcast', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user_id: me.user.id,
+        title: t,
+        message: 'Your order can be picked up.',
+        type: 'success',
+        action_url: '/app/account',
+      }),
+    });
+    return res.status;
+  }, title);
+  expect(sent).toBeLessThan(300);
+
+  await page.goto('/app', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('link', { name: /^Notifications, unread: \d+$/ }).click();
+  await page.waitForURL(/\/app\/notifications$/);
+  const item = page.getByRole('listitem').filter({ hasText: title });
+  await expect(item).toBeVisible();
+  await item.getByRole('button', { name: 'Mark as read' }).click();
+  await expect(item.getByRole('button', { name: 'Mark as read' })).toHaveCount(0);
+
+  await page.getByLabel('Unread only').check();
+  await page.waitForURL(/unread=1/);
+  await expect(item).toHaveCount(0);
 });

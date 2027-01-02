@@ -59,4 +59,11 @@ export interface ExpandTarget {
   m2m?: boolean;
   /** An m2a field: each link names its own target, so these two are empty (ADR 0090). */
   m2a?: boolean;
+  /**
+   * Followed backwards: the target's `key` points at `source`, and the answer is
+   * an array. `declared` by an o2m field, else named by the target itself.
+   */
+  back?: { key: string; source: string; declared: boolean };
+  /** What the expanded records are expanded by in turn. */
+  nested?: ExpandTarget[];
 }

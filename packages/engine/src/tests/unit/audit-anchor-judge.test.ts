@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { type AnchoredChain, judgeAnchor } from '../../lib/audit-anchor.js';
+import {
+  type AnchoredChain,
+  type AnchorFile,
+  cutWindow,
+  judgeAnchor,
+} from '../../lib/audit-anchor.js';
 
 const h = (c: string) => c.repeat(64);
 const anchored: AnchoredChain = {
@@ -73,5 +78,42 @@ describe('judgeAnchor (ADR 0060 decision 5)', () => {
         'genesis_changed',
       );
     }
+  });
+});
+
+describe("cutWindow: how long after an anchor a cut is the purge's", () => {
+  const CUT = 400 * DAY;
+  const file = (at: number, days?: number): AnchorFile => ({
+    v: 1,
+    at: new Date(at).toISOString(),
+    chains: [{ tenant_id: null, head: { seq: 5, hash: h('a') }, genesis: null, days }],
+  });
+  const days = (anchors: AnchorFile[]) => cutWindow(null, CUT, anchors) / DAY;
+
+  it('is the longest the anchors of the day before the cut state', () => {
+    expect(days([file(CUT - HOUR, 365), file(CUT - 5, 365)])).toBe(365);
+    expect(days([file(CUT - 10 * HOUR, 365), file(CUT - 5, 30)])).toBe(365);
+    expect(days([file(CUT - 25 * HOUR, 365), file(CUT - 5, 30)])).toBe(30);
+    expect(days([file(CUT - 5, 0)])).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it('an added anchor does not shorten it, and one written after the cut does not change it', () => {
+    expect(days([file(CUT - HOUR, 365), file(CUT - 5, 1)])).toBe(365);
+    expect(days([file(CUT - 5, 30), file(CUT + HOUR / 2, 365)])).toBe(30);
+    expect(days([file(CUT - 5, 30), file(CUT + DAY, 365)])).toBe(30);
+  });
+
+  it("takes the anchor of a clock a little ahead of the database's", () => {
+    expect(days([file(CUT + HOUR / 2, 30)])).toBe(30);
+  });
+
+  it("no cut is the purge's where no anchor precedes it", () => {
+    expect(days([file(CUT - 4 * HOUR, 30)])).toBe(Number.POSITIVE_INFINITY);
+    expect(days([file(CUT - 30 * DAY, 30)])).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it('anchors written before they stated a window hold it to a day', () => {
+    expect(days([file(CUT - 5)])).toBe(1);
+    expect(days([])).toBe(1);
   });
 });

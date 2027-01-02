@@ -7,13 +7,12 @@
 
 import { beforeAll, describe, it, expect } from 'bun:test';
 import {
-  applyExpand,
   computeEtag,
   normalizeFields,
-  resolveExpand,
   serializeRecord,
   serializeSnapshot,
 } from '../../lib/data/shape.js';
+import { applyExpand, resolveExpand } from '../../lib/data/expand.js';
 type Any = any;
 
 const def = (fields: Any[]): Any => ({ fields });
@@ -120,7 +119,9 @@ describe('serializeRecord', () => {
 });
 
 describe('resolveExpand', () => {
-  const db = {} as Any;
+  // A name that is no field is looked for among the collections; there are none.
+  const chain: Any = { selectAll: () => chain, orderBy: () => chain, execute: async () => [] };
+  const db = { selectFrom: () => chain } as Any;
   const collection = def([
     { name: 'owner', type: 'm2o', options: { related_collection: 'users' } },
     { name: 'ref', type: 'reference', options: { related_collection: 'accounts' } },
@@ -163,19 +164,19 @@ describe('applyExpand guards', () => {
 
 describe('computeEtag', () => {
   it('is a 64-char hex SHA-256', async () => {
-    const tag = await computeEtag([{ id: '1' }] as Any);
+    const tag = computeEtag([{ id: '1' }] as Any);
     expect(tag).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('is deterministic for equal input', async () => {
-    const a = await computeEtag([{ id: '1', v: 2 }] as Any);
-    const b = await computeEtag([{ id: '1', v: 2 }] as Any);
+    const a = computeEtag([{ id: '1', v: 2 }] as Any);
+    const b = computeEtag([{ id: '1', v: 2 }] as Any);
     expect(a).toBe(b);
   });
 
   it('changes when the payload changes', async () => {
-    const a = await computeEtag([{ id: '1' }] as Any);
-    const b = await computeEtag([{ id: '2' }] as Any);
+    const a = computeEtag([{ id: '1' }] as Any);
+    const b = computeEtag([{ id: '2' }] as Any);
     expect(a).not.toBe(b);
   });
 });

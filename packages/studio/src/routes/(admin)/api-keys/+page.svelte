@@ -85,6 +85,12 @@ const emptyForm = () => ({
 });
 let form = $state(emptyForm());
 
+/** The key writes and does not read everything, so it may not see what it links to (ADR 0102). */
+const blindWriter = $derived(
+  form.scopes.some((s) => s.actions.includes('create') || s.actions.includes('update')) &&
+    !form.scopes.some((s) => s.collection === '*' && s.actions.includes('read')),
+);
+
 onMount(() => loadKeys());
 
 async function loadKeys() {
@@ -245,7 +251,7 @@ function scopesSummary(scopes: Array<{ collection: string; actions: string[] }>)
           </thead>
           <tbody>
             {#each apiKeys as key}
-              <tr class="{!key.is_active ? 'opacity-50' : ''}">
+              <tr class="{key.is_active ? '' : 'bg-base-200'}">
                 <td class="font-medium">{key.name}</td>
                 <td><code class="text-xs bg-base-300 px-2 py-1 rounded">{key.key_prefix}…</code></td>
                 <td class="text-sm text-base-content/70">{scopesSummary(key.scopes)}</td>
@@ -361,6 +367,10 @@ function scopesSummary(scopes: Array<{ collection: string; actions: string[] }>)
             {/each}
           </div>
         </div>
+
+        {#if blindWriter}
+          <p class="text-xs text-base-content/65">{m['apiKeys.relationsHint']()}</p>
+        {/if}
 
         <div class="alert alert-info text-sm py-2">
           <Key size={16} />

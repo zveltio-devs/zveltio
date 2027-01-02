@@ -1,4 +1,5 @@
 <script lang="ts">
+import { scrollable } from '../scrollable.js';
 /**
  * `list`: rows of a collection through the data API, as the signed-in user.
  * With no `fields` it shows the collection's generated default columns.
@@ -215,7 +216,7 @@ const rowButtons = $derived(!!view.rowActions?.length || !!view.edit || !!view.d
   {#if waiting}
     <p class="text-sm text-base-content/65 py-6 text-center">{m['view.selectFirst']()}</p>
   {:else if error}
-    <div class="alert alert-error text-sm">{error}</div>
+    <div role="alert" class="alert alert-error text-sm">{error}</div>
   {:else if loading && rows.length === 0}
     <span class="loading loading-spinner loading-sm"></span>
   {:else if rows.length === 0}
@@ -239,7 +240,7 @@ const rowButtons = $derived(!!view.rowActions?.length || !!view.edit || !!view.d
       {/each}
     </div>
   {:else}
-    <div class="overflow-x-auto">
+    <div class="overflow-x-auto" {@attach scrollable}>
       <table class="table table-sm">
         <thead>
           <tr>

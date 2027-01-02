@@ -65,6 +65,17 @@ export function signKey(key: string, exp: number): string {
   return createHmac('sha256', urlSecret()).update(`${key}|${exp}`).digest('hex');
 }
 
+/** The engine's own address for a stored object (`routes/files.ts`). */
+export function engineFileUrl(key: string): string {
+  return `${baseUrl()}/files/${key.replace(/^\/+/, '')}`;
+}
+
+/** The same address, good for `expiresInSec`. */
+export function signedEngineFileUrl(key: string, expiresInSec: number): string {
+  const exp = Math.floor(Date.now() / 1000) + expiresInSec;
+  return `${engineFileUrl(key)}?exp=${exp}&sig=${signKey(key.replace(/^\/+/, ''), exp)}`;
+}
+
 /** Constant-time verify of a `/files` signed request. Returns true if valid + unexpired. */
 export function verifySignedKey(key: string, exp: number, sig: string): boolean {
   if (!Number.isFinite(exp) || exp * 1000 < Date.now()) return false;
@@ -179,7 +190,7 @@ export class LocalDriver implements StorageDriver {
 
   publicUrl(key: string): string {
     assertPublicKey(key);
-    return `${baseUrl()}/files/${key.replace(/^\/+/, '')}`;
+    return engineFileUrl(key);
   }
 
   /**
@@ -193,9 +204,7 @@ export class LocalDriver implements StorageDriver {
   }
 
   async signedUrl(key: string, expiresInSec: number): Promise<string> {
-    const exp = Math.floor(Date.now() / 1000) + expiresInSec;
-    const k = key.replace(/^\/+/, '');
-    return `${baseUrl()}/files/${k}?exp=${exp}&sig=${signKey(k, exp)}`;
+    return signedEngineFileUrl(key, expiresInSec);
   }
 
   /** Cheap existence/size probe (used by tests). */

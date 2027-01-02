@@ -9,7 +9,7 @@ import { type RawBuilder, sql } from 'kysely';
 import { indexName } from '../pg-identifier.js';
 import type { Database } from '../../db/index.js';
 import { withAdvisoryLock } from '../../db/advisory-lock.js';
-import { getCache } from '../runtime/index.js';
+import { getCache, readCache } from '../runtime/index.js';
 import { withSavepoint } from '../savepoint.js';
 import { exclusive } from '../../db/trx-sequencer.js';
 import {
@@ -297,16 +297,23 @@ export function tenantAdmits(tenantId: string, standing: MembershipStanding): bo
  * a caller that has none. `membershipsOf` reads past `zv_tenant_users`'s
  * policy, which inside a request's transaction answers for the published actor.
  * Throws when the read fails.
+ *
+ * Nobody is a member in force of a unit that is not active (suspended,
+ * archived, purged): the tenant middleware refuses every request to it, and a
+ * door that asks about another unit than the request's has only this answer.
  */
 export async function membershipStanding(
   db: Database,
   userId: string,
   tenantId: string,
 ): Promise<MembershipStanding> {
-  const r = await sql<{ n: number; live: number }>`
-    SELECT count(*)::int AS n, count(*) FILTER (WHERE ${activeMembership('tu')})::int AS live
+  const r = await sql<{ n: number; live: number; closed: boolean }>`
+    SELECT count(*)::int AS n, count(*) FILTER (WHERE ${activeMembership('tu')})::int AS live,
+           EXISTS (SELECT 1 FROM zv_tenants t
+                    WHERE t.id = ${tenantId}::uuid AND t.status <> 'active') AS closed
       FROM ${membershipsOf(userId)} WHERE tu.tenant_id = ${tenantId}::uuid`.execute(db);
-  const { n = 0, live = 0 } = r.rows[0] ?? {};
+  const { n = 0, live = 0, closed = false } = r.rows[0] ?? {};
+  if (closed) return 'lapsed';
   return n === 0 ? 'none' : live > 0 ? 'active' : 'lapsed';
 }
 
@@ -1180,7 +1187,7 @@ export async function getTenantBySlug(slug: string): Promise<Tenant | null> {
   const cacheKey = `tenant:slug:${slug}`;
 
   if (cache) {
-    const raw = await cache.get(cacheKey).catch(() => null);
+    const raw = await readCache(cache, cacheKey).catch(() => null);
     if (raw) {
       const decoded = _decodeTenantCache(cacheKey, raw);
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -1215,7 +1222,7 @@ export async function getTenantById(id: string): Promise<Tenant | null> {
   const cacheKey = `tenant:id:${id}`;
 
   if (cache) {
-    const raw = await cache.get(cacheKey).catch(() => null);
+    const raw = await readCache(cache, cacheKey).catch(() => null);
     if (raw) {
       const decoded = _decodeTenantCache(cacheKey, raw);
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
@@ -1423,28 +1430,22 @@ export async function getTenantEnvironments(tenantId: string): Promise<Environme
   );
 }
 
-/**
- * The request's environment. `db` must be inside `tenant`'s isolation — the
- * request transaction, or a `withTenantIsolation` of the caller's: the table is
- * policed (migration 029), and on the pool of a non-superuser database every
- * firm but the default one would resolve to nothing.
- */
-export async function resolveEnvironment(
-  db: Database,
-  tenant: Tenant,
-  headers: Headers,
-): Promise<Environment | null> {
-  const envSlug = headers.get('x-environment') || 'prod';
+/** The slug a hostname names (`tenant.yourdomain.com`), if any. */
+function tenantSubdomain(hostname: string | undefined): string | null {
+  if (!hostname) return null;
+  const isIpV4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname);
+  const isIpV6 = hostname.includes(':') || hostname.startsWith('[');
+  if (isIpV4 || isIpV6) return null;
+  const parts = hostname.split('.');
+  if (parts.length < 3 || parts[0] === 'www' || parts[0] === 'api') return null;
+  return parts[0]!;
+}
 
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  const env = await (db as any)
-    .selectFrom('zv_environments')
-    .selectAll()
-    .where('tenant_id', '=', tenant.id)
-    .where('slug', '=', envSlug)
-    .executeTakeFirst();
-
-  return env || null;
+/** The cache key `resolveTenantFromRequest` will read first, for `withReadAhead`. */
+export function tenantCacheKey(named: string | null | undefined, hostname?: string): string {
+  const slug = named || tenantSubdomain(hostname);
+  if (!slug && process.env.ZVELTIO_TENANT_ID) return `tenant:id:${process.env.ZVELTIO_TENANT_ID}`;
+  return `tenant:slug:${slug || DEFAULT_TENANT_SLUG}`;
 }
 
 /**
@@ -1457,10 +1458,10 @@ export async function resolveEnvironment(
 export async function resolveTenantFromRequest(
   headers: Headers,
   hostname?: string,
+  named: string | null | undefined = headers.get('x-tenant-slug'),
 ): Promise<Tenant | null> {
-  // Priority 1: explicit header
-  const headerSlug = headers.get('x-tenant-slug');
-  if (headerSlug) return getTenantBySlug(headerSlug);
+  // Priority 1: the tenant the request names
+  if (named) return getTenantBySlug(named);
 
   // Priority 2: subdomain. NEVER for IP hostnames: "127.0.0.1" splits into 4
   // dot-parts, so it used to be parsed as subdomain "127" → tenant lookup miss →
@@ -1469,22 +1470,13 @@ export async function resolveTenantFromRequest(
   // http://127.0.0.1:3000, a LAN address, a fresh demo box — hit this. IPs and
   // bracketed IPv6 have no subdomain semantics; fall through to the default
   // tenant (always-one-tenant) like "localhost" does.
-  if (hostname) {
-    const isIpV4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostname);
-    const isIpV6 = hostname.includes(':') || hostname.startsWith('[');
-    if (!isIpV4 && !isIpV6) {
-      const parts = hostname.split('.');
-      if (parts.length >= 3) {
-        const subdomain = parts[0];
-        if (subdomain !== 'www' && subdomain !== 'api') {
-          // Unknown subdomain slug → fall through to the default tenant rather
-          // than returning null: null silently disables the tenant GUC, which
-          // breaks RLS in the worst possible way (empty reads + 500 writes).
-          const bySub = await getTenantBySlug(subdomain);
-          if (bySub) return bySub;
-        }
-      }
-    }
+  const subdomain = tenantSubdomain(hostname);
+  if (subdomain) {
+    // Unknown subdomain slug → fall through to the default tenant rather
+    // than returning null: null silently disables the tenant GUC, which
+    // breaks RLS in the worst possible way (empty reads + 500 writes).
+    const bySub = await getTenantBySlug(subdomain);
+    if (bySub) return bySub;
   }
 
   // Priority 3: env var (legacy single-tenant mode). The row, not a literal: a
@@ -2231,6 +2223,7 @@ export async function ensureRlsEnforcementRole(db: Database): Promise<void> {
         -- the same: a group decides how those rules combine (writeValidationRuleGroup).
         -- And zv_identity_links (120): a row there is a provider's reach over an
         -- account (ADR 0039 decision 9); the engine writes it (asEngineRole).
+        -- And zv_field_permits (168): what an administrator permits on a field.
         -- tests/harness/control-table-grants.test.ts.
         FOR t IN
           SELECT tablename FROM pg_tables
@@ -2242,7 +2235,8 @@ export async function ensureRlsEnforcementRole(db: Database): Promise<void> {
                               'zvd_collections', 'zvd_relations',
                               'zv_schema_branches', 'zv_schema_versions',
                               'zv_schema_migrations', 'zv_migrations', 'zv_validation_rules',
-                              'zvd_validation_rule_groups', 'zv_identity_links')
+                              'zvd_validation_rule_groups', 'zv_identity_links',
+                              'zv_field_permits')
         LOOP
           EXECUTE format('REVOKE INSERT, UPDATE, DELETE ON public.%I FROM zveltio_rls', t.tablename);
         END LOOP;
@@ -2375,7 +2369,7 @@ export async function enableRLS(tableName: string): Promise<void> {
   await sql`
     ALTER TABLE ${sql.id(tableName)}
     ALTER COLUMN tenant_id SET DEFAULT
-      COALESCE(NULLIF(current_setting('zveltio.current_tenant', true), '')::uuid, ${DEFAULT_TENANT_ID}::uuid)
+      COALESCE(NULLIF(current_setting('zveltio.current_tenant', true), '')::uuid, ${sql.lit(DEFAULT_TENANT_ID)}::uuid)
   `.execute(_db);
 
   // 2. Index for query performance

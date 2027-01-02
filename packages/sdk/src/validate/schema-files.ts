@@ -49,6 +49,7 @@ const LIST_KEYS = [
   'relations',
   'rowRules',
   'columnPermissions',
+  'fieldPermits',
   'validation',
   'validationGroups',
 ];
@@ -330,6 +331,25 @@ export const SCHEMA_FILE_RULES = {
     'fields',
     ...LIST_KEYS,
   ],
+  /** plan.ts `LIST_ENTRY_KEYS`. */
+  listEntryKeys: {
+    indexes: ['fields', 'unique'],
+    relations: [
+      'name',
+      'type',
+      'field',
+      'target',
+      'targetField',
+      'onDelete',
+      'onUpdate',
+      'metadata',
+    ],
+    rowRules: ['role', 'field', 'op', 'value', 'enabled', 'description'],
+    columnPermissions: ['role', 'column', 'read', 'write'],
+    fieldPermits: ['field', 'permit'],
+    validation: ['field', 'rule', 'config', 'message', 'description', 'active'],
+    validationGroups: ['name', 'field', 'logic', 'description', 'active', 'rules'],
+  } as Readonly<Record<string, readonly string[]>>,
   /** plan.ts `MIGRATION_OPS`. */
   migrationOps: {
     renameField: ['collection', 'from', 'to'],
@@ -338,6 +358,23 @@ export const SCHEMA_FILE_RULES = {
     dropCollection: ['collection'],
     dropRole: ['role'],
   } as Record<string, string[]>,
+  /** validation-engine.ts `VALIDATION_RULE_TYPES`. */
+  ruleTypes: [
+    'required',
+    'min',
+    'max',
+    'range',
+    'minLength',
+    'maxLength',
+    'pattern',
+    'email',
+    'url',
+    'custom',
+    'nlp',
+    'transition',
+  ],
+  /** data/field-permits.ts `FIELD_PERMITS`. */
+  fieldPermits: ['link_unreadable', 'open_file'],
   /** data/ddl-manager.ts `RESERVED_FIELD_NAMES`. */
   systemColumns: [
     'id',
@@ -403,9 +440,10 @@ const ENTRY_KEYS = {
     may: { enabled: 'boolean', description: 'string' },
   },
   columnPermissions: { needs: ['role', 'column'], may: { read: 'boolean', write: 'boolean' } },
+  fieldPermits: { needs: ['field', 'permit'], may: {} },
   validation: {
-    needs: ['field', 'rule'],
-    may: { message: 'string', description: 'string', active: 'boolean' },
+    needs: ['field', 'rule', 'message'],
+    may: { description: 'string', active: 'boolean' },
   },
 } as const;
 
@@ -418,6 +456,43 @@ function entryProblem(list: keyof typeof ENTRY_KEYS, e: Record<string, unknown>)
   }
   for (const [key, type] of Object.entries(may)) {
     if (!optional(e[key], type)) return `${key} must be a ${type}`;
+  }
+  return null;
+}
+
+/** validation-engine.ts `ruleConfigRefusal`, without compiling the expression. */
+function ruleProblem(rule: string, config: unknown): string | null {
+  const cfg = (config ?? {}) as Obj;
+  const needs = (what: string) => `A ${rule} rule needs ${what}.`;
+  if (!R.ruleTypes.includes(rule)) {
+    return `There is no rule "${rule}"; it is one of ${R.ruleTypes.join(', ')}.`;
+  }
+  if (rule === 'min' || rule === 'max') {
+    return Number.isFinite(cfg.value) ? null : needs('a number in `value`');
+  }
+  if (rule === 'minLength' || rule === 'maxLength') {
+    return Number.isInteger(cfg.value) && (cfg.value as number) >= 0
+      ? null
+      : needs('a whole number, 0 or more, in `value`');
+  }
+  if (rule === 'range') {
+    if (!Number.isFinite(cfg.min) || !Number.isFinite(cfg.max)) {
+      return needs('a number in `min` and in `max`');
+    }
+    return (cfg.min as number) <= (cfg.max as number)
+      ? null
+      : needs('a `min` that is not above its `max`');
+  }
+  if (rule === 'pattern') {
+    if (!str(cfg.pattern)) return needs('a `pattern`');
+    try {
+      new RegExp(cfg.pattern as string);
+    } catch (err) {
+      return `The pattern cannot be read: ${(err as Error).message}.`;
+    }
+  }
+  if (['custom', 'nlp', 'transition'].includes(rule) && !str(cfg.expression)) {
+    return needs('an `expression`');
   }
   return null;
 }
@@ -464,8 +539,17 @@ const relationDefaults = (collection: string, e: Obj): Obj => ({
   metadata: e.metadata ?? {},
 });
 
-/** Validates a schema directory's files, `{ path: content }` as `zveltio schema diff` sends them. */
-export function validateSchemaFiles(files: Record<string, string>): SchemaValidation {
+/**
+ * Validates a schema directory's files, `{ path: content }` as `zveltio schema diff` sends them.
+ * `expressionRefusal` says why a `custom`, `nlp` or `transition` rule's CEL expression cannot be
+ * stored, or null (the CLI has one); without it such a rule is a warning.
+ */
+export function validateSchemaFiles(
+  files: Record<string, string>,
+  {
+    expressionRefusal,
+  }: { expressionRefusal?: (expression: string, rule: string) => string | null } = {},
+): SchemaValidation {
   const errors: SchemaProblem[] = [];
   const warnings: SchemaProblem[] = [];
   const fail = (file: string, message: string) => errors.push({ file, message });
@@ -653,6 +737,12 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
     });
   }
 
+  /** plan.ts `refuseUnknownKeys`. */
+  function noUnknownKeys(path: string, what: string, e: Obj, keys: readonly string[]) {
+    const unknown = Object.keys(e).filter((k) => !keys.includes(k));
+    if (unknown.length) fail(path, `${what} has unknown key ${unknown.join(', ')}`);
+  }
+
   /**
    * plan.ts `read` for one collection file. False when its fields or lists are
    * malformed: the checks after it need them; any other problem is listed and
@@ -672,7 +762,11 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
       if (seen.has(f.name as string)) fail(path, `field ${f.name} twice`);
       seen.add(f.name as string);
     }
-    for (const key of LIST_KEYS) list(path, file[key], key);
+    for (const key of LIST_KEYS) {
+      for (const e of list(path, file[key], key)) {
+        noUnknownKeys(path, key, e, R.listEntryKeys[key] ?? []);
+      }
+    }
     if (errors.length > before) return false;
     // plan.ts `read` refuses a translation before the create's own checks.
     const translations = fileTranslations.safeParse(file);
@@ -749,12 +843,12 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
         fail(path, `${where}: logic must be AND or OR`);
       }
       for (const m of list(path, g.rules, `${g.name}.rules`)) {
-        if (!rules.has(`${g.field} ${memberKey(m)}`)) {
+        noUnknownKeys(path, `${where}: a rule`, m, ['rule', 'config']);
+        if (!rules.has(`${g.field} ${memberKey(m)}`))
           fail(
             path,
             `${where} names rule ${memberKey(m)} on ${g.field}, which no validation entry in this file is`,
           );
-        }
       }
     }
   }
@@ -819,6 +913,12 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
           `${name}: writtenBy is a setting of a collection an extension declares, in its ` +
             'collection file; an operator neither adds nor removes it.',
         );
+      }
+      for (const f of fields) {
+        const unknown = Object.keys(f).filter((k) => !(k in fieldShape.shape));
+        if (unknown.length) {
+          warn(file, `${name}.${f.name}: the engine does not read ${unknown.join(', ')}`);
+        }
       }
       if (c.defaultGrants !== undefined) {
         fail(
@@ -889,18 +989,55 @@ export function validateSchemaFiles(files: Record<string, string>): SchemaValida
         const problem = entryProblem('columnPermissions', p);
         if (problem) fail(file, `${name} column permission: ${problem}`);
       }
+      for (const p of (c.fieldPermits as Obj[] | undefined) ?? []) {
+        const problem = entryProblem('fieldPermits', p) ?? permitProblem(name, p);
+        if (problem) fail(file, `${name} field permit: ${problem}`);
+      }
       for (const v of (c.validation as Obj[] | undefined) ?? []) {
-        const problem = entryProblem('validation', v);
+        const problem = entryProblem('validation', v) ?? ruleProblem(String(v.rule), v.config);
         if (problem) {
           fail(file, `${name} validation: ${problem}`);
         } else if (v.rule === 'nlp' || v.rule === 'custom' || v.rule === 'transition') {
-          warn(
-            file,
-            `${name} validation ${v.field} ${v.rule}: the expression is compiled by the engine (CEL) at apply, not here`,
-          );
+          const at = `${name} validation ${v.field} ${v.rule}: the expression`;
+          const refused = expressionRefusal?.(String((v.config as Obj).expression), v.rule);
+          if (refused) fail(file, `${at} ${refused}`);
+          else if (!expressionRefusal) {
+            warn(file, `${at} is compiled by the engine (CEL) at apply, not here`);
+          }
         }
       }
     }
+  }
+
+  /** data/field-permits.ts `fieldPermitRefusal`: a known permit, on a field it applies to. */
+  function permitProblem(name: string, p: Obj): string | null {
+    if (!R.fieldPermits.includes(p.permit as string)) {
+      return `there is no permit "${p.permit}"; it is one of ${R.fieldPermits.join(', ')}`;
+    }
+    const f = (collections.get(name)?.c.fields as Obj[] | undefined)?.find(
+      (x) => x.name === p.field,
+    );
+    const type = f?.type;
+    if (type === undefined) return `"${name}" has no field "${p.field}"`;
+    if (p.permit === 'open_file') {
+      return type === 'file' && f?.ownsFile === true
+        ? null
+        : `"${p.field}" does not own its files (ownsFile), so its records cannot open them`;
+    }
+    const keyed = () =>
+      [...collections].some(([source, { c }]) =>
+        ((c.relations as Obj[] | undefined) ?? []).some((r) =>
+          r.type === 'm2o'
+            ? source === name && r.field === p.field
+            : r.type === 'o2m' &&
+              r.target === name &&
+              relationDefaults(source, r).targetField === p.field,
+        ),
+      );
+    if (['m2o', 'reference', 'm2m', 'm2a'].includes(String(type))) return null;
+    return type === 'uuid' && keyed()
+      ? null
+      : `"${p.field}" is no relation, so it makes no links to permit`;
   }
 
   /** apply.ts `checkEntry` for a row rule, then what row-rule-policy.ts refuses of the rule itself. */

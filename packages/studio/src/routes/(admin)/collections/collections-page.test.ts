@@ -55,6 +55,7 @@ vi.mock('#lib/stores/toast.svelte.js', () => ({ toast: { error: vi.fn(), success
 vi.mock('$app/navigation', () => ({ replaceState: vi.fn(), goto: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/admin/collections') } }));
 
+import { m } from '#lib/i18n.svelte.js';
 import Page from './+page.svelte';
 
 beforeEach(() => {
@@ -74,8 +75,9 @@ describe('collections list — bulk selection', () => {
     await waitFor(() => expect(document.body.textContent).not.toContain('Orders'));
 
     (getByLabelText(/select all/i) as HTMLInputElement).click();
-    await waitFor(() => expect(document.querySelector('[role="region"] strong')).not.toBeNull());
-    expect(document.querySelector('[role="region"] strong')?.textContent).toBe('1');
+    await waitFor(() =>
+      expect(document.querySelector('[role="region"]')?.textContent).toContain('1 selected'),
+    );
   });
 
   it('matches a search term with a trailing space', async () => {
@@ -138,11 +140,39 @@ describe('creating a collection', () => {
     expect(submit().disabled).toBe(false);
   });
 
+  it('sends the reach chosen in the form, and none when it stays as it is', async () => {
+    const { getByLabelText } = await openForm();
+    await fireEvent.input(fieldName(), { target: { value: 'day' } });
+    create.mockRejectedValueOnce(new Error('later')).mockResolvedValue({});
+    await fireEvent.click(submit());
+    await waitFor(() => expect(create).toHaveBeenCalledOnce());
+    expect(create.mock.calls[0]?.[0]).not.toHaveProperty('readReach');
+    await fireEvent.change(getByLabelText(m['col.reach.read']()), { target: { value: 'tree' } });
+    await fireEvent.click(submit());
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(create.mock.calls[1]?.[0]).toMatchObject({ readReach: 'tree', writeReach: 'member' });
+  });
+
   it('says a refusal that names no field under the form', async () => {
     const { findByRole } = await openForm();
     await fireEvent.input(fieldName(), { target: { value: 'day' } });
     create.mockRejectedValue(new Error('Forbidden'));
     await fireEvent.click(submit());
     expect((await findByRole('alert')).textContent).toBe('Forbidden');
+  });
+});
+
+describe('collections list — the schema is not theirs to change', () => {
+  it('opens the collections they may read, and offers no create or delete', async () => {
+    const { collectionsApi } = await import('#lib/api.js');
+    vi.mocked(collectionsApi.list).mockResolvedValueOnce({
+      readOnly: true,
+      collections: [{ name: 'orders', display_name: 'Orders', fields: [] }],
+    });
+    const list = render(Page);
+    await list.findByText('Orders');
+    expect(document.querySelector('a[href$="collections/orders"]')).not.toBeNull();
+    expect(list.queryByRole('checkbox')).toBeNull();
+    expect(list.queryByRole('button', { name: /collection|delete/i })).toBeNull();
   });
 });

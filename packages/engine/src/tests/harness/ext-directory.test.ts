@@ -308,6 +308,33 @@ d('directory provisioning is a narrow engine contract (ADR 0039 decision 9), on 
     expect((await call(DIR, 'remove', [subject], inT)).status).toBe(200);
   }, 30_000);
 
+  it('remove stops push on every device when no membership is left in force, and only then', async () => {
+    const elsewhere = crypto.randomUUID();
+    await sql`INSERT INTO zv_tenants (id, slug, name)
+              VALUES (${elsewhere}::uuid, ${`${SLUG}-else`}, 'Directory elsewhere')`.execute(db);
+    try {
+      for (const lapsed of [true, false]) {
+        const subject = `s-${STAMP}-push-${lapsed}`;
+        const made = await call(DIR, 'provision', [{ subject, email: email('push') }], inT);
+        const id = String((made.out as Rec).id);
+        await sql`INSERT INTO zv_tenant_users (tenant_id, user_id, role, valid_from, valid_to)
+                  VALUES (${elsewhere}::uuid, ${id}, 'member', now() - interval '2 days',
+                          ${lapsed ? sql`now() - interval '1 day'` : sql`NULL`})`.execute(db);
+        await sql`INSERT INTO zvd_push_tokens (user_id, token, platform)
+                  VALUES (${id}, ${crypto.randomUUID()}, 'fcm')`.execute(db);
+        const gone = await call(DIR, 'remove', [subject], inT);
+        expect(gone.status, gone.error).toBe(200);
+        // The account stays: the other tenant's membership holds it.
+        expect(await userRow(id)).toBeDefined();
+        const left = await sql`SELECT 1 FROM zvd_push_tokens WHERE user_id = ${id}`.execute(db);
+        expect(left.rows).toHaveLength(lapsed ? 0 : 1);
+      }
+    } finally {
+      await sql`DELETE FROM zv_tenant_users WHERE tenant_id = ${elsewhere}::uuid`.execute(db);
+      await sql`DELETE FROM zv_tenants WHERE id = ${elsewhere}::uuid`.execute(db);
+    }
+  }, 30_000);
+
   it('refuses without identity:provision (403)', async () => {
     const subject = `s-${STAMP}-nocap`;
     const address = email('nocap');

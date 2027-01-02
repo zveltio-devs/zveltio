@@ -109,6 +109,7 @@ d('virtual collection column access (in-process)', () => {
     originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => ({
       ok: true,
+      headers: new Headers(),
       status: 200,
       json: async () => ({ id: 'ext-1', title: 'visible', secret: 'leaked' }),
       text: async () => '',
@@ -127,6 +128,7 @@ d('virtual collection column access (in-process)', () => {
     originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => ({
       ok: true,
+      headers: new Headers(),
       status: 200,
       json: async () => ({
         items: [{ id: 'ext-1', title: 'visible', secret: 'leaked' }],

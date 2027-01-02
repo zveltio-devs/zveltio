@@ -191,6 +191,7 @@ export function forgetReadableColumns(table?: string): void {
   else readable.clear();
 }
 
+const OPEN_ENGINE_READ = sql`set_config('zveltio.engine_read', 'on', true)`;
 const engineWindows = new WeakMap<object, number>();
 
 /**
@@ -202,13 +203,19 @@ const engineWindows = new WeakMap<object, number>();
  * read by the view alone, not by the column write guard. Windows on one
  * transaction nest and overlap: the first opens, the last closes.
  */
-export async function withEngineColumns<T>(db: Database, fn: () => Promise<T>): Promise<T> {
-  if (!(db as unknown as { isTransaction?: boolean }).isTransaction) return fn();
+export async function withEngineColumns<T>(
+  db: Database,
+  fn: (opens: RawBuilder<unknown> | null) => Promise<T>,
+  /** `fn` opens the window itself, with the fragment it is handed, in its first statement. */
+  opensItself = false,
+): Promise<T> {
+  if (!(db as unknown as { isTransaction?: boolean }).isTransaction) return fn(null);
   const open = engineWindows.get(db) ?? 0;
   engineWindows.set(db, open + 1);
   try {
+    if (open === 0 && opensItself) return await fn(OPEN_ENGINE_READ);
     if (open === 0) await sql`SELECT set_config('zveltio.engine_read', 'on', true)`.execute(db);
-    return await fn();
+    return await fn(null);
   } finally {
     const left = (engineWindows.get(db) ?? 1) - 1;
     if (left > 0) engineWindows.set(db, left);
@@ -233,6 +240,19 @@ async function returningReadable(db: Database, table: string): Promise<RawBuilde
   return cols ? sql.join(cols.map((c) => sql.id(c))) : sql`*`;
 }
 
+/**
+ * What a write to `table` begins with: a `WITH` that names its masking view and
+ * reads nothing. Postgres locks the relations of a statement in the order it
+ * names them, and a field change takes the view first (`dropMaskView`), as a
+ * reader does. A write took the table first and the view at the read behind it:
+ * with a field change between the two, each waited for the other, and Postgres
+ * refused one of them ("deadlock detected").
+ */
+async function viewFirst(db: Database, table: string): Promise<RawBuilder<unknown>> {
+  const { view } = await readSource(db, table);
+  return view ? sql`WITH zv_view AS (SELECT 1 FROM ${sql.table(view)}) ` : sql``;
+}
+
 /** The written row, read back whole through the masking view when the table has one. */
 async function written(
   db: Database,
@@ -246,7 +266,7 @@ async function written(
       Record<string, unknown>
     >`SELECT * FROM ${sql.table(view)} WHERE id = ${row.id} ${version}`.execute(db),
   );
-  return r.rows[0] ?? row;
+  return r.rows[0] ?? { id: row.id };
 }
 
 /**
@@ -315,6 +335,12 @@ export interface QueryOptions {
    * working only if it checks for one.
    */
   countMode?: 'exact' | 'none';
+  /**
+   * Keep each row's sort value as the database writes it, for `exactSort`: a JS
+   * Date holds milliseconds and a timestamp column microseconds, and a cursor
+   * taken from the truncated value repeats or skips a row.
+   */
+  exactSort?: boolean;
   /**
    * A tenant id to add as `tenant_id = <id>`, or omitted to add nothing.
    *
@@ -422,16 +448,29 @@ export function ftsCondition(
     : sql<boolean>`(${match} OR ${matchesText(fts, hasTrgm, ftsColumns)})`;
 }
 
+/** How well a row's text answers `fts`: what orders the rows `ftsCondition` finds. */
+export function ftsRank(fts: string, ftsColumns: string[] | undefined): RawBuilder<number> {
+  const text = ftsColumns
+    ? sql`to_tsvector('english', ${columnsText(ftsColumns)})`
+    : sql`search_vector`;
+  return sql<number>`ts_rank_cd(${text}, websearch_to_tsquery('english', ${foldAccents(fts)}))`;
+}
+
+/** The text of the columns a caller may read, without accents. */
+function columnsText(ftsColumns: string[]): RawBuilder<string> {
+  // ponytail: computed per row, no index — only for a caller with a hidden
+  // text column. A per-visibility stored vector is the upgrade if it matters.
+  const cols = ftsColumns.map((c) => sql.raw(foldAccentsSql(`"${sanitizeIdentifier(c)}"::text`)));
+  return sql<string>`concat_ws(' ', ${sql.join(cols.length > 0 ? cols : [sql`NULL`])})`;
+}
+
 function matchesText(
   fts: string,
   hasTrgm: boolean | undefined,
   ftsColumns: string[] | undefined,
 ): RawBuilder<boolean> {
   if (ftsColumns) {
-    // ponytail: computed per row, no index — only for a caller with a hidden
-    // text column. A per-visibility stored vector is the upgrade if it matters.
-    const cols = ftsColumns.map((c) => sql.raw(foldAccentsSql(`"${sanitizeIdentifier(c)}"::text`)));
-    const text = sql`concat_ws(' ', ${sql.join(cols.length > 0 ? cols : [sql`NULL`])})`;
+    const text = columnsText(ftsColumns);
     const likePattern = `%${escapeLike(fts)}%`;
     const match = sql<boolean>`to_tsvector('english', ${text}) @@ websearch_to_tsquery('english', ${fts})`;
     return hasTrgm ? sql<boolean>`(${match} OR ${text} ILIKE ${likePattern})` : match;
@@ -633,6 +672,20 @@ function box(b: GeoBox): RawBuilder<unknown> {
 
 // ─── SELECT ───────────────────────────────────────────────────────────────────
 
+/** The exact sort value of a row `dynamicSelect` read with `exactSort`. */
+const EXACT_SORT = 'zv_exact_sort';
+const exactSortOf = new WeakMap<object, string>();
+function keepExactSort(rows: DynamicRecord[]): DynamicRecord[] {
+  for (const row of rows) {
+    if (!(EXACT_SORT in row)) return rows;
+    const value: unknown = row[EXACT_SORT];
+    delete row[EXACT_SORT];
+    if (typeof value === 'string') exactSortOf.set(row, value);
+  }
+  return rows;
+}
+export const exactSort = (row: object): string | undefined => exactSortOf.get(row);
+
 export async function dynamicSelect(
   db: Database,
   tableName: string,
@@ -664,6 +717,10 @@ export async function dynamicSelect(
   let qb: any = (db as any).selectFrom(from).modifyEnd(version);
   const cols = view ? null : await readableColumns(db, tableNameSanitized);
   qb = cols ? qb.select(cols) : qb.selectAll();
+  if (options.exactSort) {
+    const by = sql.ref(sanitizeIdentifier(sort?.field ?? 'created_at'));
+    qb = qb.select(sql<string>`to_jsonb(${by}) #>> '{}'`.as(EXACT_SORT));
+  }
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   let countQb: any = (db as any).selectFrom(from).select(sql<number>`count(*)::int`.as('total'));
 
@@ -701,7 +758,7 @@ export async function dynamicSelect(
   if (skipCount) {
     // One row past the page: its presence is the whole "is there more" answer,
     // and it costs one index entry instead of a scan over the tenant's rows.
-    const probed = (await qb.execute()) as DynamicRecord[];
+    const probed = keepExactSort((await qb.execute()) as DynamicRecord[]);
     const hasMore = probed.length > limit;
     return {
       records: hasMore ? probed.slice(0, limit) : probed,
@@ -717,7 +774,7 @@ export async function dynamicSelect(
   ]);
 
   return {
-    records: rows,
+    records: keepExactSort(rows),
     total: Number(countRow?.total ?? 0),
     limit,
     offset,
@@ -784,16 +841,20 @@ export async function dynamicInsert(
   const cols = Object.keys(clean).map((k) => sql.id(sanitizeIdentifier(k)));
   const vals = Object.entries(clean).map(([k, v]) => bindValue(v, k, jsonb));
 
-  const result = await sql<Record<string, unknown>>`
-    INSERT INTO ${table} (${sql.join(cols, sql`, `)})
-    VALUES (${sql.join(vals, sql`, `)})
-    RETURNING ${await returningReadable(db, sanitizeIdentifier(tableName))}
-  `.execute(db);
-
-  return (await written(db, sanitizeIdentifier(tableName), result.rows[0])) as Record<
-    string,
-    unknown
-  >;
+  const name = sanitizeIdentifier(tableName);
+  const returning = await returningReadable(db, name);
+  const first = await viewFirst(db, name);
+  const insert = async (opens: RawBuilder<unknown> | null) => {
+    const { rows } = await sql<Record<string, unknown>>`
+      ${first}INSERT INTO ${table} (${sql.join(cols, sql`, `)})
+      VALUES (${sql.join(vals, sql`, `)})
+      RETURNING ${returning}${opens ? sql`, ${opens} AS zv_window` : sql``}
+    `.execute(db);
+    return (await written(db, name, rows[0])) as Record<string, unknown>;
+  };
+  // With a masking view the row is read back through it, unmasked: the INSERT,
+  // which returns the id alone, opens that window for the read behind it.
+  return (await readSource(db, name)).view ? withEngineColumns(db, insert, true) : insert(null);
 }
 
 // ─── UPDATE ───────────────────────────────────────────────────────────────────
@@ -845,7 +906,7 @@ export async function dynamicUpdate(
   );
 
   const result = await sql<Record<string, unknown>>`
-    UPDATE ${table}
+    ${await viewFirst(db, sanitizeIdentifier(tableName))}UPDATE ${table}
     SET ${sql.join([...setClauses, sql`updated_at = NOW()`], sql`, `)}
     WHERE id = ${id}
     RETURNING ${await returningReadable(db, sanitizeIdentifier(tableName))}

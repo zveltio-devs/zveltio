@@ -31,6 +31,7 @@ import {
   invalidateActivationCache,
   isExtensionActiveAnywhere,
   isExtensionActiveForTenant,
+  tenantsWithExtension,
 } from '../../lib/extensions/activation.js';
 import { DEFAULT_TENANT_ID, withTenantIsolation } from '../../lib/tenancy/index.js';
 import type { Database } from '../../db/index.js';
@@ -83,6 +84,19 @@ d('extension activation is per firm (in-process)', () => {
 
   it('nothing is active when god never installed it', async () => {
     expect(await isExtensionActiveForTenant(db, `${EXT}-absent`, FIRM_A)).toBe(false);
+  });
+
+  it('a clock serves the tenants that have it on, and none when the database cannot say', async () => {
+    expect(await tenantsWithExtension(db, EXT)).toContain(DEFAULT_TENANT_ID);
+    await register(db, DEFAULT_TENANT_ID, false);
+    expect(await tenantsWithExtension(db, EXT)).not.toContain(DEFAULT_TENANT_ID);
+    await sql`DELETE FROM zv_extension_registry
+               WHERE name = ${EXT} AND tenant_id = ${DEFAULT_TENANT_ID}`.execute(db);
+    const failing = db.transaction().execute(async (trx) => {
+      await sql`SELECT 1 / 0`.execute(trx).catch(() => undefined);
+      return tenantsWithExtension(trx as unknown as Database, EXT);
+    });
+    await expect(failing).rejects.toThrow();
   });
 
   it('refuses a second global row for the same extension', async () => {

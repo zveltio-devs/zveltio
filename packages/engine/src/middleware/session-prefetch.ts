@@ -31,12 +31,14 @@
 // Routes read the cached value through `requestSession`, so nothing pays for a
 // second lookup.
 
+import type { SecondFactorMarks } from '../lib/second-factor.js';
 import type { RequestUser } from '@zveltio/sdk/extension';
 import type { Session, User } from 'better-auth';
 import { getCookies, parseCookies } from 'better-auth/cookies';
 import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { Database } from '../db/index.js';
+import { withReadAhead } from '../lib/runtime/index.js';
 import type { ZvApiKeyRow } from '../db/schema.js';
 
 /** Resolved once per request, before the tenant transaction. `null` = anonymous. */
@@ -67,7 +69,7 @@ declare module 'hono' {
  */
 export type RequestSession = {
   /** `secondFactor`: has it proven one (lib/second-factor.ts)? */
-  session: Session & { secondFactor?: boolean | null };
+  session: Session & SecondFactorMarks;
   user: User & Pick<RequestUser, 'role'>;
 };
 
@@ -151,6 +153,24 @@ function sendRenewed(c: Context, cookies: string[]): void {
   }
 }
 
+/**
+ * The tenant a request names. A browser cannot set a header on a WebSocket, so
+ * the upgrade names it in the URL; membership is asked of it as of the header.
+ */
+export function namedTenant(c: Context): string | undefined {
+  return (
+    c.req.header('x-tenant-slug') || (c.req.path === '/api/ws' ? c.req.query('tenant') : undefined)
+  );
+}
+
+/**
+ * Loaded on first use, not at the top: both barrels reach back to this file's
+ * importers. Kept, because an `import()` of a loaded module still costs every
+ * request a turn of the module loader.
+ */
+let tenancy: typeof import('../lib/tenancy/index.js') | undefined;
+let data: typeof import('../lib/data/index.js') | undefined;
+
 export function sessionPrefetch(
   auth: SessionReader,
   db: Database,
@@ -169,9 +189,21 @@ export function sessionPrefetch(
     ) {
       return next();
     }
+    // The tenant's row is read right after this, whoever is asking: on its way meanwhile.
+    // `/files/*` resolves none.
+    tenancy ??= await import('../lib/tenancy/index.js');
+    const { tenantCacheKey } = tenancy;
+    const ahead = opts.onlyWithCredentials
+      ? []
+      : [tenantCacheKey(namedTenant(c), c.req.header('host')?.split(':')[0])];
+    return withReadAhead(ahead, () => prefetch(c, next));
+  });
+
+  async function prefetch(c: Context, next: () => Promise<void>): Promise<void> {
     let renewed: string[] = [];
     try {
-      const { sweepGeneration } = await import('../lib/tenancy/index.js');
+      tenancy ??= await import('../lib/tenancy/index.js');
+      const { sweepGeneration, isGodUser, resolveUserRole, keyIssuerRowActor, rowActor } = tenancy;
       c.set('prefetchSweepGen', sweepGeneration());
       const found = await auth.api.getSession({
         headers: c.req.raw.headers,
@@ -190,7 +222,8 @@ export function sessionPrefetch(
       // row, so a key costs one lookup per request, as before.
       let issuer: string | null | undefined;
       if (!session) {
-        const { findApiKey, requestApiKey } = await import('../lib/data/index.js');
+        data ??= await import('../lib/data/index.js');
+        const { findApiKey, requestApiKey } = data;
         const rawKey = requestApiKey(c);
         if (rawKey) {
           const key = await findApiKey(db, rawKey);
@@ -201,7 +234,6 @@ export function sessionPrefetch(
           // a row rule resolves the key to (`rowActor`) — asked even where the
           // issuer's half stands down.
           if (key && issuer) {
-            const { keyIssuerRowActor, rowActor } = await import('../lib/tenancy/index.js');
             const principal = { id: `apikey:${key.id}`, authorUserId: issuer };
             await Promise.all([
               keyIssuerRowActor(principal).catch(() => null),
@@ -230,7 +262,6 @@ export function sessionPrefetch(
       // per request for it (api-key-one-connection.test.ts).
       const userId = (session as { user?: { id?: unknown } } | null)?.user?.id ?? issuer;
       if (typeof userId === 'string' && userId !== '') {
-        const { isGodUser, resolveUserRole } = await import('../lib/tenancy/index.js');
         await Promise.all([
           isGodUser(userId).catch(() => false),
           // The write path asks for the role after the transaction is open, and
@@ -244,5 +275,5 @@ export function sessionPrefetch(
     }
     await next();
     if (renewed.length > 0) sendRenewed(c, renewed);
-  });
+  }
 }

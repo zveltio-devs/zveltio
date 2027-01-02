@@ -28,7 +28,14 @@ type Listed = {
   name: string;
   display_name: string | null;
   virtual_config?: unknown;
-  fields: { name: string; type: string; readonly?: boolean; defaultValue?: unknown }[];
+  write_only_fields?: Record<string, unknown>[];
+  fields: {
+    name: string;
+    type: string;
+    readonly?: boolean;
+    defaultValue?: unknown;
+    filterOperators: string[];
+  }[];
 };
 
 d('GET /api/data lists what the caller may read', () => {
@@ -100,6 +107,46 @@ d('GET /api/data lists what the caller may read', () => {
     expect(names).not.toContain(CLOSED);
   });
 
+  it('names a field served to no one apart, and only to who may write it', async () => {
+    const name = `hsecret_${STAMP}`;
+    await DDLManager.createCollection(db, {
+      name,
+      fields: ['title', 'api_key'].map((f) => ({
+        name: f,
+        type: f === 'title' ? 'text' : 'secret',
+        label: f,
+        required: false,
+        unique: false,
+        indexed: false,
+      })),
+    } as never);
+    try {
+      const listed = async (actions: string[]) => {
+        const { cookie } = await createMemberSession(app, db, {
+          grants: [{ collection: name, actions }],
+        });
+        const res = await app.request('/api/data', { headers: { cookie } });
+        const all = ((await res.json()) as { collections: Listed[] }).collections;
+        return all.find((c) => c.name === name)!;
+      };
+      const writer = await listed(['read', 'update']);
+      expect(writer.fields.map((f) => f.name)).toEqual(['title']);
+      expect(writer.write_only_fields).toEqual([
+        {
+          name: 'api_key',
+          type: 'secret',
+          label: 'api_key',
+          description: null,
+          required: false,
+          translations: {},
+        },
+      ]);
+      expect((await listed(['read'])).write_only_fields).toBeUndefined();
+    } finally {
+      await dropTestCollection(db, name);
+    }
+  });
+
   it('lists the granted collection with only its visible fields', async () => {
     const res = await app.request('/api/data', { headers: { cookie: member } });
     expect(res.status).toBe(200);
@@ -115,6 +162,7 @@ d('GET /api/data lists what the caller may read', () => {
     expect(fields.title).toBeDefined();
     expect(fields.title!.readonly).toBeUndefined();
     expect(fields.title!.defaultValue).toBe('Untitled');
+    expect(fields.title!.filterOperators).toContain('contains');
     expect('defaultValue' in fields.locked!).toBe(false);
     expect(fields.salary).toBeUndefined();
     expect(fields.locked!.readonly).toBe(true);

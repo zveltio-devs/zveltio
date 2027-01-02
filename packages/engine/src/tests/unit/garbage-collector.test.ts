@@ -44,9 +44,7 @@ describe('runGarbageCollector — retention purges', () => {
     db.when(/DELETE FROM zv_request_logs/i, [{ deleted: 5 }]);
     db.when(/DELETE FROM zv_slow_queries/i, [{ deleted: 3 }]);
     db.when(/DELETE FROM zv_audit_log/i, [{ deleted: 8 }]);
-    db.when(/SELECT DISTINCT tenant_id::text AS tenant_id FROM zv_audit_chain/i, [
-      { tenant_id: null },
-    ]);
+    db.when(/^\s*SELECT tenant_id FROM \(\s*WITH RECURSIVE chain/i, [{ tenant_id: null }]);
 
     const q = quiet();
     try {
@@ -98,9 +96,7 @@ describe('runGarbageCollector — retention purges', () => {
     const db = new CannedDb();
     db.when(/DELETE FROM zv_request_logs/i, [{ deleted: 0 }]);
     db.when(/DELETE FROM zv_audit_log/i, [{ deleted: 0 }]);
-    db.when(/SELECT DISTINCT tenant_id::text AS tenant_id FROM zv_audit_chain/i, [
-      { tenant_id: null },
-    ]);
+    db.when(/^\s*SELECT tenant_id FROM \(\s*WITH RECURSIVE chain/i, [{ tenant_id: null }]);
 
     const q = quiet();
     try {
@@ -121,9 +117,7 @@ describe('runGarbageCollector — retention purges', () => {
     db.fail(/DELETE FROM zv_request_logs/i, new Error('lock timeout'));
     db.when(/DELETE FROM zv_slow_queries/i, [{ deleted: 2 }]);
     db.when(/DELETE FROM zv_audit_log/i, [{ deleted: 1 }]);
-    db.when(/SELECT DISTINCT tenant_id::text AS tenant_id FROM zv_audit_chain/i, [
-      { tenant_id: null },
-    ]);
+    db.when(/^\s*SELECT tenant_id FROM \(\s*WITH RECURSIVE chain/i, [{ tenant_id: null }]);
 
     const q = quiet();
     try {
@@ -141,9 +135,7 @@ describe('runGarbageCollector — retention purges', () => {
     db.when(/DELETE FROM zv_request_logs/i, [{ deleted: 11 }]);
     db.when(/DELETE FROM zv_slow_queries/i, [{ deleted: 6 }]);
     db.when(/DELETE FROM zv_audit_log/i, [{ deleted: 4 }]);
-    db.when(/SELECT DISTINCT tenant_id::text AS tenant_id FROM zv_audit_chain/i, [
-      { tenant_id: null },
-    ]);
+    db.when(/^\s*SELECT tenant_id FROM \(\s*WITH RECURSIVE chain/i, [{ tenant_id: null }]);
 
     const log = spyOn(console, 'log').mockImplementation(() => {});
     const warn = spyOn(console, 'warn').mockImplementation(() => {});
@@ -163,7 +155,7 @@ describe('runGarbageCollector — retention purges', () => {
     const KEPT = 'a1b2c3d4-0000-4000-8000-000000000000';
     process.env.AUDIT_LOG_RETENTION_TENANT_DAYS = ` ${T.toUpperCase()}=7 , ${KEPT}=0 `;
     const db = new CannedDb();
-    db.when(/SELECT DISTINCT tenant_id::text AS tenant_id FROM zv_audit_chain/i, [
+    db.when(/^\s*SELECT tenant_id FROM \(\s*WITH RECURSIVE chain/i, [
       { tenant_id: null },
       { tenant_id: T },
       { tenant_id: KEPT },
@@ -194,7 +186,7 @@ describe('runGarbageCollector — retention purges', () => {
     it(`purges no audit row when a tenant window is ${days} days`, async () => {
       process.env.AUDIT_LOG_RETENTION_TENANT_DAYS = `3f725dbc-0bf6-4768-bfec-df2e49abe30c=${days}`;
       const db = new CannedDb();
-      db.when(/SELECT DISTINCT tenant_id::text AS tenant_id FROM zv_audit_chain/i, [
+      db.when(/^\s*SELECT tenant_id FROM \(\s*WITH RECURSIVE chain/i, [
         { tenant_id: '3f725dbc-0bf6-4768-bfec-df2e49abe30c' },
       ]);
       const q = quiet();

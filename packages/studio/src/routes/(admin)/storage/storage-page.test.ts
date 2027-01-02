@@ -185,11 +185,12 @@ describe('storage: folders and pages', () => {
       folders: [],
       files: path.includes('page=2') ? page(99, 5) : page(0, 100),
     }));
-    const { findByRole, container, queryByRole } = render(Page);
-    await fireEvent.click(await findByRole('button', { name: 'Show more' }));
+    // By text: a query by role reads the styles of every ancestor of 100 rows, seconds in jsdom.
+    const { findByText, container, queryByText } = render(Page);
+    await fireEvent.click(await findByText('Show more'));
     await waitFor(() => expect(container.textContent).toContain('n103.txt'));
     expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(104);
-    expect(queryByRole('button', { name: 'Show more' })).toBeNull();
+    expect(queryByText('Show more')).toBeNull();
   });
 });
 

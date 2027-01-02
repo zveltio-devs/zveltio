@@ -18,7 +18,7 @@ import ConfirmModal from '#lib/components/common/ConfirmModal.svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
 import { refreshFormat } from '#lib/stores/format.svelte.js';
 import { toast } from '#lib/stores/toast.svelte.js';
-import Slot from '#lib/components/common/Slot.svelte';
+import AccountMailsPanel from '#lib/components/admin/AccountMailsPanel.svelte';
 import LimitsPanel from '#lib/components/admin/LimitsPanel.svelte';
 import ThemeEditor from '#lib/components/admin/ThemeEditor.svelte';
 import { auth } from '#lib/auth.svelte.js';
@@ -27,6 +27,9 @@ let loading = $state(true);
 let saving = $state(false);
 let saved = $state(false);
 let loadError = $state('');
+// The settings are the installation's: a unit's administrator has the unit's own
+// time zone, theme and limits here, and nothing else.
+let unitOnly = $state(false);
 let rlError = $state('');
 let tab = $state<'general' | 'branding' | 'smtp' | 'security' | 'rate_limiting' | 'limits'>(
   'general',
@@ -44,6 +47,8 @@ let s = $state({
   smtp_from: '',
   smtp_secure: false,
   two_factor_enabled: false,
+  breached_password_check: false,
+  email_code_sign_in: false,
   registration_enabled: false,
   maintenance_mode: false,
   // better-auth's own 7 days, in force until one is saved.
@@ -130,8 +135,11 @@ onMount(async () => {
     // timezone — and nothing said so. The next Save wrote all of that over the
     // instance's real configuration. So the failure is shown, and Save is held
     // shut until the settings have actually been read.
-    loadError = err instanceof Error ? err.message : m['common.loadFailed']();
-    toast.error(loadError);
+    unitOnly = (err as { status?: number }).status === 403;
+    if (!unitOnly) {
+      loadError = err instanceof Error ? err.message : m['common.loadFailed']();
+      toast.error(loadError);
+    }
   } finally {
     loading = false;
   }
@@ -278,7 +286,7 @@ function isZone(text: string | null): boolean {
 
 const languages = $derived.by(() => {
   const names = new Intl.DisplayNames([i18n.locale], { type: 'language' });
-  return i18n.availableLocales.map((code) => ({ code, name: names.of(code) ?? code }));
+  return i18n.locales.map((code) => ({ code, name: names.of(code) ?? code }));
 });
 const zones = Intl.supportedValuesOf('timeZone');
 
@@ -423,6 +431,8 @@ const TABS = [
   { id: 'rate_limiting', label: () => m['settings.tab.rateLimiting'](), icon: Gauge },
   { id: 'limits', label: () => m['settings.tab.limits'](), icon: SlidersHorizontal },
 ] as const;
+const UNIT_TABS: readonly string[] = ['general', 'branding', 'rate_limiting'];
+const tabs = $derived(unitOnly ? TABS.filter((t) => UNIT_TABS.includes(t.id)) : TABS);
 
 let confirmState = $state<{
   open: boolean;
@@ -433,10 +443,26 @@ let confirmState = $state<{
 }>({ open: false, title: '', message: '', onconfirm: () => {} });
 </script>
 
+{#snippet unitZone(zone: { timezone: string; effective: string })}
+ <div class="form-control">
+ <label class="label" for="setting-tenant-timezone">
+ <span class="label-text font-medium">{m['settings.tenantTimezone']()}</span>
+ <span class="label-text-alt text-base-content/65">{m['settings.tenantTimezoneHint']({ zone: zone.effective })}</span>
+ </label>
+ <div class="flex gap-2 items-center">
+ <input id="setting-tenant-timezone" class="input font-mono w-64" list="setting-unit-zones" bind:value={zone.timezone} placeholder="Europe/Bucharest" />
+ <button type="button" class="btn btn-sm" disabled={tenantTzSaving} onclick={saveTenantTz}>{m['common.save']()}</button>
+ </div>
+ <datalist id="setting-unit-zones">
+ {#each zones as z (z)}<option value={z}></option>{/each}
+ </datalist>
+ </div>
+{/snippet}
+
 <div class="space-y-6">
- <PageHeader title={m['nav.settings']()} subtitle={m['settings.subtitle']()}>
-  {#if tab === 'limits'}
-  <!-- The panel saves its own fields. -->
+ <PageHeader title={m['nav.settings']()} subtitle={unitOnly ? m['settings.subtitleUnit']() : m['settings.subtitle']()}>
+  {#if tab === 'limits' || unitOnly}
+  <!-- The panel, and each of a unit's settings, saves its own fields. -->
   {:else if tab !== 'rate_limiting'}
   <button class="btn {saved ? 'btn-success' : 'btn-primary'} btn-sm" onclick={save} disabled={saving || loading || !!loadError}>
   {#if saving}<LoaderCircle size={16} class="animate-spin" />{:else}<Save size={16} />{/if}
@@ -451,22 +477,21 @@ let confirmState = $state<{
  </PageHeader>
 
  <div class="tabs tabs-bordered">
- {#each TABS as t}
+ {#each tabs as t (t.id)}
  <button class="tab gap-2 {tab === t.id ? 'tab-active' : ''}" onclick={() => (tab = t.id)}>
  <t.icon size={16} />{t.label()}
  </button>
  {/each}
+ {#if !unitOnly}
  <!-- Storage config lives on its own route (its own driver/probe state). -->
  <a class="tab gap-2" href="/admin/settings/storage">{m['nav.storage']()}</a>
- <!-- S3-03: settings.tabs slot — extensions contribute custom tab buttons here.
-      Contributions are rendered after the core tabs. -->
- <Slot name="settings.tabs" ctx={{ user: auth.user, activeTab: tab }} />
+ {/if}
  </div>
 
  {#if loading}
  <div class="flex justify-center py-16"><LoaderCircle size={32} class="animate-spin text-primary" /></div>
  {:else if loadError}
- <div class="alert alert-error max-w-2xl">
+ <div role="alert" class="alert alert-error max-w-2xl">
  <span>{m['settings.loadFailedKeepSafe']({ error: loadError })}</span>
  <button class="btn btn-sm btn-ghost" onclick={() => location.reload()}>{m['common.retry']()}</button>
  </div>
@@ -474,6 +499,9 @@ let confirmState = $state<{
  <div class="card bg-base-100 max-w-2xl">
  <div class="card-body space-y-4">
  {#if tab === 'general'}
+ {#if unitOnly}
+ {#if tenantTz}{@render unitZone(tenantTz)}{:else}<p class="text-sm text-base-content/65">{m['settings.unitRefused']()}</p>{/if}
+ {:else}
  <div class="form-control">
  <label class="label" for="setting-app-name"><span class="label-text font-medium">{m['settings.appName']()}</span></label>
  <input id="setting-app-name" class="input" bind:value={s.app_name} placeholder="Zveltio" />
@@ -485,7 +513,7 @@ let confirmState = $state<{
  </label>
  <input id="setting-site-url" class="input font-mono" bind:value={s.site_url} placeholder="https://app.example.com" />
  </div>
- <div class="divider text-xs opacity-50">{m['settings.regional']()}</div>
+ <div class="divider text-xs opacity-75">{m['settings.regional']()}</div>
  <p class="text-xs text-base-content/65 -mt-2 mb-1">{m['settings.dateFormatHint']()}</p>
  <div class="form-control">
  <label class="label" for="setting-language">
@@ -509,18 +537,7 @@ let confirmState = $state<{
  </datalist>
  {#if !zoneOk}<p id="setting-timezone-error" class="text-xs text-error mt-1">{m['settings.timezoneUnknown']({ value: s.timezone })}</p>{/if}
  </div>
- {#if tenantTz}
- <div class="form-control">
- <label class="label" for="setting-tenant-timezone">
- <span class="label-text font-medium">{m['settings.tenantTimezone']()}</span>
- <span class="label-text-alt text-base-content/65">{m['settings.tenantTimezoneHint']({ zone: tenantTz.effective })}</span>
- </label>
- <div class="flex gap-2 items-center">
- <input id="setting-tenant-timezone" class="input font-mono w-64" list="setting-zones" bind:value={tenantTz.timezone} placeholder="Europe/Bucharest" />
- <button type="button" class="btn btn-sm" disabled={tenantTzSaving} onclick={saveTenantTz}>{m['common.save']()}</button>
- </div>
- </div>
- {/if}
+ {#if tenantTz}{@render unitZone(tenantTz)}{/if}
  <div class="form-control">
  <label class="label" for="setting-date-format"><span class="label-text font-medium">{m['settings.dateFormat']()}</span></label>
  <select id="setting-date-format" class="select w-48" bind:value={s.date_format}>
@@ -540,7 +557,10 @@ let confirmState = $state<{
  </div>
  </label>
 
+ {/if}
+
  {:else if tab === 'branding'}
+ {#if !unitOnly}
  <div class="form-control">
  <label class="label" for="setting-logo-url"><span class="label-text font-medium">{m['settings.logoUrl']()}</span></label>
  <input id="setting-logo-url" class="input font-mono" bind:value={s.logo_url} placeholder="https://example.com/logo.svg" />
@@ -551,6 +571,7 @@ let confirmState = $state<{
  {/if}
  </div>
  <div class="divider"></div>
+ {/if}
  <ThemeEditor />
 
  {:else if tab === 'smtp'}
@@ -612,6 +633,7 @@ let confirmState = $state<{
  <span class="break-words">{mailTest.message}</span>
  </div>
  {/if}
+ <AccountMailsPanel />
 
  {:else if tab === 'security'}
  <label class="label cursor-pointer justify-start gap-3">
@@ -626,6 +648,20 @@ let confirmState = $state<{
  <div>
  <p class="label-text font-medium">{m['settings.enable2fa']()}</p>
  <p class="text-xs text-base-content/65 whitespace-normal">{m['settings.enable2faHint']()}</p>
+ </div>
+ </label>
+ <label class="label cursor-pointer justify-start gap-3">
+ <input type="checkbox" class="toggle toggle-primary toggle-sm" bind:checked={s.breached_password_check} />
+ <div>
+ <p class="label-text font-medium">{m['settings.breachedCheck']()}</p>
+ <p class="text-xs text-base-content/65 whitespace-normal">{m['settings.breachedCheckHint']()}</p>
+ </div>
+ </label>
+ <label class="label cursor-pointer justify-start gap-3">
+ <input type="checkbox" class="toggle toggle-primary toggle-sm" bind:checked={s.email_code_sign_in} />
+ <div>
+ <p class="label-text font-medium">{m['settings.emailCode']()}</p>
+ <p class="text-xs text-base-content/65 whitespace-normal">{m['settings.emailCodeHint']()}</p>
  </div>
  </label>
  <div class="form-control">
@@ -709,7 +745,7 @@ let confirmState = $state<{
  </div>
  {/if}
  {:else if rlError}
- <div class="alert alert-error text-sm"><span>{rlError}</span></div>
+ <div role="alert" class="alert alert-error text-sm"><span>{rlError}</span></div>
  {:else if rlTiers.length === 0}
  <p class="text-sm text-base-content/65 text-center py-8">{m['settings.noRateLimits']()}</p>
  {:else}

@@ -3,7 +3,8 @@ import { currentAuthSecret, readAuthSecrets } from './auth-secret.js';
 /**
  * HMAC-SHA256 hash for API keys.
  *
- * Uses BETTER_AUTH_SECRET as the HMAC key so that a DB compromise alone is
+ * Keyed by the current auth secret (BETTER_AUTH_SECRETS, else
+ * BETTER_AUTH_SECRET), so that a DB compromise alone is
  * not sufficient to recover or forge valid API keys (unlike plain SHA-256).
  *
  * Must be consistent across all call sites — do NOT duplicate this function.
@@ -86,5 +87,23 @@ async function hmacHex(secret: string, message: string): Promise<string> {
  * hashes existing rows has to be safe to run twice.
  */
 export function hashInvitationToken(token: string): string {
-  return `sha256:${new Bun.CryptoHasher('sha256').update(token).digest('hex')}`;
+  return `sha256:${sha256(token)}`;
 }
+
+const sha256 = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex');
+
+/**
+ * A new invitation's token, twice. `mailed` goes into the mail and nowhere else;
+ * `shown` is its digest, for the administrator who hands the link over. Both open
+ * the invitation, and `shown` does not lead back to `mailed`, so whoever brings
+ * `mailed` has read the mailbox (ADR 0087, amendment 2026-12-29).
+ */
+export function newInvitationToken(): { mailed: string; shown: string; stored: string } {
+  const mailed = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
+  const shown = sha256(mailed);
+  return { mailed, shown, stored: hashInvitationToken(shown) };
+}
+
+/** What is stored when `token` was `mailed`; `hashInvitationToken(token)` when it was `shown`. */
+export const hashMailedInvitationToken = (token: string): string =>
+  hashInvitationToken(sha256(token));

@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const fetchMock = vi.fn();
 vi.mock('#lib/api.js', () => ({ api: { fetch: (...a: unknown[]) => fetchMock(...a) } }));
 
+const { i18n, labelText } = await import('./i18n.svelte.js');
 const { extensions, initExtensions, refreshExtensions } = await import('./extensions.svelte.js');
 
 function res(status: number, body: unknown): Response {
@@ -63,6 +64,20 @@ describe('extensions store', () => {
     await initExtensions();
     expect([extensions.mayRead('orders'), extensions.mayRead('pay')]).toEqual([true, false]);
     expect(extensions.mayRun('crm.sync')).toBe(true);
+  });
+
+  it('names a page in the words of the installed version, which the bundle may not know', async () => {
+    fetchMock.mockResolvedValue(
+      res(200, {
+        extensions: ['shop'],
+        meta: [{ name: 'shop', messages: { 'shop.tab.newer': 'Payments' } }, { name: 'crm' }],
+      }),
+    );
+    expect(labelText('shop.tab.newer')).toBe('shop.tab.newer');
+    await initExtensions();
+    expect(fetchMock).toHaveBeenCalledWith(`/api/extensions?messages=${i18n.locale}`);
+    expect(labelText('shop.tab.newer')).toBe('Payments');
+    expect(labelText('common.save')).toBe('Save');
   });
 
   it('drops App pages: they mount under /app, not in the Console (ADR 0006)', async () => {

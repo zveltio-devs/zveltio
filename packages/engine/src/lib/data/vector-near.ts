@@ -47,6 +47,8 @@ export interface VectorNear {
   target: { record: string } | { vector: number[] };
   /** Rows further than this cosine distance (0 to 2) are left out. */
   max?: number;
+  /** Ranked together with `search`: a row that either finds (ADR 0098). */
+  blend?: true;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -68,16 +70,17 @@ export function parseVectorNear(field: string, dims: number, raw: unknown): Vect
   const bad = (why: string) => `Malformed 'near' on '${field}': ${why}`;
   const given = typeof raw === 'string' ? { record: raw } : raw;
   if (typeof given !== 'object' || given === null || Array.isArray(given)) {
-    return bad('a record id, or {"record" or "vector", "max"}');
+    return bad('a record id, or {"record" or "vector", "max", "blend"}');
   }
-  const { record, vector, max, ...rest } = given as Record<string, unknown>;
+  const { record, vector, max, blend, ...rest } = given as Record<string, unknown>;
   if (Object.keys(rest).length > 0 || (record === undefined) === (vector === undefined)) {
-    return bad('exactly one of "record" and "vector", and "max"');
+    return bad('exactly one of "record" and "vector", "max" and "blend"');
   }
   if (max !== undefined && (typeof max !== 'number' || !(max >= 0 && max <= 2))) {
     return bad('"max" is a cosine distance, 0 to 2');
   }
-  const limit = max === undefined ? {} : { max };
+  if (blend !== undefined && typeof blend !== 'boolean') return bad('"blend" is true or false');
+  const limit = { ...(max === undefined ? {} : { max }), ...(blend ? { blend } : {}) };
   if (record !== undefined) {
     if (typeof record !== 'string' || !UUID_RE.test(record)) return bad('"record" is a record id');
     return { field, target: { record }, ...limit };
@@ -94,5 +97,14 @@ export function parseVectorNear(field: string, dims: number, raw: unknown): Vect
 export const distanceTo = (field: string, vector: number[]): RawBuilder<number> =>
   sql<number>`(${sql.ref(field)} <=> ${`[${vector.join(',')}]`}::vector)`;
 
-/** The key a row's distance is answered under: no field name starts with `_`. */
+/** The keys a row's distance and blended score are answered under: no field name starts with `_`. */
 export const DISTANCE_KEY = '_distance';
+export const SCORE_KEY = '_score';
+
+/** How many rows words and meaning each put forward for a blended list. */
+export const BLEND_DEPTH = 200;
+/**
+ * Reciprocal rank fusion's constant, the one of its paper: it keeps one first
+ * place from outweighing two good ones.
+ */
+export const BLEND_K = 60;

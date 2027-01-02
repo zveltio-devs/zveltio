@@ -432,7 +432,7 @@ let confirmState = $state<{
   <span class="text-xs text-base-content/65 whitespace-nowrap">
     {#if !loading}
       {m['data.totalCount']({ count: pagination.total ?? 0 })}
-      {#if selectedIds.size > 0}· <span class="text-primary font-medium">{selectedIds.size} {m['common.selected']()}</span>{/if}
+      {#if selectedIds.size > 0}· <span class="text-primary font-medium">{m['common.selectedCount']({ count: selectedIds.size })}</span>{/if}
     {/if}
   </span>
   {#if selectedIds.size > 0}
@@ -545,7 +545,7 @@ let confirmState = $state<{
                 {:else if linked(record, col).length > 0 || col.type === 'm2a'}
                   {@render links(record, col)}
                 {:else if col.type === 'm2o' || col.type === 'reference'}
-                  <span class="badge badge-xs badge-ghost font-mono opacity-60">{String(record[col.name]).slice(0,8)}…</span>
+                  <span class="badge badge-xs badge-ghost font-mono">{String(record[col.name]).slice(0,8)}…</span>
                 {:else}
                   <span class="truncate block text-sm">{cellText(col, record[col.name], i18n.locale)}</span>
                 {/if}

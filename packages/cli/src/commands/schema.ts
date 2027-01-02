@@ -2,7 +2,14 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, resolve, sep } from 'path';
 import { createInterface } from 'readline';
 import { validateSchemaFiles } from '@zveltio/sdk/validate';
-import { engineConfigFetch, engineFetch, engineUrlOf, errorOf } from '../lib/engine-session.js';
+import { expressionRefusal } from '../lib/cel-expression.js';
+import {
+  engineConfigFetch,
+  engineFetch,
+  type EngineTarget,
+  engineUrlOf,
+  errorOf,
+} from '../lib/engine-session.js';
 
 /**
  * `zveltio schema pull` — write the live schema to files
@@ -78,10 +85,10 @@ export async function sessionCall(call: () => Promise<Response>): Promise<Respon
   }
 }
 
-type Step = { change: string; target: string; action: string; destructive?: boolean };
+export type Step = { change: string; target: string; action: string; destructive?: boolean };
 
 /** The schema files under `dir`, as `{ path: content }` — what the engine reads. */
-function readSchemaDir(dir: string): Record<string, string> {
+export function readSchemaDir(dir: string): Record<string, string> {
   const files: Record<string, string> = {};
   for (const path of ['zveltio-schema.json', 'roles.json']) {
     if (existsSync(join(dir, path))) files[path] = readFileSync(join(dir, path), 'utf8');
@@ -99,7 +106,7 @@ function readSchemaDir(dir: string): Record<string, string> {
 /** POSTs the files to `/api/admin/schema/<route>`; exits 1 with the engine's reason on failure. */
 async function postSchema(
   engineUrl: string,
-  totp: string | undefined,
+  totp: EngineTarget['totp'],
   route: 'plan' | 'apply',
   files: Record<string, string>,
   allowDestructive = false,
@@ -188,7 +195,7 @@ export function schemaValidateCommand(arg: string | undefined, opts: { dir?: str
     console.error(`No schema directory at ${dir}`);
     process.exit(1);
   }
-  const { errors, warnings } = validateSchemaFiles(readSchemaDir(dir));
+  const { errors, warnings } = validateSchemaFiles(readSchemaDir(dir), { expressionRefusal });
   for (const w of warnings) console.log(`warning  ${w.file}: ${w.message}`);
   for (const e of errors) console.error(`error    ${e.file}: ${e.message}`);
   if (errors.length) {
@@ -207,7 +214,7 @@ export function schemaValidateCommand(arg: string | undefined, opts: { dir?: str
 export async function schemaApplyCommand(opts: {
   dir?: string;
   url?: string;
-  totp?: string;
+  totp?: EngineTarget['totp'];
   yes?: boolean;
   allowDestructive?: boolean;
 }) {

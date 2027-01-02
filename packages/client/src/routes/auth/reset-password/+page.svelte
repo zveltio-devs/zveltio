@@ -10,10 +10,12 @@ const token = page.url.searchParams.get('token') ?? '';
 let expired = $state(page.url.searchParams.has('error'));
 </script>
 
+<svelte:head><title>{m['auth.reset_password']()}</title></svelte:head>
+
 <div class="min-h-screen flex items-center justify-center bg-base-200 p-4">
   <div class="card w-full max-w-sm bg-base-100 shadow-xl">
     <div class="card-body">
-      <h2 class="card-title text-2xl justify-center mb-2">{m['auth.reset_password']()}</h2>
+      <h1 class="card-title text-2xl justify-center mb-2">{m['auth.reset_password']()}</h1>
       {#if token && !expired}
         <NewPassword {token} onexpired={() => (expired = true)} />
       {:else}

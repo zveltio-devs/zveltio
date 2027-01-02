@@ -49,5 +49,5 @@ const link = $derived(href.trim() ? safeHref(href) : '');
       {#if link}<a href={link} class="link link-hover">{title}</a>{:else}{title}{/if}
     </h3>
   {/if}
-  {#if text}<p class="opacity-70">{text}</p>{/if}
+  {#if text}<p class="opacity-75">{text}</p>{/if}
 </div>

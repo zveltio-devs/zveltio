@@ -43,6 +43,8 @@ const STAMP = Date.now();
 const C = `act_${STAMP}`;
 const CU = `act_u_${STAMP}`;
 const RES = `act_res_${STAMP}`;
+/** Of an extension that is not installed. */
+const ABSENT = `act_absent_${STAMP}`;
 const EXT = `act-ext-${STAMP}`;
 const NOCAP = `act-nocap-${STAMP}`;
 const NOTRX = `act-notrx-${STAMP}`;
@@ -76,7 +78,7 @@ export default {
       await host.collections.insert('${C}', input);
       throw new Error('the action failed after writing');
     },
-    // extension-api v1: a database refusal keeps its SQLSTATE as \`code\`.
+    // A database refusal has its slug as \`code\`.
     addTwice: async (_input, host) => {
       await host.collections.insert('${CU}', { code: 'twice' });
       try {
@@ -100,6 +102,10 @@ export default {
       });
     },
     zone: async (_input, host) => host.timezone,
+    beside: async (input, host) => {
+      const list = () => host.collections.list(input.absent ? '${ABSENT}' : '${CU}');
+      return list().then(() => 200, (err) => err.status);
+    },
     relabel: async (input, host) => {
       const { id, from, to, field } = input;
       return host.collections.update(
@@ -171,7 +177,11 @@ d('extension actions run as the caller, in the request transaction', () => {
 
   beforeAll(async () => {
     ({ app: engine, db } = await getTestApp());
-    await ruleObjects(db, RES);
+    await ruleObjects(db, RES, SENS);
+    // Each extension's own, as an enable leaves them; SENS withheld by its file.
+    await sql`UPDATE zvd_collections SET owner_extension = ${EXT} WHERE name = ${RES}`.execute(db);
+    await sql`UPDATE zvd_collections SET owner_extension = ${SENSEXT}, default_grants = false
+               WHERE name = ${SENS}`.execute(db);
     await DDLManager.createCollection(db, {
       name: C,
       fields: [{ name: 'label', type: 'text', required: false, unique: false, indexed: false }],
@@ -215,7 +225,7 @@ d('extension actions run as the caller, in the request transaction', () => {
     fx = workerFixtures(db, app);
     await load(EXT, entry, {
       permissions: ['data:write'],
-      resources: [RES],
+      collections: [RES],
       actions: [
         {
           name: 'addItem',
@@ -233,6 +243,12 @@ d('extension actions run as the caller, in the request transaction', () => {
           writes: [CU],
         },
         { name: 'zone', permission: { resource: RES }, input: { type: 'object' } },
+        {
+          name: 'beside',
+          permission: { resource: RES },
+          input: { type: 'object', properties: { absent: { type: 'boolean' } } },
+          reads: [ABSENT, CU],
+        },
         {
           name: 'relabel',
           permission: { resource: RES },
@@ -264,7 +280,7 @@ d('extension actions run as the caller, in the request transaction', () => {
       NOCAP,
       addItemEntry(NOCAP),
       {
-        resources: [RES],
+        collections: [RES],
         actions: [
           { name: 'addItem', permission: { resource: RES }, input: labelInput, writes: [C] },
         ],
@@ -272,8 +288,7 @@ d('extension actions run as the caller, in the request transaction', () => {
       { granted: [] },
     );
     await load(SENSEXT, goEntry(SENSEXT), {
-      resources: [SENS],
-      sensitiveResources: [SENS],
+      collections: [SENS],
       actions: [{ name: 'go', permission: { resource: SENS }, input: { type: 'object' } }],
     });
     invalidateActivationCache();
@@ -281,7 +296,7 @@ d('extension actions run as the caller, in the request transaction', () => {
 
   afterAll(async () => {
     await fx?.stop();
-    await forgetRuleObjects(db, RES);
+    await forgetRuleObjects(db, RES, SENS);
     invalidateActivationCache();
     if (!db) return;
     await sql`DELETE FROM zv_extension_registry WHERE name IN (${EXT}, ${NOCAP}, ${NOTRX}, ${SENSEXT})`.execute(
@@ -297,12 +312,12 @@ d('extension actions run as the caller, in the request transaction', () => {
     await dropTestCollection(db, CU);
   });
 
-  it('a database refusal reaches the action with its SQLSTATE as code, and the field pointer', async () => {
+  it('a database refusal reaches the action by its slug, as over HTTP, with the field pointer', async () => {
     const res = await act(EXT, 'addTwice', {}, member.cookie);
     expect(res.status).toBe(409);
     const caught = JSON.parse(((await res.json()) as { detail: string }).detail);
     expect(caught).toEqual({
-      code: '23505',
+      code: 'unique_violation',
       errors: [expect.objectContaining({ pointer: '/code', code: 'unique_violation' })],
     });
   });
@@ -316,6 +331,18 @@ d('extension actions run as the caller, in the request transaction', () => {
     expect(rows).toEqual([{ id: result.id, created_by: member.userId }]);
   });
 
+  // An optional extension's collection: a member was told 403 where an administrator was told 404.
+  it('a declared collection that is not there answers 404 to a member, and one not theirs 403', async () => {
+    const status = async (absent: boolean) =>
+      (
+        (await (await act(EXT, 'beside', { absent }, member.cookie)).json()) as {
+          result: number;
+        }
+      ).result;
+    expect(await status(true)).toBe(404);
+    expect(await status(false)).toBe(403);
+  });
+
   it('refuses a caller without the declared permission, before running anything', async () => {
     const res = await act(EXT, 'addItem', { label: 'by-outsider' }, outsider.cookie);
     expect(res.status).toBe(403);
@@ -326,7 +353,7 @@ d('extension actions run as the caller, in the request transaction', () => {
 
   // The manifest's default action is `execute`: a role must hold it for any
   // action to be reachable by someone who is not an administrator.
-  it('a tenant member runs an action on a declared resource by default', async () => {
+  it('a tenant member runs an action gated on the collection of its extension by default', async () => {
     const res = await act(EXT, 'addItem', { label: 'by-tenant-member' }, tenantMember.cookie);
     expect(res.status).toBe(200);
     expect((await rowsLabelled('by-tenant-member')).map((r) => r.created_by)).toEqual([
@@ -341,7 +368,7 @@ d('extension actions run as the caller, in the request transaction', () => {
     expect(await rowsLabelled('by-tenant-viewer')).toEqual([]);
   });
 
-  it('grants execute on extension resources only, never on collections or sensitive ones', async () => {
+  it('grants execute on the gated collection only, never on others or a withheld one', async () => {
     const execute = async (resource: string) =>
       (
         await sql<{ v0: string }>`
@@ -515,7 +542,7 @@ d('extension actions run as the caller, in the request transaction', () => {
     try {
       await bareFx.load(NOTRX, addItemEntry(NOTRX), {
         permissions: ['data:write'],
-        resources: [RES],
+        collections: [RES],
         actions: [
           { name: 'addItem', permission: { resource: RES }, input: labelInput, writes: [C] },
         ],
@@ -533,17 +560,17 @@ d('extension actions run as the caller, in the request transaction', () => {
     }
   });
 
-  it('the manifest itself refuses an unusable schema and an undeclared resource', () => {
+  it('the manifest itself refuses an unusable schema and an undeclared collection', () => {
     const action = { name: 'go', permission: { resource: RES }, input: { type: 'object' } };
     expect(
       ManifestSchema.safeParse({
         name: 'act-refused',
-        resources: [RES],
+        collections: [RES],
         actions: [{ ...action, input: { type: 'bogus' } }],
       }).success,
     ).toBe(false);
     expect(
-      ManifestSchema.safeParse({ name: 'act-refused', resources: [], actions: [action] }).success,
+      ManifestSchema.safeParse({ name: 'act-refused', collections: [], actions: [action] }).success,
     ).toBe(false);
   });
 });

@@ -51,7 +51,8 @@ d('pg_notify realtime bus across replicas', () => {
     });
     await raw.connect();
     bus.setPublisher({
-      notify: (ch, payload) => raw.query('SELECT pg_notify($1, $2)', [ch, payload]),
+      notify: (ch, payloads) =>
+        raw.query('SELECT pg_notify($1, p) FROM unnest($2::text[]) p', [ch, payloads]),
     });
     await bus.start();
   });

@@ -164,4 +164,33 @@ d('row rules reach the database with their commit', () => {
     expect((await del(id)).status).toBe(200);
     expect(await memberSees()).toBe(2);
   }, 20_000);
+
+  // An index build waits for the transactions open before it with its own lock on
+  // the table held; the rule's transaction waits for that lock. The other session
+  // here does the same: PostgreSQL ends the rule's side, which waited first.
+  it('a rule change ended by a deadlock is run again', async () => {
+    expect((await post()).status).toBe(201);
+    const id = (await stored())!;
+    const other = new SQL(process.env.TEST_DATABASE_URL!);
+    const held = await other.reserve();
+    try {
+      await held`BEGIN`;
+      await held.unsafe(`LOCK TABLE "${TABLE}" IN SHARE UPDATE EXCLUSIVE MODE`);
+      const deleting = Promise.resolve(del(id));
+      const waiting = async () =>
+        (
+          await sql`SELECT 1 FROM pg_locks
+                     WHERE relation = ${TABLE}::regclass AND NOT granted`.execute(db)
+        ).rows.length;
+      for (let i = 0; i < 50 && !(await waiting()); i++) await Bun.sleep(10);
+      expect(await waiting()).toBe(1);
+      await held`SELECT pg_advisory_xact_lock(hashtext('zveltio:row-rules'))`;
+      await held`COMMIT`;
+      expect((await deleting).status).toBe(200);
+      expect(await stored()).toBeUndefined();
+    } finally {
+      held.release();
+      await other.close();
+    }
+  }, 20_000);
 });

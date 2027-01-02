@@ -4,7 +4,7 @@
  * input and run it. The fields, their types and labels come from the
  * collection (or the action's input schema); the view only selects and orders.
  * A `richtext` field is edited by `ViewRichTextEditor`, a `file` field by
- * `ViewFiles`, a relation (or a `pick` input) by `ViewPicker`, after the group's other fields. On a collection form an action
+ * `ViewFiles`, a relation (or a `pick` input) by `ViewPicker`, each where the view puts it. On a collection form an action
  * in `submit` saves the record first and runs on the saved record. An action
  * input property that is a list of objects is drawn by `ViewLines`, and so are
  * a collection form's `lines`: records of another collection pointing at the
@@ -21,7 +21,7 @@ import {
   viewFields,
   type ViewScope,
 } from '@zveltio/sdk/view';
-import type { FormField } from '@zveltio/sdk/extension';
+import type { FormField } from '@zveltio/sdk/studio';
 import { dataApi, i18n, m, toast } from './host.js';
 import SchemaForm from './SchemaForm.svelte';
 import {
@@ -33,7 +33,9 @@ import {
   fieldHints,
   findAction,
   formPayload,
+  formSchemaOf,
   type LineRow,
+  isWriteOnly,
   lineWrites,
   newRecordPayload,
   readableCollections,
@@ -41,7 +43,6 @@ import {
   relatedOf,
   runAction,
   runnableActions,
-  schemaOf,
   startingValues,
   toFormField,
   type InputLines,
@@ -52,6 +53,7 @@ import ViewButtons from './ViewButtons.svelte';
 import ViewFiles from './ViewFiles.svelte';
 import ViewPicker from './ViewPicker.svelte';
 import ViewLines from './ViewLines.svelte';
+import ViewSuggest from './ViewSuggest.svelte';
 import ViewRichTextEditor from './ViewRichTextEditor.svelte';
 import ViewValue from './ViewValue.svelte';
 import { collectionLabel, fieldLabel } from './labels.js';
@@ -119,7 +121,7 @@ $effect(() => {
     gone = false;
   }
   const fields = c
-    ? schemaOf(c).then((f) => ({ f, lines: [] as InputLines[], undrawn: [] as string[] }))
+    ? formSchemaOf(c).then((f) => ({ f, lines: [] as InputLines[], undrawn: [] as string[] }))
     : runnableActions().then(async (list) => {
         const input = findAction(list, host.ext, (view as { action: string }).action)?.input;
         const declared = actionInputFields(input);
@@ -200,6 +202,11 @@ const groups = $derived(
 /** Whether a field of the view is shown as text: the view says so, or the engine does. */
 const shownOnly = (name: string, hint: { readOnly?: boolean } | null) =>
   !!hint?.readOnly || (byName.has(name) && !isEditable(byName.get(name)!));
+/** A write-only field of a stored record: nobody says whether it has a value, so an empty one is kept and never asked for. */
+const kept = (f: FormField): FormField =>
+  recordId && isWriteOnly(f.fieldType)
+    ? { ...f, required: false, help: m['common.keptIfEmpty'](), clearable: !f.required }
+    : f;
 /** Editable fields, as `SchemaForm` draws them, per section. A view naming a
  * system, computed or read-only field shows it; it never makes it writable. */
 const editable = $derived(
@@ -221,13 +228,24 @@ const editable = $derived(
               ? view.pick[name]
               : undefined),
         ),
-      ),
+      )
+      .map(kept),
   ),
 );
 const allEditable = $derived(editable.flat() as FormField[]);
 /** Field types drawn here rather than by `SchemaForm`. */
 const OWN_EDITOR = new Set(['richtext', 'file', 'image']);
-const ownEditor = (f: FormField) => OWN_EDITOR.has(String(f.fieldType)) || !!f.pick;
+const ownEditor = (f: FormField) =>
+  OWN_EDITOR.has(String(f.fieldType)) || !!f.pick || !!named.get(f.name)?.suggest;
+/** `$record` in a picker's `among` is the record as edited. */
+const editedScope = $derived({
+  ...scope,
+  record: { ...values, ...(recordId ? { id: recordId } : {}) },
+});
+/** What a relation field's picker, or an action's `pick` input, is narrowed by. */
+const amongOf = (name: string) =>
+  named.get(name)?.among ??
+  ('among' in view && view.among && Object.hasOwn(view.among, name) ? view.among[name] : undefined);
 const multiple = (name: string) =>
   (byName.get(name)?.options as { multiple?: unknown } | null | undefined)?.multiple === true;
 /** The view names fields: only the lines it names; it names none: every line. */
@@ -458,7 +476,7 @@ async function beforeAction(scope: ViewScope): Promise<ViewScope | null> {
   {:else if gone}
     <div class="alert alert-info text-sm">{m['ext.recordGone']()}</div>
   {:else if error}
-    <div class="alert alert-error text-sm">{error}</div>
+    <div role="alert" class="alert alert-error text-sm">{error}</div>
   {:else}
     {#each groups as group, gi (gi)}
       <section class="space-y-2">
@@ -471,45 +489,57 @@ async function beforeAction(scope: ViewScope): Promise<ViewScope | null> {
         {/each}
         <SchemaForm
           formId={`view:${host.ext}:${view.id ?? collection ?? (view as { action: string }).action}:${gi}`}
-          schema={{ id: `view:${host.ext}`, fields: editable[gi].filter((f) => !ownEditor(f)) }}
+          schema={{ id: `view:${host.ext}`, fields: editable[gi] }}
           bind:values
-        />
-        {#each editable[gi].filter(ownEditor) as f (f.name)}
-          {const fid = $derived(`view-${host.ext}-${gi}-${f.name}`)}
-          <div class="form-control">
-            <label class="label" for={fid}>
-              <span class="label-text">
-                {f.label}
-                {#if f.required}<span class="text-error">*</span>{/if}
-              </span>
-            </label>
-            {#if f.pick}
-              <ViewPicker
-                id={fid}
-                collection={String(f.pick)}
-                value={values[f.name]}
-                onchange={(v) => (values[f.name] = v)}
-              />
-            {:else if f.fieldType === 'richtext'}
-              <ViewRichTextEditor
-                id={fid}
-                label={f.label ?? f.name}
-                value={values[f.name]}
-                onchange={(html) => (values[f.name] = html)}
-              />
-            {:else}
-              <ViewFiles
-                id={fid}
-                value={values[f.name]}
-                multiple={multiple(f.name)}
-                accept={f.fieldType === 'image' ? 'image/*' : undefined}
-                owns={byName.get(f.name)?.ownsFile === true}
-                onchange={(v) => (values[f.name] = v)}
-              />
-            {/if}
-            {#if f.help}<p class="text-xs text-base-content/65 mt-1">{f.help}</p>{/if}
-          </div>
-        {/each}
+          owns={ownEditor}
+        >
+          {#snippet editor(f: FormField)}
+            {const fid = $derived(`view-${host.ext}-${gi}-${f.name}`)}
+            <div class="form-control">
+              <label class="label" for={fid}>
+                <span class="label-text">
+                  {f.label}
+                  {#if f.required}<span class="text-error">*</span>{/if}
+                </span>
+              </label>
+              {#if f.pick}
+                <ViewPicker
+                  id={fid}
+                  collection={String(f.pick)}
+                  value={values[f.name]}
+                  among={amongOf(f.name)}
+                  scope={editedScope}
+                  onchange={(v) => (values[f.name] = v)}
+                />
+              {:else if named.get(f.name)?.suggest}
+                <ViewSuggest
+                  id={fid}
+                  suggest={named.get(f.name)!.suggest!}
+                  value={values[f.name]}
+                  tags={f.fieldType === 'tags'}
+                  onchange={(text) => (values[f.name] = text)}
+                />
+              {:else if f.fieldType === 'richtext'}
+                <ViewRichTextEditor
+                  id={fid}
+                  label={f.label ?? f.name}
+                  value={values[f.name]}
+                  onchange={(html) => (values[f.name] = html)}
+                />
+              {:else}
+                <ViewFiles
+                  id={fid}
+                  value={values[f.name]}
+                  multiple={multiple(f.name)}
+                  accept={f.fieldType === 'image' ? 'image/*' : undefined}
+                  owns={byName.get(f.name)?.ownsFile === true}
+                  onchange={(v) => (values[f.name] = v)}
+                />
+              {/if}
+              {#if f.help}<p class="text-xs text-base-content/65 mt-1">{f.help}</p>{/if}
+            </div>
+          {/snippet}
+        </SchemaForm>
       </section>
     {/each}
     {#if lineTable}

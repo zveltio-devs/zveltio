@@ -1,0 +1,25 @@
+{
+  "spec": "zveltio.view/2",
+  "type": "map",
+  "id": "services.map",
+  "title": "Map",
+  "collection": "repairs",
+  "location": "place",
+  "label": "title",
+  "filter": [
+    {
+      "field": "status",
+      "op": "eq",
+      "value": "open"
+    }
+  ],
+  "actions": [
+    {
+      "action": "summary"
+    }
+  ],
+  "fallback": {
+    "type": "list",
+    "collection": "repairs"
+  }
+}

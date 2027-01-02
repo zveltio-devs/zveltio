@@ -1,66 +1,61 @@
 # Extension Pages in the Studio
 
-How an enabled extension contributes to the admin UI, and what the host does
-with each contribution.
+What an enabled extension shows in the admin UI, and how the host draws it.
 
-> The authoring side — how to *write* these — is
-> [../extensions/developer-guide.md](../extensions/developer-guide.md) §10.
-> The page schema itself is [../ui/sdui.md](../ui/sdui.md).
+> The authoring side is [../extensions/developer-guide.md](../extensions/developer-guide.md) §10.
+> The views themselves are [../extensions/ui-model.md](../extensions/ui-model.md).
 
 ---
 
-## 1. Four contribution types
+## 1. Views, and nothing else
 
-| Contribution | Declared in | Rendered by |
-|---|---|---|
-| **Pages** | `manifest.studio.pages[]` | The `[...extPath]` catch-all route, or `extensions/[...path]` |
-| **Custom field types** | `contributes.fieldTypes` | The collection field editor |
-| **Form alters** | registered at runtime | `SchemaForm`, before render |
-| **Slots** | `contributes.slots` | `Slot.svelte` at named mount points |
-
-Loading is done by `src/lib/load-extension-contributions.ts`. `registerContributionSlot`
-is a **Studio** API, not an SDK one — three call sites use it.
-
----
-
-## 2. Pages: declarative by default
-
-A manifest page entry points either at an SDUI schema or at nothing (meaning a
-bespoke page):
+An extension adds pages (`manifest.studio.pages[]`), each a `zveltio.view/2`
+document. The engine serves them with the extension list (`GET /api/extensions`)
+and the kit draws them (`packages/ui/src/view/`, ADR 0042). Nothing of an
+extension is compiled into Studio, copied into its route tree or run in the
+browser (ADR 0109): enabling one is enough, and disabling it removes its pages.
 
 ```json
 "studio": {
   "pages": [
     { "path": "/admin/ai",      "label": "AI",      "icon": "Bot",
       "schema": "schemas/ai.json" },
-    { "path": "/admin/ai/chat", "label": "AI Chat", "icon": "MessageSquare" }
+    { "path": "/admin/ai/chat", "label": "AI Chat", "icon": "MessageSquare",
+      "schema": "schemas/chat.json" }
   ],
   "navGroup": "developer"
 }
 ```
 
-**With a `schema`**, the host renders the page itself using trusted generic
-components — `SchemaPage.svelte`, `SettingsPage.svelte`, `DetailLayout.svelte`,
-`BuilderLayout.svelte`. No extension code runs in the admin bundle, there is no
-per-extension build step, and no third-party JavaScript enters the Studio.
-A schema with `"spec": "zveltio.view/2"` is drawn by the kit (`packages/ui/src/view/`) instead
-(ADR 0042): the kinds it draws, its fallbacks and the live preview at
-*Developer → View preview* are in
-[../extensions/ui-model.md](../extensions/ui-model.md#in-studio-and-in-the-app).
-
-**Without a `schema`**, the extension ships Svelte and the host copies it into
-the route tree on enable. Reserve this for genuinely unusual surfaces.
+The kinds, their fallbacks and the live preview at *Developer → View preview* are
+in [../extensions/ui-model.md](../extensions/ui-model.md#in-studio-and-in-the-app).
+A page without a `schema` has nothing to draw and is not in the menu.
 
 `icon` is a Lucide icon name. `navGroup` places the item in the sidebar; group
-ordering is `EXT_NAV_GROUP_ORDER` in `src/lib/nav-model.ts`.
+ordering is `EXT_NAV_GROUP_ORDER` in `packages/ui/src/view/pages.ts`.
+
+Where a page shows beside its own address:
+
+| Place | Which pages |
+|---|---|
+| The `[...extPath]` catch-all route | each, at its `path` |
+| The home | those marked `"home": true` that the person can use (`HomeViews.svelte`) |
+| The command palette | each, by its label; and "Send to …" for a page with a `chat` the person can write in, which opens it with what was typed (`$param` `text`) |
 
 ---
 
-## 3. The page belongs to the extension
+## 2. The page belongs to the extension
 
-`scripts/check-extension-page-ownership.ts` fails the build if the host carries
-page code for a specific extension. The host provides the renderer and the
-generic components; it does not know what "an invoice" is.
+`scripts/check-extension-page-ownership.ts` fails the build if a Studio page calls
+`/ext/*` or stands at an address an extension declares. The host provides the
+renderer and the generic components; it does not know what "an invoice" is.
+
+A screen that cannot be data is a front-end package of Studio's, drawn instead of
+the extension's view (`src/lib/code-screens.ts`; see
+[A screen that needs code](../extensions/ui-model.md#a-screen-that-needs-code)).
+The one thing Studio copies from the extensions' repository is the page renderer of
+`content/pages` (`src/lib/ext/content/pages/client`, by `scripts/sync-extensions.ts`),
+which the portal and the intranet draw a site with.
 
 The same discipline applies to translations: every message key a page renders
 must be owned by that extension, by a declared dependency, or by the host's
@@ -68,36 +63,15 @@ shared catalogue. See [i18n.md](i18n.md).
 
 ---
 
-## 4. Enable, disable, and what does not happen
+## 3. Data access
 
-Enabling an extension registers its contributions and copies any Svelte pages
-into the route tree. **`disable` followed by `enable` does not reload the
-bundle** — the runtime keeps what it loaded. During development, restart the
-engine rather than trusting the toggle.
-
-More generally: the runtime loads `engine/index.js`, the built bundle. Editing
-extension source and re-enabling changes nothing until you repack.
-
----
-
-## 5. Data access from an extension page
-
-Extension pages call the engine through the same `src/lib/api.ts` helper as core
-pages, so they inherit the tenant header, credentials and denial enrichment.
-`src/lib/extension-api.svelte.ts` wraps the extension-scoped surface.
+A view reads and writes through the data API, the file API and the extension's
+actions, as the signed-in user, with the tenant header and the credentials of every
+other call Studio makes. The engine's rules decide each one.
 
 Routes live under `/ext/<name>/` and are **fail-closed** at the engine: a
-session is required unless the manifest lists the sub-path in `publicRoutes`.
+session is required unless the manifest declares the route with `"access": "public"`.
 A page that appears to work while logged out is a finding.
 
----
-
-## 6. Slots
-
-Slots let an extension put a component at a named point in the host chrome —
-`topbar.center`, `dashboard.hero` and similar. Declared in
-`contributes.slots`, rendered by `Slot.svelte`.
-
-Slots are the escape hatch for "this belongs on a screen the extension does not
-own". They are not a general composition mechanism: a new slot name is a change
-to the host's contract with every extension, so add one deliberately.
+During development: the runtime loads `engine/index.js`, the built bundle. Editing
+extension source and re-enabling changes nothing until you repack.

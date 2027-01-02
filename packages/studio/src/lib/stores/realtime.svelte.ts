@@ -19,6 +19,8 @@
  * optimistic helper rolls back; no event follows, so state stays consistent.
  */
 
+import { currentTenantSlug } from '#lib/api.js';
+
 interface RealtimeEvent {
   type: 'event' | 'connected' | 'subscribed' | string;
   collection?: string;
@@ -33,7 +35,6 @@ interface RealtimeEvent {
 }
 
 type CollectionListener = (event: RealtimeEvent) => void;
-type SystemListener = (event: RealtimeEvent) => void;
 
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 const ENGINE_URL = (typeof window !== 'undefined' && (window as any).__ZVELTIO_ENGINE_URL__) || '';
@@ -49,10 +50,6 @@ let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let pingTimer: ReturnType<typeof setInterval> | null = null;
 let subscribedCollections = new Set<string>();
 let listeners = new Map<string, Set<CollectionListener>>();
-// System-level events (server-pushed without a subscription handshake):
-// `studio:reloaded`, future `tenant:limit_reached`, etc. Indexed by the
-// message's `type` field rather than `collection`.
-let systemListeners = new Map<string, Set<SystemListener>>();
 
 // Exposed reactive state. Components can `import { realtime } from ...`
 // then read `realtime.connected` to render a status indicator.
@@ -61,7 +58,9 @@ let _lastError = $state<string | null>(null);
 
 function wsUrl(): string {
   const base = ENGINE_URL || `${location.protocol}//${location.host}`;
-  return base.replace(/^http/, 'ws') + '/api/ws';
+  // No header can be set on a WebSocket: the unit goes in the URL.
+  const slug = currentTenantSlug();
+  return `${base.replace(/^http/, 'ws')}/api/ws${slug ? `?tenant=${encodeURIComponent(slug)}` : ''}`;
 }
 
 function scheduleReconnect() {
@@ -127,22 +126,6 @@ async function connect(): Promise<void> {
     try {
       msg = JSON.parse(String((e as MessageEvent).data));
     } catch {
-      return;
-    }
-
-    // System messages: identified by the type field, no `collection`.
-    // Deliver via tenant-scoped broadcast helpers when implemented.
-    if (!msg.collection && msg.type) {
-      const sysSet = systemListeners.get(msg.type);
-      if (sysSet && sysSet.size > 0) {
-        for (const fn of [...sysSet]) {
-          try {
-            fn(msg);
-          } catch (err) {
-            console.error('[realtime] system listener threw:', err);
-          }
-        }
-      }
       return;
     }
 
@@ -223,25 +206,6 @@ function onCollection(collection: string, listener: CollectionListener): () => v
   };
 }
 
-/**
- * Subscribe to a system-level event. Unlike onCollection, no subscribe
- * message is sent to the server — these events are broadcast to all
- * connected clients automatically. Used for global notifications like
- * "studio:reloaded" (compile-time extension was just installed).
- */
-function onSystem(eventType: string, listener: SystemListener): () => void {
-  if (!systemListeners.has(eventType)) systemListeners.set(eventType, new Set());
-  systemListeners.get(eventType)!.add(listener);
-  // Open the socket lazily so the first system subscription wakes it.
-  if (!socket) void connect();
-  return () => {
-    const set = systemListeners.get(eventType);
-    if (!set) return;
-    set.delete(listener);
-    if (set.size === 0) systemListeners.delete(eventType);
-  };
-}
-
 /** Force-close the socket — used at sign-out so the next user opens fresh. */
 function disconnect() {
   if (reconnectTimer) {
@@ -263,7 +227,6 @@ function disconnect() {
   }
   subscribedCollections.clear();
   listeners.clear();
-  systemListeners.clear();
   _connected = false;
   _lastError = null;
 }
@@ -276,6 +239,5 @@ export const realtime = {
     return _lastError;
   },
   onCollection,
-  onSystem,
   disconnect,
 };

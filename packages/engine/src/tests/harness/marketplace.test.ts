@@ -153,6 +153,7 @@ d('extension marketplace routes (in-process)', () => {
     expect(body.extensions.length).toBeGreaterThan(0);
     for (const ext of body.extensions) {
       expect(['first-party', 'verified', 'community']).toContain(ext.publisher_tier as string);
+      expect(['preview', 'ready', 'proven']).toContain(ext.maturity as string);
     }
   }, 20_000);
 

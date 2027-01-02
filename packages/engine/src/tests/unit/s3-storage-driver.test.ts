@@ -7,6 +7,8 @@
  */
 
 import { afterEach, describe, expect, it } from 'bun:test';
+import { Hono } from 'hono';
+import { filesRoutes } from '../../routes/files.js';
 import { probeS3 } from '../../lib/storage/probe.js';
 import { S3Driver } from '../../lib/storage/s3-driver.js';
 
@@ -36,16 +38,16 @@ describe('S3Driver (offline surface)', () => {
   });
 
   it('publicUrl falls back to endpoint + bucket when S3_PUBLIC_URL is unset', () => {
-    process.env.S3_ENDPOINT = 'http://seaweedfs:8333';
+    process.env.S3_ENDPOINT = 'https://s3.example.com';
     delete process.env.S3_PUBLIC_URL;
     process.env.S3_BUCKET = 'files';
     expect(new S3Driver().publicUrl('public/uploads/a.png')).toBe(
-      'http://seaweedfs:8333/files/public/uploads/a.png',
+      'https://s3.example.com/files/public/uploads/a.png',
     );
   });
 
   it('signedUrl produces an aws4-presigned GET with an expiry (offline signing)', async () => {
-    process.env.S3_ENDPOINT = 'http://seaweedfs:8333';
+    process.env.S3_ENDPOINT = 'https://s3.example.com';
     process.env.S3_ACCESS_KEY = 'ak';
     process.env.S3_SECRET_KEY = 'sk';
     process.env.S3_REGION = 'us-east-1';
@@ -68,6 +70,86 @@ describe('S3Driver (offline surface)', () => {
     expect(() => d.publicUrl('uploads/2026/contract.pdf')).toThrow(/not in a public namespace/);
     expect(() => d.publicUrl('backups/db.dump')).toThrow(/not in a public namespace/);
     expect(d.publicUrl('media/logo.png')).toBe('https://cdn.example.com/zveltio/media/logo.png');
+  });
+
+  it('a store only this server reaches is served by the engine, under a signature', async () => {
+    process.env.BETTER_AUTH_SECRET = 'x'.repeat(40);
+    process.env.BETTER_AUTH_URL = 'https://app.example.com';
+    process.env.STORAGE_DRIVER = 's3';
+    process.env.S3_ENDPOINT = 'http://127.0.0.1:8333';
+    process.env.S3_PUBLIC_URL = 'http://localhost:8333';
+    const asked: (string | null)[] = [];
+    globalThis.fetch = (async (req: Request) => {
+      asked.push(req.headers.get('range'));
+      if (new URL(req.url).pathname.endsWith('gone.txt')) return new Response('', { status: 404 });
+      return req.headers.get('range')
+        ? new Response('he', { status: 206, headers: { 'content-range': 'bytes 0-1/5' } })
+        : new Response('hello', {
+            headers: {
+              'content-type': 'text/html',
+              'content-disposition': 'attachment; filename="note.html"',
+            },
+          });
+    }) as typeof fetch;
+
+    const d = new S3Driver();
+    const url = new URL(await d.signedUrl('uploads/a.html', 3600));
+    expect(`${url.origin}${url.pathname}`).toBe('https://app.example.com/files/uploads/a.html');
+    expect(d.publicUrl('public/logo.png')).toBe('https://app.example.com/files/public/logo.png');
+
+    const app = new Hono().route('/files', filesRoutes());
+    const get = (path: string, headers = {}) => app.request(path, { headers });
+    const signed = await get(`${url.pathname}${url.search}`);
+    expect(signed.status).toBe(200);
+    expect(await signed.text()).toBe('hello');
+    // A page someone uploaded is a download, never shown on the engine's address.
+    expect(signed.headers.get('content-disposition')).toContain('attachment');
+    const part = await get(`${url.pathname}${url.search}`, { range: 'bytes=0-1' });
+    expect([part.status, part.headers.get('content-range')]).toEqual([206, 'bytes 0-1/5']);
+    expect(asked).toEqual([null, 'bytes=0-1']);
+
+    // Refused before the store is asked.
+    expect((await get(url.pathname)).status).toBe(403);
+    expect((await get(`/files/uploads/b.html${url.search}`)).status).toBe(403);
+    expect(asked.length).toBe(2);
+    const gone = new URL(await d.signedUrl('uploads/gone.txt', 3600));
+    expect((await get(`${gone.pathname}${gone.search}`)).status).toBe(404);
+
+    // A key that climbs out of public/ once a URL is made of it stays under it.
+    let path = '';
+    globalThis.fetch = (async (req: Request) => {
+      path = new URL(req.url).pathname;
+      return new Response('', { status: 404 });
+    }) as typeof fetch;
+    await get('/files/public/%252e%252e/uploads/a.html');
+    expect(path).toEndWith('/public/%252e%252e/uploads/a.html');
+
+    // No object's name; and a range that says nothing is ignored, as for a file on disk.
+    path = '';
+    expect((await get('/files/public/')).status).toBe(404);
+    expect(path).toBe('');
+
+    // A store in trouble is asked once, and the answer is a 502 also when it is down.
+    let asks = 0;
+    globalThis.fetch = (async (req: Request) => {
+      asks++;
+      expect(req.headers.get('range')).toBeNull();
+      if (asks > 1) throw new TypeError('connection refused');
+      return new Response('', { status: 503 });
+    }) as typeof fetch;
+    expect((await get('/files/public/a.png', { range: 'bytes=5-2' })).status).toBe(502);
+    expect(asks).toBe(1);
+    expect((await get('/files/public/a.png')).status).toBe(502);
+
+    // A name of a private network is not one a browser is sent to.
+    process.env.S3_ENDPOINT = 'http://seaweedfs.storage.svc.cluster.local:8333';
+    expect(d.servedByEngine()).toBe(true);
+    process.env.S3_ENDPOINT = 'http://host.docker.internal:8333';
+    expect(d.servedByEngine()).toBe(true);
+
+    // A store with an address of its own hands out its own links.
+    process.env.S3_ENDPOINT = 'https://s3.example.com';
+    expect((await get(`${url.pathname}${url.search}`)).status).toBe(404);
   });
 
   it('a legacy flat key stays readable: the stored key is addressed verbatim', async () => {

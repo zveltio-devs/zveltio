@@ -94,7 +94,7 @@ async function loadWorkerExtension(): Promise<{
     JSON.stringify({
       name: 'acme-thing',
       version: '1.0.0',
-      engine: { bundled: true, entry: 'engine/index.js', isolation: 'worker' },
+      engine: { bundled: true, entry: 'engine/index.js' },
     }),
   );
   writeFileSync(

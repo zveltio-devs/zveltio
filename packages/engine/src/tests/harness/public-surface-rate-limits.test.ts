@@ -75,9 +75,11 @@ d('pre-auth surface rate limits (in-process)', () => {
     // extension is loaded here, so the two probed paths are declared public the
     // way a loaded extension's manifest declares them, and the limiter is
     // reached, which is this file's subject; the gate has its own tests.
-    registerExtensionPublicRoutes('forms', ['/public/*']);
-    registerExtensionPublicRoutes('storage/cloud', ['/share/*']);
-    registerExtensionPublicRoutes('auth/scim', ['/v2/*']);
+    const open = (path: string) =>
+      ['GET', 'POST'].map((method) => ({ method, path, access: 'public' }));
+    registerExtensionPublicRoutes('forms', open('/public/*'));
+    registerExtensionPublicRoutes('storage/cloud', open('/share/*'));
+    registerExtensionPublicRoutes('auth/scim', open('/v2/*'));
     // And enabled, as a loaded extension is: the gate serves a public route
     // only where its extension is on (ADR 0047 d3).
     for (const name of ['forms', 'storage/cloud', 'auth/scim']) {

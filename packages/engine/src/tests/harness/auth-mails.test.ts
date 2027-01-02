@@ -104,8 +104,10 @@ d('account mails follow the mail server in force', () => {
     (await sql`SELECT 1 FROM "user" WHERE email = ${email}`.execute(db)).rows.length;
   /** The link in the mail `email` got. */
   const linkTo = async (email: string) => {
-    for (let i = 0; i < 200 && !seen.some((m) => m.to === `<${email}>`); i++) await Bun.sleep(10);
-    const mail = seen.find((m) => m.to === `<${email}>`);
+    // The new-browser mail may be there too: the fixture signs in without its cookies.
+    const find = () => seen.find((m) => m.to === `<${email}>` && m.data.includes('/api/auth/'));
+    for (let i = 0; i < 200 && !find(); i++) await Bun.sleep(10);
+    const mail = find();
     if (!mail) throw new Error('no mail arrived');
     const text = mail.data
       .replace(/=\n/g, '')
@@ -114,7 +116,8 @@ d('account mails follow the mail server in force', () => {
     if (!url) throw new Error(`no link in: ${text}`);
     return new URL(url);
   };
-  const open = (url: URL) => app.request(url.pathname + url.search);
+  const open = (url: URL, cookie = '') =>
+    app.request(url.pathname + url.search, { headers: { cookie } });
   const sessionCookie = (res: Response) => res.headers.get('set-cookie') ?? '';
 
   it('without a mail server all three refuse alike, whoever the address is', async () => {
@@ -155,7 +158,8 @@ d('account mails follow the mail server in force', () => {
     expect((await post('/change-email', { newEmail: unknown() }, cookie)).status).toBe(400);
 
     expect((await post(VERIFY, { email })).status).toBe(200);
-    expect((await open(await linkTo(email))).status).toBeLessThan(400);
+    // It counts where the account is signed in (squatted-address.test.ts).
+    expect((await open(await linkTo(email), cookie)).status).toBeLessThan(400);
     expect(await verified(userId)).toBe(true);
 
     seen.length = 0;
@@ -203,7 +207,7 @@ d('account mails follow the mail server in force', () => {
 
   it('a link sent before the server was removed still works', async () => {
     await mailOn();
-    const { email, userId } = await member();
+    const { email, cookie, userId } = await member();
     await post(VERIFY, { email });
     const verify = await linkTo(email);
     seen.length = 0;
@@ -215,7 +219,7 @@ d('account mails follow the mail server in force', () => {
 
     await mailOff();
     expect((await post(LINK, { email })).answer.code).toBe('email_not_configured');
-    await open(verify);
+    await open(verify, cookie);
     expect(await verified(userId)).toBe(true);
     expect(sessionCookie(await open(signIn))).toContain('session_token');
     const token = new URL(

@@ -48,7 +48,7 @@ d('POST /api/invitations/accept', () => {
       const accepted = await app.request('/api/invitations/accept', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, password: 'Test12345', name: 'Invitee' }),
+        body: JSON.stringify({ token, password: 'Test-4821-pass', name: 'Invitee' }),
       });
       expect(accepted.status).toBe(201);
 
@@ -131,7 +131,7 @@ d('POST /api/invitations/accept', () => {
     const res = await app.request('/api/invitations/accept', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, password: 'Test12345' }),
+      body: JSON.stringify({ token, password: 'Test-4821-pass' }),
     });
     expect(res.status).toBe(201);
 

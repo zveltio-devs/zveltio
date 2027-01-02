@@ -99,6 +99,14 @@ describe('root layout load', () => {
   });
 });
 
+it('offers an e-mailed code only when the engine says so', async () => {
+  for (const on of [true, false]) {
+    const settings = { email_code_sign_in: on };
+    expect((await run(stub(200, [site], [], settings))).emailCode).toBe(on);
+    expect((await run(stub(404, [], [], settings))).emailCode).toBe(on);
+  }
+});
+
 describe('registration', () => {
   it.each([
     [{ registration_enabled: true }, true],

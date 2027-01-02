@@ -2,7 +2,7 @@
  * GENERATED — do not edit. Run `bun run scripts/sync-shared-message-keys.ts`.
  *
  * The subset of the Studio's core message catalogue that extensions may use
- * in SDUI schemas without shipping the key themselves: the generic vocabulary
+ * in views without shipping the key themselves: the generic vocabulary
  * (`common.*`) plus the shared extension helpers (`ext.*`).
  *
  * An extension that needs anything else must ship it in its own
@@ -10,7 +10,7 @@
  * host whose core catalogue happens to know about it, which is not a property
  * an installable extension should depend on.
  *
- * Source: packages/studio/messages/core/en.json (212 keys)
+ * Source: packages/studio/messages/core/en.json (214 keys)
  */
 export const SHARED_MESSAGE_KEYS: ReadonlySet<string> = new Set([
   'common.accessRestricted',
@@ -141,6 +141,7 @@ export const SHARED_MESSAGE_KEYS: ReadonlySet<string> = new Set([
   'common.filter.data',
   'common.format',
   'common.generate',
+  'common.keptIfEmpty',
   'common.loadFailed',
   'common.loading',
   'common.logout',
@@ -181,6 +182,7 @@ export const SHARED_MESSAGE_KEYS: ReadonlySet<string> = new Set([
   'common.selectCollection',
   'common.selectPlaceholder',
   'common.selected',
+  'common.selectedCount',
   'common.send',
   'common.somethingWrong',
   'common.status.approved',

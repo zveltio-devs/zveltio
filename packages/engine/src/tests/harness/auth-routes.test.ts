@@ -5,6 +5,7 @@
  * public accept path. In-process + DB, no external service.
  */
 
+import { sql } from 'kysely';
 import { hashInvitationToken } from '../../lib/security/index.js';
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Hono } from 'hono';
@@ -37,6 +38,7 @@ d('auth + invitation routes (in-process)', () => {
     ({ app, db } = await getTestApp());
     cookie = await createGodSession(app, db);
     const hour = 3_600_000;
+    const god = sql<string>`(SELECT id FROM "user" WHERE role = 'god' LIMIT 1)`;
     await db
       .insertInto('zv_invitations')
       .values([
@@ -45,6 +47,7 @@ d('auth + invitation routes (in-process)', () => {
           name: 'Invitee',
           role: 'member',
           token: hashInvitationToken(VALID_TOKEN),
+          invited_by: god,
           expires_at: new Date(Date.now() + hour),
           tenant_id: DEFAULT_TENANT_ID,
         },
@@ -52,6 +55,7 @@ d('auth + invitation routes (in-process)', () => {
           email: `expired-${STAMP}@test.invalid`,
           role: 'member',
           token: hashInvitationToken(EXPIRED_TOKEN),
+          invited_by: god,
           expires_at: new Date(Date.now() - hour),
           tenant_id: DEFAULT_TENANT_ID,
         },
@@ -59,6 +63,7 @@ d('auth + invitation routes (in-process)', () => {
           email: `used-${STAMP}@test.invalid`,
           role: 'member',
           token: hashInvitationToken(USED_TOKEN),
+          invited_by: god,
           expires_at: new Date(Date.now() + hour),
           tenant_id: DEFAULT_TENANT_ID,
           accepted_at: new Date(),
@@ -68,6 +73,7 @@ d('auth + invitation routes (in-process)', () => {
           name: 'Accepted',
           role: 'member',
           token: hashInvitationToken(ACCEPT_TOKEN),
+          invited_by: god,
           expires_at: new Date(Date.now() + hour),
           tenant_id: DEFAULT_TENANT_ID,
         },
@@ -164,7 +170,10 @@ d('auth + invitation routes (in-process)', () => {
     const res = await app.request('/api/invitations/accept', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: `missing-${STAMP}-xxxxxxxxxxxxxxxx`, password: 'Passw0rd!' }),
+      body: JSON.stringify({
+        token: `missing-${STAMP}-xxxxxxxxxxxxxxxx`,
+        password: 'Harness-4821-pw',
+      }),
     });
     expect(res.status).toBe(404);
   });
@@ -173,7 +182,7 @@ d('auth + invitation routes (in-process)', () => {
     const res = await app.request('/api/invitations/accept', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: EXPIRED_TOKEN, password: 'Passw0rd!123' }),
+      body: JSON.stringify({ token: EXPIRED_TOKEN, password: 'Harness-4821-pw' }),
     });
     expect(res.status).toBe(410);
     const user = await db
@@ -190,7 +199,7 @@ d('auth + invitation routes (in-process)', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         token: ACCEPT_TOKEN,
-        password: 'Passw0rd!123',
+        password: 'Harness-4821-pw',
         name: 'Accepted',
       }),
     });
@@ -199,7 +208,7 @@ d('auth + invitation routes (in-process)', () => {
     const again = await app.request('/api/invitations/accept', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: ACCEPT_TOKEN, password: 'Passw0rd!123' }),
+      body: JSON.stringify({ token: ACCEPT_TOKEN, password: 'Harness-4821-pw' }),
     });
     expect(again.status).toBe(410);
   });

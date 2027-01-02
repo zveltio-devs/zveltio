@@ -26,7 +26,6 @@ import {
   provisionEnvironment,
   reconcileExtensionTenantRLS,
   reconcileTenantRLS,
-  resolveEnvironment,
   resolveTenantFromRequest,
   setCurrentTenant,
   withTenantIsolation,
@@ -303,23 +302,6 @@ describe('provisioning', () => {
     const envs = await getTenantEnvironments(TENANT.id);
     expect(envs).toHaveLength(2);
     expect(db.executed(/order by "is_production" desc/)).toHaveLength(1);
-  });
-
-  it('resolveEnvironment defaults to prod and honors x-environment', async () => {
-    const db = setup();
-    db.when(/select \* from "zv_environments"/, (q) =>
-      q.parameters.includes('staging') ? [{ slug: 'staging' }] : [],
-    );
-
-    expect(await resolveEnvironment(asDb(db), TENANT as never, new Headers())).toBeNull();
-    expect(db.executed(/zv_environments/)[0]!.parameters).toContain('prod');
-
-    const env = await resolveEnvironment(
-      asDb(db),
-      TENANT as never,
-      new Headers({ 'x-environment': 'staging' }),
-    );
-    expect(env?.slug).toBe('staging');
   });
 });
 

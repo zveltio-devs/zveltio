@@ -15,7 +15,7 @@ import type { Database } from '../../../db/index.js';
 import type { DynamicRecord } from '../../../db/dynamic-types.js';
 import { DDLManager, SEARCH_FIELD_TYPES } from '../ddl-manager.js';
 import { TIME_TRAVEL_ALTERED } from '../query-alter.js';
-import { dynamicSelect, ftsCondition } from '../../../db/dynamic.js';
+import { dynamicSelect, exactSort, ftsCondition, ftsRank } from '../../../db/dynamic.js';
 import { tracedQuery } from '../../runtime/index.js';
 import { resolveUserRole, rlsJsonConditions } from '../../tenancy/index.js';
 import { collectionScopeId, readScope } from '../read-scope.js';
@@ -30,14 +30,8 @@ import {
 } from '../time-travel-count.js';
 import { virtualList } from '../../virtual-collection-adapter.js';
 import type { CollectionDef, JsonValue } from '../types.js';
-import {
-  serializeRecord,
-  serializeSnapshot,
-  resolveExpand,
-  applyExpand,
-  computeEtag,
-  normalizeFields,
-} from '../shape.js';
+import { serializeRecord, serializeSnapshot, computeEtag, normalizeFields } from '../shape.js';
+import { applyExpand, resolveExpand } from '../expand.js';
 import { parseProjection } from '../projection.js';
 import { attachLinks } from '../m2m-read.js';
 import { compileFilter, hasNoOrder } from '../row-filter.js';
@@ -46,17 +40,31 @@ import {
   buildLocationCols,
   buildM2aCols,
   buildM2mCols,
+  buildRelationCols,
   parseFilters,
   openCursor,
   sealCursor,
   START_CURSOR,
 } from '../query-parse.js';
 import type { ParsedQuery } from '../query-parse.js';
-import { getDb, selectReadable, getVirtualConfig } from '../write-pipeline.js';
+import {
+  AS_OF_VIRTUAL,
+  getDb,
+  getVirtualConfig,
+  selectReadable,
+  virtualFailure,
+} from '../write-pipeline.js';
 import { sinceCreated } from '../revisions-read.js';
 import { checkAccess } from '../auth.js';
 import { fieldTypeRegistry } from '../field-type-registry.js';
-import { DISTANCE_KEY, distanceTo, vectorCols } from '../vector-near.js';
+import {
+  BLEND_DEPTH,
+  BLEND_K,
+  DISTANCE_KEY,
+  distanceTo,
+  SCORE_KEY,
+  vectorCols,
+} from '../vector-near.js';
 import { TOO_COSTLY, underCeiling } from '../../statement-ceiling.js';
 
 /**
@@ -95,6 +103,12 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     return c.json({ error: 'Forbidden' }, 403);
   }
 
+  // Every row, column and extension rule this caller reads under. Before the
+  // cache, whose entries were filtered by it: filed under the user alone, a page
+  // outlived a role's place in the hierarchy, or a grant to read every row, by
+  // the TTL.
+  const scope = await readScope(getDb(c, db), collection, user, c.get('authType'));
+
   // ── Query result cache (Valkey) ────────────────────────────────
   // Only cache standard offset queries (no time-travel, no cursor, no virtual sources)
   // Tenant id is part of the cache namespace so a user who is a member of
@@ -107,18 +121,22 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   // A list that expands is not cached: its entry holds records of the expanded
   // collections, and is found only under the listed one. A column permission, a
   // row rule or a write on an expanded collection left it served up to the TTL.
+  // An extension's action or job reads beside its own uncommitted writes, so it
+  // neither reads the cache nor fills it (`ReadCaller.fresh`).
   // ponytail: no multi-unit cache; index an entry under every unit it covers if
   // HQ list latency ever needs it.
   const qcUnit =
-    !query.as_of && !query.cursor && !c.req.query('expand')
+    !c.get('freshRead') && !query.as_of && !query.cursor && !c.req.query('expand')
       ? await collectionScopeId(getDb(c, db), collection)
       : null;
-  const qcKey = qcUnit && buildQueryCacheKey(collection, user.id, c.req.url, qcUnit);
+  const qcKey =
+    qcUnit &&
+    (await buildQueryCacheKey(collection, user.id, `${c.req.url}|${scope.fingerprint}`, qcUnit));
   if (qcKey) {
     const cached = await getQueryCache(qcKey);
     if (cached) {
       // Still compute ETag from cached records so If-None-Match / 304 works on cache hits
-      const etag = `"${await computeEtag(cached.records ?? [])}"`;
+      const etag = `"${computeEtag(cached.records ?? [])}"`;
       c.header('ETag', etag);
       c.header('Cache-Control', 'private, max-age=0, must-revalidate');
       c.header('Vary', 'Cookie, X-API-Key, Authorization');
@@ -127,16 +145,17 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     }
   }
 
-  // Every row, column and extension rule this caller reads under — below the
-  // cache, whose entries were already filtered by it.
-  const scope = await readScope(getDb(c, db), collection, user, c.get('authType'));
-
   // Judged before anything is read, like a filter: a name it cannot serve is a
   // 400 on every path below. Only the live path expands.
   const fieldsDef =
     query.fields === undefined
       ? null
       : ((await DDLManager.getCollection(getDb(c, db), collection)) as CollectionDef | null);
+  // No collection has no fields to be wrong about: a caller that names some is
+  // told what one that names none is.
+  if (query.fields !== undefined && !fieldsDef) {
+    return c.json({ error: 'Collection not found' }, 404);
+  }
   const projection = await parseProjection(
     getDb(c, db),
     query.fields,
@@ -144,7 +163,13 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     scope.readable,
     query.as_of || !fieldsDef
       ? []
-      : await resolveExpand(getDb(c, db), fieldsDef, c.req.query('expand')),
+      : await resolveExpand(
+          getDb(c, db),
+          fieldsDef,
+          c.req.query('expand'),
+          user,
+          c.get('authType'),
+        ),
     user,
     c.get('authType'),
   );
@@ -152,6 +177,11 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
 
   // ── Time Travel: reconstruct state at a given point in time ────
   if (query.as_of) {
+    const asOfDef = (await DDLManager.getCollection(
+      getDb(c, db),
+      collection,
+    )) as CollectionDef | null;
+    if (asOfDef?.source_type === 'virtual') return c.json({ error: AS_OF_VIRTUAL }, 400);
     const asOf = new Date(query.as_of);
     if (Number.isNaN(asOf.getTime())) return c.json({ error: 'Invalid as_of date' }, 400);
     // A snapshot page applies no filter or search: skipped, they answered every
@@ -384,7 +414,7 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
         },
       });
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : 'Virtual source error' }, 502);
+      return virtualFailure(c, err);
     }
   }
 
@@ -418,10 +448,16 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     m2mCols,
     vectors,
     buildM2aCols(collectionDef),
+    new Set([...buildRelationCols(collectionDef)].filter(scope.readable)),
   );
   if (!parsed.ok) return c.json({ error: parsed.error }, 400);
-  const filter = await compileFilter(getDb(c, db), collectionDef, parsed);
-  if (!filter.ok) return c.json({ error: filter.error }, 400);
+  const filter = await compileFilter(getDb(c, db), collectionDef, parsed, {
+    user,
+    authType: c.get('authType'),
+  });
+  if (!filter.ok) return c.json({ error: filter.error, code: filter.code }, 400);
+  // The ceiling is a SET LOCAL: without the request's transaction it binds nothing.
+  if (filter.related && !c.get('tenantTrx')) return c.json({ error: 'Tenant not found' }, 404);
 
   if (query.sort && !allowedCols.has(query.sort)) {
     return c.json({ error: `Unknown sort field: '${query.sort}'` }, 400);
@@ -436,6 +472,10 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   const near = parsed.near;
   if (near && (query.sort || query.cursor)) {
     return c.json({ error: "'near' orders the rows: it takes no sort and no cursor" }, 400);
+  }
+
+  if (near?.blend && !query.search?.trim()) {
+    return c.json({ error: "'blend' ranks by words too: it takes a search" }, 400);
   }
 
   // ── RLS injection ──────────────────────────────────────────────
@@ -467,6 +507,11 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   let keyset = false;
   const desc = query.order !== 'asc';
   const col = sql.ref(sortField);
+  // The columns `positionOf` needs more of than a JS Date holds.
+  const timestamp =
+    sortField === 'created_at' ||
+    sortField === 'updated_at' ||
+    (!!sorted && /^timestamp/i.test(fieldTypeRegistry.get(sorted.type)?.db.columnType ?? ''));
   const sortsJson = !!sorted && fieldTypeRegistry.get(sorted.type)?.db.columnType === 'jsonb';
 
   // A row's position as the keyset compares it. A JS Date holds milliseconds
@@ -481,6 +526,8 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     }
     if (typeof v === 'number' && !sortsJson) return { id: String(row.id), val: String(v) };
     if (!(v instanceof Date)) return { id: String(row.id), val: (v ?? null) as JsonValue };
+    const known = exactSort(row);
+    if (known !== undefined) return { id: String(row.id), val: known };
     const exact = (await (
       await selectReadable(effectiveDb, tableName)
     )
@@ -490,6 +537,13 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
       .executeTakeFirst()) as { v: string } | undefined;
     return { id: String(row.id), val: exact?.v ?? v.toISOString() };
   };
+
+  // Which related records a filter asks about is the caller's choice, and so is
+  // what it costs (ADR 0085 d9).
+  const bounded = <T>(run: () => Promise<T>) =>
+    filter.related ? underCeiling(effectiveDb, run) : run();
+  const tooCostly = () =>
+    c.json({ error: 'filter_too_costly: narrow the filter', code: 'filter_too_costly' }, 422);
 
   // A cursor carries the row's id and sort value, so it exists only where the
   // caller may read both — and is refused, so must not be issued, elsewhere.
@@ -524,15 +578,57 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
       vector = stored;
     }
     const distance = distanceTo(near.field, vector);
-    const narrow = (given: Awaited<ReturnType<typeof selectReadable>>) => {
-      let q = given.where(sql.ref(near.field), 'is not', null);
+    type Rows = Awaited<ReturnType<typeof selectReadable>>;
+    const allowed = (q: Rows) => {
       if (tenantScopeId) q = q.where('tenant_id', '=', tenantScopeId);
       if (subject) q = q.where('id', '!=', subject);
-      if (near.max !== undefined) q = q.where(distance, '<=', near.max);
-      if (search) q = q.where(ftsCondition(search, !!collectionDef.has_trgm, ftsColumns));
       return applyAlters(q);
     };
+    const similar = (q: Rows) => {
+      q = q.where(sql.ref(near.field), 'is not', null);
+      return near.max === undefined ? q : q.where(distance, '<=', near.max);
+    };
+    const worded = (q: Rows) =>
+      search ? q.where(ftsCondition(search, !!collectionDef.has_trgm, ftsColumns)) : q;
+    const narrow = (given: Rows) => allowed(worded(similar(given)));
+
+    // Words and meaning each rank the rows the caller may read; a row's score is
+    // the sum of what its two places are worth (ADR 0098).
+    const blended = async () => {
+      const ranked = async (keep: (q: Rows) => Rows, by: RawBuilder<unknown>) =>
+        allowed(keep(await selectReadable(effectiveDb, tableName)))
+          .clearSelect()
+          .select(['id', sql<number>`rank() OVER (ORDER BY ${by})`.as('place')])
+          .orderBy(by)
+          .orderBy('id')
+          .limit(BLEND_DEPTH);
+      const words = await ranked(worded, sql`${ftsRank(search!, ftsColumns)} DESC`);
+      const meaning = await ranked(similar, distance);
+      const { rows } = await sql<{ id: string; score: number }>`
+        SELECT id, sum(1.0 / (${sql.lit(BLEND_K)} + place))::float8 AS score
+          FROM (SELECT * FROM ${words} AS w UNION ALL SELECT * FROM ${meaning} AS m) AS places
+         GROUP BY id ORDER BY score DESC, id`.execute(effectiveDb);
+      const page = rows.slice((query.page - 1) * query.limit, query.page * query.limit);
+      const found =
+        page.length === 0
+          ? []
+          : ((await allowed(await selectReadable(effectiveDb, tableName))
+              .select(distance.as(DISTANCE_KEY))
+              .where(
+                'id',
+                'in',
+                page.map((r) => r.id),
+              )
+              .execute()) as DynamicRecord[]);
+      const byId = new Map(found.map((r) => [String(r.id), r]));
+      const records = page.flatMap(({ id, score }) => {
+        const row = byId.get(String(id));
+        return row ? [{ ...row, [SCORE_KEY]: score }] : [];
+      });
+      return { records, total: query.count === 'none' ? -2 : rows.length };
+    };
     const found = await underCeiling(effectiveDb, async () => {
+      if (near.blend) return blended();
       const page = narrow(await selectReadable(effectiveDb, tableName))
         .select(distance.as(DISTANCE_KEY))
         .orderBy(distance)
@@ -619,7 +715,8 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
       let rounds = 0;
       while (more && seen.length < query.limit && rounds < LIST_REFILL_ROUNDS) {
         rounds++;
-        const batch = await after(from, query.limit + 1);
+        const batch = await bounded(() => after(from, query.limit + 1));
+        if (batch === TOO_COSTLY) return tooCostly();
         more = batch.length > query.limit;
         const read = more ? batch.slice(0, query.limit) : batch;
         seen.push(...(await scope.keep(read)));
@@ -635,35 +732,44 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
     } else {
       // Malformed cursor — fall back to offset
       const offset = (query.page - 1) * query.limit;
-      result = await tracedQuery(`${tableName}.list`, () =>
-        dynamicSelect(effectiveDb, tableName, {
-          sort: { field: sortField, direction: query.order },
-          limit: query.limit,
-          offset,
-          fts: search,
-          hasTrgm: !!collectionDef.has_trgm,
-          ftsColumns,
-          tenantScopeId,
-          applyAlters,
-        }),
+      const page = await bounded(() =>
+        tracedQuery(`${tableName}.list`, () =>
+          dynamicSelect(effectiveDb, tableName, {
+            sort: { field: sortField, direction: query.order },
+            limit: query.limit,
+            offset,
+            fts: search,
+            hasTrgm: !!collectionDef.has_trgm,
+            ftsColumns,
+            tenantScopeId,
+            applyAlters,
+          }),
+        ),
       );
+      if (page === TOO_COSTLY) return tooCostly();
+      result = page;
     }
   } else {
     // Standard OFFSET-based pagination (backwards-compatible)
     const offset = (query.page - 1) * query.limit;
     // FTS + filters run in a single query via dynamicSelect (fts param adds
     // search_vector @@ websearch_to_tsquery() alongside any other WHERE conditions)
-    result = await dynamicSelect(effectiveDb, tableName, {
-      sort: { field: sortField, direction: query.order },
-      limit: query.limit,
-      offset,
-      fts: search,
-      hasTrgm: !!collectionDef.has_trgm,
-      ftsColumns,
-      countMode: query.count,
-      tenantScopeId,
-      applyAlters,
-    });
+    const page = await bounded(() =>
+      dynamicSelect(effectiveDb, tableName, {
+        sort: { field: sortField, direction: query.order },
+        limit: query.limit,
+        offset,
+        fts: search,
+        hasTrgm: !!collectionDef.has_trgm,
+        ftsColumns,
+        countMode: query.count,
+        exactSort: timestamp,
+        tenantScopeId,
+        applyAlters,
+      }),
+    );
+    if (page === TOO_COSTLY) return tooCostly();
+    result = page;
   }
 
   // Per-record entity access, the same check `GET /:id` has always run.
@@ -706,7 +812,13 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   await attachLinks(effectiveDb, whole, linkDef, scope.columns);
 
   // ── Expand m2o / m2m relations on demand (?expand=customer_id,tags) ──
-  const expandPlan = await resolveExpand(effectiveDb, collectionDef, c.req.query('expand'));
+  const expandPlan = await resolveExpand(
+    effectiveDb,
+    collectionDef,
+    c.req.query('expand'),
+    user,
+    c.get('authType'),
+  );
   await applyExpand(
     effectiveDb,
     whole,
@@ -720,11 +832,12 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   const serialized = whole.map((row) => {
     const out = projection.apply(row);
     if (!near) return out;
-    return { ...out, [DISTANCE_KEY]: row[DISTANCE_KEY] ?? null };
+    const placed = { ...out, [DISTANCE_KEY]: row[DISTANCE_KEY] ?? null };
+    return near.blend ? { ...placed, [SCORE_KEY]: row[SCORE_KEY] } : placed;
   });
 
   // ── ETag + Cache-Control ───────────────────────────────────────
-  const etag = `"${await computeEtag(serialized)}"`;
+  const etag = `"${computeEtag(serialized)}"`;
   c.header('ETag', etag);
   c.header('Cache-Control', 'private, max-age=0, must-revalidate');
   c.header('Vary', 'Cookie, X-API-Key, Authorization');
@@ -767,7 +880,9 @@ export async function listRecords(c: Context, db: Database, query: ParsedQuery):
   // Cache the response (fire-and-forget, non-blocking). A cache write
   // failure is recoverable — the next request just goes back to the DB
   // — but a chronic failure indicates Valkey trouble worth surfacing.
-  if (qcKey) {
+  // Not one that asks about a related record: a write to that collection changes
+  // which rows match, and drops only its own entries (ADR 0085 d10).
+  if (qcKey && !filter.related) {
     setQueryCache(qcKey, listResponse, user.id).catch((err) => {
       console.warn(`[data] setQueryCache failed for ${collection}:`, (err as Error).message);
     });

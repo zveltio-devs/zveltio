@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   PanelsTopLeft,
   Database,
+  UserCheck,
   Users,
   Shield,
   Webhook,
@@ -34,6 +35,7 @@ import {
   Zap,
   Sparkles,
   ShieldCheck,
+  Stethoscope,
 } from '@lucide/svelte';
 import type { Component } from 'svelte';
 import { navIcon } from '@zveltio/ui/view/icons';
@@ -53,7 +55,13 @@ export type { ExtensionMeta, ExtensionNavGroupId };
 export type NavLabelKey = string;
 
 /** Core Studio route — label via Paraglide `labelKey`. */
-export type CoreNavItem = { href: string; icon: Component; labelKey: NavLabelKey; ext?: string };
+export type CoreNavItem = {
+  href: string;
+  icon: Component;
+  labelKey: NavLabelKey;
+  ext?: string /** The engine keeps it for the installation's administrator. */;
+  instance?: true;
+};
 /** Extension route — the manifest's label, translated when it is a message key. */
 export type ExtensionNavItem = { href: string; icon: Component; label: string };
 export type NavGroup = { labelKey?: NavLabelKey; items: CoreNavItem[] };
@@ -80,6 +88,7 @@ const RAW_NAV: NavGroup[] = [
         href: resolve(`onboarding`),
         icon: Zap,
         labelKey: 'nav.quickSetup',
+        instance: true,
       },
     ],
   },
@@ -97,6 +106,7 @@ const RAW_NAV: NavGroup[] = [
         href: resolve(`marketplace?category=templates`),
         icon: Sparkles,
         labelKey: 'nav.templates',
+        instance: true,
       },
 
       {
@@ -111,22 +121,26 @@ const RAW_NAV: NavGroup[] = [
   {
     labelKey: 'nav.group.security',
     items: [
-      { href: resolve(`users`), icon: Users, labelKey: 'nav.users' },
+      { href: resolve(`members`), icon: UserCheck, labelKey: 'nav.members' },
+      { href: resolve(`users`), icon: Users, labelKey: 'nav.users', instance: true },
       {
         href: resolve(`permissions`),
         icon: Shield,
         labelKey: 'nav.permissions',
+        instance: true,
       },
       {
         href: resolve(`rls`),
         icon: Shield,
         labelKey: 'nav.rowSecurity',
+        instance: true,
       },
 
       {
         href: resolve(`column-permissions`),
         icon: Shield,
         labelKey: 'nav.columnSecurity',
+        instance: true,
       },
 
       {
@@ -139,12 +153,14 @@ const RAW_NAV: NavGroup[] = [
         href: resolve(`sso`),
         icon: LogIn,
         labelKey: 'nav.sso',
+        instance: true,
       },
 
       {
         href: resolve(`tenants`),
         icon: Building2,
         labelKey: 'nav.tenants',
+        instance: true,
       },
     ],
   },
@@ -182,15 +198,24 @@ const RAW_NAV: NavGroup[] = [
     labelKey: 'nav.group.insights',
     items: [
       {
+        href: resolve(`advisor`),
+        icon: Stethoscope,
+        labelKey: 'nav.advisor',
+        instance: true,
+      },
+
+      {
         href: resolve(`audit`),
         icon: ClipboardList,
         labelKey: 'nav.auditLog',
+        instance: true,
       },
 
       {
         href: resolve(`request-logs`),
         icon: Activity,
         labelKey: 'nav.requestLogs',
+        instance: true,
       },
     ],
   },
@@ -218,6 +243,7 @@ const RAW_NAV: NavGroup[] = [
         href: resolve(`rpc`),
         icon: Zap,
         labelKey: 'nav.rpcFunctions',
+        instance: true,
       },
 
       {
@@ -247,6 +273,7 @@ const RAW_NAV: NavGroup[] = [
         href: resolve(`backup`),
         icon: DatabaseBackup,
         labelKey: 'nav.backup',
+        instance: true,
       },
 
       // The extensions declare `/admin/data/import` and `/admin/data/export` and
@@ -279,6 +306,7 @@ const RAW_NAV: NavGroup[] = [
         href: resolve(`marketplace`),
         icon: Package,
         labelKey: 'nav.marketplace',
+        instance: true,
       },
 
       {
@@ -311,14 +339,21 @@ function leadsSomewhere(extensions: ExtensionState, name: string): boolean {
   return !meta?.studio?.pages?.length || !!menuPage(meta, extensions.mayRead, extensions.mayRun);
 }
 
-/** `administers` false leaves only the entries that belong to an extension. */
-export function buildNavModel(extensions: ExtensionState, administers = true): NavGroup[] {
+/**
+ * `administers` false leaves only the entries that belong to an extension;
+ * `instance` false drops those only the installation's administrator may use.
+ */
+export function buildNavModel(
+  extensions: ExtensionState,
+  administers = true,
+  instance = true,
+): NavGroup[] {
   return RAW_NAV.map((g) => ({
     ...g,
     items: g.items.filter(
       (it) =>
         (it.ext && extensions.isActive(it.ext) && leadsSomewhere(extensions, it.ext)) ||
-        (!it.ext && administers),
+        (!it.ext && administers && (instance || !it.instance)),
     ),
   })).filter((g) => g.items.length > 0);
 }
@@ -367,9 +402,10 @@ export function buildPaletteNavItems(
   resolveExtGroupLabel: (id: ExtensionNavGroupId) => string,
   navigationGroupLabel: string,
   administers = true,
+  instance = true,
 ): PaletteNavItem[] {
   const out: PaletteNavItem[] = [];
-  for (const g of buildNavModel(extensions, administers)) {
+  for (const g of buildNavModel(extensions, administers, instance)) {
     const group = g.labelKey ? resolveCoreLabel(g.labelKey) : navigationGroupLabel;
     for (const it of g.items) {
       out.push({
@@ -387,4 +423,12 @@ export function buildPaletteNavItems(
     }
   }
   return out;
+}
+
+/** The core screen at `path` when only the installation's administrator may use it. */
+export function instanceScreen(path: string): CoreNavItem | undefined {
+  const at = (href: string) => href.replace(/\/$/, '');
+  return RAW_NAV.flatMap((g) => g.items).find(
+    (i) => i.instance && (at(path) === at(i.href) || at(path).startsWith(`${at(i.href)}/`)),
+  );
 }

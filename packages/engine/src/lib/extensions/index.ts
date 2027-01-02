@@ -10,18 +10,22 @@ export { readSchemaDir, schemaDigest } from './declared-collections.js';
 export { ManifestSchema } from './manifest-schema.js';
 export { finalizeExtensionLoad } from './register.js';
 export { jobsWait } from './job-runner.js';
-export * from './extension-context.js';
-export * from './extension-deps.js';
+export type {
+  ServiceRegistry,
+  ValidationRuleGroupWrite,
+  ValidationRuleWrite,
+} from './host-types.js';
 export * from './extension-download.js';
 export * from './extension-errors.js';
 export * from './extension-loader.js';
-export { refreshForwardApproval } from './consent.js';
+export { consentByInstall, refreshForwardApproval } from './consent.js';
 export {
   actionHostCall,
   crossedRefusal,
   forgetActions,
   listRunnableActions,
   refusalProblem,
+  runActionDetached,
 } from './actions.js';
 export { idpIdentifierHash, listSignInProviders, offersSignIn } from './sign-in.js';
 // The request tenant's overview (ADR 0065, `GET /api/tenants/current/overview`).

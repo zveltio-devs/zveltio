@@ -176,6 +176,8 @@ export async function performEgress(
    * a redirect from one stays on it.
    */
   privateList: readonly string[] = [],
+  /** The refusal's text, for a caller that knows more than the list (an extension's job). */
+  refusal?: (host: string, url: URL) => string,
 ): Promise<EgressAnswer> {
   const { id, url, method, headers, body } = req;
   try {
@@ -189,9 +191,10 @@ export async function performEgress(
       (u) => {
         if (!egressAllows(list, u)) {
           throw new Error(
-            list.length
-              ? `[egress] ${u.host} is not in this function's egress (${list.join(', ')})`
-              : '[egress] this function declares no egress: list the hosts it calls in its egress field',
+            refusal?.(u.host, u) ??
+              (list.length
+                ? `[egress] ${u.host} is not in this function's egress (${list.join(', ')})`
+                : '[egress] this function declares no egress: list the hosts it calls in its egress field'),
           );
         }
         if (onPrivate !== null && u.host !== onPrivate) {

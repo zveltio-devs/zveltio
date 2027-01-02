@@ -93,7 +93,7 @@ d('credential forwarding needs an operator approval of the exact set', () => {
           const headers = forward[`${r.method} ${r.path}`];
           return headers ? { ...r, forwardCredentials: headers } : r;
         }),
-        engine: { entry: 'engine/index.js', bundled: true, isolation: 'worker' },
+        engine: { entry: 'engine/index.js', bundled: true },
       }),
     );
     await signAsOperator(join(base, NAME), NAME);

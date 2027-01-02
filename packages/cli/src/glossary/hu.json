@@ -1,0 +1,83 @@
+{
+  "collection": {
+    "use": "gyűjtemény",
+    "never": ["kollekci"]
+  },
+  "record": {
+    "use": "rekord"
+  },
+  "field": {
+    "use": "mező"
+  },
+  "relation": {
+    "use": "kapcsolat"
+  },
+  "view": {
+    "use": "nézet"
+  },
+  "rule": {
+    "use": "szabály"
+  },
+  "role": {
+    "use": "szerep"
+  },
+  "permission": {
+    "use": "jogosultság",
+    "never": ["engedély"]
+  },
+  "user": {
+    "use": "felhasználó"
+  },
+  "tenant": {
+    "use": "bérlő"
+  },
+  "unit": {
+    "use": "egység"
+  },
+  "instance": {
+    "use": "példány"
+  },
+  "workspace": {
+    "use": "munkaterület"
+  },
+  "extension": {
+    "use": "bővítmény"
+  },
+  "flow": {
+    "use": "folyamat"
+  },
+  "webhook": {
+    "use": "webhook"
+  },
+  "action": {
+    "use": "művelet"
+  },
+  "API key": {
+    "use": "API-kulcs"
+  },
+  "passkey": {
+    "use": "azonosítókulcs",
+    "never": ["passkey", "belépési kulcs", "jelkulcs", "jelszókulcs"]
+  },
+  "backup": {
+    "use": "biztonsági mentés"
+  },
+  "backup code": {
+    "use": "tartalékkód"
+  },
+  "audit log": {
+    "use": "auditnapló"
+  },
+  "file": {
+    "use": "fájl"
+  },
+  "draft": {
+    "use": "piszkozat"
+  },
+  "setting": {
+    "use": "beállítás"
+  },
+  "sign in": {
+    "use": "bejelentkezni"
+  }
+}

@@ -29,6 +29,7 @@
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { sendEmail } from '../email.js';
+import { refreshMailSettings } from '../mail-settings.js';
 import { nextCronRun } from '../flows/index.js';
 import {
   type DumpTarget,
@@ -82,6 +83,44 @@ async function tellFailure(s: DueRow, problem: string): Promise<void> {
       console.error(`[backup-scheduler] "${s.name}": could not mail ${to}:`, err);
     }
   }
+}
+
+/**
+ * `zveltio backup-alert`: the copy off the server (`install/offsite-backup.sh`) runs
+ * outside the engine and fails there, so its unit calls this. The addresses are the
+ * ones the backup schedules warn. Returns how many were mailed; throws when none was.
+ */
+export async function mailOffsiteAlert(db: Database, kind: 'failed' | 'test'): Promise<number> {
+  await refreshMailSettings(db);
+  const { rows } = await sql<{ email: string }>`
+    SELECT DISTINCT unnest(notify_emails) AS email FROM zv_backup_schedules
+     WHERE is_active AND notify_on_failure
+  `.execute(db);
+  if (rows.length === 0) throw new Error('no active backup schedule has an address to warn');
+  const [subject, text] =
+    kind === 'test'
+      ? [
+          'Test: the daily copy off the server can warn you',
+          'The daily copy of Zveltio off its server is set up. You get a mail here if it fails.',
+        ]
+      : [
+          'The daily copy off the server did not succeed',
+          'The daily copy of Zveltio off its server did not succeed. The copies made before are kept.\n\n' +
+            'The reason is on the server: journalctl -u zveltio-offsite -n 50',
+        ];
+  let sent = 0;
+  let last: unknown;
+  for (const { email } of rows) {
+    try {
+      await sendEmail({ to: email, subject, text });
+      sent++;
+    } catch (err) {
+      last = err;
+      console.error(`[backup-alert] could not mail ${email}:`, (err as Error).message);
+    }
+  }
+  if (sent === 0) throw last;
+  return sent;
 }
 
 /**
@@ -139,6 +178,26 @@ export async function setNextRun(
     WHERE id = ${scheduleId}
   `.execute(db);
   return next;
+}
+
+/** When the backup every instance starts with runs, on the engine's clock. */
+const DAILY_BACKUP_CRON = '0 2 * * *';
+
+/**
+ * The daily backup an instance has from its first administrator on: a backup nobody
+ * thought to schedule is missed only when it is needed. An ordinary schedule, theirs to
+ * change, pause or delete; it is written once, so a deleted one does not come back.
+ */
+export async function scheduleDailyBackup(
+  db: Database,
+  admin: { id: string; email: string },
+): Promise<void> {
+  await sql`
+    INSERT INTO zv_backup_schedules (name, cron_expression, notify_emails, next_run_at, created_by)
+    SELECT 'Daily backup', ${DAILY_BACKUP_CRON}, ARRAY[${admin.email}]::text[],
+           ${nextCronRun(DAILY_BACKUP_CRON, new Date())}, ${admin.id}
+     WHERE NOT EXISTS (SELECT 1 FROM zv_backup_schedules)
+  `.execute(db);
 }
 
 /**

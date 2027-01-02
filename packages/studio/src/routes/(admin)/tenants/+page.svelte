@@ -90,11 +90,14 @@ async function createTenant() {
   creating = true;
   createError = '';
   try {
-    await api.post('/api/tenants', {
+    const created = await api.post<{ email_verified?: boolean }>('/api/tenants', {
       slug: createForm.slug,
       name: createForm.name,
       admin_user_email: createForm.admin_user_email,
     });
+    if (created.email_verified === false) {
+      toast.warning(m['tenants.memberUnconfirmed']({ email: createForm.admin_user_email }));
+    }
     showCreateModal = false;
     createForm = { slug: '', name: '', admin_user_email: '' };
     await loadTenants();
@@ -252,14 +255,16 @@ async function addMember(tenantId: string) {
   if (!form.email) return;
   addingMember = tenantId;
   try {
-    await api.post(`/api/tenants/${tenantId}/members`, {
+    const added = await api.post<{ email_verified?: boolean }>(`/api/tenants/${tenantId}/members`, {
       user_email: form.email,
       role: form.role || 'member',
       ...REACHES[form.reach],
     });
     memberForm[tenantId] = { ...EMPTY_MEMBER };
     await loadMembers(tenantId);
-    toast.success(m['tenants.memberAdded']());
+    if (added.email_verified === false) {
+      toast.warning(m['tenants.memberUnconfirmed']({ email: form.email }));
+    } else toast.success(m['tenants.memberAdded']());
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   } catch (e: any) {
     toast.error(e?.message ?? m['tenants.addMemberFailed']());
@@ -281,6 +286,21 @@ function confirmRemoveMember(tenantId: string, member: { user_id: string; email:
       void removeMember(tenantId, member.user_id);
     },
   };
+}
+
+/** How many units its administrators may create below it (ADR 0110). */
+async function setChildLimit(
+  tenant: { id: string; child_limit?: number },
+  input: HTMLInputElement,
+) {
+  try {
+    await api.patch(`/api/tenants/${tenant.id}`, { child_limit: input.valueAsNumber });
+    tenant.child_limit = input.valueAsNumber;
+    toast.success(m['common.saved']());
+  } catch (e) {
+    input.value = String(tenant.child_limit ?? 0);
+    toast.error(e instanceof Error ? e.message : m['common.failed']());
+  }
 }
 
 async function removeMember(tenantId: string, userId: string) {
@@ -373,6 +393,8 @@ async function createEnvironment() {
  <button
  class="btn btn-ghost btn-xs gap-1 tooltip"
  data-tip={m['tenants.environments']()}
+ aria-label={m['tenants.environments']()}
+ aria-expanded={expandedTenant === tenant.id}
  onclick={() => toggleEnvironments(tenant)}
  >
  <Layers size={14} />
@@ -387,6 +409,7 @@ async function createEnvironment() {
  <button
  class="btn btn-ghost btn-xs tooltip"
  data-tip={tenant.status === 'active' ? m['tenants.suspend']() : m['tenants.reactivate']()}
+ aria-label={tenant.status === 'active' ? m['tenants.suspend']() : m['tenants.reactivate']()}
  onclick={() => suspendTenant(tenant)}
  >
  {#if tenant.status === 'active'}
@@ -414,7 +437,7 @@ async function createEnvironment() {
  <tr class="bg-base-200">
  <td colspan="3" class="py-3 px-6">
  <div class="flex items-center justify-between mb-2">
- <span class="text-sm font-semibold opacity-70">{m['tenants.environments']()}</span>
+ <span class="text-sm font-semibold opacity-75">{m['tenants.environments']()}</span>
  <button
  class="btn btn-ghost btn-xs gap-1"
  onclick={() => openCreateEnv(tenant)}
@@ -438,21 +461,21 @@ async function createEnvironment() {
  style="background:{env.color}"
  ></span>
  {env.name}
- <span class="opacity-60 text-xs">({env.slug})</span>
+ <span class="opacity-75 text-xs">({env.slug})</span>
  {#if env.is_production}
  <span class="badge badge-xs badge-error">prod</span>
  {/if}
  </div>
  {/each}
  {#if (envsByTenant[tenant.id] ?? []).length === 0}
- <span class="text-xs opacity-50">{m['tenants.noEnvironments']()}</span>
+ <span class="text-xs opacity-75">{m['tenants.noEnvironments']()}</span>
  {/if}
  </div>
  {/if}
 
  <!-- Members + per-tenant roles -->
  <div class="divider my-3"></div>
- <span class="text-sm font-semibold opacity-70">{m['tenants.membersRoles']()}</span>
+ <span class="text-sm font-semibold opacity-75">{m['tenants.membersRoles']()}</span>
  {#if loadingMembers === tenant.id}
  <span class="loading loading-dots loading-sm"></span>
  {:else}
@@ -470,7 +493,7 @@ async function createEnvironment() {
  <tr>
  <td class="font-mono">{member.email}</td>
  <td><span class="badge badge-sm badge-outline">{member.role}</span></td>
- <td class="text-xs opacity-70">
+ <td class="text-xs opacity-75">
  {member.read_scope}{#if member.write_scope === 'subtree'} · {m['tenants.writesSubtree']()}{/if}
  </td>
  <td class="text-right">
@@ -483,7 +506,7 @@ async function createEnvironment() {
  </tr>
  {/each}
  {#if (membersByTenant[tenant.id] ?? []).length === 0}
- <tr><td class="text-xs opacity-50">{m['tenants.noMembers']()}</td></tr>
+ <tr><td class="text-xs opacity-75">{m['tenants.noMembers']()}</td></tr>
  {/if}
  </tbody>
  </table>
@@ -525,6 +548,19 @@ async function createEnvironment() {
  </div>
  {/if}
 
+ <label class="mt-3 flex flex-wrap items-center gap-2 text-sm">
+ {m['tenants.childLimit']()}
+ <input
+ type="number"
+ min="0"
+ max="1000"
+ step="1"
+ class="input input-bordered input-xs w-20"
+ value={tenant.child_limit ?? 0}
+ onchange={(e) => setChildLimit(tenant, e.currentTarget)}
+ />
+ </label>
+
  <!-- Collections shared between units (ADR 0080) -->
  <TenantShares unit={tenant} units={tenants} />
  </td>
@@ -549,14 +585,14 @@ async function createEnvironment() {
  </div>
 
  {#if createError}
- <div class="alert alert-error mb-3 text-sm">{createError}</div>
+ <div role="alert" class="alert alert-error mb-3 text-sm">{createError}</div>
  {/if}
 
  <div class="space-y-3">
  <div class="form-control">
  <label class="label" for="tenant-slug">
  <span class="label-text">{m['common.col.slug']()} <span class="text-error">*</span></span>
- <span class="label-text-alt opacity-60">{m['tenants.slugHint']()}</span>
+ <span class="label-text-alt opacity-75">{m['tenants.slugHint']()}</span>
  </label>
  <input
  id="tenant-slug"
@@ -583,7 +619,7 @@ async function createEnvironment() {
  <div class="form-control">
  <label class="label" for="tenant-admin-email">
  <span class="label-text">{m['tenants.adminEmail']()} <span class="text-error">*</span></span>
- <span class="label-text-alt opacity-60">{m['tenants.mustExist']()}</span>
+ <span class="label-text-alt opacity-75">{m['tenants.mustExist']()}</span>
  </label>
  <input
  id="tenant-admin-email"
@@ -637,19 +673,19 @@ async function createEnvironment() {
  </button>
  </div>
 
- <p class="text-sm opacity-60 mb-3">
+ <p class="text-sm opacity-75 mb-3">
  {m['tenants.tenantLabel']({ name: creatingEnvForTenant.name })}
  </p>
 
  {#if createEnvError}
- <div class="alert alert-error mb-3 text-sm">{createEnvError}</div>
+ <div role="alert" class="alert alert-error mb-3 text-sm">{createEnvError}</div>
  {/if}
 
  <div class="space-y-3">
  <div class="form-control">
  <label class="label" for="env-slug">
  <span class="label-text">{m['common.col.slug']()} <span class="text-error">*</span></span>
- <span class="label-text-alt opacity-60">{m['tenants.envHint']()}</span>
+ <span class="label-text-alt opacity-75">{m['tenants.envHint']()}</span>
  </label>
  <input
  id="env-slug"
@@ -713,7 +749,7 @@ async function createEnvironment() {
  </div>
 
  {#if deleteError}
- <div class="alert alert-error mb-3 text-sm">{deleteError}</div>
+ <div role="alert" class="alert alert-error mb-3 text-sm">{deleteError}</div>
  {/if}
 
  <div class="space-y-3">
@@ -728,7 +764,7 @@ async function createEnvironment() {
  />
  <span>
  <span class="font-medium">{m['tenants.deleteArchive']()}</span>
- <span class="block text-sm opacity-60">{m['tenants.deleteArchiveHint']()}</span>
+ <span class="block text-sm opacity-75">{m['tenants.deleteArchiveHint']()}</span>
  </span>
  </label>
 
@@ -743,7 +779,7 @@ async function createEnvironment() {
  />
  <span>
  <span class="font-medium text-error">{m['tenants.deletePurge']()}</span>
- <span class="block text-sm opacity-60">
+ <span class="block text-sm opacity-75">
  {deletingTenant.status === 'deleted'
  ? m['tenants.deletePurgeHint']()
  : m['tenants.deletePurgeNeedsArchive']()}
@@ -773,7 +809,7 @@ async function createEnvironment() {
  />
  <span>
  <span class="font-medium">{m['tenants.deleteUsers']()}</span>
- <span class="block text-sm opacity-60">{m['tenants.deleteUsersHint']()}</span>
+ <span class="block text-sm opacity-75">{m['tenants.deleteUsersHint']()}</span>
  </span>
  </label>
  {/if}

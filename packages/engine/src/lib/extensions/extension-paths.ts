@@ -62,7 +62,7 @@ export function installExtensionsBase(): string | null {
  * Are an extension's files present on disk (i.e. nothing left to download)?
  *
  * An extension is "present" when it has an engine entry point
- * (`engine/index.{ts,js}` or the manifest's `engine.routes`) OR when it is a
+ * (`engine/index.{ts,js}`) OR when it is a
  * UI-only extension (`contributes.engine === false`) whose `manifest.json` is on
  * disk. UI-only extensions (e.g. `developer/views`, `content/pdf-viewer`) ship no
  * engine by design — the load path registers them from manifest + Studio assets
@@ -77,11 +77,6 @@ export function extensionFilesPresent(extDir: string): boolean {
   if (!existsSync(manifestPath)) return false;
   try {
     const m = JSON.parse(readFileSync(manifestPath, 'utf8'));
-    // Alternate engine entry declared in the manifest (manifest.engine.routes).
-    if (m?.engine?.routes) {
-      const alt = manifestFile(extDir, '', m.engine.routes);
-      if (existsSync(alt)) return true;
-    }
     // UI-only: manifest present + no engine contributed → nothing to download.
     if (m?.contributes?.engine === false) return true;
   } catch {

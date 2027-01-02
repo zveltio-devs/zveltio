@@ -6,7 +6,7 @@
  */
 
 import { AwsClient } from 'aws4fetch';
-import { storageConfig } from './config.js';
+import { isInternalAddress, storageConfig } from './config.js';
 import {
   assertPublicKey,
   type PutOptions,
@@ -14,6 +14,7 @@ import {
   type StorageDriver,
   type StorageObject,
 } from './driver.js';
+import { engineFileUrl, signedEngineFileUrl } from './local-driver.js';
 
 export class S3Driver implements StorageDriver {
   readonly kind = 's3' as const;
@@ -24,13 +25,14 @@ export class S3Driver implements StorageDriver {
 
   // Built per-call from the resolved config (cheap) so a settings change is
   // picked up without recreating the driver.
-  private client(): AwsClient {
+  private client(retries?: number): AwsClient {
     const { accessKey, secretKey, region } = storageConfig().s3;
     return new AwsClient({
       accessKeyId: accessKey,
       secretAccessKey: secretKey,
       region: region || 'us-east-1',
       service: 's3',
+      retries,
     });
   }
 
@@ -140,18 +142,43 @@ export class S3Driver implements StorageDriver {
     await this.delete(key);
   }
 
+  /**
+   * No browser reaches the object store, only the engine does (SeaweedFS on this
+   * server, or in the next container): the engine's `/files` serves the bytes,
+   * under the same rules as the local driver's.
+   */
+  servedByEngine(): boolean {
+    return isInternalAddress(storageConfig().s3.endpoint);
+  }
+
+  /**
+   * The object as the store answers it, unread, so a large one is streamed on.
+   * The key comes from a request, so each segment is escaped: left as it is,
+   * `public/%2e%2e/uploads/x` names a private object once a URL is made of it.
+   */
+  async open(key: string, range?: string): Promise<Response> {
+    // Asked once: a person waits for the answer, and a store in trouble needs no eleven requests for it.
+    return this.client(0).fetch(this.url(key.split('/').map(encodeURIComponent).join('/')), {
+      headers: range ? { Range: range } : {},
+    });
+  }
+
   publicUrl(key: string): string {
     // Private by default: a bare URL for a private key is what stripping the
     // X-Amz-* query off a presigned link gives. Stored keys are authoritative,
     // so a legacy flat key (`uploads/…`) stays private and reachable via signedUrl.
     assertPublicKey(key);
     const { endpoint, bucket, publicUrl } = storageConfig().s3;
+    if (this.servedByEngine() && (!publicUrl || isInternalAddress(publicUrl))) {
+      return engineFileUrl(key);
+    }
     // publicUrl may already include the bucket; endpoint does not.
     if (publicUrl) return `${publicUrl.replace(/\/$/, '')}/${key}`;
     return `${endpoint.replace(/\/$/, '')}/${bucket}/${key}`;
   }
 
   async signedUrl(key: string, expiresInSec: number, served?: ServeOverride): Promise<string> {
+    if (this.servedByEngine()) return signedEngineFileUrl(key, expiresInSec);
     const target = new URL(this.url(key));
     target.searchParams.set('X-Amz-Expires', String(expiresInSec));
     // Signed into the URL: an object stored before its metadata said so (or by

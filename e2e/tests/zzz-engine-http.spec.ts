@@ -51,6 +51,15 @@ test.describe('the engine, over HTTP', () => {
     }
   });
 
+  test('the front page is drawn on the server', async ({ request }) => {
+    // ADR 0005: what a search engine or a reader without JavaScript is given.
+    // The shell the App falls back to holds no link of its own.
+    const html = await (await request.get('/')).text();
+    expect(html).toContain('href="/auth/login');
+    // An address that names nothing says so, or a search engine keeps it.
+    expect((await request.get('/no-such-page')).status()).toBe(404);
+  });
+
   test('an anonymous request to an extension route is refused', async ({ request }) => {
     // `/ext/*` is fail-closed at the engine: a route whose author forgot a
     // session check answers 401 rather than serving a stranger. One assertion

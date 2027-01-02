@@ -106,6 +106,7 @@ d('virtual create response column mask (in-process)', () => {
     originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => ({
       ok: true,
+      headers: new Headers(),
       status: 201,
       json: async () => ({ id: 'ext-9', title: 'ok', secret: 'upstream' }),
       text: async () => '',

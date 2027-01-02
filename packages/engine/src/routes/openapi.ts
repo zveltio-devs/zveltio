@@ -4,6 +4,10 @@ import { guardAdmin } from '../lib/admin-guard.js';
 import { ENGINE_VERSION } from '../version.js';
 import { auth } from '../lib/auth.js';
 import { isTenantAdmin } from '../lib/tenancy/index.js';
+import answers from './api-answers.json';
+import { API_GROUPS } from './api-groups.js';
+
+export { API_GROUPS };
 
 export function openApiRoutes(): Hono {
   const app = new Hono();
@@ -12,7 +16,7 @@ export function openApiRoutes(): Hono {
     // OpenAPI spec leaks the admin/permissions/auth API surface and is
     // useful reconnaissance for a probing attacker. In production we
     // gate it behind admin auth; in dev/staging it stays open so SDK
-    // generators (zveltio extension types, openapi-typescript) work
+    // generators (openapi-typescript) work
     // without needing a session.
     //
     // The override OPENAPI_PUBLIC=true keeps the spec public even in
@@ -30,66 +34,78 @@ export function openApiRoutes(): Hono {
   return app;
 }
 
+type Json = Record<string, unknown>;
+const isObject = (v: unknown): v is Json =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
 /**
- * Every `/api/<group>` the engine mounts, inside the HTTP API 1.0 contract or
- * outside it (ADR 0055 d4, `docs/platform/api-compatibility.md`). A contract
- * group breaks only in an engine major; an outside group (`'none'`) may change
- * or leave in any release, and its OpenAPI paths carry `x-contract: none`.
- * `openapi-contract.test.ts` fails when a mounted group is missing here, so a
- * new group cannot enter the contract silently.
+ * A recorded schema with the words and closed value lists the hand-written one has for
+ * the same places. A value no test saw as anything but null has an unknown type, not that one.
  */
-export const API_GROUPS: Readonly<Record<string, 'v1' | 'none'>> = {
-  auth: 'v1',
-  'sign-in': 'v1',
-  me: 'v1',
-  data: 'v1',
-  actions: 'v1',
-  collections: 'v1',
-  relations: 'v1',
-  storage: 'v1',
-  realtime: 'v1',
-  ws: 'v1',
-  revisions: 'v1',
-  validation: 'v1',
-  rpc: 'v1',
-  users: 'v1',
-  invitations: 'v1',
-  tenants: 'v1',
-  permissions: 'v1',
-  'api-keys': 'v1',
-  settings: 'v1',
-  notifications: 'v1',
-  webhooks: 'v1',
-  backup: 'v1',
-  admin: 'v1',
-  health: 'v1',
-  'openapi.json': 'v1',
-  extensions: 'v1',
-  // ADR 0053 d2; ADR 0049 moves flows after rc.1.
-  flows: 'none',
-  'edge-functions': 'none',
-  fn: 'none',
-  sync: 'none',
-  electric: 'none',
-  // ADR 0051: leaving the engine.
-  'saved-queries': 'none',
-  // Studio's own diagram positions.
-  erd: 'none',
-  // Operator install path, moving with the registry.
-  marketplace: 'none',
-  // Already gone: 410 with the replacement, or with why (ADR 0049, 0051, 0058).
-  insights: 'none',
-  schema: 'none',
-  templates: 'none',
-  approvals: 'none',
-  export: 'none',
-  import: 'none',
-  media: 'none',
-  briefing: 'none',
-};
+function withWords(seen: Json, words: unknown): Json {
+  const written = isObject(words) ? words : {};
+  const { type, ...untyped } = seen;
+  const out: Json = type === 'null' ? untyped : { ...seen };
+  for (const k of ['description', 'enum', 'example'])
+    if (written[k] !== undefined) out[k] = written[k];
+  if (isObject(seen.properties)) {
+    const within = isObject(written.properties) ? written.properties : {};
+    out.properties = Object.fromEntries(
+      Object.entries(seen.properties).map(([k, v]) => [k, withWords(v as Json, within[k])]),
+    );
+  }
+  if (isObject(seen.items)) out.items = withWords(seen.items, written.items);
+  return out;
+}
+
+/**
+ * Every contract operation with the answer it gives (`api-answers.json`, ADR 0097), over
+ * what is written by hand below. One not written by hand yet has its address and
+ * its answers.
+ */
+function addAnswers(paths: Record<string, Json>): void {
+  const plain = (path: string) => path.replace(/\{[^}]+\}/g, '{}');
+  const written = new Map(Object.keys(paths).map((p) => [plain(p), p]));
+  for (const [op, byStatus] of Object.entries(answers as Record<string, Record<string, Json>>)) {
+    const [method = '', address = ''] = op.split(' ');
+    const named = address
+      .slice('/api'.length)
+      .replace(/:(\w+)(\{(?:[^{}]|\{[^{}]*\})*\})?/g, '{$1}')
+      .replace(/\/$/, '');
+    const path = written.get(plain(named)) ?? named;
+    written.set(plain(path), path);
+    paths[path] ??= {};
+    const item = paths[path];
+    const tag = path.split('/')[1] ?? '';
+    item[method.toLowerCase()] ??= {
+      tags: [tag.charAt(0).toUpperCase() + tag.slice(1)],
+      parameters: [...path.matchAll(/\{(\w+)\}/g)].map(([, name]) => ({
+        name,
+        in: 'path',
+        required: true,
+        schema: { type: 'string' },
+      })),
+      responses: { default: { $ref: '#/components/responses/Problem' } },
+    };
+    const operation = item[method.toLowerCase()] as { responses?: Record<string, Json> };
+    operation.responses ??= {};
+    const { responses } = operation;
+    for (const [status, seen] of Object.entries(byStatus)) {
+      const before = responses[status] ?? {};
+      const schema = (before.content as Record<string, Json> | undefined)?.['application/json']
+        ?.schema;
+      responses[status] = {
+        description: 'Success',
+        ...before,
+        content: { 'application/json': { schema: withWords(seen, schema) } },
+      };
+    }
+  }
+}
 
 export function buildSpec() {
   const spec = specBody();
+  addAnswers(spec.paths);
   for (const [path, item] of Object.entries(spec.paths)) {
     if (API_GROUPS[path.split('/')[1] ?? ''] === 'none') {
       (item as Record<string, unknown>)['x-contract'] = 'none';
@@ -394,6 +410,81 @@ function specBody() {
       },
 
       // ── Data CRUD ──────────────────────────────────────────────────────────
+      '/data': {
+        post: {
+          tags: ['Data'],
+          summary: 'Write several collections in one transaction',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['operations'],
+                  properties: {
+                    operations: {
+                      type: 'array',
+                      minItems: 1,
+                      maxItems: 100,
+                      items: {
+                        type: 'object',
+                        required: ['op', 'collection'],
+                        properties: {
+                          op: { type: 'string', enum: ['create', 'update', 'upsert', 'delete'] },
+                          collection: { type: 'string' },
+                          id: {
+                            description:
+                              'Of the record to update or delete, or {"$ref": "<as>"} of an earlier operation',
+                          },
+                          on: {
+                            type: 'array',
+                            items: { type: 'string' },
+                            description: 'Of an upsert: the fields of a unique key',
+                          },
+                          data: { type: 'object', additionalProperties: true },
+                          as: {
+                            type: 'string',
+                            description: 'Names the record for later operations',
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'One result per operation, in order',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      results: {
+                        type: 'array',
+                        items: {
+                          type: 'object',
+                          properties: {
+                            status: { type: 'integer' },
+                            record: { type: 'object', additionalProperties: true },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            '400': { description: 'Not a valid list of operations; nothing was written' },
+            '409': { description: 'write_conflict: nothing was written, send it again' },
+            default: {
+              description: 'The refusal of the first refused operation, under /operations/<i>',
+            },
+          },
+        },
+      },
       '/data/{collection}': {
         get: {
           tags: ['Data'],
@@ -440,6 +531,13 @@ function specBody() {
               description: 'Keyset pagination: the opaque next_cursor of the previous page',
             },
             {
+              name: 'expand',
+              in: 'query',
+              schema: { type: 'string' },
+              description:
+                'Comma-separated relation fields, or collections that point here; rel.next goes one level further. Each adds <name>_expanded',
+            },
+            {
               name: 'fields',
               in: 'query',
               schema: { type: 'string' },
@@ -475,9 +573,23 @@ function specBody() {
         },
         post: {
           tags: ['Data'],
-          summary: 'Create a record',
+          summary: 'Create a record, or update the one with the same unique key',
           parameters: [
             { name: 'collection', in: 'path', required: true, schema: { type: 'string' } },
+            {
+              name: 'on',
+              in: 'query',
+              schema: { type: 'string' },
+              description:
+                'The fields of a unique key, comma-separated: updates the record that has the values sent, if there is one',
+            },
+            {
+              name: 'id',
+              in: 'query',
+              schema: { type: 'string', format: 'uuid' },
+              description:
+                'The id of the new record, chosen by the client: sent again after a lost answer, it makes no second record',
+            },
           ],
           requestBody: {
             required: true,
@@ -486,6 +598,10 @@ function specBody() {
             },
           },
           responses: {
+            '200': {
+              description: 'With `on`: the updated record',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/Record' } } },
+            },
             '201': {
               description: 'Created record',
               content: { 'application/json': { schema: { $ref: '#/components/schemas/Record' } } },
@@ -502,6 +618,13 @@ function specBody() {
           parameters: [
             { name: 'collection', in: 'path', required: true, schema: { type: 'string' } },
             { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+            {
+              name: 'expand',
+              in: 'query',
+              schema: { type: 'string' },
+              description:
+                'Comma-separated relation fields, or collections that point here; rel.next goes one level further. Each adds <name>_expanded',
+            },
             {
               name: 'fields',
               in: 'query',
@@ -1063,69 +1186,17 @@ function specBody() {
               name: 'channel',
               in: 'query',
               schema: { type: 'string' },
-              description: 'Extra channels: broadcast:name, presence:name',
+              description:
+                'Extra channels: record:<collection>:<id> (who has the record open), broadcast:name',
             },
           ],
           responses: {
             '200': {
               description:
-                'text/event-stream — events: `connected` once, `data` for every change and message, `ping`',
+                'text/event-stream — events: `connected` once, `data` for every change, `presence`, `unsubscribed`, a broadcast under its own name, `ping`',
               content: { 'text/event-stream': { schema: { type: 'string' } } },
             },
           },
-        },
-      },
-      '/realtime/presence/{channel}': {
-        post: {
-          tags: ['Realtime'],
-          summary: 'Join a presence channel (re-call every ≤30s to stay active)',
-          parameters: [{ name: 'channel', in: 'path', required: true, schema: { type: 'string' } }],
-          requestBody: {
-            required: false,
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  additionalProperties: true,
-                  description: 'Optional user metadata (display name, avatar, etc.)',
-                },
-              },
-            },
-          },
-          responses: { '200': { description: 'Joined; read the members with a GET' } },
-        },
-        get: {
-          tags: ['Realtime'],
-          summary: 'List presence channel members',
-          parameters: [{ name: 'channel', in: 'path', required: true, schema: { type: 'string' } }],
-          responses: {
-            '200': {
-              description: 'Members list',
-              content: {
-                'application/json': {
-                  schema: {
-                    type: 'object',
-                    properties: {
-                      channel: { type: 'string' },
-                      members: {
-                        type: 'array',
-                        items: {
-                          type: 'object',
-                          properties: { userId: { type: 'string' }, lastSeen: { type: 'integer' } },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-        delete: {
-          tags: ['Realtime'],
-          summary: 'Leave a presence channel',
-          parameters: [{ name: 'channel', in: 'path', required: true, schema: { type: 'string' } }],
-          responses: { '200': { description: 'Left' } },
         },
       },
       '/realtime/broadcast/{channel}': {
@@ -1210,6 +1281,60 @@ function specBody() {
           tags: ['Admin'],
           summary: 'Reset all rate limit tiers to built-in defaults',
           responses: { '200': { description: 'Reset to defaults' } },
+        },
+      },
+      '/admin/field-permits': {
+        get: {
+          tags: ['Admin'],
+          summary: 'List what is permitted per field',
+          parameters: [
+            {
+              name: 'collection',
+              in: 'query',
+              schema: { type: 'string' },
+              description: 'Filter by collection name',
+            },
+          ],
+          responses: { '200': { description: 'Field permits' } },
+        },
+        post: {
+          tags: ['Admin'],
+          summary: 'Permit something on one field',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['collection_name', 'field_name', 'permit'],
+                  properties: {
+                    collection_name: { type: 'string' },
+                    field_name: { type: 'string' },
+                    permit: {
+                      type: 'string',
+                      enum: ['link_unreadable', 'open_file'],
+                      description:
+                        '`link_unreadable`: a new link of the field asks only that the record exists, not that its writer may read it. `open_file`: a record opens the file it owns in the field to whoever may read the record',
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '201': { description: 'Permitted' },
+            '422': { description: 'No such field, or the permit does not apply to it' },
+          },
+        },
+      },
+      '/admin/field-permits/{id}': {
+        delete: {
+          tags: ['Admin'],
+          summary: 'Take a field permit back',
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          ],
+          responses: { '200': { description: 'Removed' }, '404': { description: 'Not found' } },
         },
       },
       '/admin/column-permissions': {
@@ -1440,6 +1565,12 @@ function specBody() {
     },
     components: {
       responses: {
+        Problem: {
+          description: 'Refused or failed',
+          content: {
+            'application/problem+json': { schema: { $ref: '#/components/schemas/Error' } },
+          },
+        },
         Unauthorized: {
           description: 'Not authenticated',
           content: {

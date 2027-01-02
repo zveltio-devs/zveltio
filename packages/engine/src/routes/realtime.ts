@@ -25,7 +25,15 @@ import {
   type RealtimePrincipal,
   type RealtimeUser,
 } from '../lib/data/index.js';
-import { inOrder, realtimeScope, type RealtimeScope } from '../lib/data/index.js';
+import {
+  inOrder,
+  joinPresence,
+  leavePresence,
+  type PresenceClient,
+  presenceChannel,
+  realtimeScope,
+  type RealtimeScope,
+} from '../lib/data/index.js';
 import { getCache, ORIGIN_ID } from '../lib/runtime/index.js';
 
 // Standard channel names (mirrors old-repo CHANNELS for SDK compatibility)
@@ -45,7 +53,9 @@ interface SubscriptionFilter {
 interface StreamSub {
   // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   stream: any;
-  collections: string[]; // empty = all
+  collections: string[];
+  /** Opened with neither a collection nor a record's presence: every collection. */
+  wildcard: boolean;
   recordId?: string; // filter to specific record ID
   filters: SubscriptionFilter[]; // field-level filters on the record payload
   /**
@@ -159,74 +169,6 @@ function ctxTenantId(c: Context): string | null {
   return (c.get('tenant') as { id?: string } | null)?.id ?? null;
 }
 
-// ── Presence ──────────────────────────────────────────────────────────────────
-// In-memory fallback when Valkey is unavailable.
-//
-// Keyed by the SAME `presenceKey(tenantId, channel)` the Valkey path uses, and
-// that is not a tidiness point. This map used to be keyed on the bare channel
-// while the Valkey path was tenant-scoped, so an instance with no cache — the
-// default for a small self-hosted install, and also any instance whose cache
-// call happens to throw, since every branch below falls through to here — served
-// one tenant's roster to another for any channel name they shared. Channel names
-// are guessable (`zvd_invoices`, `record:zvd_salaries:<id>`), and as the listing
-// route says: the roster is the disclosure, not the join.
-const presenceStore = new Map<string, Map<string, number>>();
-const PRESENCE_TTL_MS = 60_000; // consider user offline after 60s without heartbeat
-
-function presenceCleanup(key: string) {
-  const members = presenceStore.get(key);
-  if (!members) return;
-  const cutoff = Date.now() - PRESENCE_TTL_MS;
-  for (const [uid, ts] of members) {
-    if (ts < cutoff) members.delete(uid);
-  }
-  if (members.size === 0) presenceStore.delete(key);
-}
-
-/**
- * The Valkey key a channel's presence set lives under.
- *
- * It was `presence:${channel}`, with no tenant in it. Channel names are
- * user-facing strings, so two tenants that both have a `standup` channel shared
- * one set: each saw the other's members join and leave, with the userId and the
- * display metadata attached. The SSE bus was carefully tenant-scoped; the store
- * behind it was not.
- *
- * A function rather than three template literals, because the bug was that one
- * of three places could differ — and two of them did not even take a tenant.
- */
-function presenceKey(tenantId: string | null, channel: string): string {
-  return `presence:${tenantId ?? 'default'}:${channel}`;
-}
-
-/**
- * The Valkey key a member's display metadata lives under.
- *
- * The comment above says the fix was a function "because the bug was that one
- * of three places could differ". It was written while three template literals
- * for THIS key were left in place, one line below — same bug, same function,
- * untouched. The set got a tenant and the metadata beside it did not.
- *
- * Nothing reads this hash today, so the omission disclosed nothing: the key
- * carries a userId and the value is that user's own name and email. It is
- * being fixed because the first feature that reads it back — showing names in
- * a presence list, the obvious next step — turns a dormant inconsistency into
- * a cross-tenant leak, and whoever writes that reader will have no reason to
- * suspect the key underneath them is unscoped.
- */
-function presenceMetaKey(tenantId: string | null, channel: string, userId: string): string {
-  return `presence_meta:${tenantId ?? 'default'}:${channel}:${userId}`;
-}
-
-/**
- * Test seam for the presence key shape.
- *
- * Exported rather than reached through a `mock.module` on the runtime: mocking
- * `getCache` globally replaces it for every other test file in the same
- * `bun test` run — measured at 53 unrelated failures — and these functions
- * already take the cache as their first argument, so no mock is needed to
- * observe what they write.
- */
 /**
  * Test seam for the SSE subscriber registry.
  *
@@ -238,86 +180,10 @@ function presenceMetaKey(tenantId: string | null, channel: string, userId: strin
  */
 export const _sseConnectionsForTests = () => connections;
 
-export const _presenceInternals = {
-  join: (...args: Parameters<typeof presenceJoin>) => presenceJoin(...args),
-  leave: (...args: Parameters<typeof presenceLeave>) => presenceLeave(...args),
-};
-
-async function presenceJoin(
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  cache: any,
-  tenantId: string | null,
-  channel: string,
-  userId: string,
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  meta: Record<string, any>,
-) {
-  const ts = Date.now();
-  if (cache) {
-    try {
-      const key = presenceKey(tenantId, channel);
-      await cache.zadd(key, ts, userId);
-      await cache.pexpire(key, PRESENCE_TTL_MS * 2);
-      // Store user meta as hash
-      const metaKey = presenceMetaKey(tenantId, channel, userId);
-      await cache.hset(metaKey, meta);
-      await cache.pexpire(metaKey, PRESENCE_TTL_MS * 2);
-      return;
-    } catch {
-      /* fall through to in-memory */
-    }
-  }
-  const fallbackKey = presenceKey(tenantId, channel);
-  if (!presenceStore.has(fallbackKey)) presenceStore.set(fallbackKey, new Map());
-  presenceStore.get(fallbackKey)!.set(userId, ts);
-}
-
-// biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-async function presenceLeave(cache: any, tenantId: string | null, channel: string, userId: string) {
-  if (cache) {
-    try {
-      await cache.zrem(presenceKey(tenantId, channel), userId);
-      await cache.del(presenceMetaKey(tenantId, channel, userId));
-      return;
-    } catch {
-      /* fall through */
-    }
-  }
-  presenceStore.get(presenceKey(tenantId, channel))?.delete(userId);
-}
-
-async function presenceList(
-  // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
-  cache: any,
-  tenantId: string | null,
-  channel: string,
-): Promise<Array<{ userId: string; lastSeen: number }>> {
-  const cutoff = Date.now() - PRESENCE_TTL_MS;
-  if (cache) {
-    try {
-      const key = presenceKey(tenantId, channel);
-      await cache.zremrangebyscore(key, 0, cutoff);
-      const members: string[] = await cache.zrange(key, 0, -1, 'WITHSCORES');
-      const result: Array<{ userId: string; lastSeen: number }> = [];
-      for (let i = 0; i < members.length; i += 2) {
-        result.push({ userId: members[i], lastSeen: parseInt(members[i + 1]) });
-      }
-      return result;
-    } catch {
-      /* fall through */
-    }
-  }
-  const fallbackKey = presenceKey(tenantId, channel);
-  presenceCleanup(fallbackKey);
-  const members = presenceStore.get(fallbackKey);
-  if (!members) return [];
-  return [...members.entries()].map(([userId, lastSeen]) => ({ userId, lastSeen }));
-}
-
 // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
 function matchesSub(sub: StreamSub, collection: string, event: string, record: any): boolean {
   if (
-    sub.collections.length > 0 &&
+    !sub.wildcard &&
     !sub.collections.includes(collection) &&
     !sub.collections.includes(`${collection}:${event}`)
   )
@@ -420,7 +286,7 @@ export function broadcastDataEvent(
           if (!partial || !scope.entityChecks)
             inOrder(sub, scope.admits(record), () => write(scope));
         }
-      } else if (sub.collections.length === 0) {
+      } else if (sub.wildcard) {
         // The wildcard stream: resolved on first use, under the stream's tenant.
         // A lookup that fails drops the event and is retried on the next one.
         let lazy = sub.lazyAccess.get(collection);
@@ -459,7 +325,7 @@ const DATA_CHANNEL = /^zveltio:data:([a-zA-Z0-9_]+)(?::[a-zA-Z0-9_]+)?$/;
  */
 function streamStillAllowed(sub: StreamSub): Promise<boolean> {
   const reads = new Set(sub.collections.map((col) => col.split(':')[0]!));
-  let needsAdmin = sub.collections.length === 0; // the wildcard stream
+  let needsAdmin = sub.wildcard;
   for (const ch of sub.channels) {
     const m = DATA_CHANNEL.exec(ch);
     if (m) reads.add(m[1]!);
@@ -663,6 +529,10 @@ export function parseSubFilters(
     if (field === '_or' || field === '_and') {
       return { ok: false, error: `'${field}' is not supported on a stream` };
     }
+    // `customer.city`: an event carries one record, so `neq` matched every one.
+    if (field.includes('.')) {
+      return { ok: false, error: `'${field}' names a related record: not supported on a stream` };
+    }
     if (typeof value !== 'object' || value === null) {
       filters.push({ field, op: 'eq', value });
       continue;
@@ -691,7 +561,8 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
   // GET /stream — SSE endpoint for real-time updates
   // Query params:
   //   ?collection=col1,col2          — subscribe to data collections (empty = all data)
-  //   ?channel=broadcast:x,presence:y — subscribe to broadcast/presence channels
+  //   ?channel=broadcast:x           — a broadcast channel (tenant admin)
+  //   ?channel=record:col:uuid       — who has this record open (lib/data/presence.ts)
   //   ?record_id=uuid                — only events for this record
   //   ?filter={"field":"value"}      — field-level filter on record payload
   app.get('/stream', async (c) => {
@@ -713,7 +584,9 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
 
     const userId = user.id;
     const rawCollections = c.req.query('collection')?.split(',').filter(Boolean) ?? [];
-    const extraChannels = c.req.query('channel')?.split(',').filter(Boolean).map(channelName) ?? [];
+    const rawChannels = [...new Set(c.req.query('channel')?.split(',').filter(Boolean) ?? [])];
+    const presence = rawChannels.filter(presenceChannel);
+    const extraChannels = rawChannels.filter((ch) => !presenceChannel(ch)).map(channelName);
     const recordId = c.req.query('record_id') || undefined;
     const parsedFilters = parseSubFilters(c.req.query('filter'));
     if (!parsedFilters.ok) return c.json({ error: parsedFilters.error }, 400);
@@ -725,10 +598,11 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
     // mirror of every write that happens there in real time. ws.ts
     // already enforces the same check; realtime.ts (SSE) was missing it.
     //
-    // Wildcard streaming (empty collections) is also gated: it's only
+    // Wildcard streaming (no collection and no record) is also gated: it's only
     // allowed for admins, since otherwise it would expose data from every
     // collection in the system to any authenticated user.
-    if (rawCollections.length === 0) {
+    const wildcard = rawCollections.length === 0 && presence.length === 0;
+    if (wildcard) {
       const isAdmin = await mayHearEverything(user).catch(() => false);
       if (!isAdmin) {
         return c.json(
@@ -851,6 +725,7 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
       const sub: StreamSub = {
         stream,
         collections,
+        wildcard,
         recordId,
         filters,
         tenantId,
@@ -870,12 +745,26 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
       // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       let subscriber: any = null;
       let pingInterval: ReturnType<typeof setInterval> | undefined;
+      // Presence is told after `connected`, whichever is ready first.
+      const connected = Promise.withResolvers<void>();
+      const tell = (event: string, data: object) =>
+        void connected.promise
+          .then(() => stream.writeSSE({ event, data: JSON.stringify(data) }))
+          .catch(() => {});
+      const person: PresenceClient = {
+        user,
+        name: authenticated.user.name ?? '',
+        tenantId,
+        send: (channel, users) => tell('presence', { channel, users }),
+        dropped: (channel) => tell('unsubscribed', { channel, reason: 'forbidden' }),
+      };
       // Registered before the first await: `revalidateSseStreams` can abort the
       // stream from here on, and an abort with no listener yet leaks the
       // subscriber and the ping timer and never ends the handler.
       const ended = new Promise<void>((resolve) => {
         stream.onAbort(async () => {
           clearInterval(pingInterval);
+          leavePresence(person);
           userSubs.delete(sub);
           // Only our own set: a revoke may have removed it, and a new stream
           // for the same user put a fresh one in its place.
@@ -939,19 +828,28 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
         }
       }
 
+      const present: string[] = [];
+      for (const ch of presence) {
+        // A person has a record open; a program does not.
+        const joined =
+          authType === 'session' && !stream.aborted && (await joinPresence(_db, person, ch));
+        (joined ? present : denied).push(ch);
+      }
+
       await stream.writeSSE({
         data: JSON.stringify({
           type: 'connected',
           userId,
           collections,
           denied,
-          channels: allowedExtraChannels,
+          channels: [...allowedExtraChannels, ...present],
           record_id: recordId ?? null,
           filters,
           timestamp: new Date().toISOString(),
         }),
         event: 'connected',
       });
+      connected.resolve();
 
       if (!stream.aborted) {
         pingInterval = setInterval(() => {
@@ -961,85 +859,6 @@ export function realtimeRoutes(_db: Database, _auth: any): Hono {
 
       await ended;
     });
-  });
-
-  // ── Presence ───────────────────────────────────────────────────
-  // POST /presence/:channel — Join a presence channel (or send heartbeat)
-  app.post('/presence/:channel', async (c) => {
-    const session = await guardSession(c, auth);
-    if (session instanceof Response) return session;
-
-    const channel = c.req.param('channel');
-    const meta = await c.req.json().catch(() => ({}));
-    const cache = getCache();
-
-    // Client metadata first, identity last.
-    //
-    // These were the other way round, so `...meta` — the request body —
-    // overwrote `name` and `email`. The userId is a separate argument and was
-    // never forgeable, which is what made this easy to wave away: I said as
-    // much in an earlier pass and was wrong. The id was safe and the display
-    // name was not, and a presence list is read by people, who see the name.
-    await presenceJoin(cache, ctxTenantId(c), channel, session.user.id, {
-      ...meta,
-      name: session.user.name,
-      email: session.user.email,
-    });
-
-    await announce(c, `zveltio:presence:${channel}`, 'presence.join', {
-      channel,
-      userId: session.user.id,
-      user: { name: session.user.name },
-    });
-
-    return c.json({ success: true, channel });
-  });
-
-  // DELETE /presence/:channel — Leave a presence channel
-  app.delete('/presence/:channel', async (c) => {
-    const session = await guardSession(c, auth);
-    if (session instanceof Response) return session;
-
-    const channel = c.req.param('channel');
-    const cache = getCache();
-
-    await presenceLeave(cache, ctxTenantId(c), channel, session.user.id);
-
-    await announce(c, `zveltio:presence:${channel}`, 'presence.leave', {
-      channel,
-      userId: session.user.id,
-    });
-
-    return c.json({ success: true });
-  });
-
-  // GET /presence/:channel — List users in a channel
-  app.get('/presence/:channel', async (c) => {
-    const session = await guardSession(c, auth);
-    if (session instanceof Response) return session;
-
-    const channel = c.req.param('channel');
-
-    // Joining announces yourself; LISTING tells you who else is there, and a
-    // channel name usually says what "there" is. `zvd_salaries` or
-    // `record:zvd_salaries:<id>` would otherwise let any member learn who is
-    // looking at a salary record — the roster is the disclosure, not the join.
-    //
-    // Only channels that name a collection are gated, and on read of that
-    // collection: an ad-hoc room name discloses nothing but its own existence,
-    // and requiring a permission for one would end the collaboration feature
-    // this exists for.
-    const named = /^(?:record:)?(zvd_[a-z0-9_]+)(?::|$)/i.exec(channel);
-    if (named) {
-      const collection = named[1].replace(/^zvd_/, '');
-      if (!(await checkPermission(session.user.id, collection, 'read').catch(() => false))) {
-        return c.json({ error: 'Forbidden' }, 403);
-      }
-    }
-
-    const cache = getCache();
-    const members = await presenceList(cache, ctxTenantId(c), channel);
-    return c.json({ channel, members });
   });
 
   // ── Broadcast channels ─────────────────────────────────────────

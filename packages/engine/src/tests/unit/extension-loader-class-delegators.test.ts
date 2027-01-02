@@ -16,11 +16,7 @@ describe('ExtensionLoader class delegators', () => {
     serviceRegistry.registerAs('cls-reload', 'reloadMarker', { ok: true });
     const loader = new ExtensionLoader();
     loader.ctx = { db: new CannedDb().kysely } as ExtensionContext;
-    loader.modules.set('cls-reload', {
-      name: 'cls-reload',
-      category: 'custom',
-      register: async () => {},
-    });
+    loader.modules.set('cls-reload', {});
     loader.loaded.set('cls-reload', { name: 'cls-reload' } as never);
     loader.loadExtension = async () => {};
     loader.isActive = () => true;

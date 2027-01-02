@@ -51,6 +51,7 @@ const LOADS = [
   'compliance/ro/efactura',
   'compliance/ro/etransport',
   'compliance/ro/procurement',
+  'compliance/ro/handover',
   'compliance/ro/saft',
   'content/document-templates',
   'content/documents',
@@ -67,6 +68,7 @@ const LOADS = [
   'finance/banking',
   'finance/expenses',
   'finance/invoicing',
+  'finance/purchases',
   'finance/quotes',
   'finance/subscriptions',
   'forms',
@@ -78,7 +80,10 @@ const LOADS = [
   'i18n/translations',
   'integrations/api-connector',
   'integrations/migrators',
+  'masterdata',
+  'operations/appointments',
   'operations/assets',
+  'operations/fleet',
   'operations/inventory',
   'operations/traceability',
   'operations/pos',
@@ -160,8 +165,9 @@ d('every first-party extension, loaded as a signed worker (ADR 0062 step 2)', ()
       .trim()
       .replace(/^REGISTRY_PUBLIC_KEYS_JSON=/, '');
     // Dependencies first: a dependent finds its dependency loaded, as at boot.
-    // Two passes are enough for the first-party graph (depth 2).
-    for (let pass = 0; pass < 2; pass++) {
+    // Three passes are enough for the first-party graph (depth 3:
+    // finance/banking, finance/invoicing, masterdata).
+    for (let pass = 0; pass < 3; pass++) {
       for (const name of names) {
         if (outcome.get(name) === 'no-engine' || extensionLoader.loaded.has(name)) continue;
         extensionLoader.lastLoadError.delete(name);
@@ -193,7 +199,7 @@ d('every first-party extension, loaded as a signed worker (ADR 0062 step 2)', ()
     if (base) rmSync(base, { recursive: true, force: true });
   }, 120_000);
 
-  it('finds the 55 first-party extensions', () => {
+  it('finds the 56 first-party extensions', () => {
     expect(names).toEqual([...LOADS, ...NO_ENGINE].sort());
   });
 

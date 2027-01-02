@@ -38,7 +38,7 @@ import {
 } from '../../testing/step-up.js';
 
 const d = harnessAvailable() ? describe : describe.skip;
-const PASSWORD = 'HarnessGod123!';
+const PASSWORD = 'Plum-4821-orchard';
 const PROBE = `stepup-probe-${Date.now()}`;
 
 d('god step-up for extension mutations', () => {

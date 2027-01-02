@@ -7,9 +7,10 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { checkBundleIntegrity } from './extension-validate.js';
-import { hashEngineSources } from './extension-pack.js';
+import { jobsEntryMissing } from '../lib/bundle-sources.js';
+import { extensionPackCommand, hashEngineSources } from './extension-pack.js';
 
 function fixture(opts: { bundle: string; source: string }): {
   dir: string;
@@ -70,6 +71,9 @@ describe('checkBundleIntegrity', () => {
     const packed = { ...f.integrity, sourceSha256: hashEngineSources(f.dir) };
     expect(checkBundleIntegrity(f.dir, { integrity: packed })).toEqual([]);
 
+    // `--dir content/pages`: imports resolve to absolute paths, the folder's own files did not.
+    expect(hashEngineSources(relative(process.cwd(), f.dir))).toBe(packed.sourceSha256);
+
     writeFileSync(join(f.dir, 'client', 'unused.ts'), 'export const U = 2;'); // not bundled
     expect(checkBundleIntegrity(f.dir, { integrity: packed })).toEqual([]);
 
@@ -110,5 +114,28 @@ describe('checkBundleIntegrity', () => {
   test('is silent for an extension that ships no bundle', () => {
     const dir = mkdtempSync(join(tmpdir(), 'zv-integrity-'));
     expect(checkBundleIntegrity(dir, { integrity: { engineSha256: 'x' } })).toEqual([]);
+  });
+});
+
+describe('jobs declared and nowhere to run them from', () => {
+  const manifest = { name: 'a/b', version: '1.0.0', jobs: [{ name: 'send' }] };
+
+  test('no engine/jobs.ts is said, with what to write', () => {
+    const f = fixture({ bundle: '', source: 'export default { jobs: { async send() {} } };' });
+    expect(jobsEntryMissing(f.dir, manifest)).toContain('`export default { send }`');
+    writeFileSync(join(f.dir, 'engine', 'jobs.ts'), 'export default { async send() {} };');
+    expect(jobsEntryMissing(f.dir, manifest)).toBeNull();
+  });
+
+  test('a manifest without jobs asks for nothing', () => {
+    const f = fixture({ bundle: '', source: 'export default {};' });
+    expect(jobsEntryMissing(f.dir, { jobs: [] })).toBeNull();
+    expect(jobsEntryMissing(f.dir, null)).toBeNull();
+  });
+
+  test('pack refuses it', async () => {
+    const f = fixture({ bundle: '', source: 'export default {};' });
+    writeFileSync(join(f.dir, 'manifest.json'), JSON.stringify(manifest));
+    await expect(extensionPackCommand({ dir: f.dir })).rejects.toThrow('no engine/jobs.ts');
   });
 });

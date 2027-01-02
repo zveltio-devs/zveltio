@@ -29,6 +29,9 @@ let form = $state({ source_url: '', auth_type: 'none' as AuthType, auth_value: '
 let deleting = $state<Row | null>(null);
 let saving = $state(false);
 let problem = $state('');
+let testing = $state(false);
+/** How many records the source being tested has; null until a test succeeds. */
+let found = $state<number | null>(null);
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : m['common.failed']());
 const label = (r: Row) => r.display_name || r.name;
@@ -59,8 +62,35 @@ async function edit(r: Row) {
     auth_value: '',
   };
   problem = '';
+  found = null;
   editing = r;
   open = true;
+}
+
+const body = () => ({
+  source_url: form.source_url.trim(),
+  auth_type: form.auth_type,
+  auth_value: (form.auth_type !== 'none' && form.auth_value) || undefined,
+});
+
+/** Dialled by the engine, which also has the stored credential; nothing is saved. */
+async function test() {
+  if (!editing) return;
+  testing = true;
+  problem = '';
+  found = null;
+  try {
+    const res = await api.post<{ ok: boolean; error?: string; total?: number }>(
+      `${URLS}/${editing.name}/test`,
+      body(),
+    );
+    if (res.ok) found = res.total ?? 0;
+    else problem = res.error ?? m['common.failed']();
+  } catch (e) {
+    problem = reason(e);
+  } finally {
+    testing = false;
+  }
 }
 
 async function save() {
@@ -68,11 +98,7 @@ async function save() {
   saving = true;
   problem = '';
   try {
-    await api.put(`${URLS}/${editing.name}`, {
-      source_url: form.source_url.trim(),
-      auth_type: form.auth_type,
-      auth_value: (form.auth_type !== 'none' && form.auth_value) || undefined,
-    });
+    await api.put(`${URLS}/${editing.name}`, body());
     open = false;
     await load();
   } catch (e) {
@@ -96,7 +122,7 @@ async function remove() {
 </script>
 
 {#if error}
-  <div class="alert alert-error">{error}</div>
+  <div role="alert" class="alert alert-error">{error}</div>
 {:else if rows.length > 0}
   <section class="space-y-3" aria-labelledby="vc-own">
     <div>
@@ -138,6 +164,14 @@ async function remove() {
         {stored}
         keptHint={m['virtualCollections.ownCredentialKept']()}
       />
+      <div class="flex flex-wrap items-center gap-3">
+        <button type="button" class="btn btn-outline btn-sm" onclick={test} disabled={!form.source_url.trim() || testing}>
+          {testing ? m['virtualCollections.testing']() : m['common.testConnection']()}
+        </button>
+        {#if found !== null}
+          <span class="text-success text-sm" role="status">{m['virtualCollections.connectionOkRows']({ count: found })}</span>
+        {/if}
+      </div>
       {#if problem}<p class="text-error text-sm" role="alert">{problem}</p>{/if}
     </div>
     <div class="modal-action">
