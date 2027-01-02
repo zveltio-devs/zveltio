@@ -435,7 +435,7 @@ $effect.pre(() => {
       {const file = $derived(prompt.file)}
       <div class="form-control mt-2">
         <label class="label" for={`view:${ext}:prompt:file`}><span class="label-text">{file.label}</span></label>
-        <ViewFiles id={`view:${ext}:prompt:file`} value={file.value} onchange={(v) => (file.value = Array.isArray(v) ? (v[0] ?? null) : v)} />
+        <ViewFiles id={`view:${ext}:prompt:file`} value={file.value} folder={prompt.scope.folder} onchange={(v) => (file.value = Array.isArray(v) ? (v[0] ?? null) : v)} />
       </div>
     {/if}
     <div class="flex justify-end mt-4"><button type="submit" class="btn btn-primary btn-sm">{m['common.confirm']()}</button></div>

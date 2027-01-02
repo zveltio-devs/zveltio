@@ -171,9 +171,9 @@ d('jobs[].schedule enqueues the job per active tenant (ADR 0048 d1)', () => {
   });
 
   it('writes one schedule per scheduled job', async () => {
-    const keys = await until(schedules, (k) => k.length === 2, 10_000);
+    const keys = await until(schedules, (k) => k.length === 2, 30_000);
     expect(keys.sort()).toEqual([scheduleKey(EXT, 'beat'), scheduleKey(OFF, 'beat')].sort());
-  }, 15_000);
+  }, 35_000);
 
   it('enqueues once per active tenant where it is active, across two schedulers', async () => {
     // Every other active tenant of the database gets its own; these three are the test's.

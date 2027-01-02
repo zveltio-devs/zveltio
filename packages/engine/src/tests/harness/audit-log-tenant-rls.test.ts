@@ -145,7 +145,7 @@ d('zv_audit_log under tenant RLS', () => {
   it('the instance audit route shows every firm and the instance rows, on a plain-role pool', async () => {
     // As an install that connects as a plain role: no superuser to fall back on.
     const route = new Hono();
-    registerSystemRoutes(route, plain);
+    registerSystemRoutes(route, plain, { api: { getSession: async () => null } });
     const res = await route.request(`/audit?event_type=${EV}&limit=10`);
     expect(res.status).toBe(200);
     const { audit } = (await res.json()) as { audit: { resource_id: string }[] };
@@ -159,6 +159,20 @@ d('zv_audit_log under tenant RLS', () => {
     expect(res.status).toBe(200);
     const { audit } = (await res.json()) as { audit: { resource_id: string }[] };
     expect(audit.map((r) => r.resource_id).sort()).toEqual(['a', 'b', 'instance']);
+  });
+
+  it('a purged firm’s rows stay in the instance’s trail until retention takes them', async () => {
+    const GONE = `${TAG}.gone` as AuditEventType;
+    await asTenant(db, crypto.randomUUID(), (trx) =>
+      auditLog(trx, { type: GONE, resourceId: 'gone' }),
+    );
+    for (const path of ['audit', 'audit/export']) {
+      const res = await app.request(`/api/admin/${path}?event_type=${GONE}`, {
+        headers: { cookie },
+      });
+      expect(res.status).toBe(200);
+      expect(await res.text()).toContain('gone');
+    }
   });
 
   it('readAuditActivity returns the running tenant’s rows only, even where RLS shows more', async () => {

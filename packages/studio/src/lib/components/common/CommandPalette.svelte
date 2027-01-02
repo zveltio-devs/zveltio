@@ -6,7 +6,17 @@ import { api, collectionsApi } from '#lib/api.js';
 import { m, i18n } from '#lib/i18n.svelte.js';
 import { collectionLabel } from '#lib/components/collections/field-helpers.js';
 import type { PaletteNavItem } from '#lib/nav-model.js';
-import { Search, Database, Plus, UserPlus, KeyRound, Webhook, Moon, LogOut } from '@lucide/svelte';
+import {
+  Search,
+  Database,
+  Plus,
+  UserPlus,
+  KeyRound,
+  Webhook,
+  Moon,
+  LogOut,
+  MessageSquare,
+} from '@lucide/svelte';
 import type { Component } from 'svelte';
 
 type PaletteItem = {
@@ -27,9 +37,11 @@ interface Props {
   navItems: PaletteNavItem[];
   /** False for someone who administers a unit and not the installation. */
   instance?: boolean;
+  /** The chats what was typed can be sent to, as the text to start with. */
+  chats?: { label: string; href: string }[];
 }
 
-let { open, onclose, navItems, instance = true }: Props = $props();
+let { open, onclose, navItems, instance = true, chats = [] }: Props = $props();
 
 let query = $state('');
 let selectedIdx = $state(0);
@@ -140,7 +152,7 @@ const filtered = $derived.by(() => {
   const q = query.toLowerCase().trim();
   const all: PaletteItem[] = [...actionItems, ...staticNavItems, ...collectionItems];
   if (!q) return all.slice(0, 20);
-  return all
+  const found = all
     .filter(
       (item) =>
         item.label.toLowerCase().includes(q) ||
@@ -148,6 +160,14 @@ const filtered = $derived.by(() => {
         (item.sub?.toLowerCase().includes(q) ?? false),
     )
     .slice(0, 20);
+  // After what was found: the words themselves, for a chat to answer.
+  const ask = chats.map((c) => ({
+    label: m['palette.sendTo']({ page: c.label }),
+    href: `${c.href}?text=${encodeURIComponent(query.trim())}`,
+    icon: MessageSquare,
+    group: m['palette.group.actions'](),
+  }));
+  return [...found, ...ask];
 });
 
 $effect(() => {

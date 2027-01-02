@@ -26,16 +26,8 @@ import { auth } from '#lib/auth.svelte.js';
 import { servedCollections } from '#lib/components/collections/field-helpers.js';
 import { realtime } from '#lib/stores/realtime.svelte.js';
 import { chrome, DENSITY_KEY, SIDEBAR_KEY, THEME_KEY } from '#lib/stores/chrome.svelte.js';
-import { toast } from '#lib/stores/toast.svelte.js';
 import { initExtensions, extensions, refreshExtensions } from '#lib/extensions.svelte.js';
 import { initFormat } from '#lib/stores/format.svelte.js';
-// Extension Studio pages: views render via the generic
-// host (data, not code) and Tier-3 code pages are baked into this Studio's
-// route tree at release. Compile-time slot contributions load from
-// `$lib/ext/<name>/contribute.ts` when an extension is enabled — no runtime
-// bundle loader and no rebuild-on-enable.
-import { installGlobalApi as installExtensionApi } from '#lib/extension-api.svelte.js';
-import { loadExtensionContributions } from '#lib/load-extension-contributions.js';
 import {
   buildNavModel,
   buildExtensionNavGroups,
@@ -44,14 +36,14 @@ import {
   instanceScreen,
 } from '#lib/nav-model.js';
 import { navLabel } from '#lib/nav-i18n.js';
-import { m, i18n } from '#lib/i18n.svelte.js';
+import { chatPages } from '@zveltio/ui/view/pages';
+import { m, i18n, labelText } from '#lib/i18n.svelte.js';
 import Sidebar from '#lib/components/layout/Sidebar.svelte';
 import MobileSidebar from '#lib/components/layout/MobileSidebar.svelte';
 import DemoBanner from '#lib/components/common/DemoBanner.svelte';
 import MaintenanceNotice from '#lib/components/common/MaintenanceNotice.svelte';
 import EmptyState from '#lib/components/common/EmptyState.svelte';
 import PageHeader from '#lib/components/common/PageHeader.svelte';
-import Slot from '#lib/components/common/Slot.svelte';
 import ToastContainer from '#lib/components/common/ToastContainer.svelte';
 import EnrollDialog from '#lib/components/common/EnrollDialog.svelte';
 import StepUpModal from '#lib/components/common/StepUpModal.svelte';
@@ -66,8 +58,6 @@ let { children, data } = $props();
 let mobileOpen = $state(false);
 let cmdOpen = $state(false);
 let keysOpen = $state(false);
-/** Set after `installExtensionApi` — contributions must not run before the global exists. */
-let contributionApiReady = $state(false);
 
 $effect(() => {
   if (typeof localStorage !== 'undefined')
@@ -83,14 +73,6 @@ $effect(() => {
 $effect(() => {
   document.documentElement.setAttribute('data-density', chrome.density);
   if (typeof localStorage !== 'undefined') localStorage.setItem(DENSITY_KEY, chrome.density);
-});
-
-$effect(() => {
-  if (!extensions.initialized || !contributionApiReady) return;
-  const active = extensions.active;
-  untrack(() => {
-    void loadExtensionContributions(active);
-  });
 });
 
 // The extensions' own words come from the engine, in one language at a time.
@@ -111,26 +93,6 @@ onMount(async () => {
   // Tenant date formatting — non-blocking; screens fall back to browser locale.
   initFormat();
   await initExtensions();
-
-  // Install the contribution API on window for any extension that
-  // wants to register slot items at runtime. The compiled extension
-  // pages (now native SvelteKit routes after Studio rebuild) call
-  // into this from their <script> blocks.
-  const engineUrl = (window as { __ZVELTIO_ENGINE_URL__?: string }).__ZVELTIO_ENGINE_URL__ ?? '';
-  installExtensionApi(engineUrl);
-  contributionApiReady = true;
-
-  // Listen for "studio:reloaded" events — emitted by the engine after
-  // it rebuilds the Studio dist following an extension install/enable.
-  // Browser's currently-loaded chunks are stale at this point; prompt
-  // the user to refresh so they pick up the new ext pages.
-  realtime.onSystem('studio:reloaded', (event) => {
-    const changed = (event?.changed as string[] | undefined) ?? [];
-    const label = changed.length === 1 ? changed[0] : String(changed.length);
-    toast.info(m['shell.updated']({ what: label }), {
-      action: { label: m['common.refresh'](), handler: () => location.reload() },
-    });
-  });
 
   // The home screen of an instance with no collection of its own opens the quick
   // setup. A link to any other screen opens that screen.
@@ -203,6 +165,18 @@ const paletteNavItems = $derived.by(() => {
     data.instance,
   );
 });
+
+/** The chats the palette can send what was typed to (ADR 0109). */
+const paletteChats = $derived(
+  chatPages(
+    extensions.meta.filter((x) => extensions.isActive(x.name)),
+    extensions.mayRead,
+    extensions.mayRun,
+  ).map(({ page: p }) => ({
+    label: labelText(p.label),
+    href: resolve(p.path.replace(/^\/admin\//, '')),
+  })),
+);
 
 /** The screen at this address, when the engine would refuse this person all of it. */
 const beyond = $derived(data.instance ? undefined : instanceScreen(page.url.pathname));
@@ -281,12 +255,7 @@ async function signOut() {
           <span class="text-primary-content font-bold text-xs">Z</span>
         </div>
         <span class="font-bold text-sm">Zveltio</span>
-        <!-- Extension slot: mobile topbar center (e.g. AI prompt bar). -->
-        <div class="flex-1 min-w-0">
-          <Slot name="topbar.center" ctx={{ user: auth.user, viewport: 'mobile' }} />
-        </div>
         <div class="ml-auto flex items-center gap-1">
-          <Slot name="topbar.right" ctx={{ user: auth.user, viewport: 'mobile' }} />
           <button onclick={() => (cmdOpen = true)} aria-label={m['shell.search']()} class="btn btn-ghost btn-sm" title={m['shell.search']()}>
             <Search size={16} />
           </button>
@@ -305,7 +274,6 @@ async function signOut() {
       <header
         class="hidden h-12 shrink-0 items-center gap-3 border-b border-base-300 bg-base-100 px-6 lg:flex"
       >
-        <Slot name="topbar.left" ctx={{ user: auth.user, viewport: 'desktop' }} />
         <TenantSwitcher />
         <button
           type="button"
@@ -315,11 +283,7 @@ async function signOut() {
           <span class="flex items-center gap-2"><Search size={14} /> {m['shell.searchHint']()}</span>
           <kbd class="kbd kbd-xs">⌘K</kbd>
         </button>
-        <div class="min-w-0 flex-1">
-          <Slot name="topbar.center" ctx={{ user: auth.user, viewport: 'desktop' }} />
-        </div>
         <div class="ml-auto flex items-center gap-1">
-          <Slot name="topbar.right" ctx={{ user: auth.user, viewport: 'desktop' }} />
           <PreferencesMenu
             dark={chrome.dark}
             density={chrome.density}
@@ -345,12 +309,6 @@ async function signOut() {
         {:else}
           {@render children()}
         {/if}
-
-        <!-- Floating-assist slot — extensions can inject a fixed-position
-             CTA (e.g. AI "Ask anything" floating button) that lives over
-             the page content. Slot ctx carries the current pathname so
-             contributions can render page-specific copy. -->
-        <Slot name="page.assist" ctx={{ user: auth.user, pathname: page.url.pathname }} />
       </main>
     </div>
   </div>
@@ -361,5 +319,5 @@ async function signOut() {
 <EnrollDialog />
 <StepUpModal />
 <UpdateBanner />
-<CommandPalette open={cmdOpen} onclose={() => (cmdOpen = false)} navItems={paletteNavItems} instance={data.instance} />
+<CommandPalette open={cmdOpen} onclose={() => (cmdOpen = false)} navItems={paletteNavItems} instance={data.instance} chats={paletteChats} />
 <KeyboardMap open={keysOpen} onclose={() => (keysOpen = false)} />

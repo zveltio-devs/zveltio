@@ -831,6 +831,8 @@ export interface ZvTenantsTable {
   parent_id: string | null;
   closed_at: Date | null;
   merged_into: string | null;
+  child_limit: Generated<number>;
+  awaiting_first_admin: Generated<boolean>;
 }
 
 export interface ZvUploadsTable {
@@ -869,6 +871,7 @@ export interface ZvValidationRulesTable {
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
   tenant_id: string | null;
+  owner_extension: string | null;
 }
 
 export interface ZvVirtualSourcesTable {
@@ -930,6 +933,7 @@ export interface ZvdColumnPermissionsTable {
   can_write: Generated<boolean>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+  owner_extension: string | null;
 }
 
 export interface ZvdDashboardSharesTable {
@@ -1093,6 +1097,7 @@ export interface ZvdRlsPoliciesTable {
   description: string | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+  owner_extension: string | null;
 }
 
 export interface ZvdRpcFunctionsTable {
@@ -1126,6 +1131,7 @@ export interface ZvdValidationRuleGroupsTable {
   is_active: Generated<boolean>;
   created_by: string;
   created_at: Generated<Date>;
+  owner_extension: string | null;
 }
 
 export interface ZvdValidationTestCasesTable {

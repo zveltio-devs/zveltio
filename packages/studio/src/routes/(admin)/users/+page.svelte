@@ -653,7 +653,6 @@ function confirmDelete(user: any) {
    formId="core:user-invite"
    schema={inviteSchema}
    bind:values={inviteForm}
-   ctx={{ user: auth.user, mode: 'create' }}
  />
 
  <div class="modal-action">

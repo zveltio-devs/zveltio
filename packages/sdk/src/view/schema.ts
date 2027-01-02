@@ -134,6 +134,8 @@ const VIEW_KINDS = [
   'StatView',
   'ChartView',
   'ReportView',
+  'FilesView',
+  'ChatView',
   'SplitView',
   'TabsView',
 ] as const;
@@ -590,6 +592,66 @@ const defs: Record<string, Schema> = {
       summary: { ...arrayOf(ref('ReportField'), 1), description: 'What it shows of `totals`.' },
     },
     ['action', 'columns'],
+  ),
+  FilesView: kind(
+    'files',
+    "The engine's stored files, by folder, as the signed-in user. The front end offers what the file API has for everybody: folders, upload, open, share with the unit, delete and the space used.",
+    {
+      rowActions: {
+        ...ref('Buttons'),
+        description:
+          "The extension's actions on a file. `$record` is the file: `id`, `original_name`, `size`, `mimetype`, `visibility`, `created_at`.",
+      },
+      mark: closed(
+        "A star on a file. A marked file is a record of the extension's collection whose `field` is the file's id.",
+        {
+          collection: ref('Name'),
+          field: ref('Name'),
+          label: { ...ref('Text'), description: 'What the star means: `Favourite`.' },
+        },
+        ['collection', 'field', 'label'],
+      ),
+    },
+    [],
+  ),
+  ChatView: kind(
+    'chat',
+    'The records of a collection as messages, oldest first, and a box to write the next one.',
+    {
+      collection: ref('Name'),
+      filter: ref('Filter'),
+      text: { ...ref('Name'), description: 'The field with the words.' },
+      mine: {
+        ...ref('Conditions'),
+        description: "The messages on the reader's side; the others are on the other side.",
+      },
+      error: {
+        ...ref('Name'),
+        description: 'The field shown, when it has a value, as why an answer failed.',
+      },
+      busyWhen: {
+        ...ref('Conditions'),
+        description: 'The messages still being written: nothing is sent meanwhile.',
+      },
+      send: closed(
+        'Runs the action with what was written.',
+        {
+          action: ref('ActionName'),
+          text: { ...ref('Name'), description: 'The input that takes what was written.' },
+          input: ref('Input'),
+          starts: closed(
+            "Lets a conversation begin with none selected: the inputs with no value are left out, and the answer's `field` is selected in the pane.",
+            {
+              pane: { ...ref('PaneId'), description: 'The earlier pane with the conversations.' },
+              field: { ...ref('Name'), description: "The conversation's id in the answer." },
+            },
+            ['pane', 'field'],
+          ),
+        },
+        ['action', 'text'],
+      ),
+    },
+    ['collection', 'text', 'send'],
   ),
   SplitView: kind(
     'split',

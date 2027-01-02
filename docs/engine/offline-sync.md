@@ -93,6 +93,13 @@ The App's workspace (`/app`) opens without a connection and shows the records it
   anything the engine marks `no-store`.
 - Signing out, changing unit and a session the engine has ended each delete the kept answers. They belong to one person: when
   someone else signs in, by any method, they and the local store are deleted before the workspace opens.
-- The screens write through the data API, so saving needs a connection. An application that writes offline uses the SDK's
-  `SyncManager`, described above.
+- A record added, changed or deleted without a connection is kept in the browser, shown in the lists and forms, and sent when
+  the engine answers again. The bar at the top counts what waits. A new record is sent under an id the App made, so one whose
+  answer was lost is not made twice.
+- The engine judges a kept write when it arrives: the rules, the required fields and the validation as they are then. What it
+  refuses stays in the browser with the reason, and the person corrects it, sends it again or gives it up. A change sends only
+  the fields that were changed, over whatever others wrote meanwhile.
+- Kept writes belong to one person and one unit. Signing out or changing unit sends them first, and asks before losing any that
+  could not be sent.
+- A file, a change to several records at once, an extension's action and a virtual collection still need a connection.
 - A browser runs a service worker over https or on `localhost` only.

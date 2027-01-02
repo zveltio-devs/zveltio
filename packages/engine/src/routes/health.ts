@@ -400,9 +400,11 @@ export function healthRoutes(db: Database, auth?: any): Hono {
     );
   });
 
-  // GET /api/health/update-check — check for new engine release (auth-gated).
+  // GET /api/health/update-check — is there a newer release. Instance admin: who
+  // updates is who needs it, and each call is a request of the server's to GitHub.
   app.get('/update-check', async (c) => {
     if (!(await requireAuth(c))) return refuseWithoutSession(c);
+    if (!(await requireAdmin(c))) return c.json({ error: 'Forbidden' }, 403);
     try {
       // Use /releases (not /releases/latest) so pre-release channels (alpha/beta)
       // are included in the update check.

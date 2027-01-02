@@ -34,6 +34,7 @@
         "zveltio": "./dist/index.js",
       },
       "dependencies": {
+        "@bufbuild/cel": "0.6.1",
         "@zveltio/sdk": "workspace:*",
         "commander": "^12.1.0",
         "tedious": "20.6.0",

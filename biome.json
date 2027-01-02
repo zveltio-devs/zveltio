@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -33,35 +33,7 @@
       "!packages/sdk/schemas/extension-manifest.schema.json",
       "!packages/sdk/src/validate/manifest-keys.ts",
       "!packages/studio/src/lib/ext",
-      "!packages/client/src/lib/ext",
-      "!packages/studio/src/routes/(admin)/ai",
-      "!packages/studio/src/routes/(admin)/analytics/dashboard",
-      "!packages/studio/src/routes/(admin)/analytics/quality",
-      "!packages/studio/src/routes/(admin)/billing",
-      "!packages/studio/src/routes/(admin)/byod",
-      "!packages/studio/src/routes/(admin)/checklists",
-      "!packages/studio/src/routes/(admin)/compliance/ro/efactura",
-      "!packages/studio/src/routes/(admin)/compliance/ro/procurement",
-      "!packages/studio/src/routes/(admin)/content/documents",
-      "!packages/studio/src/routes/(admin)/crm",
-      "!packages/studio/src/routes/(admin)/developer/api-docs",
-      "!packages/studio/src/routes/(admin)/developer/views",
-      "!packages/studio/src/routes/(admin)/finance/banking",
-      "!packages/studio/src/routes/(admin)/forms",
-      "!packages/studio/src/routes/(admin)/geospatial/postgis",
-      "!packages/studio/src/routes/(admin)/hr/time-tracking",
-      "!packages/studio/src/routes/(admin)/i18n",
-      "!packages/studio/src/routes/(admin)/introspect",
-      "!packages/studio/src/routes/(admin)/mail",
-      "!packages/studio/src/routes/(admin)/media",
-      "!packages/studio/src/routes/(admin)/pages",
-      "!packages/studio/src/routes/(admin)/pos",
-      "!packages/studio/src/routes/(admin)/projects/helpdesk",
-      "!packages/studio/src/routes/(admin)/projects/management",
-      "!packages/studio/src/routes/(admin)/sms",
-      "!packages/studio/src/routes/(admin)/storage/cloud",
-      "!packages/studio/src/routes/(admin)/traceability",
-      "!packages/studio/src/routes/(admin)/workflow/approvals"
+      "!packages/client/src/lib/ext"
     ]
   },
   "assist": {

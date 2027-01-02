@@ -299,7 +299,7 @@ d('a virtual source per tenant (in-process)', () => {
     ).json()) as { ok: boolean; error: string };
     answer = null;
     expect(refused.ok).toBe(false);
-    expect(refused.error).toBe('Virtual source returned 401: *** | *** | "***" | ***');
+    expect(refused.error).toBe('Virtual source returned 401');
     const served = (await (await call('GET', '/api/data', as(A))).json()) as {
       collections: { name: string; source_type?: string; virtual_config?: unknown }[];
     };
@@ -478,20 +478,24 @@ d('a virtual source per tenant (in-process)', () => {
 
   it('an error of the source does not repeat its credential', async () => {
     serve();
-    answer = () => new Response('bad key Bearer token-of-a', { status: 401 });
+    // Word for word, cut short, and in an encoding nobody would think of.
+    const hex = Buffer.from('token-of-a').toString('hex');
+    answer = () => new Response(`Bearer token-of-a, token-of…, ${hex}`, { status: 401 });
     const res = await call('GET', `/api/data/${NAME}`, as(A));
     const text = await res.text();
     expect(res.status).toBe(502);
-    expect(text).toContain('Bearer ***');
-    expect(text).not.toContain('token-of-a');
+    expect((JSON.parse(text) as { code: string }).code).toBe('virtual_source_failed');
+    expect(text).toContain('Virtual source returned 401');
+    for (const part of ['token', hex]) expect(text).not.toContain(part);
     const config = { source_url: A_URL, auth_type: 'basic', auth_value: 'joe:hunter2' } as const;
-    answer = () => new Response(`joe: no hunter2, no ${btoa('joe:hunter2')}`, { status: 401 });
-    await expect(
+    const list = () =>
       virtualList(
         { ...config, field_mapping: {}, list_path: '$.data', id_field: 'id' },
         { page: 1, limit: 1 },
-      ),
-    ).rejects.toThrow('joe: no ***, no ***');
+      );
+    // Not in what the parser says of an answer that is not JSON either.
+    answer = () => new Response('hunter2', { status: 200 });
+    await expect(list()).rejects.toThrow(/^Virtual source did not answer with JSON$/);
   });
 
   it('rotate-keys reseals every tenant’s', async () => {

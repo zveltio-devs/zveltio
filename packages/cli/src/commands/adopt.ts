@@ -19,6 +19,8 @@ const NAME = /^[a-z][a-z0-9_]*$/; // the engine's collection/field name rule
 export interface SrcColumn {
   name: string;
   sourceType: string;
+  /** PostgreSQL: the type under a domain. What a value is read as; `sourceType` is what a person reads. */
+  baseType?: string;
   mapped: Mapped;
   nullable: boolean;
   generated: boolean;
@@ -86,6 +88,13 @@ export interface FilesTable {
   pathExpr: string;
   nameExpr: string;
   ownerExpr: string | null;
+  /** SQL for "anyone with the address may read it"; null when the source records no such thing. */
+  publicExpr: string | null;
+  /**
+   * Where a file's folder is written: `path`, in `pathExpr` (Supabase: the bucket, then the name's
+   * own parts), or a folders table its `folder` column points at (Directus).
+   */
+  folders: 'path' | 'directus_folders' | null;
   /** The table lives in the schema the plan reads, so it would otherwise be adopted as a collection. */
   local: boolean;
   /** Null when the table cannot be read with this login. */
@@ -239,12 +248,19 @@ async function readPgCatalog(sql: Bun.SQL, schema: string): Promise<Introspectio
              CASE WHEN a.attidentity <> '' THEN 'generated as identity'
                   ELSE pg_get_expr(d.adbin, d.adrelid) END AS dflt, t.typname::text AS udt, t.typtype::text AS typtype,
              t.oid::int AS typ_oid, format_type(a.atttypid, a.atttypmod) AS ft,
-             bt.typname::text AS base_udt, format_type(t.typbasetype, t.typtypmod) AS base_ft
+             bt.typname::text AS base_udt, format_type(dom.oid, dom.mod) AS base_ft
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
         JOIN pg_type t ON t.oid = a.atttypid
-        LEFT JOIN pg_type bt ON bt.oid = t.typbasetype AND t.typtype = 'd'
+        LEFT JOIN LATERAL (
+          WITH RECURSIVE d(oid, mod, depth) AS (
+            SELECT t.typbasetype, t.typtypmod, 1 WHERE t.typtype = 'd'
+            UNION ALL
+            SELECT x.typbasetype, CASE WHEN d.mod = -1 THEN x.typtypmod ELSE d.mod END, d.depth + 1
+              FROM d JOIN pg_type x ON x.oid = d.oid WHERE x.typtype = 'd')
+          SELECT d.oid, d.mod FROM d ORDER BY d.depth DESC LIMIT 1) dom ON true
+        LEFT JOIN pg_type bt ON bt.oid = dom.oid
         LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
        WHERE n.nspname = ${schema} AND c.relkind IN ('r', 'p')
        ORDER BY c.relname, a.attnum`;
@@ -291,6 +307,7 @@ async function readPgCatalog(sql: Bun.SQL, schema: string): Promise<Introspectio
       t.columns.push({
         name: r.col,
         sourceType: r.ft,
+        ...(r.base_ft ? { baseType: r.base_ft } : {}),
         nullable: r.nullable,
         generated: r.gen,
         default: readDefault(r.dflt),
@@ -501,6 +518,16 @@ async function detectFiles(sql: Bun.SQL, schema: string): Promise<FilesTable | n
     can_read: boolean;
     cols: string[];
   }[];
+  /** Whether the table beside the files one can be read, with these columns. */
+  const beside = async (table: string, cols: string[]) => {
+    const [r] = (await sql`
+      SELECT count(*)::int AS n FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = ${table === 'buckets' ? 'storage' : schema} AND c.relname = ${table}
+         AND a.attnum > 0 AND NOT a.attisdropped AND a.attname = ANY(${sql.array(cols, 'TEXT')})
+         AND has_table_privilege(c.oid, 'SELECT')`) as unknown as { n: number }[];
+    return r!.n === cols.length;
+  };
   for (const shape of FILE_SHAPES) {
     const r = rows.find((x) => x.t === shape.table && x.s === (shape.schema ?? schema));
     if (!r || !shape.need.every((c) => r.cols.includes(c))) continue;
@@ -523,6 +550,16 @@ async function detectFiles(sql: Bun.SQL, schema: string): Promise<FilesTable | n
       pathExpr: shape.path(),
       nameExpr: shape.name(has),
       ownerExpr: shape.owner(has),
+      publicExpr:
+        shape.kind === 'supabase' && (await beside('buckets', ['id', 'public']))
+          ? `coalesce((SELECT b."public" FROM "storage"."buckets" b WHERE b."id" = "bucket_id"), false)`
+          : null,
+      folders:
+        shape.kind === 'supabase'
+          ? 'path'
+          : has.has('folder') && (await beside('directus_folders', ['id', 'name', 'parent']))
+            ? 'directus_folders'
+            : null,
       local: r.s === schema,
       count,
     };

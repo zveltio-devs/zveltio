@@ -86,7 +86,8 @@ export async function writeValidationRule(
     if (write.op === 'setActive') {
       let q = db
         .updateTable('zv_validation_rules')
-        .set({ is_active: write.is_active, updated_at: new Date() })
+        // An extension's rule changed here is the administrator's from now on (173).
+        .set({ is_active: write.is_active, owner_extension: null, updated_at: new Date() })
         .where('id', '=', write.id);
       if (write.collection) q = q.where('collection', '=', write.collection);
       if (ownTenant) q = q.where('tenant_id', '=', ownTenant);

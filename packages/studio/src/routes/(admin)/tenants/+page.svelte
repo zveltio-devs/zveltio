@@ -90,11 +90,14 @@ async function createTenant() {
   creating = true;
   createError = '';
   try {
-    await api.post('/api/tenants', {
+    const created = await api.post<{ email_verified?: boolean }>('/api/tenants', {
       slug: createForm.slug,
       name: createForm.name,
       admin_user_email: createForm.admin_user_email,
     });
+    if (created.email_verified === false) {
+      toast.warning(m['tenants.memberUnconfirmed']({ email: createForm.admin_user_email }));
+    }
     showCreateModal = false;
     createForm = { slug: '', name: '', admin_user_email: '' };
     await loadTenants();
@@ -252,14 +255,16 @@ async function addMember(tenantId: string) {
   if (!form.email) return;
   addingMember = tenantId;
   try {
-    await api.post(`/api/tenants/${tenantId}/members`, {
+    const added = await api.post<{ email_verified?: boolean }>(`/api/tenants/${tenantId}/members`, {
       user_email: form.email,
       role: form.role || 'member',
       ...REACHES[form.reach],
     });
     memberForm[tenantId] = { ...EMPTY_MEMBER };
     await loadMembers(tenantId);
-    toast.success(m['tenants.memberAdded']());
+    if (added.email_verified === false) {
+      toast.warning(m['tenants.memberUnconfirmed']({ email: form.email }));
+    } else toast.success(m['tenants.memberAdded']());
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   } catch (e: any) {
     toast.error(e?.message ?? m['tenants.addMemberFailed']());
@@ -281,6 +286,21 @@ function confirmRemoveMember(tenantId: string, member: { user_id: string; email:
       void removeMember(tenantId, member.user_id);
     },
   };
+}
+
+/** How many units its administrators may create below it (ADR 0110). */
+async function setChildLimit(
+  tenant: { id: string; child_limit?: number },
+  input: HTMLInputElement,
+) {
+  try {
+    await api.patch(`/api/tenants/${tenant.id}`, { child_limit: input.valueAsNumber });
+    tenant.child_limit = input.valueAsNumber;
+    toast.success(m['common.saved']());
+  } catch (e) {
+    input.value = String(tenant.child_limit ?? 0);
+    toast.error(e instanceof Error ? e.message : m['common.failed']());
+  }
 }
 
 async function removeMember(tenantId: string, userId: string) {
@@ -528,6 +548,19 @@ async function createEnvironment() {
  </div>
  {/if}
 
+ <label class="mt-3 flex flex-wrap items-center gap-2 text-sm">
+ {m['tenants.childLimit']()}
+ <input
+ type="number"
+ min="0"
+ max="1000"
+ step="1"
+ class="input input-bordered input-xs w-20"
+ value={tenant.child_limit ?? 0}
+ onchange={(e) => setChildLimit(tenant, e.currentTarget)}
+ />
+ </label>
+
  <!-- Collections shared between units (ADR 0080) -->
  <TenantShares unit={tenant} units={tenants} />
  </td>
@@ -552,7 +585,7 @@ async function createEnvironment() {
  </div>
 
  {#if createError}
- <div class="alert alert-error mb-3 text-sm">{createError}</div>
+ <div role="alert" class="alert alert-error mb-3 text-sm">{createError}</div>
  {/if}
 
  <div class="space-y-3">
@@ -645,7 +678,7 @@ async function createEnvironment() {
  </p>
 
  {#if createEnvError}
- <div class="alert alert-error mb-3 text-sm">{createEnvError}</div>
+ <div role="alert" class="alert alert-error mb-3 text-sm">{createEnvError}</div>
  {/if}
 
  <div class="space-y-3">
@@ -716,7 +749,7 @@ async function createEnvironment() {
  </div>
 
  {#if deleteError}
- <div class="alert alert-error mb-3 text-sm">{deleteError}</div>
+ <div role="alert" class="alert alert-error mb-3 text-sm">{deleteError}</div>
  {/if}
 
  <div class="space-y-3">

@@ -7,9 +7,12 @@
 
 import { sql } from 'kysely';
 import type { Database } from '../db/index.js';
+import { sendAccountMail } from './account-mail.js';
+import { isEmailConfigured } from './email.js';
 import { grantTenantMembership, type TenantRole } from './identity.js';
 import { problem } from './problem.js';
-import { userBarred } from './security/index.js';
+import { newInvitationToken, userBarred } from './security/index.js';
+import { siteIdentity } from './site-identity.js';
 import {
   activeMembership,
   DEFAULT_TENANT_ID,
@@ -63,7 +66,9 @@ export async function administersUnit(
 /**
  * Is an invitation still worth what its author is (decision 8): the unit is open,
  * and its author may sign in and could still give that role there, or administers
- * the installation, whose own route invites into any unit?
+ * the installation, whose own route invites into any unit? For the first
+ * administrator of a unit made from its parent, the parent's administrator counts
+ * too, until someone joins (ADR 0110).
  */
 export async function invitationHolds(
   db: Database,
@@ -73,7 +78,7 @@ export async function invitationHolds(
   const open = await db
     .selectFrom('zv_tenants as t')
     .innerJoin('user as u', (j) => j.on('u.id', '=', invite.invited_by))
-    .select('t.id')
+    .select(['t.parent_id', 't.awaiting_first_admin'])
     .where('t.id', '=', invite.tenant_id)
     .where('t.status', '=', 'active')
     .where('t.closed_at', 'is', null)
@@ -83,6 +88,9 @@ export async function invitationHolds(
   for (const unit of new Set([invite.tenant_id, DEFAULT_TENANT_ID])) {
     const as = await administersUnit(db, invite.invited_by, unit);
     if (as && mayHandle(as, invite.role)) return true;
+  }
+  if (open.awaiting_first_admin && open.parent_id) {
+    return !!(await administersUnit(db, invite.invited_by, open.parent_id));
   }
   return false;
 }
@@ -133,6 +141,19 @@ async function membership(trx: Database, tenantId: string, userId: string) {
     .where(activeMembership('tu'))
     .executeTakeFirst();
   return row ?? null;
+}
+
+/** The highest role `userId`'s grants give in the unit, whatever the memberships say, or null. */
+async function grantedRole(
+  trx: Database,
+  tenantId: string,
+  userId: string,
+): Promise<UnitRole | null> {
+  const r = await sql<{ v1: string }>`
+    SELECT v1 FROM zvd_permissions
+     WHERE ptype = 'g' AND v0 = ${userId} AND v2 = ${tenantId}`.execute(trx);
+  const held = new Set(r.rows.map((g) => g.v1));
+  return UNIT_ROLES.find((r) => held.has(r === 'manager' ? r : `tenant_${r}`)) ?? null;
 }
 
 /** The membership `mine` may change or end, or the refusal. */
@@ -230,18 +251,159 @@ export async function joinByInvitation(
       .returning('id')
       .executeTakeFirst();
     if (!used) return false;
-    const planned = await trx
+    const row = await trx
       .selectFrom('zv_tenant_users')
-      .select('id')
+      .select(sql<boolean>`valid_from > now()`.as('planned'))
       .where('tenant_id', '=', unit.id)
       .where('user_id', '=', userId)
-      .where('valid_from', '>', sql<Date>`now()`)
       .executeTakeFirst();
-    if (planned) return true;
+    if (row?.planned) return true;
     const had = await membership(trx, unit.id, userId);
     if (!had || (!had.reaches && higher(role, had.role))) {
-      await giveUnitRole(trx, unit, userId, role, { invitedBy: invite.invited_by, reopen: !had });
+      // A grant from before memberships had rows counts as the role it is.
+      const held = row ? null : await grantedRole(trx, unit.id, userId);
+      await giveUnitRole(trx, unit, userId, held && higher(held, role) ? held : role, {
+        invitedBy: invite.invited_by,
+        reopen: !had,
+      });
     }
     return true;
   });
 }
+
+const INVITATION_HOURS = 48;
+const PER_HOUR = 20;
+const MAX_WAITING = 100;
+
+/** The invitations of `tenantId` that can still be accepted. */
+export const invitationsWaiting = (q: Database, tenantId: string) =>
+  q
+    .selectFrom('zv_invitations as i')
+    .where('i.tenant_id', '=', tenantId)
+    .where('i.accepted_at', 'is', null)
+    .where('i.expires_at', '>', sql<Date>`now()`);
+
+/** The link goes only into the mail (ADR 0105, decision 6), so without mail there is no way. */
+export function requireMail(): void {
+  if (!isEmailConfigured()) {
+    throw problem(
+      'email_not_configured',
+      409,
+      "No mail server is set: the installation's administrator invites.",
+    );
+  }
+}
+
+/**
+ * Invite an address into a unit and mail the link; answers the invitation's id.
+ * One to the same address is replaced, if `mayReplace` allows it. Whether the
+ * address has an account is not looked up. Who may invite is the caller's to ask.
+ */
+export async function inviteIntoUnit(
+  db: Database,
+  o: {
+    tenantId: string;
+    invitedBy: string;
+    email: string;
+    name?: string;
+    role: UnitRole;
+    language?: string;
+    mayReplace: (waiting: { role: string }) => boolean;
+    /** The unit's first administrator: any other waiting invitation stops, and nobody joined yet. */
+    first?: boolean;
+  },
+): Promise<string> {
+  requireMail();
+  const { tenantId, email } = o;
+  const token = newInvitationToken();
+  const { id } = await inUnit(tenantId, async (trx) => {
+    if (o.first) {
+      const unit = await trx
+        .selectFrom('zv_tenants')
+        .select('awaiting_first_admin')
+        .where('id', '=', tenantId)
+        .executeTakeFirst();
+      if (!unit?.awaiting_first_admin) throw alreadyAdministered();
+    }
+    // Replaced and withdrawn ones stay as expired rows, so this counts them too.
+    const recent = await trx
+      .selectFrom('zv_invitations')
+      .select(sql<number>`count(*)::int`.as('n'))
+      .where('tenant_id', '=', tenantId)
+      .where('created_at', '>', sql<Date>`now() - interval '1 hour'`)
+      .executeTakeFirstOrThrow();
+    if (recent.n >= PER_HOUR) {
+      const err = problem(
+        'tenant.invitations_too_many',
+        429,
+        `A unit sends at most ${PER_HOUR} invitations an hour.`,
+      );
+      err.retryAfter = 3600;
+      throw err;
+    }
+    const open = await invitationsWaiting(trx, tenantId)
+      .select(['i.id', 'i.email', 'i.role'])
+      .execute();
+    const replaced = o.first ? open : open.filter((i) => i.email.toLowerCase() === email);
+    if (replaced.some((i) => !o.mayReplace(i))) throw ownersOnly();
+    if (open.length - replaced.length >= MAX_WAITING) {
+      throw problem(
+        'tenant.invitations_full',
+        409,
+        `${MAX_WAITING} invitations of this unit already wait: withdraw one first.`,
+      );
+    }
+    if (replaced.length) {
+      await trx
+        .updateTable('zv_invitations')
+        .set({ expires_at: sql<Date>`now()` })
+        .where(
+          'id',
+          'in',
+          replaced.map((i) => i.id),
+        )
+        .execute();
+    }
+    return trx
+      .insertInto('zv_invitations')
+      .values({
+        email,
+        name: o.name || email.split('@')[0],
+        role: o.role,
+        token: token.stored,
+        language: o.language ?? null,
+        expires_at: new Date(Date.now() + INVITATION_HOURS * 3_600_000),
+        invited_by: o.invitedBy,
+        tenant_id: tenantId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+  });
+  const { url } = await siteIdentity(db);
+  try {
+    await sendAccountMail(
+      'invitation',
+      email,
+      { link: `${url}/accept-invite?token=${token.mailed}` },
+      o.language,
+    );
+  } catch (err) {
+    console.warn('[unit] invitation not sent:', err instanceof Error ? err.message : err);
+    await withTenantIsolation(tenantId, (trx) =>
+      trx
+        .updateTable('zv_invitations')
+        .set({ expires_at: sql<Date>`now()` })
+        .where('id', '=', id)
+        .execute(),
+    );
+    throw problem('email_not_sent', 502, 'The mail server did not take the invitation.');
+  }
+  return id;
+}
+
+export const alreadyAdministered = () =>
+  problem(
+    'tenant.child_has_members',
+    409,
+    'Someone joined this unit: its own administrator decides who else does.',
+  );

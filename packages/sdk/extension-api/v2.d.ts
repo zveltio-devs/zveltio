@@ -19,11 +19,23 @@ export declare const ACTION_REFUSAL: unique symbol;
 
 export type RefusalStatus = 400 | 403 | 404 | 409 | 410 | 412 | 422 | 423 | 429;
 
+export interface RefusalReason {
+  pointer: string;
+  detail: string;
+  code?: string;
+}
+
 export declare class ActionRefusal extends Error {
   readonly status: RefusalStatus;
   readonly code: string;
   readonly [ACTION_REFUSAL] = true;
-  constructor(status: RefusalStatus, code: string, message: string);
+  readonly errors?: readonly RefusalReason[];
+  constructor(
+    status: RefusalStatus,
+    code: string,
+    message: string,
+    errors?: readonly RefusalReason[],
+  );
 }
 
 export declare function todayIn(timeZone: string, now?: Date): string;

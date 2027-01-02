@@ -81,15 +81,15 @@ const COLL = `three_${STAMP}`;
 
 /** The column shapes that occur, including the one everything got wrong. */
 const ROWS = [
-  { id: 1, bucket: 'alpha', code: 5 },
-  { id: 2, bucket: 'beta', code: 7 },
-  { id: 3, bucket: null as string | null, code: null as number | null },
-  { id: 4, bucket: 'user-1', code: 1 },
+  { id: 1, bucket: 'alpha', code: 5, rate: '5.00' as string | null },
+  { id: 2, bucket: 'beta', code: 7, rate: '7.50' },
+  { id: 3, bucket: null as string | null, code: null as number | null, rate: null },
+  { id: 4, bucket: 'user-1', code: 1, rate: '0.00' },
   // The session's address in another case: still the caller's (see the email test).
-  { id: 5, bucket: 'User-1@Test.Local', code: 2 },
+  { id: 5, bucket: 'User-1@Test.Local', code: 2, rate: '-5.00' },
 ];
 
-const TYPES = { bucket: 'text', code: 'integer' };
+const TYPES = { bucket: 'text', code: 'integer', rate: 'numeric' };
 
 /**
  * The identity a session actually has.
@@ -120,8 +120,12 @@ const SOURCES = [
   // `===` and a Postgres cast part company.
   'static:5',
   'static:5,7',
+  // Another spelling of a number a column holds.
+  'static:5.0',
+  'static:05,7.5',
 ] as const;
-const FIELDS = ['bucket', 'code'] as const;
+/** `rate` comes from the driver as the text its scale writes: `5.00`. */
+const FIELDS = ['bucket', 'code', 'rate'] as const;
 
 /** A single-quoted SQL literal — the snapshots are written with raw SQL here. */
 function sqlLit(v: string): string {
@@ -183,17 +187,27 @@ d('one rule, four interpreters (in-process)', () => {
     const e = await getEnforcer();
     await e.addRoleForUser(SESSION.id, ISSUER_ROLE, '*');
     await invalidateUserPermCache(SESSION.id);
+    // The resolver reads from it which fields hold a number.
+    const fields = JSON.stringify([
+      { name: 'bucket', type: 'text' },
+      { name: 'code', type: 'integer' },
+      { name: 'rate', type: 'decimal' },
+    ]);
+    await sql`INSERT INTO zvd_collections (name, display_name, fields)
+              VALUES (${COLL}, ${COLL}, ${fields}::text::jsonb)`.execute(db);
     await sql
-      .raw(`CREATE TABLE ${TABLE} (id integer PRIMARY KEY, bucket text, code integer, data jsonb)`)
+      .raw(
+        `CREATE TABLE ${TABLE} (id integer PRIMARY KEY, bucket text, code integer, rate numeric(6,2), data jsonb)`,
+      )
       .execute(db);
     for (const r of ROWS) {
       await sql
         .raw(
           // `data` is the row as `zv_revisions` stores it: the same values, as
           // JSON, so the snapshot path is asked about the identical row.
-          `INSERT INTO ${TABLE} (id, bucket, code, data) VALUES (${r.id}, ` +
-            `${r.bucket === null ? 'NULL' : `'${r.bucket}'`}, ${r.code === null ? 'NULL' : r.code}, ` +
-            `${sqlLit(JSON.stringify({ bucket: r.bucket, code: r.code }))}::jsonb)`,
+          `INSERT INTO ${TABLE} (id, bucket, code, rate, data) VALUES (${r.id}, ` +
+            `${r.bucket === null ? 'NULL' : `'${r.bucket}'`}, ${r.code === null ? 'NULL' : r.code}, ${r.rate ?? 'NULL'}, ` +
+            `${sqlLit(JSON.stringify({ bucket: r.bucket, code: r.code, rate: r.rate }))}::jsonb)`,
         )
         .execute(db);
     }
@@ -206,6 +220,7 @@ d('one rule, four interpreters (in-process)', () => {
     if (insertedUser)
       await sql`DELETE FROM "user" WHERE id = ${SESSION.id}`.execute(db).catch(() => {});
     await sql`DELETE FROM zvd_rls_policies WHERE collection = ${COLL}`.execute(db).catch(() => {});
+    await sql`DELETE FROM zvd_collections WHERE name = ${COLL}`.execute(db).catch(() => {});
     await sql
       .raw(`DROP TABLE IF EXISTS ${TABLE} CASCADE`)
       .execute(db)
@@ -331,7 +346,7 @@ d('one rule, four interpreters (in-process)', () => {
   async function viaElectric(filters: unknown[]): Promise<Outcome> {
     const def = buildShapeDefinition({
       table: TABLE,
-      columns: ['id', 'bucket', 'code', 'data'],
+      columns: ['id', 'bucket', 'code', 'rate', 'data'],
       withheld: new Set(),
       scope: {
         rls: filters as never,

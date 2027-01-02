@@ -205,7 +205,7 @@ const shownOnly = (name: string, hint: { readOnly?: boolean } | null) =>
 /** A write-only field of a stored record: nobody says whether it has a value, so an empty one is kept and never asked for. */
 const kept = (f: FormField): FormField =>
   recordId && isWriteOnly(f.fieldType)
-    ? { ...f, required: false, help: m['common.keptIfEmpty']() }
+    ? { ...f, required: false, help: m['common.keptIfEmpty'](), clearable: !f.required }
     : f;
 /** Editable fields, as `SchemaForm` draws them, per section. A view naming a
  * system, computed or read-only field shows it; it never makes it writable. */
@@ -476,7 +476,7 @@ async function beforeAction(scope: ViewScope): Promise<ViewScope | null> {
   {:else if gone}
     <div class="alert alert-info text-sm">{m['ext.recordGone']()}</div>
   {:else if error}
-    <div class="alert alert-error text-sm">{error}</div>
+    <div role="alert" class="alert alert-error text-sm">{error}</div>
   {:else}
     {#each groups as group, gi (gi)}
       <section class="space-y-2">

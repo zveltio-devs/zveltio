@@ -36,6 +36,7 @@ import {
 } from '../../lib/auth-sso.js';
 import { rowId, signInOrigin } from '../../lib/step-up.js';
 import { betterAuthKey } from '../../lib/security/auth-secret.js';
+import { _setTuningForTests } from '../../lib/tuning.js';
 import { DEFAULT_TENANT_ID } from '../../lib/tenancy/index.js';
 import {
   asEveryTenant,
@@ -144,6 +145,21 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
       ((await r.json().catch(() => null)) as { user?: { id: string } } | null)?.user?.id ?? null
     );
   };
+  /** Run a sign-in with `hours` as the length a session has. */
+  const withSessionsOf = async <T>(hours: number, run: () => Promise<T>): Promise<T> => {
+    _setTuningForTests({ session_expiry_hours: hours });
+    try {
+      return await run();
+    } finally {
+      _setTuningForTests({});
+    }
+  };
+  const hoursLeft = async (userId: string) =>
+    (
+      await sql<{ h: number }>`
+        SELECT round(extract(epoch FROM "expiresAt" - now()) / 360)::int / 10.0 AS h
+          FROM session WHERE "userId" = ${userId}`.execute(db)
+    ).rows.map((r) => Number(r.h));
   const secondFactors = async (userId: string) =>
     (
       await sql<{ secondFactor: boolean | null }>`
@@ -509,7 +525,8 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
         metadataUrl: `${ORIGIN}/api/auth/sso/saml2/sp/metadata?providerId=${providers.a}`,
       },
     };
-    const { res } = await samlSignIn(p, alice.email);
+    const { res } = await withSessionsOf(2, () => samlSignIn(p, alice.email));
+    expect(await hoursLeft(alice.id)).toEqual([2]);
     expect(res.status, res.headers.get('location') ?? '').toBe(302);
     expect(new URL(res.headers.get('location')!, ORIGIN).searchParams.get('error')).toBeNull();
     expect(await sessionUser(res)).toBe(alice.id);
@@ -955,10 +972,13 @@ d('single sign-on as an engine provider (ADR 0064)', () => {
       email: erin.email,
       nonce: authorize.searchParams.get('nonce') ?? undefined,
     });
-    const back = await ba(
-      `/sso/callback/${providers.o}?code=c1&state=${encodeURIComponent(authorize.searchParams.get('state')!)}`,
-      { headers: { cookie: cookiesOf(begin) } },
+    const state = encodeURIComponent(authorize.searchParams.get('state')!);
+    const back = await withSessionsOf(2, () =>
+      ba(`/sso/callback/${providers.o}?code=c1&state=${state}`, {
+        headers: { cookie: cookiesOf(begin) },
+      }),
     );
+    expect(await hoursLeft(erin.id)).toEqual([2]);
     expect(back.status).toBe(302);
     expect(new URL(back.headers.get('location')!, ORIGIN).searchParams.get('error')).toBeNull();
     expect(await sessionUser(back)).toBe(erin.id);

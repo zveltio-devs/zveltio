@@ -38,6 +38,11 @@ An invitation stops working when the person who sent it is no longer an administ
 If Studio says that no mail server is set, whoever administers the installation has to
 set one, or invite the person themselves.
 
+**Organizations below this one** is there when whoever administers the installation lets
+you have some. **New organization** takes a name, a slug and the e-mail address of its
+first administrator, who gets a link like any colleague. You do not see its records. While
+nobody has joined, **Invite again** sends a new link, also to another address.
+
 ## The first day
 
 1. Sign in at `/admin`. If you belong to several organizations, choose yours at the

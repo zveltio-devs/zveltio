@@ -427,8 +427,8 @@ d('data API aggregates under the read rules (ADR 0050)', () => {
     const res = await pending;
     queryAlterRegistry.unregisterAll(OWNER);
     expect(cancelled).toBe(true);
-    expect(res.status).toBe(500);
-    expect(res.body.code).not.toBe('aggregate_too_costly');
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('query_canceled');
     expect((await agg('fn=count')).status).toBe(200);
   }, 20_000);
 

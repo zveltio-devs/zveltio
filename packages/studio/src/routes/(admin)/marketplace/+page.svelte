@@ -443,9 +443,6 @@ async function approveForwarding(ext: Extension) {
 async function enable(ext: Extension) {
   processingId = ext.name;
   try {
-    // Engine now awaits the Studio rebuild inline (v2 model: rebuild
-    // IS the install step, not a side-effect). The response carries
-    // the real outcome — no more "triggered" / unknown end-state.
     const res = await api(
       `/api/marketplace/${encodeURIComponent(ext.name)}/enable`,
       { method: 'POST' },
@@ -460,25 +457,7 @@ async function enable(ext: Extension) {
       return;
     }
 
-    const rebuild = res.studio_rebuild as 'success' | 'failed' | 'skipped' | undefined;
-    const sec = res.studio_rebuild_ms ? `${(res.studio_rebuild_ms / 1000).toFixed(1)}s` : '';
-
-    if (rebuild === 'success') {
-      // Engine broadcasts `studio:reloaded` on WS — the (admin) layout
-      // shows a refresh prompt with "Refresh now" button. We just
-      // confirm the action here.
-      toast.success(m['mkt.activeRebuilt']({ name: ext.displayName, sec }));
-    } else if (rebuild === 'failed') {
-      // Non-fatal: every bundled extension page ships in the pre-built
-      // Studio dist, so the UI is reachable after a refresh regardless.
-      // Only genuinely custom pages need a successful rebuild.
-      toast.info(m['mkt.activePrebuilt']({ name: ext.displayName }));
-    } else {
-      // skipped → in-process rebuild is off (the default). Bundled extension
-      // pages already ship in the pre-built Studio dist, so the page is live
-      // after a refresh — no rebuild or restart needed.
-      toast.success(m['mkt.activeRefresh']({ name: ext.displayName }));
-    }
+    toast.success(m['mkt.active']({ name: ext.displayName }));
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
   } catch (e: any) {
     if (stepUpAborted(e)) return;
@@ -499,7 +478,7 @@ async function disable(ext: Extension) {
       confirmState.open = false;
       processingId = ext.name;
       try {
-        const res = await api(
+        await api(
           `/api/marketplace/${encodeURIComponent(ext.name)}/disable`,
           { method: 'POST' },
           `extension.disable:${ext.name}`,
@@ -507,20 +486,7 @@ async function disable(ext: Extension) {
         await loadCatalog();
         await refreshExtensions();
 
-        const rebuild = res?.studio_rebuild as 'success' | 'failed' | 'skipped' | undefined;
-        const sec = res?.studio_rebuild_ms ? `${(res.studio_rebuild_ms / 1000).toFixed(1)}s` : '';
-
-        if (rebuild === 'success') {
-          toast.success(m['mkt.disabledRebuilt']({ name: ext.displayName, sec }));
-        } else if (rebuild === 'failed') {
-          // Non-fatal — disable already took effect in the engine; the
-          // Studio dist just wasn't recompiled. Refresh still reflects it.
-          toast.info(m['mkt.disabledRecompile']({ name: ext.displayName }));
-        } else {
-          // skipped → default path. The extension is gone from the engine and
-          // its nav entry; the (still-compiled) page just won't be linked.
-          toast.success(m['mkt.disabled']({ name: ext.displayName }));
-        }
+        toast.success(m['mkt.disabled']({ name: ext.displayName }));
         // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
       } catch (e: any) {
         if (stepUpAborted(e)) return;
@@ -625,7 +591,7 @@ onMount(loadCatalog);
     {/if}
 
     {#if error}
-      <div class="alert alert-error mb-6">{error}</div>
+      <div role="alert" class="alert alert-error mb-6">{error}</div>
     {/if}
 
     <!-- Search bar -->

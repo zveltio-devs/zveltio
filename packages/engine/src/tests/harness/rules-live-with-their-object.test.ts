@@ -158,6 +158,29 @@ d('rules live with their object', () => {
     expect(left.rows).toHaveLength(0);
   });
 
+  it('a drop leaves sign-in alone until its last step', async () => {
+    const HELD = `rlo_held_${tag}`;
+    await DDLManager.createCollection(db, {
+      name: HELD,
+      fields: [{ name: 'title', type: 'text' }],
+    } as never);
+    await db.transaction().execute(async (trx) => {
+      const locks = async () =>
+        (
+          await sql<{ n: number }>`
+            SELECT count(*)::int AS n FROM pg_locks
+             WHERE pid = pg_backend_pid() AND relation = '"user"'::regclass
+               AND mode = 'AccessExclusiveLock'`.execute(trx)
+        ).rows[0]!.n;
+      const { drop } = await DDLManager.forgetInTransaction(trx, HELD, {});
+      expect(await locks()).toBe(0);
+      // Every session lookup reads `"user"`, so this is the lock that stops them.
+      await drop();
+      expect(await locks()).toBe(1);
+    });
+    await DDLManager.forgetDroppedCollection(HELD, []);
+  });
+
   it('a schema plan refuses a grant or a revoked default on a collection the instance will not have', async () => {
     await sql`DELETE FROM zvd_permissions WHERE v0 = ${ROLE}`.execute(db);
     const files = (

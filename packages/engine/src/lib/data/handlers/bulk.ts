@@ -156,8 +156,9 @@ export async function bulkCreate(
   db: Database,
   /** The records an upsert found no match for; the body's otherwise. */
   given?: unknown[],
+  /** The collection an operation of `POST /api/data` names; the path's otherwise. */
+  collection: string = c.req.param('collection')!,
 ): Promise<Response> {
-  const collection = c.req.param('collection')!;
   const user = c.get('user');
   const author = rowAuthorId(user);
 
@@ -743,7 +744,7 @@ export async function bulkDelete(c: Context, db: Database): Promise<Response> {
   });
   if (failed) return failed as Response;
   if (deleteErrors.length > 0) refuseBatch(deleteErrors);
-  dropReachedLists(reached, getTenantId(c));
+  dropReachedLists(reached);
 
   return c.json({ deleted: allowed.length, ids: allowed.map((r) => r.id) }, 200);
 }

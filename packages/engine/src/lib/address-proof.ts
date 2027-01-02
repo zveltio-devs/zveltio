@@ -51,7 +51,7 @@ const about = (user: { id: string; email: string }): [string, string] => [
  * The account's single-use values, wherever Better Auth keeps them: the devices it
  * trusts, a TOTP challenge, a provider being linked, links and codes already mailed.
  */
-async function dropSingleUse(user: { id: string; email: string }): Promise<void> {
+export async function dropSingleUse(user: { id: string; email: string }): Promise<void> {
   const [byId, byEmail] = about(user);
   await sql`DELETE FROM verification
              WHERE value = ${user.id} OR strpos(value, ${byId}) > 0
@@ -83,6 +83,9 @@ async function dropSingleUse(user: { id: string; email: string }): Promise<void>
  */
 async function takeOut(user: Account, confirm: boolean, ip: string | null): Promise<void> {
   const { id } = user;
+  // First: whatever a request adds after this finds its session gone and takes it
+  // back (`refuseEnded`), and what it added before is found below.
+  await (await getAuth().$context).internalAdapter.deleteUserSessions(id);
   const removed = await authPool()
     .transaction()
     .execute(async (trx) => {
@@ -141,6 +144,8 @@ export async function recoverAccount(user: Account, ip: string | null): Promise<
     // The sessions first (Better Auth ends them after this): none is left to add one back.
     await (await getAuth().$context).internalAdapter.deleteUserSessions(user.id);
     await forgetDevices(authPool(), user.id);
+    // Those ended before the reset, and one made between that and its sessions' end.
+    await revokeUserApiKeys(authPool(), user.id);
     return;
   }
   await dropSingleUse(user);
@@ -287,6 +292,52 @@ export async function refuseReplacedPassword(
   throw new APIError('UNAUTHORIZED', {
     code: 'INVALID_EMAIL_OR_PASSWORD',
     message: 'The password of this account has just been changed.',
+  });
+}
+
+/** What a hook of Better Auth knows of a request that adds a factor to its own account. */
+interface EnrollCtx {
+  path?: string;
+  body?: { response?: { id?: unknown } } | null;
+  context?: { session?: { session: { userId: string; token: string } } | null };
+}
+
+/** The requests that add a passkey or a TOTP; the last puts a new session in place of its own. */
+const ENROLS = new Set([
+  '/passkey/verify-registration',
+  '/two-factor/enable',
+  '/two-factor/verify-totp',
+]);
+
+/**
+ * A request was let in by its session, which then ended (a reset by mail, an
+ * administrator's) before the request wrote a factor: the factor is taken back, and
+ * `opened`, the session it opened, with it. Asked after the write, so what ends the
+ * sessions first and the factors after them finds the factor, or this does.
+ */
+export async function refuseEnded(
+  ctx: EnrollCtx | null | undefined,
+  opened?: { userId: string; token: string },
+): Promise<void> {
+  const own = ctx?.context?.session?.session;
+  if (!own || !ENROLS.has(ctx?.path ?? '') || own.token === opened?.token) return;
+  const store = (await getAuth().$context).internalAdapter;
+  if (await store.findSession(own.token)) return;
+  if (opened) await store.deleteSession(opened.token);
+  const credential = ctx?.body?.response?.id;
+  if (typeof credential === 'string') {
+    await sql`DELETE FROM passkey WHERE "userId" = ${own.userId}
+                 AND "credentialID" = ${credential}`.execute(authPool());
+  } else {
+    await sql`DELETE FROM "twoFactor" WHERE "userId" = ${own.userId}
+                 AND verified IS NOT TRUE`.execute(authPool());
+    await sql`UPDATE "user" u SET "twoFactorEnabled" = false
+               WHERE u.id = ${own.userId} AND NOT EXISTS (
+                 SELECT 1 FROM "twoFactor" t WHERE t."userId" = u.id)`.execute(authPool());
+  }
+  throw new APIError('UNAUTHORIZED', {
+    code: 'SESSION_ENDED',
+    message: 'The session of this request has ended. Sign in again.',
   });
 }
 

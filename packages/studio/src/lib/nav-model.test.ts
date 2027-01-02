@@ -17,7 +17,16 @@ const nav = (label: string, icon?: string) => ({
     {
       name: 'demo/shop',
       displayName: 'Shop',
-      studio: { pages: [{ path: '/admin/shop', label, icon }] },
+      studio: {
+        pages: [
+          {
+            path: '/admin/shop',
+            label,
+            icon,
+            schema: { spec: 'zveltio.view/2', type: 'list', collection: 'orders' },
+          },
+        ],
+      },
     },
   ],
 });
@@ -58,6 +67,7 @@ it('offers the first screen the person can use, and no entry when there is none'
     { path: '/admin/shop', label: 'Orders', schema: view('orders') },
     { path: '/admin/shop/:id', label: 'One', schema: view('items') },
     { path: '/admin/shop/items', label: 'Items', schema: view('items') },
+    { path: '/admin/shop/old', label: 'No view' },
   ];
   const items = (...read: string[]) =>
     buildExtensionNavGroups({

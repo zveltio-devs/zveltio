@@ -61,6 +61,7 @@ import { registerCoreFieldTypes } from './field-types/index.js';
 import { registerCoreRoutes } from './routes/index.js';
 import { websocketHandler } from './routes/ws.js';
 import { realtimeBus } from './lib/runtime/index.js';
+import { startAuditRetryWorker } from './lib/audit-retry.js';
 import { startWebhookWorker, WEBHOOK_QUEUE, WebhookManager } from './lib/webhooks.js';
 import { getWorkerHostIfInitialized } from './lib/worker-extension-host.js';
 import { contractImportLogs } from './lib/data/index.js';
@@ -1459,6 +1460,9 @@ async function bootstrap() {
   // WebhookManager — init with db so trigger() can query webhooks
   WebhookManager.init(db);
 
+  const { warnRlsBypassKeys } = await import('./lib/data/index.js');
+  await warnRlsBypassKeys(db);
+
   // ═══ PARALLEL — independent services ═══
   const parallelStart = Date.now();
   // _tempApp receives extension routes during loadAll/loadFromDB (routes discarded
@@ -1689,6 +1693,7 @@ async function bootstrap() {
 
   // ═══ Background workers (fire-and-forget) ═══
   startWebhookWorker();
+  startAuditRetryWorker();
   console.log('✅ Webhook worker started');
   startFlowTriggerWorker();
   console.log('✅ Flow trigger worker started');

@@ -30,15 +30,10 @@ export { ZveltioRealtime } from './realtime.js';
 export type { PresentUser, RealtimeRecordEvent } from './realtime.js';
 export { LocalStore } from './local-store.js';
 export { SyncManager } from './sync-manager.js';
+export { generateUUID } from './utils.js';
 export type { ZveltioExtension } from './extension/index.js';
-export type {
-  StudioExtensionAPI,
-  StudioRoute,
-  StudioFieldType,
-  AssetPreviewHandler,
-} from './studio/index.js';
 export type { LocalRecord, SyncQueueItem } from './local-store.js';
-export type { SyncManagerConfig } from './sync-manager.js';
+export type { SyncManagerConfig, WaitingWrite } from './sync-manager.js';
 export { useSyncCollection, useSyncStatus } from './svelte.js';
 export * from './crdt.js';
 export * from './core.js';

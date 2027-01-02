@@ -224,9 +224,8 @@ const CASES: Case[] = [
     ].join('\n'),
   },
   {
-    // A Studio page in the engine that talks to `/ext/*` but that no extension
-    // declares is an orphan: the extension can be uninstalled and the page
-    // stays, pointing at routes that are gone.
+    // A Studio page that talks to `/ext/*`: the extension can be uninstalled and
+    // the page stays, pointing at routes that are gone.
     gate: 'check-extension-page-ownership',
     cmd: 'bun run scripts/check-extension-page-ownership.ts',
     file: 'packages/studio/src/routes/(admin)/plant-orphan/+page.svelte',
@@ -953,7 +952,7 @@ const CASES: Case[] = [
     // On the gate's list, not merely a `.svelte` somewhere: the check reads an
     // explicit set of page paths, and a first version of this probe planted into
     // a file it never opens and concluded the gate was dead.
-    file: 'packages/studio/src/routes/(admin)/ai/chat/+page.svelte',
+    file: 'packages/studio/src/routes/(admin)/collections/+page.svelte',
     body: '\n<p>A hardcoded English sentence on a translated page.</p>\n',
     mode: 'append',
   },
@@ -979,7 +978,7 @@ const CASES: Case[] = [
     // writes the original over them — the two restores agree.
     gate: 'check-ext-snapshot-fresh',
     cmd: 'bun run scripts/check-ext-snapshot-fresh.ts',
-    file: 'packages/studio/src/lib/ext/content/pages/components/CalendarView.svelte',
+    file: 'packages/studio/src/lib/ext/content/pages/client/BlockRenderer.svelte',
     body: '\n<!-- edited in the snapshot, where the next build deletes it -->\n',
     mode: 'append',
   },
@@ -1237,6 +1236,26 @@ export function runnerInterpreterArgs(_isCompiledBinary: boolean): string[] {
     mode: 'append',
   },
   {
+    // A row that names a version the manifest does not: what a release cut
+    // without `bun run sync-catalog` publishes. `expect` is the planted version,
+    // because between releases other rows may lag for real.
+    gate: 'sync-extension-catalog',
+    expect: '0.0.1-planted',
+    cmd: 'bun run check:catalog',
+    file: 'docs/extensions/catalog.md',
+    body: '\n| `crm` | CRM | 0.0.1-planted | preview | planted by audit-gates |\n',
+    mode: 'append',
+  },
+  {
+    // The second shape: the two sides list different extensions.
+    gate: 'sync-extension-catalog',
+    expect: 'planted/only-here',
+    cmd: 'bun run scripts/sync-extension-catalog.ts --check',
+    file: 'packages/engine/src/lib/extensions/catalog.json',
+    body: '{ "entries": [{ "name": "planted/only-here" }] }\n',
+    mode: 'replace',
+  },
+  {
     // The gate that keeps the others honest, kept honest itself.
     //
     // The violation is a NEW gate joining CI without either a planted case or a
@@ -1371,10 +1390,8 @@ for (const c of CASES) {
   // Which ancestors this probe is about to create, deepest last. The file header
   // promises nothing is left behind, and for two months that was true only of
   // the FILE: `mkdirSync(…, { recursive: true })` created parents that nothing
-  // ever removed. An empty `<ext>/studio/pages/` left in the extensions repo is
-  // read by the Studio sync as "this extension contributes routes", so running
-  // the meta-gate turned `check:ext-snapshot` red — a gate breaking a gate, and
-  // invisible to `git status`, which does not track empty directories.
+  // ever removed. An empty directory left in the extensions repo
+  // turned another gate red once, and `git status` does not show one.
   const createdDirs: string[] = [];
   for (let d = dirname(c.file); !existsSync(d); d = dirname(d)) {
     createdDirs.unshift(d);

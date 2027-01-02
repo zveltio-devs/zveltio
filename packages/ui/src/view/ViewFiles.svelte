@@ -19,12 +19,14 @@ interface Props {
   accept?: string;
   /** The field owns its files (ADR 0061), so one used elsewhere is not offered. */
   owns?: boolean;
+  /** The folder a new file is stored in; the top level without one. */
+  folder?: string;
 }
-const props: Props = $props();
+const { folder, ...props }: Props = $props();
 
 const host: FileHost = {
   async upload(f) {
-    const file = await uploadFile(f);
+    const file = await uploadFile(f, { folderId: folder });
     return {
       id: file.id,
       name: file.original_name,

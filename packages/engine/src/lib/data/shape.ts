@@ -29,26 +29,12 @@ import type {
   RequestUser,
 } from './types.js';
 
+import { NUMERIC_FIELD_TYPES } from '../numeric-fields.js';
+
 /** Internal columns that are operational, not user data. They leak into API
  * responses by default because Kysely returns the full row; strip them unless
  * the caller explicitly opts in with ?include_internal=1. */
 export const INTERNAL_COLUMNS = new Set(['search_vector', 'search_text']);
-
-/** Field types whose value a client reads as a JSON number. Postgres `numeric`
- * and `bigint` come back as strings via the driver; `asExactNumber` turns them
- * back when that loses nothing. */
-export const NUMERIC_FIELD_TYPES = new Set([
-  'number',
-  'integer',
-  'int',
-  'bigint',
-  'smallint',
-  'float',
-  'double',
-  'real',
-  'decimal',
-  'money',
-]);
 
 /**
  * A numeric column's value as JSON answers it: a number when the number holds

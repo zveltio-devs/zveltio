@@ -6,6 +6,11 @@ import { join } from 'node:path';
 import {
   $,
   actionPath,
+  type ChatView,
+  chatInput,
+  chatOrder,
+  chatStarted,
+  chatStarts,
   defaultView,
   fallbackFor,
   isBound,
@@ -263,6 +268,48 @@ describe('matches', () => {
   });
 });
 
+describe('a chat', () => {
+  const chat: ChatView = {
+    type: 'chat',
+    collection: 'messages',
+    filter: [{ field: 'thread', op: 'eq', value: { $selected: 'thread' } }],
+    text: 'body',
+    mine: [{ field: 'role', op: 'eq', value: 'user' }],
+    send: {
+      action: 'ask',
+      text: 'words',
+      input: { thread: { $selected: 'thread' }, tone: 'kind' },
+      starts: { pane: 'thread', field: 'id' },
+    },
+  };
+  const chosen = { selected: { thread: 't1' } };
+
+  it('reads oldest first, a question before the answer of its own instant', () => {
+    const at = '2027-01-01T10:00:00Z';
+    const rows = [
+      { id: '3', role: 'user', created_at: '2027-01-01T11:00:00Z' },
+      { id: '2', role: 'assistant', created_at: at },
+      { id: '1', role: 'user', created_at: at },
+    ];
+    expect(chatOrder(chat, rows, {}).map((r) => r.id)).toEqual(['1', '2', '3']);
+    expect(rows[0]?.id).toBe('3');
+  });
+
+  it('continues the chosen conversation, or begins one and names it', () => {
+    expect(chatStarts(chat, chosen)).toBe(false);
+    expect(chatInput(chat, 'hi', chosen)).toEqual({ thread: 't1', tone: 'kind', words: 'hi' });
+    expect(chatStarts(chat, {})).toBe(true);
+    expect(chatInput(chat, 'hi', {})).toEqual({ tone: 'kind', words: 'hi' });
+    expect(chatStarted(chat, { id: 7 })).toBe('7');
+    expect(chatStarted(chat, {})).toBeNull();
+  });
+
+  it('with no `starts`, a reference with no value sends nothing', () => {
+    const { starts: _, ...send } = chat.send;
+    expect(chatInput({ ...chat, send }, 'hi', {})).toBeNull();
+  });
+});
+
 describe('generated defaults', () => {
   const fields = [
     { name: 'id', type: 'uuid', is_system: true },
@@ -373,6 +420,14 @@ describe('recordLabel', () => {
     const lot = { ...system, item_id: system.tenant_id, lot_type: 'inbound', lot_number: 'IN-1' };
     expect(recordLabel(lot)).toBe('IN-1');
     expect(recordLabel({ ...system, status: 'draft', code: 'F1' })).toBe('F1');
+  });
+
+  it('puts the code before the name, where there are both', () => {
+    expect(recordLabel({ ...system, code: '401', name: 'Suppliers' })).toBe('401 · Suppliers');
+    expect(recordLabel({ ...system, code: 401, title: 'Suppliers' })).toBe('401 · Suppliers');
+    expect(recordLabel({ ...system, code: 'EUR', name: 'EUR' })).toBe('EUR');
+    expect(recordLabel({ ...system, code: null, name: 'Suppliers' })).toBe('Suppliers');
+    expect(recordLabel({ ...system, code: 'X1', email: 'a@example.test' })).toBe('a@example.test');
   });
 
   it('is a person by first and last name, not by e-mail', () => {

@@ -59,6 +59,16 @@ An unknown value refuses boot. Every process migrates the database under the adv
 
 What a worker consumes: the schema-change queues (collection, field, index and schema-apply jobs), webhook deliveries, data-triggered flows, extension jobs (`jobs[]`) and their `jobs[].schedule` ticks. What it runs: the flow scheduler (cron flows), backup schedules, the nightly garbage collector and trash purge, the audit anchor, and the legacy extension cron runner.
 
+What the split is worth, measured on 2027-01-01 with 3.0.0-beta.158 on servers of 2 vCPU, 500 clients reading at once and a queue of jobs that each burn a core for two seconds:
+
+| | Requests each second (one record / list) | p95 (one record / list) |
+|---|---|---|
+| One replica does everything, no jobs | 1370 / 1672 | 392 / 303 ms |
+| One replica does everything, jobs running | 1088 / 1175 | 576 / 901 ms |
+| An `api` replica, the jobs on a `worker` | 1477 / 1659 | 363 / 311 ms |
+
+No request failed in any of them. The database was on a server of its own, and lists came mostly from the result cache.
+
 Caveats:
 
 - **No worker, no progress.** `POST /api/admin/schema/apply` answers 202 with a `job_id` and the work is a job; a fleet of `api` replicas with no `worker` leaves that job (and every other one: webhook deliveries, flow runs, extension jobs) queued until a worker starts. Run at least one `worker`.

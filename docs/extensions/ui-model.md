@@ -60,10 +60,12 @@ Small and generic, bound to data:
 | `stat` | a number |
 | `chart` | numbers by category or over time: bars, lines, areas, a pie |
 | `report` | the table an action computes |
+| `files` | the engine's stored files, by folder |
+| `chat` | records as messages, and a box to write the next |
 | `split`, `tabs` | containers |
 
-A new view kind enters only as a generic shape over collections and actions,
-with at least one real consumer. A front end that does not know a view kind
+A new view kind enters only as a generic shape over collections, stored files and
+actions, with at least one real consumer. A front end that does not know a view kind
 falls back to its generic collection screen; a view may name its own fallback.
 
 A `report` names an `action` that answers `{ rows, totals? }`: `rows` is a list of objects, `totals` one object.
@@ -103,9 +105,60 @@ Every front end reads the answer the same way (`chartQuery`, `chartData` and `ch
   they are in the table, and a line says how many.
 - A pie of anything that makes no whole (a negative number, an average) is drawn as bars.
 
-A page with `"home": true` in the manifest is also drawn on the App's home, for whoever can read what it shows: a `chart`, a
-`stat`, or a `split` of several. Its address stays a page of its own. A person with a layout of their own chooses it there, as
-any other widget.
+A `files` view names no collection: it is the engine's stored files as the signed-in user, who sees the files they stored, the
+ones shared with the unit and the ones of records they may read (`/api/storage`). Every front end offers what that API has for
+everybody: folders, upload, open, share with the unit, delete and the space used. The view adds what is the extension's:
+`rowActions` on a file (`$record` is the file: `id`, `original_name`, `size`, `mimetype`, `visibility`, `created_at`), and
+`mark`, a star: a marked file is a record of the extension's `collection` whose `field` is the file's id. A file that a row
+action asks for (`files.prompt`) is stored in the folder on screen. With an `id`, in a `split`, choosing a file sets `$selected`.
+
+```json
+{
+  "spec": "zveltio.view/2",
+  "type": "files",
+  "mark": { "collection": "drive_favorites", "field": "file_id", "label": "drive.favorite" },
+  "rowActions": [
+    {
+      "action": "addVersion",
+      "label": "drive.newVersion",
+      "input": { "file_id": { "$record": "id" } },
+      "files": { "prompt": { "input": "file", "label": "drive.file" } }
+    }
+  ]
+}
+```
+
+A `chat` draws the records of a collection as messages, oldest first. `text` is the field with the words, `mine` the conditions
+that put a message on the reader's side, `error` the field that says why an answer failed, and `busyWhen` the messages still
+being written: nothing is sent meanwhile, and the page reads again until they are there. `send` runs an action with what was
+written in its input `text`, beside its other `input`. The conversations are a `list` in the pane before it. With
+`send.starts` a person may also write with none chosen: the inputs with no value are left out, the action begins a conversation
+and answers its id in `field`, and the front end selects it in `pane`. The chat of a ticket needs no `starts`. A page opened
+with the parameter `text` starts with it in the box, which is how Studio's command palette sends what was typed to a chat.
+
+```json
+{
+  "type": "chat",
+  "collection": "assistant_messages",
+  "filter": [{ "field": "conversation_id", "op": "eq", "value": { "$selected": "conversation" } }],
+  "text": "content",
+  "mine": [{ "field": "role", "op": "eq", "value": "user" }],
+  "error": "error",
+  "busyWhen": [{ "field": "status", "op": "in", "value": ["pending", "running"] }],
+  "send": {
+    "action": "ask",
+    "text": "content",
+    "input": { "conversation_id": { "$selected": "conversation" } },
+    "starts": { "pane": "conversation", "field": "conversation_id" }
+  }
+}
+```
+
+An engine without these two kinds refuses the view: set `zveltioMinVersion` to the first version that has them.
+
+A page with `"home": true` in the manifest is also drawn on the home of Studio and of the App, for whoever can read what it
+shows: a `chart`, a `stat`, a short `list`, or a `split` of several. Its address stays a page of its own. In the App, a person
+with a layout of their own chooses it there, as any other widget.
 
 Untrusted content is a field renderer's duty: a `richtext` value is untrusted on
 display, and every front end sanitises it and shows it without scripts (a
@@ -280,7 +333,9 @@ What the specification holds:
 - **A form's write-only fields.** A `secret` or `password` field is served to no
   one, so `GET /api/data` names it apart, in the collection's `write_only_fields`,
   and only to who may write the collection. A form that names one draws an empty
-  password input; on a stored record an empty one is kept, never cleared. A list
+  password input; on a stored record an empty one is kept, and "Clear" beside a
+  field that is not required removes what is stored. The App's generic screens
+  ask for it the same way. A list
   or a detail has nothing to show for it.
 - **A form's `submit`** on a collection: an action button saves the record
   first and runs on it as saved (`$record`), so a draft is sent as written.
@@ -324,7 +379,7 @@ Validation runs in three places, against the same schema:
 
 | Where | When | What happens to an invalid view |
 |---|---|---|
-| `zveltio extension validate` | before publishing | an error: `VIEW_INVALID` for the schema, a field and operator twice in one condition list, or a `prompt` naming a bound input, a `pick` on an input that is not a declared string property of the action's input, that the button does not `prompt` for or already binds, a `facets` entry that repeats a field or is on a field the list's own `filter` constrains; `VIEW_REFERENCE` for a collection or action the extension does not own (a required dependency's collection may be shown and picked from, never written), a `facets` entry that is not a boolean or a single-value field with declared choices (a `multiple` select is refused: `eq` cannot select one value of a list),, a `$selected` with no earlier pane, a pane id used twice, a `navigate`/`open` to no view of the extension, a message key missing from `studio/messages/en.json`, a field (`fields`, `card`, `groupBy`, `location`, `filter`, `sort`, …) its collection file does not declare |
+| `zveltio extension validate` | before publishing | an error: `VIEW_INVALID` for the schema, a field and operator twice in one condition list, or a `prompt` naming a bound input, a `pick` on an input that is not a declared string property of the action's input, that the button does not `prompt` for or already binds, a `facets` entry that repeats a field or is on a field the list's own `filter` constrains, a chat's `send.text` its `input` already sets; `VIEW_REFERENCE` for a collection or action the extension does not own (a required dependency's collection may be shown and picked from, never written), a `facets` entry that is not a boolean or a single-value field with declared choices (a `multiple` select is refused: `eq` cannot select one value of a list), a `$selected` with no earlier pane, a pane id used twice, a chat's `send.starts` naming no earlier pane, a `mark` in another extension's collection, a `navigate`/`open` to no view of the extension, a message key missing from `studio/messages/en.json`, a field (`fields`, `card`, `groupBy`, `location`, `filter`, `sort`, …) its collection file does not declare |
 | `zveltio extension pack` | when the bundle is built | the same checks, and a page file that is missing or is not JSON; the pack stops |
 | the engine | when it loads the extension | the schema only; the page is not served and the log says why. The references and the cross-key checks above are the CLI's, and the engine's permission rules decide every call at run time |
 
@@ -334,7 +389,9 @@ A page in any other format is an error in the first two, and is not served by th
 
 What every renderer does the same way is plain TypeScript in
 `@zveltio/sdk/view` (`runtime.ts`), so a React or Vue front end draws a view
-and only draws it:
+and only draws it. `@zveltio/sdk/view/reader` is the rest that is not drawing: `loadView` reads what a view
+shows, and `ViewPage` is a page open in a browser, which reads again after a selection or an action.
+`@zveltio/react` and `@zveltio/vue` are built on both, and so can a front end of yours be.
 
 | Function | Does |
 |---|---|
@@ -342,6 +399,7 @@ and only draws it:
 | `toFilter`, `toSort` | a view's conditions and sort as the data API's JSON `filter`, `sort` and `order` |
 | `matches` | whether a row meets a `when`, `emphasisWhen` or `busyWhen` |
 | `defaultFields`, `defaultView`, `viewFields` | the generated default list, form and detail of a collection: no system field, a list at most eight columns, a form without computed or read-only ones |
+| `chatOrder`, `chatStarts`, `chatInput`, `chatStarted` | a chat's messages in order, whether what is written begins a conversation, the input it sends, and the conversation the answer names |
 | `fallbackFor` | what to draw for a kind the front end does not draw: the view's `fallback`, else the generated list of its collection |
 | `actionPath` | `POST /ext/<extension>/actions/<name>`, or the dependency's for `<dependency>.<action>` |
 | `readActionResult` | an action's result checked against `ActionResult` (above): `navigate`, `view`, `file`, `reveal`, `redirect`, `values`, or `invalid` |
@@ -353,7 +411,11 @@ Studio's form of a new record starts from), rows and records from the data API, 
 `GET /api/actions` does not list for the caller is not drawn. The engine's rules
 decide each call; the renderer only asks.
 
-### In React (`@zveltio/react`)
+### In React (`@zveltio/react`) and Vue (`@zveltio/vue`)
+
+The two packages export the same names and draw the same elements, attributes and text, so one
+stylesheet fits both. In Vue, `onNavigate` is the event `navigate`, and the client is the one given
+to `ZveltioPlugin`.
 
 `extensionPages(client)` lists the active extensions' `view/2` pages
 (`GET /api/extensions`), each checked against the specification.
@@ -369,14 +431,14 @@ choices are called by their translation in it (`ro-RO`, then `ro`), else as thei
 view's own `label` comes first and goes through `t`. A field with choices is drawn by their labels, and is
 a list to pick from in a form.
 
-It draws `list`, `detail`, `form`, `stat`, `chart`, `report`, `split` and `tabs`; any other kind
+It draws `list`, `detail`, `form`, `stat`, `chart`, `report`, `files`, `chat`, `split` and `tabs`; any other kind
 through `fallbackFor`. It shows what Studio shows as not drawn yet (a collection
 form's `lines`); a button's `confirm` and `files.prompt`
 use the browser's own dialogs, and its `prompt` is a small form: each input is called by its `title` (else by its name in words) and typed as the action's input declares it, and one with a `pick` is a list of the first 100 records of the collection (a `form`'s `m2o`, `reference` and `pick` inputs are the same list, not a search); a list's `facets` are drawn as buttons. It carries no class names but `zv-*` hooks and a
 `data-kind` on each view, so styling is the front end's. A `chart` is plain SVG with its
 table: each mark carries `data-slot` (its place among eight colours) and takes `--zv-chart-1` to `--zv-chart-8`. CI draws every
-`view/2` page of the extensions catalogue with it on the server
-(`bun run proof:views` in `packages/sdk-react`).
+`view/2` page of the extensions catalogue with both on the server, and refuses a page they draw
+differently (`bun run proof:views` in `packages/sdk-react`).
 
 ### In Studio and in the App
 
@@ -408,6 +470,8 @@ values drawn together; a record the user may not read stays its id.
 | `stat` | `count` (the data API's total for the filter, read again after an action ran); `sum`, `avg`, `min`, `max` or `count` of a `field` from `GET /api/data/:collection/aggregate` (ADR 0050: the numbers the caller's own rows give; no rows is `—`); or an action's number: run once per input, only when `GET /api/actions` lists it for the caller, never because another action ran |
 | `chart` | as an SVG with a legend, the numbers of a category under the pointer, and a table of every number; read again after an action ran |
 | `report` | the inputs of `prompt` above the table, with a "Show" button; it runs on open when every required one has a value or none is asked for, then on "Show", only when `GET /api/actions` lists the action for the caller (else a line says so), never because another action ran; `summary` above the table; **Save as Excel** makes a workbook of the rows on screen in the browser: numbers and days as such, codes as text, the `groupBy` value in each row, the `summary` on a second sheet |
+| `files` | the folders and files of one folder (200 at a time, then "Load more"), the way down to it, the space used, an upload of several files and a new folder; on a file the star, sharing, the view's `rowActions` and delete, each asked of the engine as the user, whose refusal is shown |
+| `chat` | bubbles on two sides, the newest 100 first and "Load more" up to 500, text only; realtime and, while `busyWhen` holds, a reading every three seconds bring the answer; Enter sends, Shift+Enter is a new line; the box is there only for who may run `send.action`; words the engine refused stay in the box |
 | `split`, `tabs` | their views (a `split` side by side while each pane has 17rem, else one under the other); a pane with an `id` sets `$selected` when a row is clicked |
 | `board` | a column per `groupBy` value (its declared choices first, in order, then any other value, then none); `card` fields, else the first default ones; `move` by dragging a card or by its "Move to" menu (ADR 0042 slice 4) |
 | `timeline` | one period at a time, with previous, today and next: `day` and `week` as an agenda, `month` (the default) as a calendar, `gantt` as a bar per record over the month; a record is named by the field `label` says, else by the first default one that is not a date or the `groupBy` (from the version after 3.0.0-beta.156, and an older engine refuses a view with `label`: set `zveltioMinVersion`); the period is part of the data API filter: with an `end`, what overlaps the period and, asked apart (the data API has no OR) and merged by id, what starts in it with an empty `end`, drawn on its start day; `move` by dropping a record on a day, or by the date in its menu (the keyboard's way), moves it, and its `end`, by whole days |
@@ -422,9 +486,10 @@ of how many and offer "Load more", which reads the next page and appends it;
 nothing reads further on its own. A re-read after a write keeps the pages
 already read.
 
-Not drawn yet, each with a notice where it appears: `lines` (records of another
-collection) and `autosave` on an action form, a `stat` other than `count`
-without a `field`.
+Not drawn, with a notice where it appears: a `stat` other than `count` without a
+`field`, and `lines` or `autosave` on an action form. Those two have no meaning
+there, and `extension validate` and `pack` warn of them: an action's lines come
+from its input schema, and it runs when it is submitted.
 
 **Untrusted rich text in Studio** (`untrusted-html.ts`). A `richtext` value is
 sanitised by a DOMPurify instance of its own, with a closed list of tags and
@@ -445,8 +510,8 @@ and a `default-src 'none'` Content-Security-Policy of its own (with `img-src dat
 https:` only once images are shown). Links open in a
 new tab with no opener. In a list cell the value is its text.
 
-While a button's `busyWhen` holds, Studio and `@zveltio/react`'s
-`ExtensionView` read the page's records again every three seconds (one timer
+While a button's `busyWhen` holds, Studio and the `ExtensionView` of
+`@zveltio/react` and `@zveltio/vue` read the page's records again every three seconds (one timer
 per page, for at most ten minutes); the button shows busy until it no longer
 holds.
 
@@ -459,8 +524,8 @@ that `id`; the page path's `:name` segments are filled from the parameters and
 the rest go in the query, and `$param` reads both. `open` passes the row as
 `id`. A view names its target by view id only, never by path: the target is
 always that extension and that view id, and each front end resolves the route
-itself (Studio from the extension's pages, `@zveltio/react` through
-`onNavigate`). A `{ "view": "<id>" }` result names a view of the extension
+itself (Studio from the extension's pages, `@zveltio/react` and `@zveltio/vue`
+through `onNavigate`). A `{ "view": "<id>" }` result names a view of the extension
 whose action returned it. No view names another extension's view (ADR 0047
 decision 5).
 
@@ -561,9 +626,8 @@ adopted:
 | Topic | Today | Target (ADR 0042) |
 |---|---|---|
 | Schema format | `view/2` only, validated by the engine and the CLI (`@zveltio/sdk/view`) | the same |
-| Code pages (`studio/pages/+page.svelte`, "Tier-3") | synced into Studio at release (ai, storage/cloud); the page builder is a Studio front-end package over the `pages.builder` view | views; screens that need code are front-end packages |
-| Slot widgets (`studio/src/contribute.ts`) | Svelte components | data only |
-| Renderers | Studio and `@zveltio/react` (the shared runtime is in `@zveltio/sdk/view`) | Studio, `sdk-react`, `sdk-vue` |
+| Code in a front end | none of an extension's; the page builder and the floor scanner are Studio's own front-end packages | the same |
+| Renderers | Studio, `@zveltio/react` and `@zveltio/vue` (the shared runtime is in `@zveltio/sdk/view`) | Studio, `sdk-react`, `sdk-vue` |
 
 Do not add new code pages: a screen you
 cannot express is a request for a view kind or a field type.

@@ -157,6 +157,12 @@ check "runner unit caps its CPU at 10% of a core, weight 10 (ADR 0062 F20, F26)"
 out=$(PROBE_WRITE="/run/zveltio-ext/${INST_A}/planted.sock" probe managed b acme/probe-b)
 echo "runner B: $out"
 check "B cannot write into A's runner directory" 'grep -q "\"write\":\"DENIED" <<<"$out"'
+
+# `/tmp` and `/var/tmp` are the server's own disk, and no cgroup bounds it.
+out=$(PROBE_WRITE="/var/tmp/filled" probe managed b acme/probe-b)
+check "an extension writes nothing to the server's disk" 'grep -q "\"write\":\"DENIED" <<<"$out"'
+check "runner unit caps its memory and its processes" \
+  '[ "$(systemctl show -p MemoryMax --value "zveltio-ext-runner@${INST_A}")" = 1073741824 ] && [ "$(systemctl show -p TasksMax --value "zveltio-ext-runner@${INST_A}")" = 64 ]'
 INST_B=$(ls /run/zveltio-ext | grep -vx "${INST_A}")
 uid_of() { ps -o uid= -p "$(systemctl show -p MainPID --value "zveltio-ext-runner@$1.service")" | tr -d ' '; }
 UA=$(uid_of "$INST_A"); UB=$(uid_of "$INST_B"); UE=$(id -u zveltio)

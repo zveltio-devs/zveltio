@@ -48,8 +48,8 @@ my-extension/
 ```
 
 No `studio/dist/`, no per-extension `vite.config.ts` or `package.json`, no
-`studio/pages/*.svelte` (code pages and slot widgets are being retired,
-ADR 0042; a screen that needs code is a front-end package outside the
+`studio/pages/*.svelte`, no slot widget (nothing of an extension is compiled into
+a front end, ADR 0109; a screen that needs code is a front-end package outside the
 extension, see [ui-model.md](ui-model.md#a-screen-that-needs-code)).
 
 ### Building against a checkout of the SDK
@@ -161,9 +161,10 @@ List them in `manifest.json` and ship one file per name, in the
 - Their fields, relations and settings are the extension's: an operator's change
   through `/api/collections`, `/api/relations`, Studio or a schema file
   answers 409. Row rules, column permissions, validation rules and grants an
-  operator adds stay: a load adds, changes and removes only the entries the
-  extension's own files declared, judged against what its previous apply
-  declared.
+  operator adds stay: a load adds, changes and removes only the entries an
+  earlier load of the extension wrote. An entry of the extension that an
+  administrator changes is theirs from then on, and one they remove stays
+  removed, also when a later version still declares it.
 - Uninstalling keeps them, with their rows and rules. A purge
   (`uninstall?purgeData=true`) drops every collection the extension owns, with
   its junction tables and every rule naming it — grants in every domain, revoked
@@ -182,10 +183,11 @@ List them in `manifest.json` and ship one file per name, in the
 - `"defaultGrants": false` in a collection's file withholds it from the default
   role grants, at creation and at every boot: an internal collection only the
   extension's actions and jobs reach. It replaces the removed manifest key
-  `sensitiveResources`, and cannot change after creation yet. A later version
-  that leaves the key out keeps what the collection was created with: left out
-  is not `true`, so a collection created with `false` still gets no default
-  grant. Keep `"defaultGrants": false` in every version's file anyway, so a
+  `sensitiveResources`; what an older version listed there stays withheld. A
+  later version may add it: no default is granted from then on, and the grants
+  already there stay until an administrator revokes them. It cannot be taken
+  back: a version that leaves the key out, which is not `true`, keeps the
+  collection withheld. Keep `"defaultGrants": false` in every version's file anyway, so a
   fresh install creates it the same way.
 - `"writtenBy": "actions"` on a field, or on the collection (every field, create
   and delete), makes the extension's own actions and jobs the only writers,
@@ -361,7 +363,11 @@ export default { sendReceipt };
   as an OpenAPI or Postman export returned as `{ file }`. Absent on engines
   before 3.0.0-beta.135.
 - `throw new ActionRefusal(status, code, message)` answers the caller with that
-  4xx. Any other throw answers 500. Both roll back what the action wrote.
+  4xx. Any other throw answers 500. Both roll back what the action wrote. A fourth
+  argument, `[{ pointer, detail, code? }]`, names each reason at its place in the
+  input (`/rows/3/email`), up to 100; the caller gets them as `errors`, as the
+  data API answers them, and a screen shows the first ten (engines after
+  3.0.0-beta.158; an older one sends the message alone).
 - A worker-isolated extension has actions too
   (ADR 0056): the function runs in its process, and the engine decides
   everything around it — the permission, the input, the
@@ -624,7 +630,7 @@ export const stripeWebhook: RouteHandler = async (request, { params, host }) => 
 
 A page is `manifest.studio.pages[].schema` naming a `zveltio.view/2` document
 under `studio/schemas/`. It names collections, fields and actions, never
-URLs; Studio, `@zveltio/react` and any other front end draw it, and nothing
+URLs; Studio, `@zveltio/react`, `@zveltio/vue` and any other front end draw it, and nothing
 is built when the extension is enabled. The format, the kinds and what
 `extension validate` checks are in [ui-model.md](ui-model.md). A view's
 labels are keys in `studio/messages/en.json`; `common.*` keys come from the
@@ -675,5 +681,4 @@ refresh to show newly activated pages. `POST /api/marketplace/:name/enable`
 never builds; its response keeps `studio_rebuild: "skipped"` and
 `studio_pages_prebuilt: true` for compatibility.
 
-Code pages synced into Studio at release are being retired (ADR 0042, slice 8
-deletes the bake).
+A page without a `schema` has nothing to draw: no front end opens it.

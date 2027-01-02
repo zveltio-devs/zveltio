@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const { api, auth, fixture } = vi.hoisted(() => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   auth: { user: { id: 'me', role: 'member' } },
-  fixture: { mine: 'admin', refused: 0 },
+  fixture: { mine: 'admin', refused: 0, limit: 0, children: [] as object[] },
 }));
 vi.mock('#lib/api.js', () => ({ api }));
 vi.mock('#lib/auth.svelte.js', () => ({ auth }));
@@ -24,6 +24,9 @@ async function open(mine = 'admin') {
   fixture.mine = mine;
   api.get.mockImplementation(async (path: string) => {
     if (fixture.refused) throw Object.assign(new Error('no'), { status: fixture.refused });
+    if (path.endsWith('/children')) {
+      return { children: fixture.children, child_limit: fixture.limit };
+    }
     if (path.endsWith('/members')) {
       return {
         members: [person('me', fixture.mine), person('boss', 'owner'), person('ana', 'member')],
@@ -52,6 +55,8 @@ afterEach(() => {
   cleanup();
   vi.resetAllMocks();
   fixture.refused = 0;
+  fixture.limit = 0;
+  fixture.children = [];
 });
 
 const roleOf = (r: Awaited<ReturnType<typeof open>>, who: string) =>
@@ -73,7 +78,7 @@ describe('members of a unit', () => {
     api.patch.mockRejectedValueOnce(new Error('The last administrator'));
     await fireEvent.change(roleOf(r, 'ana')!, { target: { value: 'viewer' } });
     expect(api.patch).toHaveBeenCalledWith('/api/tenants/current/members/ana', { role: 'viewer' });
-    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(5));
     expect(roleOf(r, 'ana')!.value).toBe('member');
   });
 
@@ -113,5 +118,61 @@ describe('members of a unit', () => {
     const r = await open();
     expect(r.queryByRole('button', { name: 'Invite a colleague' })).toBeNull();
     expect(r.queryByRole('table')).toBeNull();
+  });
+});
+
+describe('units below this one (ADR 0110)', () => {
+  const child = (id: string, awaiting_first_admin: boolean) => ({
+    id,
+    name: id,
+    slug: `acme-${id}`,
+    status: 'active',
+    awaiting_first_admin,
+  });
+  const fill = (r: Awaited<ReturnType<typeof open>>, label: RegExp, value: string) =>
+    fireEvent.input(r.getByLabelText(label), { target: { value } });
+
+  it('is not there for a unit that may have none', async () => {
+    const r = await open();
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/tenants/current/children'));
+    expect(r.queryByText('Organizations below this one')).toBeNull();
+  });
+
+  it('makes one and says when its mail was not sent', async () => {
+    fixture.limit = 2;
+    const r = await open();
+    await fireEvent.click(await r.findByText('New organization'));
+    await fill(r, /^Name/, 'North');
+    await fill(r, /^Slug/, 'north');
+    await fill(r, /first administrator/, 'eva@test.invalid');
+    api.post.mockResolvedValue({ invited: false });
+    await fireEvent.submit(r.getByLabelText(/^Slug/).closest('form')!);
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/api/tenants/current/children', {
+        name: 'North',
+        slug: 'north',
+        admin_email: 'eva@test.invalid',
+      }),
+    );
+    await waitFor(() => expect(r.queryByLabelText(/^Slug/)).toBeNull());
+  });
+
+  it('invites again only where nobody joined, and makes no more than allowed', async () => {
+    fixture.limit = 2;
+    fixture.children = [child('north', true), child('south', false)];
+    const r = await open();
+    const again = await r.findByLabelText('Invite the administrator of north again');
+    expect(r.queryByLabelText('Invite the administrator of south again')).toBeNull();
+    expect((r.getByText('New organization').closest('button') as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    await fireEvent.click(again);
+    await fill(r, /first administrator/, 'eva@test.invalid');
+    await fireEvent.submit(r.getByLabelText(/first administrator/).closest('form')!);
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/api/tenants/current/children/north/invitation', {
+        email: 'eva@test.invalid',
+      }),
+    );
   });
 });

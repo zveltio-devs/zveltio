@@ -21,10 +21,13 @@ import type { FieldConfig } from '../field-type-registry.js';
 import { normalizeFields } from '../shape.js';
 import type { CollectionDef } from '../types.js';
 import { bulkOnVirtual, getTenantId } from '../write-pipeline.js';
+import { bulkCreate } from './bulk.js';
 import { createRecord, deleteRecord, patchRecord } from './single.js';
 import { throwAnswer, upsertRecord } from './upsert.js';
 
 export const MAX_OPERATIONS = 100;
+/** Of all the `records` lists of a request together. */
+export const MAX_RECORDS = 1000;
 
 const HANDLERS = {
   create: createRecord,
@@ -42,6 +45,8 @@ interface Operation {
   on?: string[];
   as?: string;
   data: Record<string, unknown>;
+  /** A create of many: the records of a bulk insert, in place of `data`. */
+  records?: Record<string, unknown>[];
   /** The fields of `data` that hold record ids, where a reference is read. */
   relations: FieldConfig[];
 }
@@ -49,17 +54,26 @@ interface Operation {
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** The name in `{ "$ref": "<name>" }`, or undefined for any other value. */
-const refOf = (v: unknown): string | undefined =>
-  isObject(v) && typeof v.$ref === 'string' && Object.keys(v).length === 1 ? v.$ref : undefined;
+/**
+ * `{ "$ref": "<name>" }`, or `{ "$ref": "<name>", "index": 3 }` for a record of a
+ * list; undefined for any other value.
+ */
+const refOf = (v: unknown): { name: string; index?: number } | undefined => {
+  if (!isObject(v) || typeof v.$ref !== 'string') return undefined;
+  const { $ref: name, index, ...rest } = v;
+  if (Object.keys(rest).length > 0) return undefined;
+  if (index === undefined) return 'index' in v ? undefined : { name };
+  return Number.isInteger(index) ? { name, index: index as number } : undefined;
+};
 
 /**
  * `data` with `read` applied to every value that names a record: the whole value
- * of an m2o or `reference` field, each entry of an m2m list. A `$ref` anywhere
- * else is data.
+ * of an m2o, `reference` or `uuid` field, each entry of an m2m list. A `$ref`
+ * anywhere else is data.
  */
 function eachId(
-  { data, relations }: Operation,
+  data: Record<string, unknown>,
+  relations: FieldConfig[],
   read: (v: unknown, path: PropertyKey[]) => unknown,
 ): Record<string, unknown> {
   const out = { ...data };
@@ -81,7 +95,7 @@ function eachId(
 
 /** What each operation takes beside `op` and `collection`. */
 const KEYS: Record<Op, readonly string[]> = {
-  create: ['data', 'as'],
+  create: ['data', 'records', 'as'],
   update: ['id', 'data', 'as'],
   upsert: ['on', 'data', 'as'],
   delete: ['id'],
@@ -94,14 +108,23 @@ function refuse(errors: FieldError[]): never {
 /** The operations, their shape and every reference checked before anything runs. */
 async function readOperations(c: Context, db: Database, sent: unknown[]): Promise<Operation[]> {
   const errors: FieldError[] = [];
-  const names = new Set<string>();
+  /** Each `as`, with the length of the list it names, or null for one record. */
+  const names = new Map<string, number | null>();
+  let listed = 0;
   const out: Operation[] = [];
 
   const check = (v: unknown, path: PropertyKey[]): void => {
-    const name = refOf(v);
-    if (name !== undefined && !names.has(name)) {
-      errors.push(fieldError(path, `no earlier operation is named '${name}'`, 'unknown_ref'));
-    }
+    const ref = refOf(v);
+    if (!ref) return;
+    const size = names.get(ref.name);
+    const wrong =
+      size === undefined
+        ? `no earlier operation is named '${ref.name}'`
+        : size === null
+          ? ref.index !== undefined && `'${ref.name}' names one record: leave 'index' out`
+          : !(ref.index !== undefined && ref.index >= 0 && ref.index < size) &&
+            `'${ref.name}' names ${size} records: 'index' says which, from 0`;
+    if (wrong) errors.push(fieldError(path, wrong, 'unknown_ref'));
   };
 
   for (const [i, raw] of sent.entries()) {
@@ -125,7 +148,24 @@ async function readOperations(c: Context, db: Database, sent: unknown[]): Promis
         errors.push(fieldError(at(key), `does not apply to '${kind}'`, 'unknown_field'));
       }
     }
-    if (kind !== 'delete' && !isObject(raw.data)) {
+    const records = kind === 'create' && raw.records !== undefined ? raw.records : undefined;
+    if (records !== undefined) {
+      if (raw.data !== undefined) {
+        errors.push(fieldError(at('data'), "is not sent together with 'records'"));
+        continue;
+      }
+      if (!Array.isArray(records) || records.length === 0 || !records.every(isObject)) {
+        errors.push(fieldError(at('records'), 'is a list of objects, at least one'));
+        continue;
+      }
+      listed += records.length;
+      if (listed > MAX_RECORDS) {
+        errors.push(
+          fieldError(at('records'), `at most ${MAX_RECORDS} records in the lists of one request`),
+        );
+        continue;
+      }
+    } else if (kind !== 'delete' && !isObject(raw.data)) {
       errors.push(fieldError(at('data'), 'is an object of fields'));
       continue;
     }
@@ -162,16 +202,23 @@ async function readOperations(c: Context, db: Database, sent: unknown[]): Promis
       id: raw.id,
       ...(kind === 'upsert' ? { on: on as string[] } : {}),
       data: { ...(raw.data as Record<string, unknown> | undefined) },
-      relations: normalizeFields(def).filter((f) => ['m2o', 'reference', 'm2m'].includes(f.type)),
+      ...(records ? { records: records as Record<string, unknown>[] } : {}),
+      relations: normalizeFields(def).filter((f) =>
+        ['m2o', 'reference', 'uuid', 'm2m'].includes(f.type),
+      ),
     };
-    eachId(operation, (v, path) => check(v, at('data', ...path)));
+    const { data, relations } = operation;
+    eachId(data, relations, (v, path) => check(v, at('data', ...path)));
+    for (const [n, record] of (operation.records ?? []).entries()) {
+      eachId(record, relations, (v, path) => check(v, at('records', n, ...path)));
+    }
 
     // Named last: an operation does not refer to itself.
     if (as !== undefined && kind !== 'delete') {
       if (typeof as !== 'string' || as === '') errors.push(fieldError(at('as'), 'is a name'));
       else if (names.has(as)) errors.push(fieldError(at('as'), 'is used by an earlier operation'));
       else {
-        names.add(as);
+        names.set(as, operation.records?.length ?? null);
         operation.as = as;
       }
     }
@@ -200,34 +247,42 @@ export async function writeBatch(c: Context, db: Database): Promise<Response> {
     return c.json({ error: `At most ${MAX_OPERATIONS} operations per request` }, 400);
   }
 
-  const results: { status: number; record: unknown }[] = [];
-  /** The id each `as` stands for, known once its operation has written. */
+  const results: ({ status: number } & ({ record: unknown } | { records: unknown[] }))[] = [];
+  /** The id, or the ids of a list, each `as` stands for, known once its operation has written. */
   const ids = new Map<string, unknown>();
   const resolve = (v: unknown) => {
-    const name = refOf(v);
-    return name === undefined ? v : ids.get(name);
+    const ref = refOf(v);
+    if (!ref) return v;
+    const id = ids.get(ref.name);
+    return ref.index === undefined ? id : (id as unknown[])[ref.index];
   };
   for (const [i, operation] of (await readOperations(c, db, sent)).entries()) {
-    const { op, collection, on, as } = operation;
+    const { op, collection, on, as, records, relations } = operation;
+    /** Where the handler's own pointers start: a bulk insert's say `/records/<n>`. */
+    const under = records ? ['operations', i] : ['operations', i, 'data'];
     /** The operation's own errors, moved to where it stands; itself, when it names none. */
     const placed = (own: unknown, detail: unknown) => {
       const errors = toFieldErrors(own);
       return Array.isArray(errors) && errors.length > 0
-        ? underPointer(['operations', i, 'data'], errors)
+        ? underPointer(under, errors)
         : [fieldError(['operations', i], typeof detail === 'string' ? detail : 'refused')];
     };
     let res: Response;
     try {
-      res = await HANDLERS[op](c, db, {
-        collection,
-        id: String(resolve(operation.id) ?? ''),
-        ...(on ? { on } : {}),
-        body: async () => eachId(operation, resolve),
-        user: c.get('user'),
-        authType: c.get('authType'),
-        trx,
-        tenantId: getTenantId(c),
-      });
+      if (records) {
+        const resolved = records.map((r) => eachId(r, relations, resolve));
+        res = await bulkCreate(c, db, resolved, collection);
+      } else
+        res = await HANDLERS[op](c, db, {
+          collection,
+          id: String(resolve(operation.id) ?? ''),
+          ...(on ? { on } : {}),
+          body: async () => eachId(operation.data, relations, resolve),
+          user: c.get('user'),
+          authType: c.get('authType'),
+          trx,
+          tenantId: getTenantId(c),
+        });
     } catch (err) {
       if (!(err instanceof ProblemException)) throw err;
       const { code, status, problemDetail, retryAfter } = err;
@@ -238,6 +293,16 @@ export async function writeBatch(c: Context, db: Database): Promise<Response> {
     const answer = (await res.json()) as Record<string, unknown>;
     if (!res.ok) {
       throwAnswer(res.status, answer, placed(answer.errors, answer.detail ?? answer.error));
+    }
+    if (records) {
+      const made = answer.records as { id: unknown }[];
+      if (as)
+        ids.set(
+          as,
+          made.map((r) => r.id),
+        );
+      results.push({ status: res.status, records: made });
+      continue;
     }
     if (as) ids.set(as, answer.id ?? resolve(operation.id));
     results.push({ status: res.status, record: answer });

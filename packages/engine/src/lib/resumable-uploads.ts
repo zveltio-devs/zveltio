@@ -13,7 +13,7 @@
  */
 
 import { sql } from 'kysely';
-import type { Database } from '../db/index.js';
+import { type Database, getDb } from '../db/index.js';
 import type { DbSchema } from '../db/schema.js';
 import { auditLog } from './audit.js';
 import { apiKeyRowId, isApiKeyPrincipal, type RequestUser, unitNotWritable } from './data/index.js';
@@ -31,6 +31,7 @@ import {
   fileKind,
   type FileRefusal,
   fileUnitOf,
+  uploadCollection,
   folderVisible,
   isSvgName,
   maxUploadBytes,
@@ -74,12 +75,33 @@ const uploadOf = (row: Row): Upload => ({
 export interface Uploader {
   user: RequestUser;
   actor: FileActor;
+  /**
+   * The unit and the collection every step names for a file of a shared row: the
+   * request reads nothing else of that unit, so its upload is looked up there.
+   */
+  shared?: { unit: string; collection: string };
 }
 
-export const uploaderOf = async (user: RequestUser, tenantId: string): Promise<Uploader> => ({
-  user,
-  actor: await fileActorOf(user, tenantId),
-});
+/** `named`: the request's `tenant_id` and `collection` (`uploadCollection`). */
+export async function uploaderOf(
+  user: RequestUser,
+  tenantId: string,
+  named: { unit?: string; collection?: string } = {},
+): Promise<Uploader> {
+  const collection = named.unit ? await uploadCollection(getDb(), user, named.collection) : null;
+  return {
+    user,
+    actor: await fileActorOf(user, tenantId),
+    ...(named.unit && collection ? { shared: { unit: named.unit, collection } } : {}),
+  };
+}
+
+const unitFor = (who: Uploader, unit: unknown) =>
+  fileUnitOf(who.actor.tenantId, unit, who.shared?.collection);
+
+/** `run` in `unit`'s window, where `who` may write files there. */
+const inUnitOf = <T>(who: Uploader, trx: Database, unit: unknown, run: () => Promise<T>) =>
+  inWriteUnit(trx, who.actor.tenantId, unit, who.shared?.collection ?? null, run);
 
 /** Another step holds the upload. */
 export const BUSY = 'busy';
@@ -134,7 +156,7 @@ export async function openUpload(who: Uploader, input: NewUpload): Promise<Uploa
     return refusal(413, `An SVG is cleaned whole, so it may be at most ${PART_BYTES} bytes.`);
   }
   return asUploader(who, async (trx) => {
-    const unit = fileUnitOf(who.actor.tenantId, input.tenantId);
+    const unit = unitFor(who, input.tenantId);
     if (unit === false) return unitRefusal();
     if (owner !== undefined) {
       if (unit) {
@@ -149,52 +171,46 @@ export async function openUpload(who: Uploader, input: NewUpload): Promise<Uploa
       if (refused) return refused;
     }
     const actor = actorInUnit(who.actor, unit);
-    return inWriteUnit(
-      trx,
-      who.actor.tenantId,
-      unit,
-      null,
-      async (): Promise<Upload | FileRefusal> => {
-        if (folderId && !(await folderVisible(trx, actor.tenantId, folderId))) {
-          return refusal(404, 'Folder not found');
-        }
-        // Whose quota it is, one at a time: two opened at once would each see
-        // the space the other is about to take.
-        const holder = owner ?? actor.author;
-        await sql`SELECT pg_advisory_xact_lock(
+    return inUnitOf(who, trx, unit, async (): Promise<Upload | FileRefusal> => {
+      if (folderId && !(await folderVisible(trx, actor.tenantId, folderId))) {
+        return refusal(404, 'Folder not found');
+      }
+      // Whose quota it is, one at a time: two opened at once would each see
+      // the space the other is about to take.
+      const holder = owner ?? actor.author;
+      await sql`SELECT pg_advisory_xact_lock(
           hashtextextended(${`zveltio:uploads:${actor.tenantId}:${holder}`}::text, 0))`.execute(
-          trx,
-        );
-        const quota = await checkStorageQuota(trx, actor.tenantId, holder, size);
-        if (!quota.ok) {
-          return {
-            status: 413,
-            body: {
-              error: 'Storage quota exceeded',
-              used_bytes: quota.usedBytes,
-              quota_bytes: quota.quotaBytes,
-            },
-          };
-        }
-        const row = await trx
-          .insertInto('zv_uploads')
-          .values({
-            tenant_id: actor.tenantId,
-            created_by: actor.author,
-            created_by_api_key: actor.apiKeyRow,
-            owner: owner ?? null,
-            folder_id: folderId || null,
-            original_name: name,
-            type_hint: input.typeHint || null,
-            is_public: input.isPublic,
-            size,
-            expires_at: EXPIRES,
-          })
-          .returningAll()
-          .executeTakeFirstOrThrow();
-        return uploadOf(row);
-      },
-    );
+        trx,
+      );
+      const quota = await checkStorageQuota(trx, actor.tenantId, holder, size);
+      if (!quota.ok) {
+        return {
+          status: 413,
+          body: {
+            error: 'Storage quota exceeded',
+            used_bytes: quota.usedBytes,
+            quota_bytes: quota.quotaBytes,
+          },
+        };
+      }
+      const row = await trx
+        .insertInto('zv_uploads')
+        .values({
+          tenant_id: actor.tenantId,
+          created_by: actor.author,
+          created_by_api_key: actor.apiKeyRow,
+          owner: owner ?? null,
+          folder_id: folderId || null,
+          original_name: name,
+          type_hint: input.typeHint || null,
+          is_public: input.isPublic,
+          size,
+          expires_at: EXPIRES,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return uploadOf(row);
+    });
   });
 }
 
@@ -205,10 +221,10 @@ async function ownUpload(trx: Database, who: Uploader, id: string): Promise<Uplo
     .selectAll()
     .where('id', '=', id)
     .where('expires_at', '>', sql<Date>`now()`);
-  const row = await (isApiKeyPrincipal(who.user)
+  const own = isApiKeyPrincipal(who.user)
     ? mine.where('created_by_api_key', '=', apiKeyRowId(who.user.id))
-    : mine.where('created_by', '=', who.user.id).where('created_by_api_key', 'is', null)
-  ).executeTakeFirst();
+    : mine.where('created_by', '=', who.user.id).where('created_by_api_key', 'is', null);
+  const row = await inUnitOf(who, trx, who.shared?.unit, () => own.executeTakeFirst());
   return row ? uploadOf(row) : null;
 }
 
@@ -225,13 +241,11 @@ export function findUpload(
   return asUploader(who, async (trx) => {
     const upload = await ownUpload(trx, who, id);
     if (upload) return { upload };
-    const file = await trx
-      .selectFrom('zv_media_files')
-      .selectAll()
-      .where('id', '=', id)
-      .executeTakeFirst();
+    const file = await inUnitOf(who, trx, who.shared?.unit, () =>
+      trx.selectFrom('zv_media_files').selectAll().where('id', '=', id).executeTakeFirst(),
+    );
     if (!file?.tenant_id) return null;
-    const unit = fileUnitOf(who.actor.tenantId, file.tenant_id);
+    const unit = unitFor(who, file.tenant_id);
     if (unit === false) return null;
     const actor = actorInUnit(who.actor, unit);
     return mayDeleteFile(file, actor.principalId, actor.seesAll, actor.tenantId)
@@ -251,8 +265,8 @@ export function claimUpload(
   return asUploader(who, async (trx) => {
     const upload = await ownUpload(trx, who, id);
     if (!upload) return null;
-    if (fileUnitOf(who.actor.tenantId, upload.tenant_id) === false) return unitRefusal();
-    const row = await inWriteUnit(trx, who.actor.tenantId, upload.tenant_id, null, () =>
+    if (unitFor(who, upload.tenant_id) === false) return unitRefusal();
+    const row = await inUnitOf(who, trx, upload.tenant_id, () =>
       trx
         .updateTable('zv_uploads')
         .set({ leased_until: LEASE })
@@ -282,7 +296,7 @@ function hold(
 ): Promise<Upload | null> {
   const { parts, ...rest } = set;
   return asUploader(who, (trx) =>
-    inWriteUnit(trx, who.actor.tenantId, upload.tenant_id, null, async () => {
+    inUnitOf(who, trx, upload.tenant_id, async () => {
       const row = await trx
         .updateTable('zv_uploads')
         .set({
@@ -480,14 +494,14 @@ export async function finishUpload(
   }
 
   const outcome = await asUploader(who, async (trx): Promise<Busy | FileRefusal | null> => {
-    const unit = fileUnitOf(who.actor.tenantId, upload.tenant_id);
+    const unit = unitFor(who, upload.tenant_id);
     if (unit === false) return unitRefusal();
     const owner = upload.owner ?? undefined;
     if (owner !== undefined) {
       const refused = await storeForRefusal(trx, who.user, who.actor, owner);
       if (refused) return refused;
     }
-    return inWriteUnit(trx, who.actor.tenantId, unit, null, async () => {
+    return inUnitOf(who, trx, unit, async () => {
       // The row first, and only while the lease is held: whoever deletes it writes the file.
       const gone = await trx
         .deleteFrom('zv_uploads')
@@ -538,7 +552,7 @@ export async function dropUpload(who: Uploader, upload: Upload): Promise<FileRef
     return storeFailed('removing an upload', upload, err);
   }
   await asUploader(who, (trx) =>
-    inWriteUnit(trx, who.actor.tenantId, upload.tenant_id, null, () =>
+    inUnitOf(who, trx, upload.tenant_id, () =>
       trx.deleteFrom('zv_uploads').where('id', '=', upload.id).execute(),
     ),
   );

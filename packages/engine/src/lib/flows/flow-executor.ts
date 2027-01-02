@@ -19,7 +19,12 @@
 import { sql } from 'kysely';
 import { storableText, toLogJsonb } from '../jsonb.js';
 import { type Database, getDb } from '../../db/index.js';
-import { MAX_FLOW_CHAIN, publishFlowChain } from '../flow-chain.js';
+import {
+  markStrangersRun,
+  MAX_FLOW_CHAIN,
+  PUBLIC_ORIGIN,
+  publishFlowChain,
+} from '../flow-chain.js';
 import { fieldErrorText } from '../problem.js';
 import {
   createRequestScopedDb,
@@ -674,10 +679,11 @@ async function runFlow(
 async function runSteps(db: Database, run: ClaimedRun): Promise<FlowRunResult> {
   const { id: runId, flowId, triggerData } = run;
 
-  if (run.chain.length >= MAX_FLOW_CHAIN) {
+  const before = run.chain.filter((id) => id !== PUBLIC_ORIGIN);
+  if (before.length >= MAX_FLOW_CHAIN) {
     const error =
-      `Not run: ${run.chain.length} flows started one another before it, and at most ` +
-      `${MAX_FLOW_CHAIN} may. The first was flow ${run.chain[0]}.`;
+      `Not run: ${before.length} flows started one another before it, and at most ` +
+      `${MAX_FLOW_CHAIN} may. The first was flow ${before[0]}.`;
     await failRun(db, run, error);
     return { runId, status: 'failed', output: {}, error };
   }
@@ -752,6 +758,11 @@ async function runSteps(db: Database, run: ClaimedRun): Promise<FlowRunResult> {
   const tenant = flowTenantId;
   let resolved: Promise<RolePrincipal> | undefined;
   const principal = () => (resolved ??= runWithDomain(tenant, () => rolePrincipal(runAsRole)));
+  // Read from the trigger, which the run row and a dead letter keep: a run of it
+  // again is still a stranger's.
+  const origin = (triggerData as { public_origin?: { linkable?: string[] } } | null)?.public_origin;
+  const linkable = origin ? new Set(origin.linkable) : undefined;
+  const chain = [...(linkable ? [PUBLIC_ORIGIN] : []), ...before, flowId];
   const asRole: AsRole = {
     user: { id: roleSubject(runAsRole), name: runAsRole, role: MEMBER_ROLE },
     tenantId: tenant,
@@ -760,7 +771,8 @@ async function runSteps(db: Database, run: ClaimedRun): Promise<FlowRunResult> {
       return withTenantIsolation(
         tenant,
         async (trx) => {
-          await publishFlowChain(trx, [...run.chain, flowId]);
+          await publishFlowChain(trx, chain);
+          if (linkable) markStrangersRun(trx, linkable);
           return fn(trx);
         },
         { identity },

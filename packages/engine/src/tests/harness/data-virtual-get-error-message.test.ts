@@ -67,7 +67,7 @@ d('data virtual get HTTP error message (in-process)', () => {
     DDLManager.invalidateCache(COLLECTION);
   });
 
-  it('returns 502 with the upstream error message when virtual GET fails', async () => {
+  it('returns 502 with the status of the source, never its text, when virtual GET fails', async () => {
     originalFetch = globalThis.fetch;
     globalThis.fetch = (async () => ({
       ok: false,
@@ -82,6 +82,6 @@ d('data virtual get HTTP error message (in-process)', () => {
     const body = (await res.json()) as { detail?: string; error?: string };
     const msg = body.detail ?? body.error ?? '';
     expect(msg).toContain('Virtual source returned 503');
-    expect(msg).toContain('upstream maintenance');
+    expect(msg).not.toContain('upstream maintenance');
   });
 });

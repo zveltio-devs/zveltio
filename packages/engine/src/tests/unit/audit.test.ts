@@ -53,6 +53,7 @@ describe('auditLog', () => {
     expect(errorSpy).toHaveBeenCalled();
     const args = errorSpy.mock.calls[0] as unknown[];
     expect(String(args[0])).toContain('[Audit]');
-    expect(String(args[1])).toBe('permission.denied');
+    // Whole: with no queue running, the log is the last place that keeps it.
+    expect(JSON.parse(String(args[1]))).toMatchObject({ type: 'permission.denied', userId: 'u1' });
   });
 });
