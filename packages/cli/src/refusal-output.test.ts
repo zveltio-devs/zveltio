@@ -7,7 +7,7 @@ function run(...args: string[]): { code: number; err: string } {
   const p = Bun.spawnSync([process.execPath, join(import.meta.dir, 'index.ts'), ...args], {
     env: { ...process.env, NO_COLOR: '1' },
   });
-  return { code: p.exitCode, err: p.stderr.toString() };
+  return { code: p.exitCode ?? -1, err: p.stderr.toString() };
 }
 
 describe('a refused command', () => {

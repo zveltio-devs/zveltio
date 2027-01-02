@@ -138,7 +138,7 @@ jobs:
         run: bash packages/engine/scripts/job-image.sh zveltio-engine:ci
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: '1.4.4'
+          bun-version: '1.5.0'
       - name: One command starts a local instance
         # `zveltio local` with this image: schema, seed and administrator in
         # under two minutes, and a second run that changes nothing.
