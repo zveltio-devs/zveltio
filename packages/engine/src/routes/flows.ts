@@ -521,8 +521,10 @@ export function flowsRoutes(poolDb: Database, auth: any): Hono {
 
     if (!flow) return c.json({ error: 'Flow not found' }, 404);
 
-    const body = await c.req.json().catch(() => ({}));
-    executeFlow(poolDb, flow.id, { trigger: 'manual', ...body }).catch(console.error);
+    // `public_origin` is the engine's mark that a stranger started the run
+    // (data-triggers.ts): whoever starts one by hand does not write it.
+    const { public_origin: _mark, ...input } = Object(await c.req.json().catch(() => ({})));
+    executeFlow(poolDb, flow.id, { trigger: 'manual', ...input }).catch(console.error);
 
     // biome-ignore lint/suspicious/noExplicitAny: legacy any; tracked in hardening plan item H-01
     const user = c.get('user') as any;

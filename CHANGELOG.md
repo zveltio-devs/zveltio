@@ -153,6 +153,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **`POST /api/admin/api-keys` makes the same key as `POST /api/api-keys`.** It dropped `rls_bypass` without a word, so the key was made without it, and its answer carried `key_hash`. Both paths have one handler now.
 
+**A flow started by hand cannot say that a stranger started it.** What `POST /api/flows/:id/run` was sent could carry the engine's own mark (`public_origin`), which names the records the links of such a run are not judged on.
+
 **Sign-in does not wait for a collection to be deleted.** Deleting one locked the accounts' table from its first step to its last; now only for the last one.
 
 **A request the database stopped answers `503 query_canceled`, not 500.** An operator's `statement_timeout` or `pg_cancel_backend` is not a fault of the request, and the answer says when to try again. A request of an extension that timed out is also stopped when every database connection is taken.

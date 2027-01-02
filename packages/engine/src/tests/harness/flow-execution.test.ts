@@ -158,6 +158,22 @@ d('flow execution (in-process)', () => {
     expect(status).toBe('failed');
   });
 
+  it('a run by hand cannot say that a stranger started it', async () => {
+    const id = await createFlow('Harness Marked By Hand Flow');
+    const res = await app.request(`/api/flows/${id}/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({ note: 'kept', public_origin: { linkable: 5 } }),
+    });
+    expect(res.status).toBe(202);
+    expect(['completed', 'success']).toContain((await waitForRun(db, id)) as string);
+    const run = await asDefaultTenant(
+      db,
+      sql<{ given: unknown }>`SELECT trigger_data AS given FROM zv_flow_runs WHERE flow_id = ${id}`,
+    );
+    expect(run.rows).toEqual([{ given: { trigger: 'manual', note: 'kept' } }]);
+  });
+
   it('lists the run history for the flow (GET /:id/runs)', async () => {
     const res = await app.request(`/api/flows/${flowId}/runs`, { headers: { cookie } });
     expect(res.status).toBe(200);
