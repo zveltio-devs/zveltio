@@ -105,6 +105,7 @@ export { apiKeyUsable, findApiKey, requestApiKey } from './auth.js';
 //     re-implemented the authorisation model as a single predicate: a view on
 //     a page published its collection to everyone who could open the page.
 export { checkAccess } from './auth.js';
+export { ownedFileFields } from './owned-files.js';
 //   - `apiKeyMayWatchSchema` so the collections read and the `$schema` socket
 //     channel admit the same keys; `apiKeyHoldsScope` for every other `$` surface.
 export {

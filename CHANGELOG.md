@@ -73,6 +73,8 @@ All notable changes to Zveltio will be documented in this file.
 
 **A configuration change refused for want of a second factor says what adds the first one** (`errors.first_factor`), as `POST /api/auth/step-up/options` already did.
 
+**A file can be attached to a record that another organization shares with yours.** A record owns only files of its own organization, and whoever it was shared with could not upload one there. `POST /api/storage/upload` and `/api/storage/uploads` take `collection` beside `tenant_id`; in the SDK, `client.storage.upload(file, folder, { tenantId, collection })`.
+
 **The Marketplace says why an action was refused.** A refused install, update or enable showed "HTTP 409"; it shows the engine's reason now. `zveltio create-god` does the same.
 
 **A record with a code is called by its code and its name.** An account was offered as "Suppliers", while who keeps the books looks for 401; pickers, lists and the `_label` of an expanded relation now say `401 · Suppliers`, for any collection with a `code` beside a name.
@@ -138,6 +140,10 @@ All notable changes to Zveltio will be documented in this file.
 **`zveltio adopt files` brings folders and public files as they were, and never a file twice.** A Supabase bucket and the folders in an object's name, or a Directus folder, become folders of the library; the files of a public bucket stay public; `--visibility tenant` shows the others to everyone in the tenant. Files are read and sent a part at a time, those in S3 too, so a large one no longer has to fit in memory. A run stopped anywhere is finished by the next one, in the middle of a file too. Needs `developer/byod` 2.2.0.
 
 **A scheduled job no longer misses its turn because of a bad moment.** A turn that came while the database did not answer, or on an engine instance that had not loaded the extension yet, was skipped. It is tried again for about five minutes, on any instance, and still runs once per organization.
+
+**Sign-in does not wait for a collection to be deleted.** Deleting one locked the accounts' table from its first step to its last; now only for the last one.
+
+**A request the database stopped answers `503 query_canceled`, not 500.** An operator's `statement_timeout` or `pg_cancel_backend` is not a fault of the request, and the answer says when to try again. A request of an extension that timed out is also stopped when every database connection is taken.
 
 **A stable release asks for every proof, on its own commit.** The release gate now also requires E2E, Native install, Upgrade Path, DR Smoke and the extension checks, and the soak of that commit; before, a soak of any commit was enough, and one green job of a matrix hid a red one.
 

@@ -37,6 +37,8 @@ export interface UploadInPartsOptions {
   isPublic?: boolean;
   /** The unit the file lands in, as in `client.storage.upload`. */
   tenantId?: string;
+  /** With `tenantId`, as in `client.storage.upload`. */
+  collection?: string;
   /** Store it as this user's: an import, by an instance administrator. */
   owner?: string;
   /**
@@ -126,6 +128,7 @@ export async function uploadInParts(
     folder_id: options.folderId,
     public: options.isPublic ? 'true' : undefined,
     tenant_id: options.tenantId,
+    collection: options.collection,
     owner: options.owner,
   })
     .filter((e): e is [string, string] => !!e[1])
@@ -149,10 +152,16 @@ export async function uploadInParts(
     return null;
   };
 
+  // A file for a row another unit shares names both at every step, a resumed one too.
+  const shared =
+    options.tenantId && options.collection
+      ? `?${new URLSearchParams({ tenant_id: options.tenantId, collection: options.collection })}`
+      : '';
   const before = options.resume
-    ? await resumed(`/api/storage/uploads/${encodeURIComponent(options.resume)}`)
+    ? await resumed(`/api/storage/uploads/${encodeURIComponent(options.resume)}${shared}`)
     : null;
   let id = before ? options.resume : undefined;
+  let query = before ? shared : '';
   let offset = before?.offset ?? 0;
   const whole = before?.whole ?? false;
   if (!before) {
@@ -171,10 +180,12 @@ export async function uploadInParts(
         throw await ZveltioApiError.fromResponse(res);
       else await wait(Math.max(Number(res.headers.get('retry-after')) * 1000 || 0, retryMs));
     }
-    id = opened.headers.get('location')?.split('/').pop();
+    const [name, named] = opened.headers.get('location')?.split('/').pop()?.split('?') ?? [];
+    id = name;
+    query = named ? `?${named}` : '';
   }
   if (!id) throw new Error('The engine did not name the upload (Location)');
-  const path = `/api/storage/uploads/${id}`;
+  const path = `/api/storage/uploads/${id}${query}`;
 
   try {
     if (!before) await options.onOpened?.(id);
@@ -214,7 +225,8 @@ export async function uploadInParts(
     throw err;
   }
 
-  const unit = options.tenantId ? `?tenant_id=${encodeURIComponent(options.tenantId)}` : '';
+  const unit =
+    query || (options.tenantId ? `?tenant_id=${encodeURIComponent(options.tenantId)}` : '');
   const row = await send(`/api/storage/${id}${unit}`, { method: 'GET', headers: {} }).catch(
     () => null,
   );

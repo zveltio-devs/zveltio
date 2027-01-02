@@ -14,7 +14,7 @@ import type { Hono } from 'hono';
 import { sql } from 'kysely';
 import type { Database } from '../../db/index.js';
 import { parseMigrationFile, splitSqlStatements } from '../../db/migrations/index.js';
-import { DDLManager, reconcileSealedColumns } from '../../lib/data/index.js';
+import { DDLManager, reconcileSealedColumns, sealColumns } from '../../lib/data/index.js';
 import { alterField } from '../../lib/data/field-changes.js';
 import { DEFAULT_TENANT_ID } from '../../lib/route-db.js';
 import {
@@ -336,6 +336,32 @@ d('sealed columns in the database (L37 layer 2, migration 073)', () => {
     const res = await call('POST', `/api/data/${LATER}`, { title: 't', pin: 'a long enough pin' });
     expect(res.status).toBe(201);
     expect((await call('GET', `/api/data/${LATER}`)).status).toBe(200);
+  });
+
+  it('a rebuild that began while the field was being added does not unseal it', async () => {
+    const mark = `hsealedrace_${STAMP}`;
+    await DDLManager.createCollection(db, {
+      name: mark,
+      fields: [text('title'), password('late')],
+    } as never);
+    const write = (to: Database, fields: unknown[]) =>
+      sql`UPDATE zvd_collections SET fields = ${JSON.stringify(fields)}::text::jsonb
+           WHERE name = ${mark}`.execute(to);
+    try {
+      // `addField` between its two transactions: the column is there and sealed,
+      // the metadata does not name it yet.
+      await write(db, [text('title')]);
+      let rebuild: Promise<unknown> | undefined;
+      await db.transaction().execute(async (trx) => {
+        await write(trx, [text('title'), password('late')]);
+        rebuild = sealColumns(db, mark);
+        await Promise.race([rebuild, Bun.sleep(300)]);
+      });
+      await rebuild;
+      expect(await canRead(`zvd_${mark}`, 'late')).toEqual([{ role: 'zveltio_rls', ok: false }]);
+    } finally {
+      await dropTestCollection(db, mark);
+    }
   });
 
   it('survives the boot grant loops, and the boot reconcile reseals a table', async () => {

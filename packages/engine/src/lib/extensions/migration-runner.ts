@@ -110,16 +110,21 @@ export async function purgeExtensionData(
     // ADR 0012: the collections it owns go with it, after its DOWNs (which may
     // have held a key into one), with every rule naming them.
     // Forced: the only keys left into them are their own and their junctions'.
+    const drops: (() => Promise<void>)[] = [];
     for (const name of leaving ? await ownedCollectionsToDrop(trx, leaving) : []) {
-      out.push([name, await DDLManager.dropInTransaction(trx, name, { force: true })]);
+      const { rules, drop } = await DDLManager.forgetInTransaction(trx, name, { force: true });
+      out.push([name, rules]);
+      drops.push(drop);
     }
-    // After the drops: a name is a collection's only while the collection stands.
+    // After the collections: a name is a collection's only while the collection stands.
     // The registry rows first: writing a rule on `$ext:<name>` locks them (migration
     // 132), so one being written is in by the time its rules are deleted, and a later
     // one is refused. Deleted after the commit, a rule in between outlived the purge.
     if (leaving)
       await trx.deleteFrom('zv_extension_registry').where('name', '=', leaving).execute();
     const own = leaving ? await deleteExtensionObjectRules(trx, leaving) : [];
+    // The tables last: their DROP locks `"user"` until the commit (`dropInTransaction`).
+    for (const drop of drops) await drop();
     return { dropped: out, ownRules: own };
   });
   for (const [name, rules] of dropped) {
