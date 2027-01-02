@@ -106,11 +106,6 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zveltio_rls') THEN
     CREATE ROLE zveltio_rls NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
   END IF;
-  -- Inert since migration 125 (ZVELTIO_COLLECTION_RLS_EXEMPT removed, ADR 0058);
-  -- kept while backup/restore and a rollback to 099 name it.
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zveltio_coll_exempt') THEN
-    CREATE ROLE zveltio_coll_exempt NOLOGIN;
-  END IF;
   -- The audit retention purge, the one role that deletes audit rows (ADR 0060,
   -- migration 128).
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'zveltio_audit_purge') THEN
@@ -127,9 +122,7 @@ psql_super -d postgres -q -c "GRANT zveltio_rls TO $APP_ROLE;"
 # SET only: the engine takes the role for the purge; it inherits nothing from it.
 psql_super -d postgres -q -c "GRANT zveltio_audit_purge TO $APP_ROLE WITH INHERIT FALSE, SET TRUE;"
 # (zveltio_ext is no longer made or granted here: migration 152 retired it.)
-# ADMIN only, no SET, no INHERIT. Inert since migration 125: nothing grants the
-# role any more; kept until zveltio_coll_exempt is retired.
-psql_super -d postgres -q -c "GRANT zveltio_coll_exempt TO $APP_ROLE WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;"
+# (Nor zveltio_coll_exempt: migration 177 retired it.)
 echo "  ✓ zveltio_rls granted to $APP_ROLE"
 
 # ── Custom settings the engine stores ────────────────────────────────────────

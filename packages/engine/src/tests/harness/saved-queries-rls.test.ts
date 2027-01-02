@@ -1,14 +1,10 @@
 /**
- * `zv_dashboards` is isolated by Postgres, not only by the routes that read it.
+ * `zv_saved_queries` is isolated by Postgres, not only by the routes that read it.
  *
- * The table carries `tenant_id` and had no policy: the boundary was the
- * `where tenant_id = tenantOf(c)` each insights handler remembered. A reader
- * that does not write it — here a whitelisted RPC function, the door any SQL an
- * API key can reach goes through — saw every firm's dashboards. Migration 026
- * puts the table under the tenant policy.
- *
- * `/api/insights` is gone (ADR 0051); the table stays one release under the
- * same policy, so these cases still hold.
+ * A reader that writes no `where tenant_id = …` — here a whitelisted RPC
+ * function, the door any SQL an API key can reach goes through — sees its own
+ * firm's rows, and a write into another firm is refused. Proved on
+ * `zv_dashboards` until migration 177 dropped it (ADR 0051).
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
@@ -28,11 +24,11 @@ import {
 const d = harnessAvailable() ? describe : describe.skip;
 const ROOT = '00000000-0000-0000-0000-000000000001';
 const OTHER = crypto.randomUUID();
-const SLUG = `dbrls-${OTHER.slice(0, 8)}`;
-const STAMP = `dbrls_${Date.now()}`;
-const FN = 'harness_dashboards_rls_rows';
+const SLUG = `sqrls-${OTHER.slice(0, 8)}`;
+const STAMP = `sqrls_${Date.now()}`;
+const FN = 'harness_saved_queries_rls_rows';
 
-d('zv_dashboards under tenant RLS', () => {
+d('zv_saved_queries under tenant RLS', () => {
   let app: Hono;
   let db: Database;
   const raw: Record<string, string> = {};
@@ -53,8 +49,8 @@ d('zv_dashboards under tenant RLS', () => {
               VALUES (${OTHER}::uuid, ${userId}, 'member')`.execute(db);
     for (const tenant of [ROOT, OTHER]) {
       await asTenant(db, tenant, (trx) =>
-        sql`INSERT INTO zv_dashboards (name, is_public, tenant_id)
-                VALUES (${`${STAMP}-seed`}, true, ${tenant}::uuid)`.execute(trx),
+        sql`INSERT INTO zv_saved_queries (name, collection, is_shared, tenant_id)
+                VALUES (${`${STAMP}-seed`}, 'x', true, ${tenant}::uuid)`.execute(trx),
       );
       raw[tenant] = generateApiKey();
       await sql`
@@ -67,7 +63,7 @@ d('zv_dashboards under tenant RLS', () => {
     await sql
       .raw(`CREATE OR REPLACE FUNCTION "${FN}"() RETURNS TABLE(tenant_id uuid)
             LANGUAGE sql STABLE AS $$
-              SELECT tenant_id FROM zv_dashboards WHERE name LIKE '${STAMP}%'
+              SELECT tenant_id FROM zv_saved_queries WHERE name LIKE '${STAMP}%'
             $$`)
       .execute(db);
     await asEveryTenant(db, sql`DELETE FROM zvd_rpc_functions WHERE function_name = ${FN}`);
@@ -80,14 +76,14 @@ d('zv_dashboards under tenant RLS', () => {
     await asEveryTenant(db, sql`DELETE FROM zvd_rpc_functions WHERE function_name = ${FN}`);
     await sql.raw(`DROP FUNCTION IF EXISTS "${FN}"()`).execute(db);
     await asEveryTenant(db, (trx) =>
-      sql`DELETE FROM zv_dashboards WHERE name LIKE ${`${STAMP}%`}`.execute(trx),
+      sql`DELETE FROM zv_saved_queries WHERE name LIKE ${`${STAMP}%`}`.execute(trx),
     );
     await sql`DELETE FROM zv_api_keys WHERE name LIKE ${`${STAMP}-%`}`.execute(db);
     await sql`DELETE FROM zv_tenant_users WHERE tenant_id = ${OTHER}::uuid`.execute(db);
     await sql`DELETE FROM zv_tenants WHERE id = ${OTHER}::uuid`.execute(db);
   });
 
-  it('a reader with no tenant filter sees only its own firm’s dashboards', async () => {
+  it('a reader with no tenant filter sees only its own firm’s saved queries', async () => {
     for (const tenant of [OTHER, ROOT]) {
       const res = await app.request(`/api/rpc/${FN}`, {
         method: 'POST',
@@ -100,10 +96,10 @@ d('zv_dashboards under tenant RLS', () => {
     }
   });
 
-  it('a firm cannot write a dashboard into another firm', async () => {
+  it('a firm cannot write a saved query into another firm', async () => {
     const write = withTenantIsolation(OTHER, (trx) =>
-      sql`INSERT INTO zv_dashboards (name, tenant_id)
-          VALUES (${`${STAMP}-x`}, ${ROOT}::uuid)`.execute(trx),
+      sql`INSERT INTO zv_saved_queries (name, collection, tenant_id)
+          VALUES (${`${STAMP}-x`}, 'x', ${ROOT}::uuid)`.execute(trx),
     );
     await expect(write).rejects.toThrow(/row-level security/);
   });

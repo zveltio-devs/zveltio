@@ -186,6 +186,7 @@ import m173 from './sql/173_rule_owner_extension.sql' with { type: 'text' };
 import m174 from './sql/174_unit_children.sql' with { type: 'text' };
 import m175 from './sql/175_execute_rules_without_actions.sql' with { type: 'text' };
 import m176 from './sql/176_audit_whole_trail.sql' with { type: 'text' };
+import m177 from './sql/177_last_before_baseline.sql' with { type: 'text' };
 
 /** Sorted map of filename → SQL content, embedded at compile time. */
 export const EMBEDDED_MIGRATIONS: Record<string, string> = {
@@ -360,4 +361,5 @@ export const EMBEDDED_MIGRATIONS: Record<string, string> = {
   '174_unit_children.sql': m174,
   '175_execute_rules_without_actions.sql': m175,
   '176_audit_whole_trail.sql': m176,
+  '177_last_before_baseline.sql': m177,
 };

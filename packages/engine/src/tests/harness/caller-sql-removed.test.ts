@@ -7,7 +7,7 @@
  * query_to_xml('select name from zv_dashboards', …)` to `/api/insights/query`
  * and got the other firm's dashboards back (200). `/api/admin/sql` ran the
  * caller's SQL as the engine's own role, past RLS by construction. Both now
- * answer 410 naming the ADR; the insights tables are kept one release (ADR 0051).
+ * answer 410 naming the ADR; the insights tables left with migration 177 (ADR 0051).
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
@@ -38,8 +38,8 @@ d('caller-written SQL is gone (ADR 0058 d1)', () => {
               ON CONFLICT (id) DO NOTHING`.execute(db);
     await asTenant(db, OTHER, (t) =>
       t
-        .insertInto('zv_dashboards')
-        .values({ name: MARK, is_public: false, tenant_id: OTHER })
+        .insertInto('zv_saved_queries')
+        .values({ name: MARK, collection: MARK, config: '{}', is_shared: false, tenant_id: OTHER })
         .execute(),
     );
   });
@@ -47,7 +47,7 @@ d('caller-written SQL is gone (ADR 0058 d1)', () => {
   afterAll(async () => {
     if (!db) return;
     await asEveryTenant(db, (t) =>
-      t.deleteFrom('zv_dashboards').where('name', '=', MARK).execute(),
+      t.deleteFrom('zv_saved_queries').where('name', '=', MARK).execute(),
     );
     await sql`DELETE FROM zv_tenants WHERE id = ${OTHER}::uuid`.execute(db);
   });
@@ -65,7 +65,7 @@ d('caller-written SQL is gone (ADR 0058 d1)', () => {
       configWindow: true,
     });
     const forge = `SELECT set_config('zveltio.current_tenant', '${OTHER}', true) AS t,
-                   query_to_xml('select name from zv_dashboards', true, false, '') AS x`;
+                   query_to_xml('select name from zv_saved_queries', true, false, '') AS x`;
     for (const path of [
       '/api/insights/query',
       '/api/insights/saved-queries',
@@ -86,10 +86,14 @@ d('caller-written SQL is gone (ADR 0058 d1)', () => {
     expect(((await res.json()) as { detail: string }).detail).toContain('ADR 0058');
   });
 
-  it('the insights tables stay (ADR 0051: dropped a release later)', async () => {
-    const rows = await asEveryTenant(db, (t) =>
-      t.selectFrom('zv_dashboards').select('tenant_id').where('name', '=', MARK).execute(),
+  it('the insights tables are gone, and the saved queries stay (ADR 0051)', async () => {
+    const left = await sql<{ t: string }>`
+      SELECT c.relname AS t FROM pg_class c
+       WHERE c.relnamespace = 'public'::regnamespace AND c.relname IN
+         ('zv_dashboards', 'zv_panels', 'zvd_panel_cache', 'zvd_dashboard_shares',
+          'zvd_dashboard_subscriptions', 'zvd_insight_saved_queries', 'zv_saved_queries')`.execute(
+      db,
     );
-    expect(rows).toEqual([{ tenant_id: OTHER }]);
+    expect(left.rows).toEqual([{ t: 'zv_saved_queries' }]);
   });
 });

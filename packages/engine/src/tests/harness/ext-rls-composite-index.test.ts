@@ -106,7 +106,6 @@ d('extension tables get the composite index too', () => {
       'zv_media_file_tags',
       'zv_revisions',
       'zv_import_logs',
-      'zv_dashboards',
       'zv_flows',
       'zvd_webhooks',
       'zvd_webhook_deliveries',

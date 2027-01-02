@@ -32,8 +32,7 @@
  * somebody says otherwise.
  *
  * NINE of the instance-level tables reference a tenant-scoped parent:
- * `zv_flow_runs` → `zv_flows`, `zvd_dashboard_shares` → `zv_dashboards`, and so
- * on. Those are not leaks — the query sites checked join through the parent and
+ * `zv_flow_runs` → `zv_flows`, and so on. Those are not leaks — the query sites checked join through the parent and
  * filter its `tenant_id` — but they are isolation with no second line: RLS has
  * no column to bind, so a forgotten join is a cross-tenant read with nothing
  * behind it. They are listed separately for that reason.
