@@ -4578,7 +4578,17 @@
          "type": "object",
          "properties": {
           "defaultValue": {
-           "type": "string"
+           "type": [
+            "array",
+            "boolean",
+            "number",
+            "object",
+            "string"
+           ],
+           "items": {
+            "type": "string"
+           },
+           "additionalProperties": true
           },
           "description": {
            "type": [
@@ -9353,6 +9363,8 @@
       "defaultValue": {
        "type": [
         "array",
+        "boolean",
+        "number",
         "object",
         "string"
        ],
@@ -9433,6 +9445,8 @@
       "defaultValue": {
        "type": [
         "array",
+        "boolean",
+        "number",
         "object",
         "string"
        ],
@@ -12654,7 +12668,17 @@
         "type": "object",
         "properties": {
          "defaultValue": {
-          "type": "string"
+          "type": [
+           "array",
+           "boolean",
+           "number",
+           "object",
+           "string"
+          ],
+          "items": {
+           "type": "string"
+          },
+          "additionalProperties": true
          },
          "encrypted": {
           "type": "boolean"
@@ -12766,7 +12790,17 @@
      "type": "object",
      "properties": {
       "defaultValue": {
-       "type": "string"
+       "type": [
+        "array",
+        "boolean",
+        "number",
+        "object",
+        "string"
+       ],
+       "items": {
+        "type": "string"
+       },
+       "additionalProperties": true
       },
       "encrypted": {
        "type": "boolean"

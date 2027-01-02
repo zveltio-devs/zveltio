@@ -38,6 +38,7 @@ import {
   isUuid,
   selectReadable,
 } from './write-pipeline.js';
+import { attachLinks } from './m2m-read.js';
 import { normalizeFields, serializeSnapshot, withBytesAsBase64 } from './shape.js';
 import type { CollectionDef } from './types.js';
 import { virtualGetOne } from '../virtual-collection-adapter.js';
@@ -307,6 +308,7 @@ export async function revertPatch(
             .executeTakeFirst()) ?? {},
         )
       : {};
+  if (live.id) await attachLinks(effectiveDb, [live], def);
   const json = (v: unknown) =>
     JSON.stringify(v ?? null, (_k, x) => (typeof x === 'bigint' ? x.toString() : x));
   // Worked out again from the fields that are put back (ADR 0089).
@@ -320,14 +322,18 @@ export async function revertPatch(
     if (SYSTEM_COLUMNS.has(k) || computed.has(k)) continue;
     if (json(v) !== json(live[k])) patch[k] = v;
   }
-  return { patch, skipped: await withoutGone(effectiveDb, revision.collection, patch) };
+  return { patch, skipped: await withoutGone(effectiveDb, revision.collection, patch, live) };
 }
 
-/** Takes out of `patch` the links to records that are deleted, and names them. */
+/**
+ * Takes out of `patch` the links to records that are deleted, and names them. A
+ * link the `live` row holds stays, seen or not: a set without it would drop it.
+ */
 async function withoutGone(
   db: Database,
   collection: string,
   patch: Record<string, unknown>,
+  live: Record<string, unknown>,
 ): Promise<SkippedLink[]> {
   const names = Object.keys(patch);
   if (names.length === 0) return [];
@@ -341,8 +347,9 @@ async function withoutGone(
   const skipped: SkippedLink[] = [];
   for (const { source_field: field, target_collection: target } of relations) {
     const value = patch[field];
+    const held = new Set([live[field]].flat());
     const ids = (Array.isArray(value) ? value : [value]).filter(
-      (v): v is string => typeof v === 'string' && isUuid(v),
+      (v): v is string => typeof v === 'string' && isUuid(v) && !held.has(v),
     );
     const def = await DDLManager.getCollection(db, target);
     if (ids.length === 0 || !def || (def as CollectionDef).source_type === 'virtual') continue;
