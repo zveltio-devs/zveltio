@@ -43,6 +43,7 @@ All notable changes to Zveltio will be documented in this file.
 
 - **`POST /api/admin/api-keys` no longer answers `key_hash`.** No client could use it: the key itself is in `key`, shown once, as before.
 - **`POST /api/data` answers `records`, and no `record`, for an operation that sends `records`** (ADR 0086). Every operation a client could send before is answered as before; a generated type now has `results[].record` as optional.
+- **A field's `defaultValue` is described as any JSON value, no longer as a string**, in the answers of `GET /api/data` and of the collection routes (`POST /api/collections`, `POST /api/collections/:name/fields`, `PATCH /api/collections/:name/fields/:field`). The engine answers what it always did: `false` for a boolean field. A client with generated types may have to narrow the value.
 - **No extension code is built into Studio any more** (ADR 0109). Code pages (`studio/pages/*.svelte`) and slot widgets (`studio/src/contribute.ts`) are not copied into it: a page is a view. `@zveltio/sdk/studio` keeps `FormSchema` and `FormField`; the types of slots, form alters, routes and field types are gone with what they described. An extension at a version before its move to views loses its code page in Studio, and nothing else.
 
 ### Fixed
