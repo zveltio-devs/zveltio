@@ -4,7 +4,7 @@
 # On the build machine's own platform: the output is static JavaScript, the same
 # for every target. Emulated under QEMU for linux/arm64 the Studio's Vite build
 # hung for six hours and the beta.91 image never shipped (amd64 took 2.5 min).
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS frontend-builder
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS frontend-builder
 
 WORKDIR /app
 
@@ -38,7 +38,7 @@ RUN cd packages/studio && bun run build
 RUN cd packages/client && bun run build
 
 # ── Stage 2: Build Engine Binary ──────────────────────────────
-FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS engine-builder
+FROM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS engine-builder
 
 ARG TARGETARCH
 
@@ -83,7 +83,7 @@ RUN if [ "$TARGETARCH" = "arm64" ]; then \
     fi
 
 # ── Stage 3: Production image ─────────────────────────────────
-FROM oven/bun:1.4.4-alpine@sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a AS production
+FROM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS production
 
 LABEL org.opencontainers.image.title="Zveltio Engine"
 LABEL org.opencontainers.image.description="Zveltio Business OS — Engine + Studio"

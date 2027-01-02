@@ -517,7 +517,7 @@ UNIT
     info "Installing Bun to /usr/local/share/bun (system-wide)…"
     # The version the release was built and tested with (package.json
     # `packageManager`), not whatever Bun published last.
-    curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local/share/bun bash -s bun-v1.4.4
+    curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr/local/share/bun bash -s bun-v1.5.0
 
     if [[ ! -x /usr/local/share/bun/bin/bun ]]; then
       error "Bun install failed — /usr/local/share/bun/bin/bun missing."

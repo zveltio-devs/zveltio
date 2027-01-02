@@ -6,7 +6,7 @@
     "ghcr.io/devcontainers/features/docker-in-docker:2": {}
   },
   // The version of package.json's `packageManager`.
-  "postCreateCommand": "curl -fsSL https://bun.sh/install | bash -s bun-v1.4.4 && ~/.bun/bin/bun install --frozen-lockfile",
+  "postCreateCommand": "curl -fsSL https://bun.sh/install | bash -s bun-v1.5.0 && ~/.bun/bin/bun install --frozen-lockfile",
   "remoteEnv": {
     "PATH": "/home/vscode/.bun/bin:${containerEnv:PATH}"
   },

@@ -72,7 +72,7 @@ function fixture(opts: { symlink: boolean; ignored: boolean }): { base: string; 
 function runGate(root: string): { code: number; out: string } {
   const p = Bun.spawnSync(['bun', GATE, root], { stdout: 'pipe', stderr: 'pipe' });
   return {
-    code: p.exitCode,
+    code: p.exitCode ?? -1,
     out: new TextDecoder().decode(p.stdout) + new TextDecoder().decode(p.stderr),
   };
 }
